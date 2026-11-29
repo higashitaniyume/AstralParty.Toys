@@ -6858,5 +6858,321 @@
   "UT_Hero_ThinCard_119_03_sfw": [
     128,
     308
+  ],
+  "UT_AccountHeadShot_70130": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_70206": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_70207": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_70208": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_70209": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_70210": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_70888": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_70889": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_70930": [
+    200,
+    200
+  ],
+  "UT_AccountHeadShot_Boss_15": [
+    160,
+    160
+  ],
+  "UT_AccountHeadShot_Monster_49": [
+    160,
+    160
+  ],
+  "UT_AccountHeadShot_Monster_50": [
+    160,
+    160
+  ],
+  "UT_AccountHeadShot_Monster_51": [
+    160,
+    160
+  ],
+  "UT_AccountHeadShot_Monster_52": [
+    160,
+    160
+  ],
+  "UT_Hero_Bust_104_03_0": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_104_03_1": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_123_03_0": [
+    2020,
+    1160
+  ],
+  "UT_Hero_Bust_123_03_0_sfw": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_123_03_1": [
+    2020,
+    1160
+  ],
+  "UT_Hero_Bust_124_03_0": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_124_03_1": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_130_0": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_130_0_sfw": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_130_1": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_130_1_sfw": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_130_Max_0": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_130_Max_0_sfw": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_130_Max_1": [
+    1568,
+    900
+  ],
+  "UT_Hero_Bust_130_Max_1_sfw": [
+    1568,
+    900
+  ],
+  "UT_Hero_Card2_104_03": [
+    420,
+    684
+  ],
+  "UT_Hero_Card2_123_03": [
+    420,
+    684
+  ],
+  "UT_Hero_Card2_123_03_sfw": [
+    420,
+    684
+  ],
+  "UT_Hero_Card2_124_03": [
+    420,
+    684
+  ],
+  "UT_Hero_Card2_130": [
+    420,
+    684
+  ],
+  "UT_Hero_Card2_130_Max": [
+    420,
+    684
+  ],
+  "UT_Hero_Card2_130_Max_sfw": [
+    420,
+    684
+  ],
+  "UT_Hero_Card2_130_sfw": [
+    420,
+    684
+  ],
+  "UT_Hero_Card_104_03": [
+    1140,
+    1624
+  ],
+  "UT_Hero_Card_123_03": [
+    1480,
+    1536
+  ],
+  "UT_Hero_Card_123_03_sfw": [
+    1480,
+    1536
+  ],
+  "UT_Hero_Card_124_03": [
+    1160,
+    1596
+  ],
+  "UT_Hero_Card_130": [
+    964,
+    1920
+  ],
+  "UT_Hero_Card_130_Max": [
+    1216,
+    1332
+  ],
+  "UT_Hero_Card_130_Max_sfw": [
+    1216,
+    1332
+  ],
+  "UT_Hero_Card_130_sfw": [
+    964,
+    1920
+  ],
+  "UT_Hero_InGameCard_113_04": [
+    827,
+    992
+  ],
+  "UT_Hero_LevelUp_104_03": [
+    608,
+    800
+  ],
+  "UT_Hero_LevelUp_123_03": [
+    584,
+    920
+  ],
+  "UT_Hero_LevelUp_124_03": [
+    608,
+    740
+  ],
+  "UT_Hero_LevelUp_130": [
+    552,
+    804
+  ],
+  "UT_Hero_LevelUp_130_Max": [
+    536,
+    800
+  ],
+  "UT_Hero_ProfilePhoto_104_03": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_1071": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_1072": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_1073": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_1074": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_1075": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_123_03": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_124_03": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_130": [
+    220,
+    220
+  ],
+  "UT_Hero_ProfilePhoto_130_Max": [
+    220,
+    220
+  ],
+  "UT_Hero_RolePhoto_104_03": [
+    240,
+    340
+  ],
+  "UT_Hero_RolePhoto_123_03": [
+    240,
+    340
+  ],
+  "UT_Hero_RolePhoto_123_03_sfw": [
+    240,
+    340
+  ],
+  "UT_Hero_RolePhoto_124_03": [
+    240,
+    340
+  ],
+  "UT_Hero_RolePhoto_130": [
+    240,
+    340
+  ],
+  "UT_Hero_RolePhoto_130_Max": [
+    240,
+    340
+  ],
+  "UT_Hero_RolePhoto_130_Max_sfw": [
+    240,
+    340
+  ],
+  "UT_Hero_RolePhoto_130_sfw": [
+    240,
+    340
+  ],
+  "UT_Hero_ThinCard_104_03": [
+    128,
+    308
+  ],
+  "UT_Hero_ThinCard_123_03": [
+    128,
+    308
+  ],
+  "UT_Hero_ThinCard_123_03_sfw": [
+    128,
+    308
+  ],
+  "UT_Hero_ThinCard_124_03": [
+    128,
+    308
+  ],
+  "UT_Hero_ThinCard_130": [
+    128,
+    308
+  ],
+  "UT_Hero_ThinCard_130_Max": [
+    128,
+    308
+  ],
+  "UT_Hero_ThinCard_130_Max_sfw": [
+    128,
+    308
+  ],
+  "UT_Hero_ThinCard_130_sfw": [
+    128,
+    308
+  ],
+  "UT_Platform_130": [
+    260,
+    260
+  ],
+  "UT_Platform_PlantBuildingShop": [
+    260,
+    260
   ]
 }

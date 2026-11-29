@@ -7,9 +7,14 @@ public sealed class CharacterNewSkinImageSizeTests
 {
     // Dimensions verified from Texture2D metadata in the local 3.3.0 bundles.
     [Theory]
+    [InlineData(104, 100104005, 1140, 1624)]
     [InlineData(113, 100113006, 1416, 1612)]
     [InlineData(117, 100117006, 1261, 2048)]
     [InlineData(119, 100119005, 1857, 2048)]
+    [InlineData(123, 100123005, 1480, 1536)]
+    [InlineData(124, 100124005, 1160, 1596)]
+    [InlineData(130, 100130001, 964, 1920)]
+    [InlineData(130, 100130002, 1216, 1332)]
     public void NewlyConfiguredSkinsUseVerifiedOriginalImageSizes(int heroId, int skinId, int width, int height)
     {
         var protocol = new GameProtocolContext(Path.GetDirectoryName(TestPaths.ProtocolAssembly)!);

@@ -16316,5 +16316,325 @@
     "label": "SFX_1073_Skill_Hit",
     "wwiseId": 1182914436,
     "relOgg": "ogg/ROLE_COMMON/532367473.ogg"
+  },
+  {
+    "id": 2009,
+    "name": "Build_30005_Show",
+    "category": "Card",
+    "label": "Build_30005_Show",
+    "wwiseId": 331998500,
+    "relOgg": null
+  },
+  {
+    "id": 2010,
+    "name": "Build_30005_Trigger",
+    "category": "Card",
+    "label": "Build_30005_Trigger",
+    "wwiseId": -1254702303,
+    "relOgg": null
+  },
+  {
+    "id": 2011,
+    "name": "Build_30006_Show",
+    "category": "Card",
+    "label": "Build_30006_Show",
+    "wwiseId": -1728361515,
+    "relOgg": null
+  },
+  {
+    "id": 2012,
+    "name": "Build_30006_Trigger",
+    "category": "Card",
+    "label": "Build_30006_Trigger",
+    "wwiseId": 865204606,
+    "relOgg": null
+  },
+  {
+    "id": 2013,
+    "name": "Build_30000_Attack",
+    "category": "Card",
+    "label": "Build_30000_Attack",
+    "wwiseId": -1976024036,
+    "relOgg": null
+  },
+  {
+    "id": 2014,
+    "name": "Build_30000_Trigger",
+    "category": "Card",
+    "label": "Build_30000_Trigger",
+    "wwiseId": -2146199572,
+    "relOgg": null
+  },
+  {
+    "id": 1040508,
+    "name": "SFX_104_03_fight_01",
+    "category": "Misc",
+    "label": "SFX_104_03_fight_01",
+    "wwiseId": -149066995,
+    "relOgg": null
+  },
+  {
+    "id": 1040509,
+    "name": "SFX_104_03_fight_02",
+    "category": "Misc",
+    "label": "SFX_104_03_fight_02",
+    "wwiseId": -149066994,
+    "relOgg": null
+  },
+  {
+    "id": 1040510,
+    "name": "SFX_104_03_fight_03",
+    "category": "Misc",
+    "label": "SFX_104_03_fight_03",
+    "wwiseId": -149066993,
+    "relOgg": null
+  },
+  {
+    "id": 1040511,
+    "name": "Voice_104_fight_atk_03",
+    "category": "Voice",
+    "label": "[小町 · 常规默认] 战斗攻击 3",
+    "wwiseId": 1469350447,
+    "relOgg": null,
+    "characterId": 104,
+    "characterName": "小町",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "fight_atk_03",
+    "slotName": "战斗攻击 3"
+  },
+  {
+    "id": 1150804,
+    "name": "Voice_115_bonus_130",
+    "category": "Voice",
+    "label": "[美咲 · 常规默认] 与 苍鲤 互动彩蛋",
+    "wwiseId": 1639261774,
+    "relOgg": null,
+    "characterId": 115,
+    "characterName": "美咲",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "bonus_130",
+    "slotName": "与 苍鲤 互动彩蛋"
+  },
+  {
+    "id": 1230508,
+    "name": "SFX_123_03_Fight_01",
+    "category": "Misc",
+    "label": "SFX_123_03_Fight_01",
+    "wwiseId": -1769171856,
+    "relOgg": null
+  },
+  {
+    "id": 1230509,
+    "name": "SFX_123_03_Fight_02",
+    "category": "Misc",
+    "label": "SFX_123_03_Fight_02",
+    "wwiseId": -1769171853,
+    "relOgg": null
+  },
+  {
+    "id": 1230510,
+    "name": "SFX_123_03_Fight_03",
+    "category": "Misc",
+    "label": "SFX_123_03_Fight_03",
+    "wwiseId": -1769171854,
+    "relOgg": null
+  },
+  {
+    "id": 1230511,
+    "name": "Voice_123_fight_atk_04",
+    "category": "Voice",
+    "label": "[姬梦朝 · 常规默认] 战斗攻击 4",
+    "wwiseId": 1023261995,
+    "relOgg": null,
+    "characterId": 123,
+    "characterName": "姬梦朝",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "fight_atk_04",
+    "slotName": "战斗攻击 4"
+  },
+  {
+    "id": 1240506,
+    "name": "SFX_124_03_fight_01",
+    "category": "Misc",
+    "label": "SFX_124_03_fight_01",
+    "wwiseId": -296282097,
+    "relOgg": null
+  },
+  {
+    "id": 1240507,
+    "name": "SFX_124_03_fight_02",
+    "category": "Misc",
+    "label": "SFX_124_03_fight_02",
+    "wwiseId": -296282100,
+    "relOgg": null
+  },
+  {
+    "id": 1240508,
+    "name": "SFX_124_03_fight_03",
+    "category": "Misc",
+    "label": "SFX_124_03_fight_03",
+    "wwiseId": -296282099,
+    "relOgg": null
+  },
+  {
+    "id": 1240509,
+    "name": "SFX_124_03_fight_04",
+    "category": "Misc",
+    "label": "SFX_124_03_fight_04",
+    "wwiseId": -296282102,
+    "relOgg": null
+  },
+  {
+    "id": 1240510,
+    "name": "Voice_124_03_fight_atk_01",
+    "category": "Voice",
+    "label": "[照 · 皮肤03] 战斗攻击 1",
+    "wwiseId": -206218487,
+    "relOgg": null,
+    "characterId": 124,
+    "characterName": "照",
+    "skinId": "03",
+    "skinName": "皮肤03",
+    "slot": "fight_atk_01",
+    "slotName": "战斗攻击 1"
+  },
+  {
+    "id": 10260803,
+    "name": "Voice_1026_bonus_130",
+    "category": "Voice",
+    "label": "[天川真梦梓 · 常规默认] 与 苍鲤 互动彩蛋",
+    "wwiseId": -165596638,
+    "relOgg": null,
+    "characterId": 1026,
+    "characterName": "天川真梦梓",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "bonus_130",
+    "slotName": "与 苍鲤 互动彩蛋"
+  },
+  {
+    "id": 10270501,
+    "name": "Voice_1027_fight_atk_01",
+    "category": "Voice",
+    "label": "[天川苍鲤 · 常规默认] 战斗攻击 1",
+    "wwiseId": -643158840,
+    "relOgg": null,
+    "characterId": 1027,
+    "characterName": "天川苍鲤",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "fight_atk_01",
+    "slotName": "战斗攻击 1"
+  },
+  {
+    "id": 10270502,
+    "name": "Voice_1027_fight_atk_02",
+    "category": "Voice",
+    "label": "[天川苍鲤 · 常规默认] 战斗攻击 2",
+    "wwiseId": -643158837,
+    "relOgg": null,
+    "characterId": 1027,
+    "characterName": "天川苍鲤",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "fight_atk_02",
+    "slotName": "战斗攻击 2"
+  },
+  {
+    "id": 10270503,
+    "name": "Voice_1027_fight_atk_03",
+    "category": "Voice",
+    "label": "[天川苍鲤 · 常规默认] 战斗攻击 3",
+    "wwiseId": -643158838,
+    "relOgg": null,
+    "characterId": 1027,
+    "characterName": "天川苍鲤",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "fight_atk_03",
+    "slotName": "战斗攻击 3"
+  },
+  {
+    "id": 10270504,
+    "name": "SFX_130_Fight_01",
+    "category": "Misc",
+    "label": "SFX_130_Fight_01",
+    "wwiseId": -204823774,
+    "relOgg": null
+  },
+  {
+    "id": 10270505,
+    "name": "SFX_130_Fight_02",
+    "category": "Misc",
+    "label": "SFX_130_Fight_02",
+    "wwiseId": -204823775,
+    "relOgg": null
+  },
+  {
+    "id": 10270506,
+    "name": "SFX_130_max_Fight_01",
+    "category": "Misc",
+    "label": "SFX_130_max_Fight_01",
+    "wwiseId": -1124107213,
+    "relOgg": null
+  },
+  {
+    "id": 10270507,
+    "name": "Voice_1027_fight_atk_04",
+    "category": "Voice",
+    "label": "[天川苍鲤 · 常规默认] 战斗攻击 4",
+    "wwiseId": -643158835,
+    "relOgg": null,
+    "characterId": 1027,
+    "characterName": "天川苍鲤",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "fight_atk_04",
+    "slotName": "战斗攻击 4"
+  },
+  {
+    "id": 10270801,
+    "name": "Voice_1027_bonus_115",
+    "category": "Voice",
+    "label": "[天川苍鲤 · 常规默认] 与 美咲 互动彩蛋",
+    "wwiseId": 2058087848,
+    "relOgg": null,
+    "characterId": 1027,
+    "characterName": "天川苍鲤",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "bonus_115",
+    "slotName": "与 美咲 互动彩蛋"
+  },
+  {
+    "id": 10270802,
+    "name": "Voice_1027_bonus_124",
+    "category": "Voice",
+    "label": "[天川苍鲤 · 常规默认] 与 照 互动彩蛋",
+    "wwiseId": 2007754960,
+    "relOgg": null,
+    "characterId": 1027,
+    "characterName": "天川苍鲤",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "bonus_124",
+    "slotName": "与 照 互动彩蛋"
+  },
+  {
+    "id": 10270803,
+    "name": "Voice_1027_bonus_126",
+    "category": "Voice",
+    "label": "[天川苍鲤 · 常规默认] 与 真梦梓 互动彩蛋",
+    "wwiseId": 2007754962,
+    "relOgg": null,
+    "characterId": 1027,
+    "characterName": "天川苍鲤",
+    "skinId": "base",
+    "skinName": "常规默认",
+    "slot": "bonus_126",
+    "slotName": "与 真梦梓 互动彩蛋"
   }
 ]
