@@ -79,7 +79,7 @@ public partial class HybridWindow
                 updateRequired,
                 activeSchemeId = _characterSkins.Settings(game).ActiveSchemeId,
                 targets,
-                templateCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow", "feimo", "AstralParty_CN", "com.unity.addressables"),
+                templateCache = CharacterBundleCatalog.DefaultTemplateCacheDirectory(game),
                 heroes = catalog.CharacterIds.Select(id => new { id, name = catalog.Character(id) }),
                 installed = File.Exists(Path.Combine(game, "AstralParty_ModLoader", "mods", "CharacterSkinMod", "CharacterSkinMod.dll")),
                 imageSlots = CharacterSkinRules.ImageSlots,

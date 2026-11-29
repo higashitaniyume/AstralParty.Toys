@@ -10,11 +10,45 @@ internal sealed class CharacterBundleCatalog
     readonly int[][] entries;
     readonly Dictionary<string,List<string>> files=new(StringComparer.OrdinalIgnoreCase);
     public string CatalogPath {get;}
+
+    /// <summary>定位当前游戏目录下的 <c>com.unity.addressables</c> 缓存目录（优先 <c>*_Data\com.unity.addressables</c>）。</summary>
+    public static string DefaultTemplateCacheDirectory(string game)
+    {
+        if (string.IsNullOrWhiteSpace(game)) return "";
+        string fullGame = Path.GetFullPath(game.Trim());
+        string? dataDir = AccountProfileService.FindDataDirectory(fullGame);
+        if (dataDir is null && Directory.Exists(fullGame))
+        {
+            dataDir = Directory.EnumerateDirectories(fullGame, "*_Data", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        }
+        if (!string.IsNullOrEmpty(dataDir))
+        {
+            string dataAa = Path.Combine(dataDir, "com.unity.addressables");
+            if (Directory.Exists(dataAa)) return dataAa;
+        }
+        string rootAa = Path.Combine(fullGame, "com.unity.addressables");
+        if (Directory.Exists(rootAa)) return rootAa;
+        return !string.IsNullOrEmpty(dataDir)
+            ? Path.Combine(dataDir, "com.unity.addressables")
+            : rootAa;
+    }
+
     public CharacterBundleCatalog(string game,string cache,CancellationToken cancellationToken=default)
     {
-        // Unity 2022 also ships preloaded Addressables under *_Data/com.unity.addressables.
-        // Index both install layouts as well as the downloaded cache.
-        var roots=Directory.GetDirectories(game,"*_Data").SelectMany(x=>new[]{Path.Combine(x,"StreamingAssets","aa"),Path.Combine(x,"com.unity.addressables")}).Append(cache).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        // Unity 2022 also ships preloaded Addressables under *_Data/com.unity.addressables,
+        // while catalog_*.json may remain under %USERPROFILE%\AppData\LocalLow\<company>\<product>\com.unity.addressables.
+        var dataRoots=Directory.Exists(game)
+            ? Directory.GetDirectories(game,"*_Data").SelectMany(x=>new[]{Path.Combine(x,"StreamingAssets","aa"),Path.Combine(x,"com.unity.addressables")})
+            : Array.Empty<string>();
+        var rootCandidates=dataRoots.ToList();
+        if(!string.IsNullOrWhiteSpace(game)) rootCandidates.Add(Path.Combine(game,"com.unity.addressables"));
+        if(!string.IsNullOrWhiteSpace(cache)) rootCandidates.Add(cache);
+        if(Directory.Exists(game)&&AccountProfileService.TryReadAppInfo(game,out var company,out var product))
+        {
+            var low=AccountProfileService.LocalLowRoot();
+            if(!string.IsNullOrWhiteSpace(low)) rootCandidates.Add(Path.Combine(low,company,product,"com.unity.addressables"));
+        }
+        var roots=rootCandidates.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         CatalogPath=roots.SelectMany(x=>Directory.EnumerateFiles(x,"catalog*.json",SearchOption.AllDirectories)).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()??throw new InvalidOperationException("未找到 Addressables JSON catalog，请先启动游戏完成资源更新");
         document=JsonDocument.Parse(File.ReadAllText(CatalogPath));var d=document.RootElement;
         var kd=Convert.FromBase64String(d.GetProperty("m_KeyDataString").GetString()!);var bd=Convert.FromBase64String(d.GetProperty("m_BucketDataString").GetString()!);var ed=Convert.FromBase64String(d.GetProperty("m_EntryDataString").GetString()!);

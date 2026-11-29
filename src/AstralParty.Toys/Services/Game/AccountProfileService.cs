@@ -134,7 +134,7 @@ public sealed class AccountProfileService
         }
     }
 
-    private static string? FindDataDirectory(string gameDirectory)
+    internal static string? FindDataDirectory(string gameDirectory)
     {
         try
         {

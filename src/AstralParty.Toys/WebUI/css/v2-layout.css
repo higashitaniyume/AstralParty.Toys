@@ -194,7 +194,7 @@ body.v2-maximized .v2-win .restore { display: block; }
 .v2-row .v.mono { font-family: var(--v2-mono); font-size: 13px; }
 .v2-row.link { cursor: pointer; }
 .v2-row.link:hover { background: var(--v2-hover); }
-.v2-row .chev { color: var(--gp-text-muted); width: 18px; height: 18px; }
+.chev, .v2-row .chev { color: var(--gp-text-muted); width: 18px; height: 18px; flex: none; }
 .v2-muted { color: var(--gp-text-muted); }
 
 .v2-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: rgba(163, 230, 53, .12); color: var(--gp-green); }

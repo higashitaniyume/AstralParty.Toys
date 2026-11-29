@@ -173,6 +173,13 @@
   background: var(--v2-row-hover);
 }
 
+.v2c-pkg-card .chev {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--gp-text-muted);
+}
+
 .v2c-pkg-card .v2c-rule-thumb {
   width: 44px;
   height: 44px;

@@ -31,6 +31,7 @@ public sealed class CharacterSkinWorkbenchWebUiTests
         Assert.Contains("@container v2c-text", css);
         Assert.Contains("@container v2c-layout", css);
         Assert.Contains(".v2c-slot-media img", css);
+        Assert.Contains(".v2c-pkg-card .chev", css);
         Assert.Contains("position: absolute;", css);
         Assert.Contains("object-fit: contain;", css);
     }

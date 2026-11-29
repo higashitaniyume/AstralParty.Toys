@@ -28,6 +28,25 @@ public sealed class CharacterBundleCatalogTests
         Assert.Equal(new[] { bundle }, catalog.Resolve(new[] { "TestCharacter" }));
     }
 
+    [Fact]
+    public void DefaultTemplateCacheDirectory_PrefersGameDataAddressablesFolder()
+    {
+        using var sandbox = new TestSandbox("character-template-cache");
+        string game = Path.Combine(sandbox.Root, "game");
+        string dataDir = Path.Combine(game, "AstralParty_CN_Data");
+        string expectedDataAa = Path.Combine(dataDir, "com.unity.addressables");
+        Directory.CreateDirectory(expectedDataAa);
+        File.WriteAllText(Path.Combine(game, "AstralParty_CN.exe"), "");
+        File.WriteAllText(Path.Combine(dataDir, "app.info"), "feimo\nAstralParty_CN\n");
+
+        Assert.Equal(expectedDataAa, CharacterBundleCatalog.DefaultTemplateCacheDirectory(game));
+
+        string rootOnlyGame = Path.Combine(sandbox.Root, "game-root-only");
+        string rootAa = Path.Combine(rootOnlyGame, "com.unity.addressables");
+        Directory.CreateDirectory(rootAa);
+        Assert.Equal(rootAa, CharacterBundleCatalog.DefaultTemplateCacheDirectory(rootOnlyGame));
+    }
+
     private static void WriteCatalog(string path, string key, string hash)
     {
         using var keyData = new MemoryStream();

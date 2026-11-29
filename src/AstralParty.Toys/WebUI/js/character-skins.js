@@ -48,7 +48,10 @@
     render(payload) {
       // Preserve manifest dictionary keys (Idle, Character, etc.). Only normalize DTO envelope fields.
       this.data={...payload,profiles:(payload.profiles||[]).map(p=>({id:field(p,'id'),manifest:field(p,'manifest'),active:field(p,'active'),error:field(p,'error')}))};
-      if(!$('characterTemplateCache').value)$('characterTemplateCache').value=payload.templateCache||'';
+      const nextDefault=payload.templateCache||'';
+      const cacheInput=$('characterTemplateCache');
+      if(cacheInput&&(!cacheInput.value||cacheInput.value===this.defaultTemplateCache))cacheInput.value=nextDefault;
+      this.defaultTemplateCache=nextDefault;
       $('characterStatus').textContent=payload.installed?'角色皮肤模组已安装':'尚未安装角色皮肤模组';
       $('characterInstall').disabled=false;
       $('characterInstall').textContent=payload.installed?'更新角色皮肤模组':'安装角色皮肤模组';
