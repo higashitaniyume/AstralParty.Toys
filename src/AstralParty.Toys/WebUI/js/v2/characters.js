@@ -1,16 +1,30 @@
-// v2-characters.js — 新界面：自定义 → 角色
+// v2-characters.js — 新界面：自定义 → 角色（全宽工作台）
 // 两层：方案（哪个人物用哪套皮肤，CharacterSchemesModule）和人物皮肤包（图片 / 动画 / 文案 / 布局，CharacterSkinsModule）。
-// 重做：方案列表、方案页、添加 / 编辑人物的三步向导、皮肤包编辑器。
-// 沿用原版：新建皮肤包的表单（可从游戏复制模板）、图片裁切窗口。
 // 注意：清单（manifest）的键名可能是大写开头（Images / images），读写都走 field()，保存时整份按原样送回。
 (function () {
-  const C = { scheme: null, pkg: null, pkgTab: 'images', action: 'Idle', frame: 0, timer: null, wiz: null, pendingScheme: null };
+  const C = {
+    scheme: null,
+    pkg: null,
+    pkgTab: 'images',
+    slot: null,
+    imgFilter: 'all',
+    sfwOpen: false,
+    backdrop: 'check',
+    pixelAnim: false,
+    action: 'Idle',
+    frame: 0,
+    timer: null,
+    wiz: null,
+    pendingScheme: null,
+  };
+
   const U = () => window.V2UI;
   const I = () => window.V2UI.ICON;
   const VS = () => window.V2Skins;
   const CSM = () => window.CharacterSchemesModule;
   const CSK = () => window.CharacterSkinsModule;
   const field = (o, k) => o?.[k] ?? o?.[k[0].toUpperCase() + k.slice(1)];
+
   // 取对象里的子对象；没有就按清单现有的大小写风格建一个挂上去（否则改了也存不回去）
   function ensure(o, k) {
     const cur = field(o, k);
@@ -33,6 +47,115 @@
   const peopleCount = p => new Set(rulesOf(p).map(r => field(r, 'heroId'))).size;
   const imageUrl = (pkgId, path) => 'https://characters.aspatoys.hiynet.localhost/' + encodeURIComponent(pkgId) + '/' + String(path).split(/[\\/]/).map(encodeURIComponent).join('/');
   const sendPkg = (type, extra = {}) => { if (CSK()) CSK().selected = C.pkg; post({ type, id: C.pkg, ...extra }); };
+  const slotSizeOf = (pkgId, slot) => data()?.slotSizes?.[pkgId]?.[slot] || null;
+
+  function pkgThumbPath(p) {
+    const m = field(p, 'manifest') || {};
+    const images = field(m, 'images') || {};
+    const prefer = ['ProfilePhoto', 'RolePhoto', 'Character', 'CharacterReady', 'LandIcon'];
+    for (const k of prefer) if (images[k]) return images[k];
+    const firstImg = Object.values(images).find(Boolean);
+    if (firstImg) return firstImg;
+    const anims = field(m, 'animations') || {};
+    const idleFrames = field(anims.Idle, 'frames');
+    if (idleFrames?.length) return idleFrames[0];
+    for (const a of Object.values(anims)) {
+      const f = field(a, 'frames');
+      if (f?.length) return f[0];
+    }
+    return '';
+  }
+
+  /* ---------- 槽位与动作字典 ---------- */
+  const LABELS = {
+    Character: '完整立绘',
+    SfwCharacter: 'SFW 立绘',
+    ProfilePhoto: '角色头像',
+    CharacterMap: '倒计时 / 地图像素头像',
+    InGameCharacter: 'HUD 角色图',
+    InGameCharacterSFW: 'SFW HUD',
+    RolePhoto: '角色缩略图',
+    SfwRolePhoto: 'SFW 缩略图',
+    CharacterReady: '准备界面',
+    SfwCharacterReady: 'SFW 准备图',
+    CharacterThin: '窄幅角色图',
+    SfwCharacterThin: 'SFW 窄幅图',
+    LandIcon: '地块标志',
+    Bust0: '战斗半身图 1',
+    Bust1: '战斗半身图 2',
+    SfwBust0: 'SFW 半身图 1',
+    SfwBust1: 'SFW 半身图 2',
+    Name: '角色名字',
+    Nick: '称号',
+    Biography: '角色简介',
+    Lines: '台词',
+    SkinLong: '皮肤故事',
+    SkinShort: '皮肤短描述',
+  };
+
+  const SLOT_DESC = {
+    Character: '图鉴、主界面与结算等场景展示的全身立绘。',
+    SfwCharacter: '开启 SFW（和谐模式）时替代完整立绘使用。',
+    ProfilePhoto: '选人与玩家信息栏使用的正方形头像。',
+    CharacterMap: '地图行动条与倒计时提示使用的像素小头像。',
+    InGameCharacter: '对局内左下角 / 阵营 HUD 展示的角色立绘。',
+    InGameCharacterSFW: '开启 SFW 时替代 HUD 角色图使用。',
+    RolePhoto: '选人列表与卡片槽位使用的竖向缩略图。',
+    SfwRolePhoto: '开启 SFW 时替代角色缩略图使用。',
+    CharacterReady: '准备大厅与匹配确认界面展示的竖幅角色图。',
+    SfwCharacterReady: '开启 SFW 时替代准备界面图使用。',
+    CharacterThin: '房间右侧或紧凑列表使用的窄幅竖条图。',
+    SfwCharacterThin: '开启 SFW 时替代窄幅角色图使用。',
+    LandIcon: '角色专属地块或地图标记使用的圆形/方形徽章。',
+    Bust0: '战斗对拍与技能特写使用的半身图 1。',
+    Bust1: '战斗受击或第二阶段特写使用的半身图 2。',
+    SfwBust0: '开启 SFW 时替代战斗半身图 1 使用。',
+    SfwBust1: '开启 SFW 时替代战斗半身图 2 使用。',
+  };
+
+  function slotLabel(slot) {
+    if (LABELS[slot]) return LABELS[slot];
+    const a = slot.startsWith('asset:') ? slot.slice(6) : slot;
+    if (a.startsWith('UT_AccountBackground_')) return '账号背景';
+    if (a.startsWith('UT_Item_AccountBackground_')) return '背景物品图标';
+    if (a.startsWith('UT_Item_StandingPainting_')) return '立绘物品图标';
+    if (a.startsWith('UT_Hero_LevelUp_')) return '升级立绘';
+    if (a.startsWith('UT_Hero_Story_')) return '剧情立绘';
+    return a;
+  }
+
+  function slotDesc(slot) {
+    if (SLOT_DESC[slot]) return SLOT_DESC[slot];
+    if (slot.startsWith('asset:')) {
+      const a = slot.slice(6);
+      if (a.startsWith('UT_Hero_LevelUp_')) return '来自清单扩展映射（asset:），用于角色升级 / 突破展示。';
+      return '来自清单自定义资源映射（asset:），需通过完整清单 JSON 维护。';
+    }
+    return '角色皮肤图片槽位，留空则沿用游戏原版素材。';
+  }
+
+  const ACTIONS = [
+    ['Idle', '待机'],
+    ['Walk', '正面行走'],
+    ['Walk-back', '背面行走'],
+    ['Show', '登场展示'],
+    ['Talent', '技能释放'],
+    ['Hit', '受击'],
+    ['Hit-01', '受击 1'],
+    ['Hit-02', '受击 2'],
+    ['Cheer', '欢呼'],
+    ['Cry', '哭泣'],
+    ['Die', '倒下'],
+    ['Eat', '进食'],
+    ['Hospitalized', '住院'],
+    ['Vomit', '呕吐'],
+    ['Lose', '失败'],
+    ['Electricshock', '触电'],
+  ];
+
+  const stopAnim = () => { clearTimeout(C.timer); C.timer = null; };
+  const backdropBtns = () => [['check', '棋盘'], ['dark', '深底'], ['light', '浅底']]
+    .map(([k, l]) => `<button type="button" class="${C.backdrop === k ? 'on' : ''}" data-v2c-backdrop="${k}">${l}</button>`).join('');
 
   /* ---------- 方案列表 ---------- */
   function listHtml() {
@@ -40,6 +163,7 @@
     const head = VS().frameHead(`<button class="v2-btn ${d && (!d.installed || d.updateRequired) ? 'line' : 'primary'}" data-v2c="addMenu" data-v2menu>${I().plus}新建方案${I().down}</button>`);
     if (!d) return head + '<div class="v2-card v2-empty">正在读取角色皮肤…</div>';
     const rt = d.runtimeStatus;
+    const pkgs = packages();
     return head + `
       ${!d.installed || d.updateRequired ? `<div class="v2-card"><div class="v2-hero" style="padding:14px 18px"><div class="v2-hero-text">
           <div class="v2-hero-title" style="font-size:15px">角色皮肤模组 <span class="v2-badge ${d.installed ? 'warn' : 'off'}">${d.installed ? '需要更新' : '未安装'}</span></div>
@@ -53,10 +177,20 @@
           <div class="info"><b title="${esc(field(s, 'name') || '未命名方案')}">${esc(field(s, 'name') || '未命名方案')}</b><small>${err ? '<span style="color:var(--gp-gold)">需要修复</span>' : `${peopleCount(p)} 个人物`}</small></div></button>`;
       }).join('') || '<div class="v2-card v2-empty" style="grid-column:1/-1">还没有方案。新建一个，把喜欢的人物皮肤放进去，之后可以一键切换整套搭配。</div>'}</div>
       <p class="v2-muted" style="margin-top:12px">同一时间只能启用一个角色方案</p>
-      <details class="v2-card" style="margin-top:14px"><summary><div class="t"><b>人物皮肤包</b><small>${packages().length} 个 · 导入、打开目录</small></div>${I().down}</summary>
+      <details class="v2-card" style="margin-top:14px"><summary><div class="t"><b>人物皮肤包</b><small>${pkgs.length} 个 · 导入、直接编辑素材、打开目录</small></div>${I().down}</summary>
+        ${pkgs.length ? `<div class="v2c-pkg-grid">${pkgs.map(p => {
+          const id = field(p, 'id'), m = field(p, 'manifest') || {}, err = field(p, 'error');
+          const thumb = !err ? pkgThumbPath(p) : '';
+          const imgCount = Object.keys(field(m, 'images') || {}).length;
+          const animCount = Object.keys(field(m, 'animations') || {}).length;
+          return `<button type="button" class="v2c-pkg-card" data-v2c-pkg="${esc(id)}">
+            <div class="v2c-rule-thumb">${thumb ? `<img src="${esc(imageUrl(id, thumb))}" alt="" loading="lazy">` : esc(pkgName(p).slice(0, 1))}</div>
+            <div class="v2c-pkg-card-info">
+              <b title="${esc(pkgName(p))}">${esc(pkgName(p))}</b>
+              <small>${err ? `<span style="color:var(--gp-gold)">${esc(err)}</span>` : `${esc(heroName(field(m, 'heroId')))} · ${imgCount} 图 / ${animCount} 动作`}</small>
+            </div>${I().right}</button>`;
+        }).join('')}</div>` : ''}
         <div class="v2-adv">
-          ${packages().map(p => `<div class="v2-row link" data-v2c-pkg="${esc(field(p, 'id'))}"><span class="n">${esc(pkgName(p))}</span>
-            <span class="d">${field(p, 'error') ? `<span style="color:var(--gp-gold)">${esc(field(p, 'error'))}</span>` : esc(heroName(field(field(p, 'manifest'), 'heroId')))}</span>${I().right}</div>`).join('')}
           <div class="v2-row"><span class="n">导入皮肤包</span><span class="d">ZIP 或旧式皮肤包</span><button class="v2-btn line" data-v2c="pkgImportMenu" data-v2menu>导入…</button></div>
           <div class="v2-row"><span class="n">打开目录</span><span class="d">方案 / 皮肤包存放的位置</span><button class="v2-btn line" data-v2c="folderMenu" data-v2menu>选择…</button></div>
           ${d.installed && !d.updateRequired ? '<div class="v2-row"><span class="n">重装角色皮肤模组</span><span class="d">把游戏里的角色皮肤模组装回程序附带的版本</span><button class="v2-btn line" data-v2c="install">重装</button></div>' : ''}
@@ -69,8 +203,8 @@
     if (!p) { C.scheme = null; return listHtml(); }
     const s = field(p, 'scheme'), on = !!field(p, 'active'), err = field(p, 'error');
     const meta = [`${peopleCount(p)} 个人物`, field(s, 'author') && '作者 ' + field(s, 'author'), field(s, 'description')].filter(Boolean).map(esc).join(' · ');
-    // 面包屑要用本文件的 data-v2c（VS().crumb 生成的是卡牌分区的 data-v2s，点了没反应）
     const crumb = `<div class="v2-crumb"><button data-v2c="v2cBack">自定义</button>${I().right}<span class="cur">${esc(field(s, 'name') || '未命名方案')}</span></div>`;
+    const rules = rulesOf(p);
     return `<div class="v2-head">${crumb}<span class="v2-top-spacer"></span>
         ${on ? '<span class="v2-badge pink">已启用 · 重启游戏生效</span><button class="v2-btn line" data-v2c="toggleActive">停用</button>'
           : `<button class="v2-btn primary" data-v2c="toggleActive" ${err ? 'disabled' : ''}>${I().check}应用此方案</button>`}
@@ -79,18 +213,31 @@
       ${err ? `<div class="v2-notice">${I().info}<span style="flex:1">${esc(err)}</span><button class="v2-btn line" data-v2c="openSchemeFolder">打开目录修复</button></div>` : `
       <div class="v2-card">
         <div class="v2-card-title"><span>方案中的人物</span><button class="v2-btn ghost" data-v2c="addHero">${I().plus}添加人物</button></div>
-        ${rulesOf(p).map(r => {
+        ${rules.length ? `<div class="v2c-rule-grid">${rules.map(r => {
           const hero = field(r, 'heroId'), off = field(r, 'officialSourceSkinItemId'), cp = field(r, 'customPackageId'), tgt = field(r, 'targetSkinItemId');
           const pk = cp && pkgOf(cp);
+          const thumb = pk && !field(pk, 'error') ? pkgThumbPath(pk) : '';
           const source = cp ? (off ? '自定义 + 官方基础' : '自定义皮肤') : '官方皮肤';
           const summary = cp ? `${pk ? pkgName(pk) : '找不到皮肤包'}${off ? ' + ' + skinName(hero, off) : ''}` : skinName(hero, off);
-          return `<div class="v2-row link" ${cp ? `data-v2c-pkg="${esc(cp)}"` : `data-v2c-rule="${esc(field(r, 'id'))}"`}>
-            <span class="k" style="color:var(--v2-text);font-weight:500">${esc(heroName(hero))}</span>
-            <span class="v" style="white-space:normal">${esc(summary)} <span class="v2-tag">${source}</span><br>
-              <span class="v2-muted">${tgt ? '只替换「' + esc(skinName(hero, tgt)) + '」' : '替换这个人物的全部原皮肤'}</span></span>
-            ${cp ? `<button class="v2-icon-btn" data-v2c-rule="${esc(field(r, 'id'))}" title="来源与替换范围">${I().sliders}</button><span class="v2-muted">编辑</span>` : ''}
-            ${I().right}</div>`;
-        }).join('') || '<div class="v2-empty">还没有人物。点「添加人物」开始搭配：可以用官方皮肤、已有的皮肤包，或者自己做一个。</div>'}
+          const hName = heroName(hero);
+          return `<article class="v2c-rule-card">
+            <div class="v2c-rule-head">
+              <div class="v2c-rule-thumb">${thumb ? `<img src="${esc(imageUrl(cp, thumb))}" alt="" loading="lazy">` : esc(hName.slice(0, 1))}</div>
+              <div class="v2c-rule-title">
+                <div class="v2c-rule-title-row"><b>${esc(hName)}</b><span class="v2-tag">${source}</span></div>
+              </div>
+            </div>
+            <div class="v2c-rule-body">
+              <div class="v2c-rule-source">${esc(summary)}</div>
+              <div class="v2c-rule-target">${tgt ? '只替换「' + esc(skinName(hero, tgt)) + '」' : '替换这个人物的全部原皮肤'}</div>
+            </div>
+            <footer class="v2c-rule-actions">
+              ${cp ? `<button type="button" class="v2-btn line" data-v2c-pkg="${esc(cp)}">编辑素材</button>` : ''}
+              <button type="button" class="v2-btn ghost" data-v2c-rule="${esc(field(r, 'id'))}">${I().sliders}修改规则</button>
+            </footer>
+          </article>`;
+        }).join('')}</div>`
+        : '<div class="v2-empty">还没有人物。点「添加人物」开始搭配：可以用官方皮肤、已有的皮肤包，或者自己做一个。</div>'}
       </div>`}`;
   }
 
@@ -162,17 +309,14 @@
       W.error = '这个人物的同一款原皮肤已经配置过了，请编辑原来那一条。'; return drawWizard();
     }
     if (W.mode === 'create') {
-      // 新建皮肤包走原版表单：先把原版绑定表单的字段填好，再调用它的 createPackageFromBinding
       U().closeModal();
       csm.bindingSchemeId = C.scheme; csm.editing = null;
-      // 人物下拉框的选项原本由原版 openBinding 填，新界面不走那里，要先填好，否则赋值无效、人物变成 0
       $('characterBindingHero').innerHTML = heroes().map(h => `<option value="${h.id}">${esc(h.name)}</option>`).join('');
       $('characterBindingHero').value = String(W.heroId); csm.bindingOptions();
       $('characterBindingTarget').value = String(W.target);
       $('characterBindingOfficial').value = String(W.official || 0);
       $('characterBindingPackage').value = '';
       csm.createPackageFromBinding();
-      // createPackageFromBinding 里的 form.reset() 会清空缓存路径；留空时导出找不到游戏后来下载的皮肤资源
       if (!$('characterTemplateCache').value) $('characterTemplateCache').value = data()?.templateCache || '';
       C.wiz = null; return;
     }
@@ -180,7 +324,7 @@
       OfficialSourceSkinItemId: W.mode === 'official' ? W.official : (W.official || 0), CustomPackageId: W.mode === 'official' ? '' : W.pkg };
     copy.Rules = copy.Rules.filter(r => r.Id !== rule.Id).concat(rule);
     C.wiz.saving = true;
-    post({ type: 'characterSchemesSave', id: C.scheme, scheme: copy });   // 结果由 saved() 回来
+    post({ type: 'characterSchemesSave', id: C.scheme, scheme: copy });
   }
 
   const wizActs = {
@@ -211,85 +355,378 @@
   };
 
   /* ---------- 皮肤包编辑器 ---------- */
-  const LABELS = { Character: '完整立绘', SfwCharacter: 'SFW 立绘', ProfilePhoto: '角色头像', CharacterMap: '倒计时 / 地图像素头像', InGameCharacter: 'HUD 角色图',
-    InGameCharacterSFW: 'SFW HUD', RolePhoto: '角色缩略图', SfwRolePhoto: 'SFW 缩略图', CharacterReady: '准备界面', SfwCharacterReady: 'SFW 准备图',
-    CharacterThin: '窄幅角色图', SfwCharacterThin: 'SFW 窄幅图', LandIcon: '地块标志', Bust0: '战斗半身图 1', Bust1: '战斗半身图 2', SfwBust0: 'SFW 半身图 1',
-    SfwBust1: 'SFW 半身图 2', Name: '角色名字', Nick: '称号', Biography: '角色简介', Lines: '台词', SkinLong: '皮肤故事', SkinShort: '皮肤短描述' };
-  function slotLabel(slot) {
-    if (LABELS[slot]) return LABELS[slot];
-    const a = slot.startsWith('asset:') ? slot.slice(6) : slot;
-    if (a.startsWith('UT_AccountBackground_')) return '账号背景';
-    if (a.startsWith('UT_Item_AccountBackground_')) return '背景物品图标';
-    if (a.startsWith('UT_Item_StandingPainting_')) return '立绘物品图标';
-    return a;
+  function inspectorHtml(pkgId, m, slot) {
+    const images = field(m, 'images') || {};
+    if (!slot) {
+      return '<div class="v2-empty">点选左侧任意图片槽位查看高清预览与参数</div>';
+    }
+    const label = slotLabel(slot);
+    const relPath = images[slot] || '';
+    const sz = slotSizeOf(pkgId, slot);
+    const isAsset = slot.startsWith('asset:');
+    const isPixel = slot === 'CharacterMap';
+    const dimText = sz ? `${sz.width} × ${sz.height} px（${sz.verified ? '原版尺寸' : '预设'}）` : '未知';
+    return `
+      <div class="v2c-inspector-head">
+        <div>
+          <h3>${esc(label)}</h3>
+          <div class="v2c-inspector-key">${esc(slot)}</div>
+        </div>
+        ${relPath ? '<span class="v2-badge">已自定义</span>' : '<span class="v2-badge off">使用原版</span>'}
+      </div>
+      <div class="v2c-inspector-stage v2c-stage-bg bg-${C.backdrop}">
+        ${relPath
+          ? `<img id="v2cInspectImg" class="${isPixel ? 'is-pixel' : ''}" src="${esc(imageUrl(pkgId, relPath))}" alt="${esc(label)}">`
+          : `<span>未替换，游戏内沿用原版「${esc(label)}」</span>`}
+      </div>
+      <div class="v2c-stage-controls">
+        <span class="v2-muted" style="font-size:12px">预览底色</span>
+        <div class="v2-seg">${backdropBtns()}</div>
+      </div>
+      <dl class="v2c-meta-dl">
+        <dt>推荐尺寸</dt><dd class="mono">${esc(dimText)}</dd>
+        <dt>实图尺寸</dt><dd id="v2cInspectActual" class="mono">${relPath ? '读取中…' : '—'}</dd>
+        <dt>包内路径</dt><dd class="mono">${relPath ? esc(relPath) : '—'}</dd>
+      </dl>
+      <p class="v2c-inspector-desc">${esc(slotDesc(slot))}</p>
+      <div class="v2c-inspector-actions">
+        <button type="button" class="v2-btn primary" data-v2c="slotPick" ${isAsset ? 'disabled title="扩展 asset: 槽位请在「布局 → 完整清单」编辑"' : ''}>${I().upload}${relPath ? '更换图片（裁切）…' : '选择图片（裁切）…'}</button>
+        <button type="button" class="v2-btn line" data-v2c="slotClear" ${relPath ? '' : 'disabled'}>${I().refresh}恢复原版</button>
+      </div>`;
   }
-  const ACTIONS = [['Idle', '待机'], ['Walk', '正面行走'], ['Walk-back', '背面行走'], ['Show', ''], ['Talent', ''], ['Hit', ''], ['Hit-01', ''], ['Hit-02', ''],
-    ['Cheer', ''], ['Cry', ''], ['Die', ''], ['Eat', ''], ['Hospitalized', ''], ['Vomit', ''], ['Lose', ''], ['Electricshock', '']];
-  const stopAnim = () => { clearTimeout(C.timer); C.timer = null; };
+
+  function imagesWorkbenchHtml(p, m) {
+    const images = field(m, 'images') || {};
+    const slots = [...(data()?.imageSlots || []), ...Object.keys(images).filter(s => s.startsWith('asset:'))];
+    const filterFn = s => C.imgFilter === 'all' ? true : C.imgFilter === 'custom' ? !!images[s] : !images[s];
+    const mainAll = slots.filter(s => !/sfw/i.test(s));
+    const sfwAll = slots.filter(s => /sfw/i.test(s));
+    const main = mainAll.filter(filterFn);
+    const sfw = sfwAll.filter(filterFn);
+    const visibleAll = main.concat(sfw);
+    if (!C.slot || !visibleAll.includes(C.slot)) C.slot = visibleAll[0] || slots[0] || null;
+
+    const customCount = slots.filter(s => images[s]).length;
+    const defaultCount = slots.length - customCount;
+
+    const tile = s => {
+      const sz = slotSizeOf(C.pkg, s);
+      const label = slotLabel(s);
+      const set = !!images[s];
+      const selected = C.slot === s;
+      const isPixel = s === 'CharacterMap';
+      return `<button type="button" class="v2c-slot ${set ? 'set' : ''} ${selected ? 'is-selected' : ''}" data-v2c-slot="${esc(s)}" aria-pressed="${selected}">
+        <div class="v2c-slot-media">
+          ${set ? `<img class="${isPixel ? 'is-pixel' : ''}" src="${esc(imageUrl(C.pkg, images[s]))}" alt="" loading="lazy"><span class="v2c-slot-badge">已改</span>` : I().plus}
+        </div>
+        <span class="v2c-slot-name" title="${esc(label + ' · ' + s)}">${esc(label)}</span>
+        <span class="v2c-slot-foot">
+          <span class="v2c-slot-status">${set ? '已自定义' : '使用原版'}</span>
+          ${sz ? `<span class="v2c-slot-dim">${sz.width}×${sz.height}</span>` : ''}
+        </span>
+      </button>`;
+    };
+
+    const filterBtn = (k, l, n) => `<button type="button" class="${C.imgFilter === k ? 'on' : ''}" data-v2c-img-filter="${k}">${l} <span class="v2-muted">${n}</span></button>`;
+
+    return `<div class="v2c-images-wb">
+      <div class="v2-toolbar" style="margin-bottom:12px">
+        <div class="v2-seg">${filterBtn('all', '全部', slots.length)}${filterBtn('custom', '已自定义', customCount)}${filterBtn('default', '未修改', defaultCount)}</div>
+        <span class="v2-top-spacer"></span>
+        <span class="v2-muted" style="font-size:12.5px">单击选中预览，双击直接选图替换</span>
+      </div>
+      <div class="v2c-images-split">
+        <div class="v2c-images-main">
+          <div class="v2c-slots">${main.map(tile).join('') || '<div class="v2-card v2-empty" style="grid-column:1/-1">当前筛选下没有常规图片槽位</div>'}</div>
+          ${sfwAll.length ? `<details id="v2cSfwDetails" class="v2-card" ${C.sfwOpen ? 'open' : ''}>
+            <summary><div class="t"><b>SFW 替代图</b><small>${sfwAll.filter(s => images[s]).length} / ${sfwAll.length} 已自定义 · 游戏开启 SFW 时使用</small></div>${I().down}</summary>
+            <div class="v2c-slots" style="padding:0 16px 16px">${sfw.map(tile).join('') || '<div class="v2-empty" style="grid-column:1/-1">当前筛选下没有 SFW 槽位</div>'}</div>
+          </details>` : ''}
+        </div>
+        <aside id="v2cInspector" class="v2-card v2c-inspector" aria-label="图片槽位详情">
+          ${inspectorHtml(C.pkg, m, C.slot)}
+        </aside>
+      </div>
+    </div>`;
+  }
+
+  function animWorkbenchHtml(m) {
+    const anims = field(m, 'animations') || {};
+    const list = ACTIONS.concat(Object.keys(anims).filter(k => !ACTIONS.some(a => a[0] === k)).map(k => [k, '']));
+    const a = anims[C.action], frames = field(a, 'frames') || [];
+    if (C.frame >= frames.length) C.frame = 0;
+    const ms = frames.length ? ((field(a, 'durationsMs') || [])[C.frame] || 1000 / (Number(field(a, 'fps')) || 15)) : 0;
+
+    return `<div class="v2c-anim-wb">
+      <div class="v2c-anim-grid">
+        <div class="v2-card v2c-anim-list" role="listbox" aria-label="角色动作列表">${list.map(([k, zh]) => {
+          const fc = (field(anims[k], 'frames') || []).length;
+          return `<button type="button" class="${C.action === k ? 'on' : ''}" data-v2c-action="${esc(k)}">
+            <span class="v2-dot-s ${fc ? '' : 'off'}"></span>
+            <span class="act-label">${esc(k)}${zh ? ` <span class="v2-muted">${esc(zh)}</span>` : ''}</span>
+            <span class="act-count">${fc ? `${fc} 帧` : '原版'}</span>
+          </button>`;
+        }).join('')}</div>
+        <div class="v2c-anim-main">
+          <div class="v2c-anim-stage v2c-stage-bg bg-${C.backdrop}">
+            <span id="v2cFrameInfo" class="v2c-stage-chip">${frames.length ? `${esc(C.action)} · 第 ${C.frame + 1} / ${frames.length} 帧 · ${Math.round(ms)} ms` : `${esc(C.action)} · 使用原版动作`}</span>
+            ${frames.length
+              ? `<img id="v2cFrame" class="${C.pixelAnim ? 'is-pixel' : ''}" src="${esc(imageUrl(C.pkg, frames[C.frame]))}" alt="${esc(C.action)} 第 ${C.frame + 1} 帧">`
+              : `<div class="v2-empty">「${esc(C.action)}」还没有自定义帧，游戏里沿用原版动作</div>`}
+          </div>
+          <div class="v2-card v2c-anim-bar">
+            <button type="button" class="v2-btn line" data-v2c="animPrev" ${frames.length ? '' : 'disabled'}>上一帧</button>
+            <button type="button" class="v2-btn line" data-v2c="animPlay" ${frames.length ? '' : 'disabled'}>${I().play}<span id="v2cPlayText">${C.timer ? '停止' : '播放'}</span></button>
+            <button type="button" class="v2-btn line" data-v2c="animNext" ${frames.length ? '' : 'disabled'}>下一帧</button>
+            <input id="v2cFrameSeek" class="v2c-seek" type="range" min="0" max="${Math.max(0, frames.length - 1)}" value="${C.frame}" ${frames.length ? '' : 'disabled'} aria-label="跳转动画帧">
+            <span class="v2-muted" style="font-size:12px">FPS</span>
+            <input id="v2cFps" class="v2-num" type="number" min="1" max="120" value="${Number(field(a, 'fps')) || 15}" ${frames.length ? '' : 'disabled'}>
+            <label class="v2-muted" style="display:inline-flex;align-items:center;gap:6px;font-size:12px">循环 <label class="v2-switch"><input type="checkbox" id="v2cLoop" ${field(a, 'loop') !== false ? 'checked' : ''} ${frames.length ? '' : 'disabled'}><span></span></label></label>
+            <div class="v2-seg">${backdropBtns()}</div>
+            <button type="button" class="v2-btn ${C.pixelAnim ? 'primary' : 'line'}" data-v2c="animPixel">像素清晰</button>
+            <button type="button" class="v2-btn ${frames.length ? 'line' : 'primary'}" data-v2c="animImport">${I().upload}导入帧序列…</button>
+            ${frames.length ? `<button type="button" class="v2-btn line" data-v2c="animReplaceFrame">替换当前帧…</button>
+              <button type="button" class="v2-icon-btn" data-v2c="animMenu" data-v2menu title="更多">${I().more}</button>` : ''}
+          </div>
+          ${frames.length ? `<div class="v2-card v2c-frame-grid" role="group" aria-label="动画帧序列">${frames.map((f, i) => `
+            <button type="button" class="v2c-frame ${C.frame === i ? 'on' : ''}" data-v2c-frame="${i}" aria-pressed="${C.frame === i}" title="点击跳转，双击替换第 ${i + 1} 帧">
+              <div class="v2c-frame-box"><img class="${C.pixelAnim ? 'is-pixel' : ''}" src="${esc(imageUrl(C.pkg, f))}" alt="" loading="lazy"></div>
+              <span>第 ${i + 1} 帧</span>
+            </button>`).join('')}</div>` : ''}
+          <p class="v2-muted" style="margin:0;font-size:12.5px">PNG / JPG 帧按文件名排序。点击任意帧跳转预览，双击帧缩略图直接替换；FPS 与循环设置修改后自动保存。</p>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function textWorkbenchHtml(m) {
+    const texts = field(m, 'texts') || {};
+    const allSlots = data()?.textSlots || ['Name', 'Nick', 'Biography', 'Lines', 'SkinLong', 'SkinShort'];
+    const shortKeys = ['Name', 'Nick', 'SkinShort'];
+    const shortSlots = allSlots.filter(s => shortKeys.includes(s));
+    const longSlots = allSlots.filter(s => !shortKeys.includes(s));
+    const renderField = s => {
+      const val = texts[s] || '';
+      const rows = /Biography|Lines|SkinLong/.test(s) ? 4 : 2;
+      return `<div class="v2-field">
+        <div class="v2c-field-head">
+          <label>${esc(slotLabel(s))} <span class="v2-muted">${esc(s)}</span></label>
+          <span class="v2c-char-count" data-v2c-tcount="${esc(s)}">${val.length} 字</span>
+        </div>
+        <textarea data-v2c-text="${esc(s)}" rows="${rows}" maxlength="32000" placeholder="留空使用原版">${esc(val)}</textarea>
+        ${/^(Name|Biography)$/.test(s) ? '<small style="margin-top:4px">这是人物共用文案，可能也会影响这个人物的其他皮肤</small>' : ''}
+      </div>`;
+    };
+    return `<div class="v2c-text-wb">
+      <div class="v2c-text-grid">
+        <div class="v2-card v2c-text-card"><h3>基础信息</h3>${shortSlots.map(renderField).join('')}</div>
+        <div class="v2-card v2c-text-card"><h3>人物传记与台词</h3>${longSlots.map(renderField).join('')}</div>
+      </div>
+      <div class="v2-toolbar">
+        <button type="button" class="v2-btn primary" data-v2c="saveTexts">${I().check}保存文案</button>
+        <span class="v2-muted" style="font-size:12.5px">留空的字段会在游戏里沿用原版文案</span>
+      </div>
+    </div>`;
+  }
+
+  function layoutWorkbenchHtml(p, m) {
+    const L = field(m, 'layout') || {};
+    const px = Number(field(L, 'pivotX') ?? 0.5);
+    const py = Number(field(L, 'pivotY') ?? 0.1);
+    const ppu = Number(field(L, 'pixelsPerUnit') ?? 100);
+    const sc = Number(field(L, 'scale') ?? 1);
+    const anims = field(m, 'animations') || {};
+    const images = field(m, 'images') || {};
+    let spritePath = (field(anims.Idle, 'frames') || [])[0] || '';
+    if (!spritePath) {
+      for (const a of Object.values(anims)) {
+        const f = field(a, 'frames');
+        if (f?.length) { spritePath = f[0]; break; }
+      }
+    }
+    if (!spritePath) spritePath = images.Character || images.RolePhoto || '';
+
+    const slider = (k, label, hint, min, max, step, val) => `<div class="v2-field">
+      <label>${label}</label><small>${hint}</small>
+      <div class="v2c-slider-row">
+        <input type="range" data-v2c-layout-range="${k}" min="${min}" max="${max}" step="${step}" value="${esc(val)}">
+        <input type="number" data-v2c-layout="${k}" min="${min}" max="${max}" step="${step}" value="${esc(val)}">
+      </div>
+    </div>`;
+
+    return `<div class="v2c-layout-wb">
+      <div class="v2c-layout-grid">
+        <div class="v2-card v2c-layout-form">
+          <p class="v2-muted" style="margin:0 0 14px">控制人物在地图上的位置和大小，不影响碰撞与移动。拖动滑块可在右侧实时预览脚底锚点。</p>
+          ${slider('PivotX', '脚底锚点 X', '0～1，0.5 是水平正中', 0, 1, 0.01, px)}
+          ${slider('PivotY', '脚底锚点 Y', '0～1，从画布底部往上算', 0, 1, 0.01, py)}
+          ${slider('PixelsPerUnit', '每单位像素 PPU', '数值越大，人物在地图上显得越小', 1, 10000, 1, ppu)}
+          ${slider('Scale', '人物缩放', '乘在 PPU 上，1 = 原大小', 0.01, 20, 0.01, sc)}
+          <div class="v2-toolbar" style="margin:6px 0 0">
+            <button type="button" class="v2-btn primary" data-v2c="saveLayout">${I().check}保存布局</button>
+            <button type="button" class="v2-btn line" data-v2c="layoutReset">恢复默认值</button>
+          </div>
+        </div>
+        <div class="v2-card v2c-layout-preview-card">
+          <div class="v2c-stage-controls">
+            <b style="font-size:14px">脚底锚点与缩放预览</b>
+            <div class="v2-seg">${backdropBtns()}</div>
+          </div>
+          <div class="v2c-layout-stage v2c-stage-bg bg-${C.backdrop}">
+            <div class="v2c-layout-axis-x" title="地图地面参考线"></div>
+            <div class="v2c-layout-axis-y" title="人物中心线"></div>
+            ${spritePath
+              ? `<img id="v2cLayoutSprite" class="v2c-layout-sprite" src="${esc(imageUrl(C.pkg, spritePath))}" alt="布局预览">`
+              : '<div id="v2cLayoutSprite" class="v2c-layout-placeholder">无精灵图占位</div>'}
+            <div class="v2c-layout-anchor" title="脚底锚点"></div>
+          </div>
+          <div id="v2cLayoutReadout" class="v2c-layout-readout"></div>
+        </div>
+      </div>
+      <details class="v2-card"><summary><div class="t"><b>完整清单（高级）</b><small>直接编辑 JSON：原精灵名映射、自定义资源地址等</small></div>${I().down}</summary>
+        <div style="padding:0 18px 16px"><textarea id="v2cManifest" class="v2-code" spellcheck="false">${esc(JSON.stringify(m, null, 2))}</textarea>
+        <button type="button" class="v2-btn line" data-v2c="saveManifest" style="margin-top:8px">保存清单</button></div></details>
+    </div>`;
+  }
 
   function pkgHtml() {
     const p = pkgOf(C.pkg);
     if (!p) { C.pkg = null; return C.scheme ? schemeHtml() : listHtml(); }
     const m = field(p, 'manifest') || {}, back = C.scheme ? schemeOf(C.scheme) : null;
     const tabs = [['images', '图片'], ['anim', '动画'], ['text', '文案'], ['layout', '布局']]
-      .map(([k, l]) => `<button class="${C.pkgTab === k ? 'on' : ''}" data-v2c-ptab="${k}">${l}</button>`).join('');
+      .map(([k, l]) => `<button type="button" class="${C.pkgTab === k ? 'on' : ''}" data-v2c-ptab="${k}">${l}</button>`).join('');
     const crumb = `<div class="v2-crumb"><button data-v2c="v2cBack">自定义</button>${I().right}${back ? `<button data-v2c="pkgBack">${esc(field(field(back, 'scheme'), 'name'))}</button>${I().right}` : ''}<span class="cur">${esc(pkgName(p))}</span></div>`;
+
+    const images = field(m, 'images') || {};
+    const allImgSlots = [...(data()?.imageSlots || []), ...Object.keys(images).filter(s => s.startsWith('asset:'))];
+    const customImgCount = allImgSlots.filter(s => images[s]).length;
+    const animCount = Object.values(field(m, 'animations') || {}).filter(a => (field(a, 'frames') || []).length > 0).length;
+    const textCount = Object.values(field(m, 'texts') || {}).filter(Boolean).length;
+
     let body;
-    if (field(p, 'error')) body = `<div class="v2-notice">${I().info}<span style="flex:1">${esc(field(p, 'error'))}</span><button class="v2-btn line" data-v2c="pkgOpen">打开目录修复</button></div>`;
-    else if (C.pkgTab === 'images') {
-      const images = field(m, 'images') || {};
-      const slots = [...(data()?.imageSlots || []), ...Object.keys(images).filter(s => s.startsWith('asset:'))];
-      const tile = s => `<button class="v2-slot ${images[s] ? 'set' : ''}" data-v2c-slot="${esc(s)}" data-v2menu>
-        <div class="img">${images[s] ? `<img src="${esc(imageUrl(C.pkg, images[s]))}" alt="" loading="lazy">` : I().plus}</div>
-        <b>${esc(slotLabel(s))}</b><small>${images[s] ? '已自定义' : '使用原版'}</small></button>`;
-      const main = slots.filter(s => !/sfw/i.test(s)), sfw = slots.filter(s => /sfw/i.test(s));
-      body = `<div class="v2-slots">${main.map(tile).join('')}</div>
-        ${sfw.length ? `<details class="v2-card" style="margin-top:14px"><summary><div class="t"><b>SFW 替代图</b><small>${sfw.filter(s => images[s]).length} / ${sfw.length} 已自定义 · 游戏开启 SFW 时使用</small></div>${I().down}</summary>
-          <div class="v2-slots" style="padding:0 18px 16px">${sfw.map(tile).join('')}</div></details>` : ''}`;
+    if (field(p, 'error')) {
+      body = `<div class="v2-notice">${I().info}<span style="flex:1">${esc(field(p, 'error'))}</span><button class="v2-btn line" data-v2c="pkgOpen">打开目录修复</button></div>`;
+    } else if (C.pkgTab === 'images') {
+      body = imagesWorkbenchHtml(p, m);
     } else if (C.pkgTab === 'anim') {
-      const anims = field(m, 'animations') || {};
-      const list = ACTIONS.concat(Object.keys(anims).filter(k => !ACTIONS.some(a => a[0] === k)).map(k => [k, '']));
-      const a = anims[C.action], frames = field(a, 'frames') || [];
-      if (C.frame >= frames.length) C.frame = 0;
-      body = `<div class="v2-anim">
-        <div class="v2-card v2-anim-list">${list.map(([k, zh]) => `<button class="${C.action === k ? 'on' : ''}" data-v2c-action="${esc(k)}">
-          <span class="v2-dot-s ${anims[k] ? '' : 'off'}"></span>${esc(k)}${zh ? ` <span class="v2-muted">${zh}</span>` : ''}</button>`).join('')}</div>
-        <div style="flex:1;min-width:0">
-          <div class="v2-card v2-anim-preview">${frames.length ? `<img id="v2cFrame" src="${esc(imageUrl(C.pkg, frames[C.frame]))}" alt="${esc(C.action)} 第 ${C.frame + 1} 帧">`
-            : `<div class="v2-empty">「${esc(C.action)}」还没有自定义帧，游戏里沿用原版动作</div>`}</div>
-          ${frames.length ? `<div class="v2-frames">${frames.map((f, i) => `<button class="${C.frame === i ? 'on' : ''}" data-v2c-frame="${i}"><img src="${esc(imageUrl(C.pkg, f))}" alt="" loading="lazy"><span>${i + 1}</span></button>`).join('')}</div>` : ''}
-          <div class="v2-toolbar" style="margin-top:12px">
-            <button class="v2-btn ${frames.length ? 'line' : 'primary'}" data-v2c="animImport">${I().upload}导入帧序列…</button>
-            ${frames.length ? `<button class="v2-btn line" data-v2c="animPlay">${I().play}${C.timer ? '停止' : '播放'}</button>
-              <span class="v2-muted">FPS</span><input id="v2cFps" class="v2-num" type="number" min="1" max="120" value="${Number(field(a, 'fps')) || 15}">
-              <label class="v2-muted" style="display:flex;align-items:center;gap:6px">循环 <label class="v2-switch"><input type="checkbox" id="v2cLoop" ${field(a, 'loop') !== false ? 'checked' : ''}><span></span></label></label>
-              <span class="v2-top-spacer"></span><button class="v2-icon-btn" data-v2c="animMenu" data-v2menu title="更多">${I().more}</button>` : ''}
-          </div>
-          <p class="v2-muted" style="margin-top:4px">PNG / JPG 帧按文件名排序。点某一帧可以单独替换。FPS 和循环改了就自动保存。</p>
-        </div></div>`;
+      body = animWorkbenchHtml(m);
     } else if (C.pkgTab === 'text') {
-      const texts = field(m, 'texts') || {};
-      body = `<div class="v2-card" style="padding:16px 18px">${(data()?.textSlots || []).map(s => `<div class="v2-field"><label>${esc(slotLabel(s))} <span class="v2-muted">${esc(s)}</span></label>
-        <textarea data-v2c-text="${esc(s)}" rows="${/Biography|Lines|SkinLong/.test(s) ? 3 : 1}" placeholder="留空使用原版">${esc(texts[s] || '')}</textarea>
-        ${/^(Name|Biography)$/.test(s) ? '<small style="margin-top:4px">这是人物共用文案，可能也会影响这个人物的其他皮肤</small>' : ''}</div>`).join('')}
-        <button class="v2-btn primary" data-v2c="saveTexts">保存文案</button></div>`;
+      body = textWorkbenchHtml(m);
     } else {
-      const L = field(m, 'layout') || {};
-      const f = (k, label, hint, min, max, step, def) => `<div class="v2-field"><label>${label}</label><small>${hint}</small>
-        <input type="number" data-v2c-layout="${k}" min="${min}" max="${max}" step="${step}" value="${esc(field(L, k[0].toLowerCase() + k.slice(1)) ?? def)}"></div>`;
-      body = `<div class="v2-card" style="padding:16px 18px">
-        <p class="v2-muted" style="margin:0 0 14px">控制人物在地图上的位置和大小，不影响碰撞和移动。</p>
-        ${f('PivotX', '脚底锚点 X', '0～1，0.5 是正中', 0, 1, 0.01, 0.5)}${f('PivotY', '脚底锚点 Y', '0～1，从画布底部往上算', 0, 1, 0.01, 0.1)}
-        ${f('PixelsPerUnit', '每单位像素 PPU', '图越大这个值越大', 1, 10000, 1, 100)}${f('Scale', '人物缩放', '乘在 PPU 上，1 = 原大小', 0.01, 20, 0.01, 1)}
-        <button class="v2-btn primary" data-v2c="saveLayout">保存布局</button></div>
-        <details class="v2-card"><summary><div class="t"><b>完整清单（高级）</b><small>直接编辑 JSON：原精灵名映射、自定义资源地址等</small></div>${I().down}</summary>
-          <div style="padding:0 18px 16px"><textarea id="v2cManifest" class="v2-code" spellcheck="false">${esc(JSON.stringify(m, null, 2))}</textarea>
-          <button class="v2-btn line" data-v2c="saveManifest" style="margin-top:8px">保存清单</button></div></details>`;
+      body = layoutWorkbenchHtml(p, m);
     }
+
     return `<div class="v2-head">${crumb}<span class="v2-top-spacer"></span>
-        <button class="v2-icon-btn" data-v2c="pkgMenu" data-v2menu title="更多">${I().more}</button></div>
-      <p class="v2-muted" style="margin:-10px 0 14px">${esc(heroName(field(m, 'heroId')))}${field(m, 'author') ? ' · 作者 ' + esc(field(m, 'author')) : ''} · 改完后完全退出并重启游戏生效</p>
+        <div class="v2c-head-actions">
+          <button type="button" class="v2-btn line" data-v2c="pkgExport" ${field(p, 'error') ? 'disabled' : ''}>${I().download}导出 ZIP</button>
+          <button type="button" class="v2-btn line" data-v2c="pkgOpen">${I().folder}打开目录</button>
+          <button type="button" class="v2-icon-btn" data-v2c="pkgMenu" data-v2menu title="更多">${I().more}</button>
+        </div>
+      </div>
+      <div class="v2c-pkg-meta">
+        <span>${esc(heroName(field(m, 'heroId')))}${field(m, 'author') ? ' · 作者 ' + esc(field(m, 'author')) : ''} · 改完后完全退出并重启游戏生效</span>
+        <span class="v2c-stat-pill">图片 <b>${customImgCount}</b> / ${allImgSlots.length}</span>
+        <span class="v2c-stat-pill">动画 <b>${animCount}</b></span>
+        <span class="v2c-stat-pill">文案 <b>${textCount}</b></span>
+      </div>
       <div class="v2-tabs" style="margin-bottom:14px">${tabs}</div>${body}`;
+  }
+
+  /* ---------- 就地同步辅助（不整页重绘） ---------- */
+  function bindInspectorImgMeasure() {
+    const img = $('v2cInspectImg'), actual = $('v2cInspectActual');
+    if (!img || !actual) return;
+    const update = () => {
+      if (img.naturalWidth > 0) actual.textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
+    };
+    if (img.complete) update();
+    else img.addEventListener('load', update, { once: true });
+    img.addEventListener('error', () => { actual.textContent = '加载失败'; }, { once: true });
+  }
+
+  function refreshInspectorInPlace() {
+    const p = pkgOf(C.pkg); if (!p) return;
+    const m = field(p, 'manifest') || {};
+    document.querySelectorAll('#v2Skins [data-v2c-slot]').forEach(btn => {
+      const on = btn.dataset.v2cSlot === C.slot;
+      btn.classList.toggle('is-selected', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    const box = $('v2cInspector');
+    if (box) {
+      box.innerHTML = inspectorHtml(C.pkg, m, C.slot);
+      bindInspectorImgMeasure();
+    }
+  }
+
+  function syncAnimFrame() {
+    const p = pkgOf(C.pkg); if (!p) return;
+    const anims = field(field(p, 'manifest'), 'animations') || {};
+    const an = anims[C.action], frames = field(an, 'frames') || [];
+    if (!frames.length) return;
+    C.frame = (C.frame + frames.length) % frames.length;
+    const img = $('v2cFrame');
+    if (img) {
+      img.src = imageUrl(C.pkg, frames[C.frame]);
+      img.alt = `${C.action} 第 ${C.frame + 1} 帧`;
+      img.classList.toggle('is-pixel', C.pixelAnim);
+    }
+    const ms = (field(an, 'durationsMs') || [])[C.frame] || 1000 / (Number(field(an, 'fps')) || 15);
+    const info = $('v2cFrameInfo');
+    if (info) info.textContent = `${C.action} · 第 ${C.frame + 1} / ${frames.length} 帧 · ${Math.round(ms)} ms`;
+    const seek = $('v2cFrameSeek');
+    if (seek) seek.value = String(C.frame);
+    document.querySelectorAll('#v2Skins [data-v2c-frame]').forEach(b => {
+      const on = Number(b.dataset.v2cFrame) === C.frame;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      if (on && !C.timer) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  }
+
+  function syncLayoutPreview() {
+    const sprite = $('v2cLayoutSprite');
+    const readout = $('v2cLayoutReadout');
+    if (!sprite) return;
+    const getVal = (k, def) => {
+      const el = document.querySelector(`#v2Skins [data-v2c-layout="${k}"]`);
+      const n = Number(el?.value);
+      return Number.isFinite(n) ? n : def;
+    };
+    const px = Math.min(1, Math.max(0, getVal('PivotX', 0.5)));
+    const py = Math.min(1, Math.max(0, getVal('PivotY', 0.1)));
+    const ppu = Math.min(10000, Math.max(1, getVal('PixelsPerUnit', 100)));
+    const sc = Math.min(20, Math.max(0.01, getVal('Scale', 1)));
+    const ratio = sc * (100 / ppu);
+    const visualScale = Math.min(3.5, Math.max(0.12, ratio));
+    sprite.style.transformOrigin = `${(px * 100).toFixed(2)}% ${((1 - py) * 100).toFixed(2)}%`;
+    sprite.style.transform = `translate(${(-px * 100).toFixed(2)}%, ${(py * 100).toFixed(2)}%) scale(${visualScale.toFixed(3)})`;
+    if (readout) {
+      const clampedNote = ratio !== visualScale ? '（预览比例已钳位）' : '';
+      readout.innerHTML = `<span>锚点 (${px.toFixed(2)}, ${py.toFixed(2)})</span><span>等效倍率 ${ratio.toFixed(2)}×${clampedNote}</span>`;
+    }
+  }
+
+  function applyBackdrop(next) {
+    C.backdrop = next;
+    document.querySelectorAll('#v2Skins .v2c-stage-bg').forEach(el => {
+      el.classList.remove('bg-check', 'bg-dark', 'bg-light');
+      el.classList.add('bg-' + next);
+    });
+    document.querySelectorAll('#v2Skins [data-v2c-backdrop]').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.v2cBackdrop === next);
+    });
+  }
+
+  function afterRender() {
+    if (!C.pkg) return;
+    if (C.pkgTab === 'images') {
+      bindInspectorImgMeasure();
+      const sfw = $('v2cSfwDetails');
+      if (sfw) sfw.addEventListener('toggle', () => { C.sfwOpen = sfw.open; });
+    } else if (C.pkgTab === 'layout') {
+      syncLayoutPreview();
+    }
   }
 
   function saveManifest(msg) {
@@ -306,8 +743,7 @@
     C.timer = setTimeout(() => {
       if (C.frame === frames.length - 1 && field(an, 'loop') === false) { stopAnim(); return VS().render(); }
       C.frame = (C.frame + 1) % frames.length;
-      const img = $('v2cFrame'); if (img) img.src = imageUrl(C.pkg, frames[C.frame]);
-      document.querySelectorAll('[data-v2c-frame]').forEach(b => b.classList.toggle('on', Number(b.dataset.v2cFrame) === C.frame));
+      syncAnimFrame();
       playTick();
     }, ms);
   }
@@ -315,7 +751,7 @@
   /* ---------- 操作 ---------- */
   function openPkg(id) {
     stopAnim();
-    C.pkg = id; C.pkgTab = 'images'; C.action = 'Idle'; C.frame = 0;
+    C.pkg = id; C.pkgTab = 'images'; C.slot = null; C.imgFilter = 'all'; C.action = 'Idle'; C.frame = 0;
     if (CSK()) CSK().selected = id;
     VS().render();
   }
@@ -359,6 +795,7 @@
       ]);
     },
     pkgOpen: () => sendPkg('characterSkinsOpen'),
+    pkgExport: () => sendPkg('characterSkinsExport'),
     pkgMenu: el => {
       const p = pkgOf(C.pkg), users = schemes().filter(s => rulesOf(s).some(r => field(r, 'customPackageId') === C.pkg));
       U().openMenu(el, [
@@ -372,14 +809,40 @@
           onOk: () => { stopAnim(); post({ type: 'characterSkinsDelete', id: C.pkg }); C.pkg = null; VS().render(); } }) },
       ]);
     },
+    slotPick: () => {
+      if (!C.slot || C.slot.startsWith('asset:')) return;
+      sendPkg('characterSkinsImage', { slot: C.slot });
+    },
+    slotClear: () => {
+      if (!C.slot) return;
+      const images = field(field(pkgOf(C.pkg), 'manifest'), 'images') || {};
+      if (!images[C.slot]) return;
+      delete images[C.slot];
+      saveManifest(`「${slotLabel(C.slot)}」已恢复原版`);
+    },
     animImport: () => {
       const a = (field(field(pkgOf(C.pkg), 'manifest'), 'animations') || {})[C.action];
       sendPkg('characterSkinsFrames', { action: C.action, fps: Number(field(a, 'fps')) || 15, loop: field(a, 'loop') !== false });
     },
-    animPlay: () => { if (C.timer) stopAnim(); else playTick(); VS().render(); },
+    animPlay: () => {
+      if (C.timer) stopAnim(); else playTick();
+      const txt = $('v2cPlayText');
+      if (txt) txt.textContent = C.timer ? '停止' : '播放';
+      else VS().render();
+    },
+    animPrev: () => { stopAnim(); C.frame--; syncAnimFrame(); const txt = $('v2cPlayText'); if (txt) txt.textContent = '播放'; },
+    animNext: () => { stopAnim(); C.frame++; syncAnimFrame(); const txt = $('v2cPlayText'); if (txt) txt.textContent = '播放'; },
+    animReplaceFrame: () => { stopAnim(); sendPkg('characterSkinsFrame', { action: C.action, index: C.frame }); },
+    animPixel: el => {
+      C.pixelAnim = !C.pixelAnim;
+      el.classList.toggle('primary', C.pixelAnim);
+      el.classList.toggle('line', !C.pixelAnim);
+      $('v2cFrame')?.classList.toggle('is-pixel', C.pixelAnim);
+      document.querySelectorAll('#v2Skins .v2c-frame-box img').forEach(img => img.classList.toggle('is-pixel', C.pixelAnim));
+    },
     animMenu: el => {
       U().openMenu(el, [
-        { label: `替换第 ${C.frame + 1} 帧…`, icon: I().upload, fn: () => sendPkg('characterSkinsFrame', { action: C.action, index: C.frame }) },
+        { label: `替换第 ${C.frame + 1} 帧…`, icon: I().upload, fn: () => { stopAnim(); sendPkg('characterSkinsFrame', { action: C.action, index: C.frame }); } },
         '-',
         { label: '恢复原版动作…', icon: I().refresh, fn: () => U().confirmDelete({ title: `恢复「${esc(C.action)}」原版动作？`, ok: '恢复',
           lines: ['会移除这个动作的自制帧和原精灵映射', '重启游戏后恢复原动作'], onOk: () => { stopAnim(); sendPkg('characterSkinsClearAction', { action: C.action }); } }) },
@@ -390,12 +853,21 @@
       document.querySelectorAll('[data-v2c-text]').forEach(t => { const v = t.value; if (v) texts[t.dataset.v2cText] = v; else delete texts[t.dataset.v2cText]; });
       saveManifest('文案已保存');
     },
+    layoutReset: () => {
+      const defs = { PivotX: 0.5, PivotY: 0.1, PixelsPerUnit: 100, Scale: 1 };
+      Object.entries(defs).forEach(([k, v]) => {
+        const n = document.querySelector(`#v2Skins [data-v2c-layout="${k}"]`);
+        const r = document.querySelector(`#v2Skins [data-v2c-layout-range="${k}"]`);
+        if (n) n.value = String(v);
+        if (r) r.value = String(v);
+      });
+      syncLayoutPreview();
+    },
     saveLayout: () => {
       const inputs = [...document.querySelectorAll('[data-v2c-layout]')];
       const bad = inputs.find(i => !(Number(i.value) >= Number(i.min) && Number(i.value) <= Number(i.max)));
       if (bad) return toast(`${bad.closest('.v2-field').querySelector('label').textContent} 超出范围（${bad.min}～${bad.max}）`);
       const L = ensure(field(pkgOf(C.pkg), 'manifest'), 'layout');
-      // 与原版一致：已有键按原样写，没有就用小写开头
       inputs.forEach(i => { const k = i.dataset.v2cLayout; L[Object.hasOwn(L, k) ? k : k[0].toLowerCase() + k.slice(1)] = Number(i.value); });
       saveManifest('布局已保存');
     },
@@ -405,17 +877,8 @@
     },
   };
 
-  function slotMenu(anchor, slot) {
-    const images = field(field(pkgOf(C.pkg), 'manifest'), 'images') || {};
-    U().openMenu(anchor, [
-      { label: '选择图片…（会打开裁切）', icon: I().upload, disabled: slot.startsWith('asset:'), fn: () => sendPkg('characterSkinsImage', { slot }) },
-      { label: '恢复原版', icon: I().refresh, disabled: !images[slot], fn: () => { delete images[slot]; saveManifest(`「${slotLabel(slot)}」已恢复原版`); } },
-    ]);
-  }
-
   document.addEventListener('click', ev => {
     const t = ev.target;
-    // 向导在弹窗里
     const wz = t.closest?.('[data-v2c-wz]');
     if (wz && C.wiz) {
       if (wz.disabled) return;
@@ -430,10 +893,57 @@
     if ((el = t.closest('[data-v2c-scheme]'))) { C.scheme = el.dataset.v2cScheme; if (CSM()) CSM().selected = C.scheme; return VS().render(); }
     if ((el = t.closest('[data-v2c-pkg]'))) return openPkg(el.dataset.v2cPkg);
     if ((el = t.closest('[data-v2c-ptab]'))) { stopAnim(); C.pkgTab = el.dataset.v2cPtab; return VS().render(); }
+    if ((el = t.closest('[data-v2c-img-filter]'))) { C.imgFilter = el.dataset.v2cImgFilter; return VS().render(); }
+    if ((el = t.closest('[data-v2c-backdrop]'))) return applyBackdrop(el.dataset.v2cBackdrop);
     if ((el = t.closest('[data-v2c-action]'))) { stopAnim(); C.action = el.dataset.v2cAction; C.frame = 0; return VS().render(); }
-    if ((el = t.closest('[data-v2c-frame]'))) { stopAnim(); C.frame = Number(el.dataset.v2cFrame); return VS().render(); }
-    if ((el = t.closest('[data-v2c-slot]'))) return slotMenu(el, el.dataset.v2cSlot);
+    if ((el = t.closest('[data-v2c-frame]'))) { stopAnim(); C.frame = Number(el.dataset.v2cFrame); const txt = $('v2cPlayText'); if (txt) txt.textContent = '播放'; return syncAnimFrame(); }
+    if ((el = t.closest('[data-v2c-slot]'))) { C.slot = el.dataset.v2cSlot; return refreshInspectorInPlace(); }
   });
+
+  document.addEventListener('dblclick', ev => {
+    const t = ev.target;
+    if (!t.closest?.('#v2Skins') || !C.pkg) return;
+    const slotBtn = t.closest('[data-v2c-slot]');
+    if (slotBtn) {
+      const slot = slotBtn.dataset.v2cSlot;
+      C.slot = slot;
+      if (!slot.startsWith('asset:')) sendPkg('characterSkinsImage', { slot });
+      return;
+    }
+    const frameBtn = t.closest('[data-v2c-frame]');
+    if (frameBtn) {
+      stopAnim();
+      C.frame = Number(frameBtn.dataset.v2cFrame);
+      sendPkg('characterSkinsFrame', { action: C.action, index: C.frame });
+    }
+  });
+
+  document.addEventListener('input', ev => {
+    const t = ev.target;
+    if (!t.closest?.('#v2Skins') || !C.pkg) return;
+    if (t.id === 'v2cFrameSeek') {
+      stopAnim();
+      C.frame = Number(t.value);
+      const txt = $('v2cPlayText'); if (txt) txt.textContent = '播放';
+      return syncAnimFrame();
+    }
+    if (t.dataset?.v2cText) {
+      const counter = document.querySelector(`#v2Skins [data-v2c-tcount="${CSS.escape(t.dataset.v2cText)}"]`);
+      if (counter) counter.textContent = `${t.value.length} 字`;
+      return;
+    }
+    if (t.dataset?.v2cLayoutRange) {
+      const num = document.querySelector(`#v2Skins [data-v2c-layout="${t.dataset.v2cLayoutRange}"]`);
+      if (num) num.value = t.value;
+      return syncLayoutPreview();
+    }
+    if (t.dataset?.v2cLayout) {
+      const rng = document.querySelector(`#v2Skins [data-v2c-layout-range="${t.dataset.v2cLayout}"]`);
+      if (rng) rng.value = t.value;
+      return syncLayoutPreview();
+    }
+  });
+
   document.addEventListener('change', ev => {
     const t = ev.target;
     if (!t.closest?.('#v2Skins') || !C.pkg) return;
@@ -451,7 +961,6 @@
   document.addEventListener('DOMContentLoaded', () => {
     const csm = CSM(), csk = CSK();
     if (!csm || !csk || !window.V2Skins) return;
-    // 原版的「新建皮肤包」表单放在角色面板里；面板被新界面隐藏了，挪到 body 下才能弹出来
     const dlg = $('characterCreateDialog'); if (dlg) document.body.appendChild(dlg);
     const origRender = csm.render;
     csm.render = function (payload) {
@@ -473,6 +982,7 @@
     window.V2Chars = {
       html: () => (C.pkg ? pkgHtml() : C.scheme ? schemeHtml() : listHtml()),
       motionKey: () => JSON.stringify([C.scheme, C.pkg, C.pkgTab]),
+      afterRender,
     };
     VS().render();
   });

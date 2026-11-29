@@ -38,6 +38,7 @@ public partial class HybridWindow
         var schemes = new CharacterSkinSchemeManager(targets);
         var schemeProfiles = schemes.Profiles(game);
         var profiles = _characterSkins.Profiles(game);
+        var slotSizes = CharacterImageSize.ResolveForProfiles(protocol, Path.Combine(_appDirectory, "GameData"), profiles);
         JsonElement? runtimeStatus = null;
         string statusPath = Path.Combine(game, "AstralParty_ModLoader", "mods", "CharacterSkinMod", "status.json");
         if (File.Exists(statusPath))
@@ -82,7 +83,8 @@ public partial class HybridWindow
                 heroes = catalog.CharacterIds.Select(id => new { id, name = catalog.Character(id) }),
                 installed = File.Exists(Path.Combine(game, "AstralParty_ModLoader", "mods", "CharacterSkinMod", "CharacterSkinMod.dll")),
                 imageSlots = CharacterSkinRules.ImageSlots,
-                textSlots = CharacterSkinRules.TextSlots
+                textSlots = CharacterSkinRules.TextSlots,
+                slotSizes
             }
         });
     }

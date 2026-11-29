@@ -113,9 +113,9 @@ details.v2-mini summary { cursor: pointer; color: var(--gp-text-sub); font-size:
 .v2-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .v2-slot { text-align: left; padding: 10px; border-radius: 10px; border: 1px solid var(--v2-border); background: var(--v2-panel); color: var(--v2-text-soft); }
 .v2-slot:hover { border-color: var(--v2-border-strong); }
-.v2-slot .img { aspect-ratio: 4 / 3; border-radius: 6px; border: 1px dashed var(--v2-border-strong); display: grid; place-items: center; color: var(--gp-text-muted); margin-bottom: 8px; overflow: hidden; background: var(--v2-well); }
+.v2-slot .img { position: relative; aspect-ratio: 4 / 3; border-radius: 6px; border: 1px dashed var(--v2-border-strong); display: grid; place-items: center; color: var(--gp-text-muted); margin-bottom: 8px; overflow: clip; background: var(--v2-well); }
 .v2-slot .img svg { width: 18px; height: 18px; }
-.v2-slot .img img { width: 100%; height: 100%; object-fit: contain; }
+.v2-slot .img img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
 .v2-slot.set .img { border-style: solid; border-color: rgba(255, 23, 118, .4); }
 .v2-slot b { display: block; font-weight: 500; font-size: 13px; }
 .v2-slot small { color: var(--gp-text-muted); font-size: 12px; }
@@ -127,8 +127,8 @@ details.v2-mini summary { cursor: pointer; color: var(--gp-text-sub); font-size:
 .v2-anim-list button.on { background: var(--v2-pink-soft); color: var(--v2-text); }
 .v2-dot-s { width: 6px; height: 6px; border-radius: 50%; background: var(--gp-pink); flex: none; }
 .v2-dot-s.off { background: transparent; box-shadow: inset 0 0 0 1px var(--v2-border-strong); }
-.v2-anim-preview { aspect-ratio: 16 / 9; display: grid; place-items: center; margin: 0; overflow: hidden; background: repeating-conic-gradient(var(--v2-check-a) 0 25%, var(--v2-check-b) 0 50%) 0 0 / 20px 20px; }
-.v2-anim-preview img { max-width: 100%; max-height: 100%; object-fit: contain; image-rendering: auto; }
+.v2-anim-preview { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; margin: 0; overflow: clip; background: repeating-conic-gradient(var(--v2-check-a) 0 25%, var(--v2-check-b) 0 50%) 0 0 / 20px 20px; }
+.v2-anim-preview img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; }
 .v2-frames { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; padding-bottom: 4px; }
 .v2-frames button { position: relative; width: 52px; height: 52px; flex: none; border-radius: 6px; background: var(--v2-panel); border: 1px solid var(--v2-border); padding: 0; overflow: hidden; }
 .v2-frames button img { width: 100%; height: 100%; object-fit: contain; }

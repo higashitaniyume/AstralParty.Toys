@@ -13,16 +13,85 @@ public static class CharacterImageSize
     public static CharacterImageTarget Resolve(GameProtocolContext protocol,string data,CharacterSkinManifest manifest,string slot)
     {
         var characters=protocol.Decode("CharacterConfigure",File.ReadAllBytes(Path.Combine(data,"Character.bin")));
-        var hero=ReflectionValue.Items(ReflectionValue.Get(characters,"Infos")).FirstOrDefault(x=>ReflectionValue.Int(x,"Id")==manifest.HeroId) ?? throw new InvalidOperationException("角色不存在");
+        var config=protocol.Decode("SkinConfigure",File.ReadAllBytes(Path.Combine(data,"Skin.bin")));
+        var heroes=IndexByInt(ReflectionValue.Items(ReflectionValue.Get(characters,"Infos")),"Id");
+        var paintings=IndexByInt(ReflectionValue.Items(ReflectionValue.Get(config,"StandingPaintings")),"Id");
+        return ResolveFromDecoded(heroes,paintings,manifest,slot,throwOnMissing:true)!;
+    }
+
+    /// <summary>批量解析各皮肤包对应的各图片槽位游戏原版目标尺寸。</summary>
+    public static Dictionary<string,Dictionary<string,CharacterImageTarget>> ResolveForProfiles(GameProtocolContext protocol,string data,IEnumerable<CharacterSkinProfile> profiles)
+    {
+        var result=new Dictionary<string,Dictionary<string,CharacterImageTarget>>(StringComparer.Ordinal);
+        string charPath=Path.Combine(data,"Character.bin");
+        string skinPath=Path.Combine(data,"Skin.bin");
+        if(!File.Exists(charPath)||!File.Exists(skinPath))return result;
+
+        Dictionary<int,object> heroes;
+        Dictionary<int,object> paintings;
+        try
+        {
+            var characters=protocol.Decode("CharacterConfigure",File.ReadAllBytes(charPath));
+            var config=protocol.Decode("SkinConfigure",File.ReadAllBytes(skinPath));
+            heroes=IndexByInt(ReflectionValue.Items(ReflectionValue.Get(characters,"Infos")),"Id");
+            paintings=IndexByInt(ReflectionValue.Items(ReflectionValue.Get(config,"StandingPaintings")),"Id");
+        }
+        catch{return result;}
+
+        foreach(var profile in profiles)
+        {
+            if(profile.Error!=null)continue;
+            var map=new Dictionary<string,CharacterImageTarget>(StringComparer.Ordinal);
+            foreach(var slot in CharacterSkinRules.ImageSlots)
+            {
+                var target=ResolveFromDecoded(heroes,paintings,profile.Manifest,slot,throwOnMissing:false);
+                if(target!=null)map[slot]=target;
+            }
+            if(profile.Manifest.Images!=null)
+            {
+                foreach(var key in profile.Manifest.Images.Keys)
+                {
+                    if(!key.StartsWith("asset:",StringComparison.Ordinal))continue;
+                    string assetName=key.Substring("asset:".Length);
+                    if(Sizes.TryGetValue(assetName,out var size))
+                        map[key]=new(size[0],size[1],assetName,true);
+                }
+            }
+            result[profile.Id]=map;
+        }
+        return result;
+    }
+
+    private static Dictionary<int,object> IndexByInt(IEnumerable<object> items,string property)
+    {
+        var dict=new Dictionary<int,object>();
+        foreach(var item in items)
+        {
+            int id=ReflectionValue.Int(item,property);
+            if(id!=0&&!dict.ContainsKey(id))dict[id]=item;
+        }
+        return dict;
+    }
+
+    private static CharacterImageTarget? ResolveFromDecoded(Dictionary<int,object> heroes,Dictionary<int,object> paintings,CharacterSkinManifest manifest,string slot,bool throwOnMissing)
+    {
+        if(!heroes.TryGetValue(manifest.HeroId,out var hero))
+        {
+            if(throwOnMissing)throw new InvalidOperationException("角色不存在");
+            return null;
+        }
         string asset="";
         if(slot=="CharacterMap") asset=ReflectionValue.Text(hero,"CharacterMap");
         else
         {
-            var config=protocol.Decode("SkinConfigure",File.ReadAllBytes(Path.Combine(data,"Skin.bin")));
-            var group=ReflectionValue.Items(ReflectionValue.Get(config,"StandingPaintings")).FirstOrDefault(x=>ReflectionValue.Int(x,"Id")==ReflectionValue.Int(hero,"StandingPainting"));
-            var skins=ReflectionValue.Items(ReflectionValue.Get(group,"SkinStandingPaintingConfigureItems")).ToArray();
+            paintings.TryGetValue(ReflectionValue.Int(hero,"StandingPainting"),out var group);
+            var skins=group==null?Array.Empty<object>():ReflectionValue.Items(ReflectionValue.Get(group,"SkinStandingPaintingConfigureItems")).ToArray();
             var skin=manifest.SkinItemId==0?skins.FirstOrDefault():skins.FirstOrDefault(x=>ReflectionValue.Int(x,"ItemID")==manifest.SkinItemId);
-            if(skin==null) throw new InvalidOperationException("原皮肤不存在");
+            if(skin==null)
+            {
+                if(throwOnMissing)throw new InvalidOperationException("原皮肤不存在");
+                return null;
+            }
             if(slot.StartsWith("Bust")||slot.StartsWith("SfwBust"))
             {
                 var bust=ReflectionValue.Items(ReflectionValue.Get(skin,slot.StartsWith("Sfw")?"SfwBust":"Bust")).Select(x=>x.ToString()??"").ToArray();

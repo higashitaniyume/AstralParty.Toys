@@ -473,7 +473,8 @@
       : t === 'background' && window.V2Bg ? window.V2Bg.html()
       : window.V2Chars ? window.V2Chars.html()
       : frameHead();
-    root.innerHTML = `<div class="v2-page ${t === 'characters' && !window.V2Chars ? 'v2-frame-only' : ''}"><div class="v2-settings-layout">${sideNav()}<div class="v2-settings-main">${inner}</div></div></div>`;
+    const pageCls = ['v2-page', t === 'characters' ? 'v2-page-wide' : '', t === 'characters' && !window.V2Chars ? 'v2-frame-only' : ''].filter(Boolean).join(' ');
+    root.innerHTML = `<div class="${pageCls}"><div class="v2-settings-layout">${sideNav()}<div class="v2-settings-main">${inner}</div></div></div>`;
     const motionKey = JSON.stringify([t, K.cardScheme, K.cardCat, K.audioScheme,
       K.aCat, K.aStatus, K.aChar, t === 'characters' ? window.V2Chars?.motionKey() : null]);
     window.Motion?.content(root, motionKey, '.v2-settings-main');
@@ -485,6 +486,7 @@
     if (logEl) logEl.scrollTop = logEl.scrollHeight;
     // 进度条内容是宿主回报的纯数据，重画后补上文字（不放进模板里，避免逐百分比重画整页）
     paintPackStrip();
+    if (t === 'characters') window.V2Chars?.afterRender?.();
   }
 
   // 给 v2-characters.js 用
