@@ -324,6 +324,145 @@ public sealed class HubServicesTests
         Assert.Equal("令牌无效", ex.Message);
     }
 
+    [Fact]
+    public void HubRoomAutoCleanup_MarkerSaveLoadClear_RoundTrips()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "ap-hub-marker-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var path = Path.Combine(tempDir, "hub-active-room.json");
+            Assert.Null(HubRoomAutoCleanup.LoadMarker(path));
+
+            HubRoomAutoCleanup.SaveMarker(path, "room-42", isHost: true);
+            var loaded = HubRoomAutoCleanup.LoadMarker(path);
+            Assert.NotNull(loaded);
+            Assert.Equal("room-42", loaded!.RoomId);
+            Assert.True(loaded.IsHost);
+            Assert.True(loaded.UpdatedAtUnixMs > 0);
+
+            File.WriteAllText(path, "{bad json");
+            Assert.Null(HubRoomAutoCleanup.LoadMarker(path));
+
+            HubRoomAutoCleanup.ClearMarker(path);
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task HubRoomAutoCleanup_CloseRoomBestEffort_HostDisbandsAndMemberLeaves()
+    {
+        var calls = new List<string>();
+        var handler = new StubHandler(req =>
+        {
+            calls.Add($"{req.Method} {req.RequestUri!.AbsolutePath}");
+            if (req.RequestUri!.AbsolutePath == "/api/hub/rooms/r-host/disband")
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            if (req.RequestUri!.AbsolutePath == "/api/hub/rooms/r-member/leave")
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            if (req.RequestUri!.AbsolutePath == "/api/hub/rooms/r-gone/disband")
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound)
+                {
+                    Content = new StringContent("""{"error":{"code":"room_gone","message":"房间已解散"}}""", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        });
+
+        using var api = new HubApiClient("http://127.0.0.1:56700", handler);
+        Assert.False(await HubRoomAutoCleanup.CloseRoomBestEffortAsync(api, "r-host", isHost: true, TimeSpan.FromSeconds(2)));
+        Assert.Empty(calls);
+
+        api.SetToken("tok");
+        Assert.True(await HubRoomAutoCleanup.CloseRoomBestEffortAsync(api, "r-host", isHost: true, TimeSpan.FromSeconds(2)));
+        Assert.True(await HubRoomAutoCleanup.CloseRoomBestEffortAsync(api, "r-member", isHost: false, TimeSpan.FromSeconds(2)));
+        Assert.True(await HubRoomAutoCleanup.CloseRoomBestEffortAsync(api, "r-gone", isHost: true, TimeSpan.FromSeconds(2)));
+
+        Assert.Equal(
+            [
+                "POST /api/hub/rooms/r-host/disband",
+                "POST /api/hub/rooms/r-member/leave",
+                "POST /api/hub/rooms/r-gone/disband"
+            ],
+            calls);
+    }
+
+    [Fact]
+    public async Task HubRoomAutoCleanup_RecoverOrphanedRoom_ClearsMarkerOnSuccessAndRetainsOnNetworkFailure()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "ap-hub-recover-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var markerPath = Path.Combine(tempDir, "hub-active-room.json");
+            HubRoomAutoCleanup.SaveMarker(markerPath, "r-orphan", isHost: true);
+
+            var failHandler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            using (var failApi = new HubApiClient("http://127.0.0.1:56700", failHandler))
+            {
+                failApi.SetToken("tok");
+                Assert.False(await HubRoomAutoCleanup.RecoverOrphanedRoomAsync(failApi, markerPath, TimeSpan.FromSeconds(2)));
+                Assert.True(File.Exists(markerPath));
+            }
+
+            var okHandler = new StubHandler(req =>
+                req.RequestUri!.AbsolutePath == "/api/hub/rooms/r-orphan/disband"
+                    ? new HttpResponseMessage(HttpStatusCode.NoContent)
+                    : new HttpResponseMessage(HttpStatusCode.BadRequest));
+            using (var okApi = new HubApiClient("http://127.0.0.1:56700", okHandler))
+            {
+                okApi.SetToken("tok");
+                Assert.True(await HubRoomAutoCleanup.RecoverOrphanedRoomAsync(okApi, markerPath, TimeSpan.FromSeconds(2)));
+                Assert.False(File.Exists(markerPath));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HubRoomAutoCleanup_DecideActionOnMatchFinished_CoversHostOfflineAndFallback()
+    {
+        var roomHostOnline = new HubRoomDetailDto
+        {
+            RoomId = "r1",
+            HostUserId = "u_host",
+            Members =
+            [
+                new HubRoomMemberDto { UserId = "u_host", IsHost = true, Online = true },
+                new HubRoomMemberDto { UserId = "u_member", IsHost = false, Online = true }
+            ]
+        };
+        var roomHostOffline = new HubRoomDetailDto
+        {
+            RoomId = "r1",
+            HostUserId = "u_host",
+            Members =
+            [
+                new HubRoomMemberDto { UserId = "u_host", IsHost = true, Online = false },
+                new HubRoomMemberDto { UserId = "u_member", IsHost = false, Online = true }
+            ]
+        };
+
+        Assert.Equal(FinishedRoomAction.DisbandAsHost,
+            HubRoomAutoCleanup.DecideActionOnMatchFinished(roomHostOnline, "u_host", fallbackIsHost: false));
+        Assert.Equal(FinishedRoomAction.ScheduleMemberFallback,
+            HubRoomAutoCleanup.DecideActionOnMatchFinished(roomHostOnline, "u_member", fallbackIsHost: true));
+        Assert.Equal(FinishedRoomAction.LeaveAsMember,
+            HubRoomAutoCleanup.DecideActionOnMatchFinished(roomHostOffline, "u_member", fallbackIsHost: false));
+        Assert.Equal(FinishedRoomAction.DisbandAsHost,
+            HubRoomAutoCleanup.DecideActionOnMatchFinished(null, "u_host", fallbackIsHost: true));
+        Assert.Equal(FinishedRoomAction.ScheduleMemberFallback,
+            HubRoomAutoCleanup.DecideActionOnMatchFinished(null, "u_member", fallbackIsHost: false));
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, HttpResponseMessage> _fn;

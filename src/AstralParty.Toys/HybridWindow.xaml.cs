@@ -64,8 +64,12 @@ public partial class HybridWindow : Window
         _gameLibrary = new GameLibraryService();
         // 界面上的「运行日志」：每次写日志都转发一条给网页（Post 会自己切到 UI 线程）
         Services.ToysLog.Written += OnToysLogWritten;
+        EventHandler onProcessExit = (_, _) => CleanupHubRoomOnExit();
+        AppDomain.CurrentDomain.ProcessExit += onProcessExit;
+        Closing += (_, _) => CleanupHubRoomOnExit();
         Closed += (_, _) =>
         {
+            AppDomain.CurrentDomain.ProcessExit -= onProcessExit;
             Services.ToysLog.Written -= OnToysLogWritten;
             DisposeHub();
         };

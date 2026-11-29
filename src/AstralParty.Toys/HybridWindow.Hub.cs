@@ -23,6 +23,11 @@ public partial class HybridWindow
     private CancellationTokenSource? _hubSignInCts;
     private CancellationTokenSource? _hubStreamCts;
     private CancellationTokenSource? _hubSettlementCts;
+    private CancellationTokenSource? _hubMemberLeaveFallbackCts;
+
+    private readonly object _hubRoomCloseGate = new();
+    private string? _hubAutoClosingRoomId;
+    private int _hubExitCleanupDone;
 
     private HubServerConfig? _hubServerConfig;
     private HubUserProfileDto? _hubMe;
@@ -36,6 +41,14 @@ public partial class HybridWindow
     private string _hubLastAutoJoinedKey = "";
     private bool _hubAutoJoinEnabled = true;
     private string _hubLastSettlementPath = "";
+
+    private static string HubActiveRoomMarkerPath
+        => Path.Combine(ToysPaths.Root, "hub-active-room.json");
+
+    private bool IsCurrentHubUserHost()
+        => !string.IsNullOrEmpty(_hubActiveRoomHostUserId) &&
+           _hubMe is not null &&
+           string.Equals(_hubActiveRoomHostUserId, _hubMe.UserId, StringComparison.Ordinal);
 
     private static ToysConfigStore HubConfigStore
         => ToysConfigStore.ForRoot(SpeedhackManager.ResolveProfileDirectory());
@@ -112,11 +125,14 @@ public partial class HybridWindow
 
     private void DisposeHub()
     {
+        CleanupHubRoomOnExit();
         try { _hubSignInCts?.Cancel(); _hubSignInCts?.Dispose(); }
         catch { }
         try { _hubStreamCts?.Cancel(); _hubStreamCts?.Dispose(); }
         catch { }
         try { _hubSettlementCts?.Cancel(); _hubSettlementCts?.Dispose(); }
+        catch { }
+        try { _hubMemberLeaveFallbackCts?.Cancel(); _hubMemberLeaveFallbackCts?.Dispose(); }
         catch { }
         try { _hubBridge?.Dispose(); }
         catch { }
@@ -451,6 +467,16 @@ public partial class HybridWindow
             try
             {
                 _hubMe = await api.GetMeAsync().ConfigureAwait(false);
+                if (_hubMe is not null && string.IsNullOrEmpty(_hubActiveRoomId))
+                {
+                    var recovered = await HubRoomAutoCleanup
+                        .RecoverOrphanedRoomAsync(api, HubActiveRoomMarkerPath, TimeSpan.FromSeconds(4))
+                        .ConfigureAwait(false);
+                    if (recovered)
+                    {
+                        ToysLog.Info("hub", "已自动清理上次异常退出遗留的组队房间");
+                    }
+                }
             }
             catch (HubApiException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
             {
@@ -496,6 +522,16 @@ public partial class HybridWindow
         authService.SaveSession(result.HubToken, result.ExpiresAt, result.Me);
         api.SetToken(result.HubToken);
         _hubMe = result.Me;
+        if (string.IsNullOrEmpty(_hubActiveRoomId))
+        {
+            var recovered = await HubRoomAutoCleanup
+                .RecoverOrphanedRoomAsync(api, HubActiveRoomMarkerPath, TimeSpan.FromSeconds(4))
+                .ConfigureAwait(false);
+            if (recovered)
+            {
+                ToysLog.Info("hub", "已自动清理上次异常退出遗留的组队房间");
+            }
+        }
         Post(new { type = "hubAuthState", payload = BuildAuthPayload(signingIn: false) });
         Post(new { type = "hubAuthSuccess", payload = new { userId = result.Me.UserId, displayName = result.Me.DisplayName } });
         await PushHubMeAsync(result.Me).ConfigureAwait(false);
@@ -743,12 +779,27 @@ public partial class HybridWindow
 
     private async Task HandleHubLogoutAsync()
     {
+        var api = EnsureHubApiClient();
+        var roomId = _hubActiveRoomId;
+        var isHost = IsCurrentHubUserHost();
+
         StopRoomStream();
-        await EnsureHubApiClient().LogoutAsync().ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(roomId) && api.HasToken)
+        {
+            var closed = await HubRoomAutoCleanup
+                .CloseRoomBestEffortAsync(api, roomId, isHost, TimeSpan.FromSeconds(3))
+                .ConfigureAwait(false);
+            if (!closed)
+            {
+                ToysLog.Warn("hub", $"退出大厅账号前关闭房间 {roomId} 失败");
+            }
+        }
+        ClearLocalActiveRoomState(clearMarker: true);
+
+        await api.LogoutAsync().ConfigureAwait(false);
         new HubAuthService(HubConfigStore).ClearSession();
-        EnsureHubApiClient().SetToken("");
+        api.SetToken("");
         _hubMe = null;
-        _hubActiveRoomId = null;
         Post(new { type = "hubAuthState", payload = BuildAuthPayload(signingIn: false) });
         Post(new { type = "hubRoomLeft", payload = new { reason = "logout" } });
         Post(new { type = "toast", message = "已退出组队大厅账号" });
@@ -1038,8 +1089,12 @@ public partial class HybridWindow
         await RefreshHubRoomsAsync(HubConfigStore.Load().Hub.ActiveRegion, null, null).ConfigureAwait(false);
     }
 
-    private void ClearLocalActiveRoomState()
+    private void ClearLocalActiveRoomState(bool clearMarker = true)
     {
+        try { _hubMemberLeaveFallbackCts?.Cancel(); _hubMemberLeaveFallbackCts?.Dispose(); }
+        catch { }
+        _hubMemberLeaveFallbackCts = null;
+
         _hubActiveRoomId = null;
         _hubActiveRoomRegion = null;
         _hubActiveRoomTitle = null;
@@ -1048,6 +1103,107 @@ public partial class HybridWindow
         _hubLastReportedGameRoomId = 0;
         _hubLastReportedGamePwd = "";
         _hubLastAutoJoinedKey = "";
+        if (clearMarker)
+        {
+            HubRoomAutoCleanup.ClearMarker(HubActiveRoomMarkerPath);
+        }
+    }
+
+    private async Task AutoCloseActiveRoomAsync(string roomId, bool isHost, string reason, string toastMessage)
+    {
+        lock (_hubRoomCloseGate)
+        {
+            if (!string.Equals(_hubActiveRoomId, roomId, StringComparison.Ordinal) ||
+                string.Equals(_hubAutoClosingRoomId, roomId, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _hubAutoClosingRoomId = roomId;
+        }
+
+        try
+        {
+            StopRoomStream();
+            var closed = await HubRoomAutoCleanup
+                .CloseRoomBestEffortAsync(EnsureHubApiClient(), roomId, isHost, TimeSpan.FromSeconds(5))
+                .ConfigureAwait(false);
+            ClearLocalActiveRoomState(clearMarker: closed);
+            Post(new { type = "hubRoomLeft", payload = new { reason, message = toastMessage } });
+            Post(new { type = "toast", message = toastMessage });
+            await RefreshHubRoomsAsync(HubConfigStore.Load().Hub.ActiveRegion, null, null).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            ToysLog.Warn("hub", $"自动关闭组队房间 {roomId} 异常：{ex.Message}");
+        }
+        finally
+        {
+            lock (_hubRoomCloseGate)
+            {
+                if (string.Equals(_hubAutoClosingRoomId, roomId, StringComparison.Ordinal))
+                {
+                    _hubAutoClosingRoomId = null;
+                }
+            }
+        }
+    }
+
+    private void ScheduleMemberLeaveFallback(string roomId)
+    {
+        CancellationTokenSource cts;
+        try { _hubMemberLeaveFallbackCts?.Cancel(); _hubMemberLeaveFallbackCts?.Dispose(); }
+        catch { }
+        cts = new CancellationTokenSource();
+        _hubMemberLeaveFallbackCts = cts;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(6), cts.Token).ConfigureAwait(false);
+                if (cts.IsCancellationRequested) return;
+                if (!string.Equals(_hubActiveRoomId, roomId, StringComparison.Ordinal)) return;
+
+                await AutoCloseActiveRoomAsync(
+                    roomId,
+                    isHost: false,
+                    reason: "match_finished",
+                    toastMessage: "对局已结束，已自动退出组队房间").ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 房主已先一步解散或玩家已离开，无需兜底。
+            }
+        }, cts.Token);
+    }
+
+    private void CleanupHubRoomOnExit()
+    {
+        if (Interlocked.Exchange(ref _hubExitCleanupDone, 1) != 0) return;
+
+        var roomId = _hubActiveRoomId;
+        var isHost = IsCurrentHubUserHost();
+        var api = _hubApi;
+
+        StopRoomStream();
+        if (!string.IsNullOrEmpty(roomId) && api is { HasToken: true })
+        {
+            try
+            {
+                var closeTask = Task.Run(() =>
+                    HubRoomAutoCleanup.CloseRoomBestEffortAsync(api, roomId, isHost, TimeSpan.FromSeconds(2.5)));
+                if (closeTask.Wait(TimeSpan.FromSeconds(3)) && closeTask.Result)
+                {
+                    HubRoomAutoCleanup.ClearMarker(HubActiveRoomMarkerPath);
+                }
+            }
+            catch
+            {
+                // 超时或异常时保留磁盘标记，待下次启动恢复清理。
+            }
+        }
+
+        ClearLocalActiveRoomState(clearMarker: false);
     }
 
     private long TryParseActiveSelfUid()
@@ -1156,6 +1312,7 @@ public partial class HybridWindow
         _hubActiveRoomTitle = room.Title;
         _hubActiveRoomHostUserId = room.HostUserId;
         _hubActiveSelfUid = room.Members.FirstOrDefault(m => m.Self)?.ActiveUid ?? _hubActiveSelfUid;
+        HubRoomAutoCleanup.SaveMarker(HubActiveRoomMarkerPath, room.RoomId, IsCurrentHubUserHost());
         var payload = await BuildRoomPayloadAsync(room, ct).ConfigureAwait(false);
         Post(new { type = "hubRoomState", payload });
     }
@@ -1233,6 +1390,36 @@ public partial class HybridWindow
                 if (stream.Events.Count > 0)
                 {
                     Post(new { type = "hubRoomEvents", payload = new { roomId, events = stream.Events } });
+                }
+
+                if (string.Equals(stream.Room.Status, "finished", StringComparison.OrdinalIgnoreCase))
+                {
+                    var action = HubRoomAutoCleanup.DecideActionOnMatchFinished(
+                        stream.Room,
+                        _hubMe?.UserId,
+                        IsCurrentHubUserHost());
+                    if (action == FinishedRoomAction.DisbandAsHost)
+                    {
+                        _ = AutoCloseActiveRoomAsync(
+                            roomId,
+                            isHost: true,
+                            reason: "match_finished",
+                            toastMessage: "对局已结束，已自动解散组队房间");
+                        break;
+                    }
+                    if (action == FinishedRoomAction.LeaveAsMember)
+                    {
+                        _ = AutoCloseActiveRoomAsync(
+                            roomId,
+                            isHost: false,
+                            reason: "match_finished",
+                            toastMessage: "对局已结束，已自动退出组队房间");
+                        break;
+                    }
+                    if (action == FinishedRoomAction.ScheduleMemberFallback)
+                    {
+                        ScheduleMemberLeaveFallback(roomId);
+                    }
                 }
 
                 await TryAutoTriggerMemberJoinAsync(stream.Room, ct).ConfigureAwait(false);
@@ -1433,16 +1620,47 @@ public partial class HybridWindow
                     roomId);
                 Post(new { type = "hubSettlementStage1", payload = stage1 });
 
-                if (!string.IsNullOrEmpty(roomId) && api.HasToken)
+                if (!string.IsNullOrEmpty(roomId))
                 {
-                    try
+                    bool isHost = IsCurrentHubUserHost();
+                    HubRoomDetailDto? finishedRoom = null;
+                    if (api.HasToken)
                     {
-                        var finished = await api.FinishMatchAsync(roomId, summary).ConfigureAwait(false);
-                        await ApplyHubRoomUpdateAsync(finished.Room).ConfigureAwait(false);
+                        try
+                        {
+                            var finished = await api.FinishMatchAsync(roomId, summary).ConfigureAwait(false);
+                            finishedRoom = finished.Room;
+                        }
+                        catch (Exception ex)
+                        {
+                            ToysLog.Warn("hub", $"上传统一战报到组队大厅失败：{ex.Message}");
+                        }
                     }
-                    catch (Exception ex)
+
+                    var action = HubRoomAutoCleanup.DecideActionOnMatchFinished(finishedRoom, _hubMe?.UserId, isHost);
+                    if (action == FinishedRoomAction.DisbandAsHost)
                     {
-                        ToysLog.Warn("hub", $"上传统一战报到组队大厅失败：{ex.Message}");
+                        await AutoCloseActiveRoomAsync(
+                            roomId,
+                            isHost: true,
+                            reason: "match_finished",
+                            toastMessage: "对局已结束，已自动解散组队房间").ConfigureAwait(false);
+                    }
+                    else if (action == FinishedRoomAction.LeaveAsMember)
+                    {
+                        await AutoCloseActiveRoomAsync(
+                            roomId,
+                            isHost: false,
+                            reason: "match_finished",
+                            toastMessage: "对局已结束，已自动退出组队房间").ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        if (finishedRoom is not null)
+                        {
+                            await ApplyHubRoomUpdateAsync(finishedRoom).ConfigureAwait(false);
+                        }
+                        ScheduleMemberLeaveFallback(roomId);
                     }
                 }
 
@@ -1524,10 +1742,10 @@ public partial class HybridWindow
     private void ClearExpiredHubAuth(string toastMessage)
     {
         StopRoomStream();
+        ClearLocalActiveRoomState(clearMarker: true);
         new HubAuthService(HubConfigStore).ClearSession();
         EnsureHubApiClient().SetToken("");
         _hubMe = null;
-        _hubActiveRoomId = null;
         Post(new { type = "hubAuthState", payload = BuildAuthPayload(signingIn: false, error: toastMessage) });
         Post(new { type = "toast", message = toastMessage });
     }
