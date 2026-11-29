@@ -93,16 +93,24 @@ public sealed class WorkshopServiceTests
     [Theory]
     [InlineData("http://localhost:15555", "http://localhost:15555")]
     [InlineData("http://localhost:15555/", "http://localhost:15555")]
+    [InlineData("http://mods.example.com/", "http://mods.example.com")]
+    [InlineData("HTTP://Mods.Example.com", "HTTP://Mods.Example.com")]
     [InlineData(" https://mods.example.com/workshop/ ", "https://mods.example.com/workshop")]
     [InlineData("HTTPS://Mods.Example.com", "HTTPS://Mods.Example.com")]
+    [InlineData("forge.hiynet.com", "https://forge.hiynet.com")]
+    [InlineData(" mods.example.com/workshop/ ", "https://mods.example.com/workshop")]
+    [InlineData("localhost:15555", "https://localhost:15555")]
     [InlineData("", Default)]
     [InlineData(null, Default)]
-    [InlineData("localhost:15555", Default)]      // 没有协议头：Uri 会把它当成 scheme=localhost
     [InlineData("ftp://example.com", Default)]
     [InlineData("file:///C:/mods", Default)]
     [InlineData("javascript:alert(1)", Default)]
+    [InlineData("mailto:user@example.com", Default)]
+    [InlineData("not a url", Default)]
+    [InlineData("https://", Default)]
+    [InlineData("/api/mods", Default)]
     [InlineData("   ", Default)]
-    public void NormalizeBaseUrl_FallsBackToDefaultForUnusableInput(string? value, string expected)
+    public void NormalizeBaseUrl_PrependsHttpsForBareHostAndFallsBackForUnusableInput(string? value, string expected)
         => Assert.Equal(expected, WorkshopService.NormalizeBaseUrl(value));
 
     // ============================== 版本比较 ==============================

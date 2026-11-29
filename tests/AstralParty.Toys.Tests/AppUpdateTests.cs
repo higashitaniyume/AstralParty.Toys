@@ -80,6 +80,18 @@ public sealed class AppUpdateTests
         Assert.Equal("https://custom-proxy.example.com/https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe", proxied);
     }
 
+    [Theory]
+    [InlineData("gh-proxy.com", "https://gh-proxy.com/")]
+    [InlineData(" mirror.example.com/proxy ", "https://mirror.example.com/proxy/")]
+    [InlineData("http://127.0.0.1:8080", "http://127.0.0.1:8080/")]
+    [InlineData("https://custom-proxy.example.com/", "https://custom-proxy.example.com/")]
+    [InlineData("ftp://example.com", "")]
+    [InlineData("javascript:alert(1)", "")]
+    [InlineData("   ", "")]
+    [InlineData(null, "")]
+    public void GitHubMirrorHelper_NormalizePrefix_PrependsHttpsAndRejectsInvalid(string? input, string expected)
+        => Assert.Equal(expected, GitHubMirrorHelper.NormalizePrefix(input));
+
     [Fact]
     public void GitHubMirrorHelper_DoesNotDuplicatePrefix()
     {

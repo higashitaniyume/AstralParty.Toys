@@ -59,7 +59,7 @@ public sealed class ToysConfig
         {
             Update.GitHubMirrorType = GitHubMirrorHelper.DefaultMirrorType;
         }
-        Update.CustomGitHubMirrorUrl = (Update.CustomGitHubMirrorUrl ?? "").Trim();
+        Update.CustomGitHubMirrorUrl = GitHubMirrorHelper.NormalizePrefix(Update.CustomGitHubMirrorUrl);
         Update.LastSeenAppVersion = (Update.LastSeenAppVersion ?? "").Trim();
         Update.LastSeenEmbeddedLoaderVersion = (Update.LastSeenEmbeddedLoaderVersion ?? "").Trim();
 

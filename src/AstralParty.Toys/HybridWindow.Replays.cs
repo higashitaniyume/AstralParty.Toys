@@ -411,7 +411,7 @@ public partial class HybridWindow
             AutoInstallUpdates = autoInstallUpdates,
             AutoChangelogPopup = autoChangelogPopup,
             GitHubMirrorType = mirrorType ?? GitHubMirrorHelper.DefaultMirrorType,
-            CustomGitHubMirrorUrl = customMirrorUrl ?? ""
+            CustomGitHubMirrorUrl = GitHubMirrorHelper.NormalizePrefix(customMirrorUrl)
         });
         Post(new { type = "librarySettings", payload = BuildLibrarySettingsPayload() });
         Post(new { type = "toast", message = "设置已保存。" });

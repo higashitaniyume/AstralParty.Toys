@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AstralParty.Toys.Models;
+using AstralParty.Toys.Services.Common;
 
 namespace AstralParty.Toys.Services.Modding;
 
@@ -77,15 +78,11 @@ public sealed partial class WorkshopService
     /// <summary>贴纸目录的离线缓存文件（原始 JSON，图片仍走文件缓存）。</summary>
     private string StickerCatalogCachePath => Path.Combine(StickerRoot, "catalog.json");
 
-    /// <summary>规范化用户填写的市场地址；非法输入回退到默认地址。</summary>
+    /// <summary>规范化用户填写的市场地址；未写协议头时自动补全 <c>https://</c>，非法输入回退到默认地址。</summary>
     public static string NormalizeBaseUrl(string? value)
-    {
-        var text = (value ?? "").Trim().TrimEnd('/');
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-            return DefaultBaseUrl;
-        return text;
-    }
+        => HttpUrlHelper.TryNormalizeHttpBase(value, out var normalized)
+            ? normalized
+            : DefaultBaseUrl;
 
     public static void EnsureCoverDirectory() => Directory.CreateDirectory(CoverDirectory);
 

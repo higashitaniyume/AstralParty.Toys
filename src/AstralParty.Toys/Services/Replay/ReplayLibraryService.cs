@@ -230,7 +230,7 @@ public sealed partial class ReplayLibraryService
         {
             settings.GitHubMirrorType = GitHubMirrorHelper.DefaultMirrorType;
         }
-        settings.CustomGitHubMirrorUrl = (settings.CustomGitHubMirrorUrl ?? "").Trim();
+        settings.CustomGitHubMirrorUrl = GitHubMirrorHelper.NormalizePrefix(settings.CustomGitHubMirrorUrl);
         return settings;
     }
 
