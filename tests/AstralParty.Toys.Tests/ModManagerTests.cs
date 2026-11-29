@@ -1898,6 +1898,36 @@ public sealed class ModManagerTests
     }
 
     [Fact]
+    public void SaveLoaderConfig_RoundTripsUpdateCheckKeys()
+    {
+        using var harness = new ModHarness("ap-mod-cfg-update-check");
+        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+
+        // 关掉「启动时自动检查更新」并改镜像/超时：保存后必须原样读回。
+        // 这组键属于加载器配置文件的白名单字典，漏写就会被保存时删掉、用户设置被静默重置。
+        var config = harness.Manager.ReadLoaderConfig(harness.GameDirectory);
+        config.UpdateCheckEnabled = false;
+        config.UpdateCheckMirror = "off";
+        config.UpdateCheckTimeoutSec = 20;
+        harness.Manager.SaveLoaderConfig(harness.GameDirectory, config);
+
+        var read = harness.Manager.ReadLoaderConfig(harness.GameDirectory);
+        Assert.False(read.UpdateCheckEnabled);
+        Assert.Equal("off", read.UpdateCheckMirror);
+        Assert.Equal(20, read.UpdateCheckTimeoutSec);
+
+        // 加载器已删除 updateCheckIntervalHours（改为每次启动都查），保存时不应再写回这个键。
+        var text = File.ReadAllText(harness.Manager.LoaderConfigPath(harness.GameDirectory));
+        Assert.DoesNotContain("updateCheckIntervalHours", text);
+
+        // 超时越界拒绝（加载器只接受 [2,60]）
+        config.UpdateCheckTimeoutSec = 1;
+        Assert.Throws<InvalidOperationException>(() => harness.Manager.SaveLoaderConfig(harness.GameDirectory, config));
+        config.UpdateCheckTimeoutSec = 61;
+        Assert.Throws<InvalidOperationException>(() => harness.Manager.SaveLoaderConfig(harness.GameDirectory, config));
+    }
+
+    [Fact]
     public void LoaderConfig_DeserializesFromCamelCaseWebMessage()
     {
         // 模拟 Web 前端发的 camelCase JSON（HybridWindow 用 WebReadOptions 反序列化）

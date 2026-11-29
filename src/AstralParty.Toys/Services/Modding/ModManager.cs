@@ -52,6 +52,10 @@ public sealed partial class ModManager
     public const int MinTimeoutSec = 1;
     public const int MaxTimeoutSec = 3600;
 
+    /// <summary>更新检查单条请求超时的合法范围，与加载器 config.cpp 的对应裁剪一致（2–60 秒）。</summary>
+    public const int MinUpdateCheckTimeoutSec = 2;
+    public const int MaxUpdateCheckTimeoutSec = 60;
+
     /// <summary>
     /// 是否是发布包里的模组条目。安装以发布包内容为准：包内 mods\{ModId}\ 下的
     /// 文件全部安装，Toys 侧不再有另一份过滤清单（内置 mod 清单就是从这份包派生出来的）。

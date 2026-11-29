@@ -140,8 +140,15 @@
         ['consoleTopmost', '控制台窗口置顶', 'bool', config.consoleTopmost],
         ['debugShell', '控制台命令输入（CesiumLoader Debug Shell，输入 help 查看命令）', 'bool', config.debugShell],
         ['forwardActivityLog', '把模组日志转发到控制台', 'bool', config.forwardActivityLog],
+        // 更新检查：加载器每次启动都会在后台查一次（没有时间冷却）；关掉就完全不联网查。
+        // 结果只用于「加载器更新提示」面板与调试 shell 的 update 命令，不影响游戏本身。
+        ['updateCheckEnabled', '每次启动游戏时自动检查加载器更新（发现新版本会在游戏内提示；关掉就不联网检查）', 'bool', config.updateCheckEnabled],
         ['steamBypassEnabled', '不装 Steam 也能启动游戏（首页「启动方式」把这一套三个开关一起开 / 关）', 'bool', config.steamBypassEnabled],
         ['tapTapBypassEnabled', 'TapTap 自杀门绕过（首页「启动方式」绕过 TapTap 启动，TapTap 版专用）', 'bool', config.tapTapBypassEnabled],
+        // 更新检查的细节字段：放在隐藏域里原样带回，否则保存一次「加载器设置」就会把它们重置成默认值。
+        ['updateCheckUrl', '', 'hidden', config.updateCheckUrl || ''],
+        ['updateCheckMirror', '', 'hidden', config.updateCheckMirror || 'auto'],
+        ['updateCheckTimeoutSec', '', 'hidden', config.updateCheckTimeoutSec || 8],
         // 这两个是加载器原生通道 / 多开设置里管理的字段：这里放隐藏域只是为了保存时原样带回，
         // 否则保存一次「加载器设置」就会把它们重置成默认值。
         ['profile', '', 'hidden', config.profile || ''],
@@ -249,6 +256,14 @@
           return null;
         }
       }
+      // 更新检查超时由加载器裁在 [2,60] 秒（隐藏域里带回的是旧值，正常不会越界）
+      {
+        const v = num('updateCheckTimeoutSec');
+        if (!(v >= 2 && v <= 60)) {
+          toast('更新检查请求超时必须在 2 ~ 60 秒之间');
+          return null;
+        }
+      }
       return {
         enabled: bool('enabled'),
         useManagedBootstrap: bool('useManagedBootstrap'),
@@ -274,6 +289,11 @@
         logLevel: text('logLevel'),
         debugWaitForDebugger: bool('debugWaitForDebugger'),
         debugWaitTimeoutSec: num('debugWaitTimeoutSec'),
+        // 更新检查（加载器每次启动都查；开关在基础区，其余三项由隐藏域原样带回）
+        updateCheckEnabled: bool('updateCheckEnabled'),
+        updateCheckUrl: text('updateCheckUrl'),
+        updateCheckMirror: text('updateCheckMirror') || 'auto',
+        updateCheckTimeoutSec: num('updateCheckTimeoutSec') || 8,
         // 由「游戏多开」页管理的字段，这里只原样带回（见 renderLoaderSettings 的隐藏域）
         profile: text('profile'),
         profileWindowTitle: text('profileWindowTitle') === 'true',

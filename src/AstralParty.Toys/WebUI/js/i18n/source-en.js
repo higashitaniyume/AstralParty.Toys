@@ -94,6 +94,7 @@
       "按下按键…（Esc 取消）": "Press a key… (Esc to cancel)",
       "按资源比例裁剪，或保留完整图片": "Crop to asset ratio, or keep the full image",
       "把模组日志转发到控制台": "Forward mod logs to the console",
+      "每次启动游戏时自动检查加载器更新（发现新版本会在游戏内提示；关掉就不联网检查）": "Check for loader updates on every game launch (prompts in-game when a new version is found; turn off to skip the network check entirely)",
       "把内置": "Put the built-in",
       "把喜欢的人物放进同一个方案": "Put your favorite characters in one profile",
       "版本": "Version",

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -93,6 +93,13 @@ public sealed partial class ModManager
             if (root.TryGetProperty("profile", out var pf) && pf.ValueKind == JsonValueKind.String) defaults.Profile = pf.GetString()!;
             if (root.TryGetProperty("profileWindowTitle", out var pwt) && pwt.ValueKind == JsonValueKind.True) defaults.ProfileWindowTitle = true;
             if (root.TryGetProperty("profileWindowTitle", out pwt) && pwt.ValueKind == JsonValueKind.False) defaults.ProfileWindowTitle = false;
+            // 更新检查(加载器每次启动都会查; 关掉 = 完全不联网)。配置文件里缺这些键时用模型默认值
+            // (加载器侧的编译期默认与这里一致: 开启 / 内置清单地址 / auto 镜像 / 8 秒)。
+            if (root.TryGetProperty("updateCheckEnabled", out var uce) && uce.ValueKind == JsonValueKind.True) defaults.UpdateCheckEnabled = true;
+            if (root.TryGetProperty("updateCheckEnabled", out uce) && uce.ValueKind == JsonValueKind.False) defaults.UpdateCheckEnabled = false;
+            if (root.TryGetProperty("updateCheckUrl", out var ucu) && ucu.ValueKind == JsonValueKind.String) defaults.UpdateCheckUrl = ucu.GetString()!;
+            if (root.TryGetProperty("updateCheckMirror", out var ucm) && ucm.ValueKind == JsonValueKind.String) defaults.UpdateCheckMirror = ucm.GetString()!;
+            if (root.TryGetProperty("updateCheckTimeoutSec", out var uct) && uct.ValueKind == JsonValueKind.Number) defaults.UpdateCheckTimeoutSec = uct.GetInt32();
         }
         catch
         {
@@ -116,6 +123,9 @@ public sealed partial class ModManager
         if (config.NativeWatchdogTimeoutSec < MinTimeoutSec || config.NativeWatchdogTimeoutSec > MaxTimeoutSec)
             throw new InvalidOperationException(
                 $"看门狗判定时间必须在 [{MinTimeoutSec},{MaxTimeoutSec}] 秒之间。");
+        if (config.UpdateCheckTimeoutSec < MinUpdateCheckTimeoutSec || config.UpdateCheckTimeoutSec > MaxUpdateCheckTimeoutSec)
+            throw new InvalidOperationException(
+                $"更新检查请求超时必须 [{MinUpdateCheckTimeoutSec},{MaxUpdateCheckTimeoutSec}] 秒之间。");
 
         var json = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
@@ -162,7 +172,14 @@ public sealed partial class ModManager
             ["nativeWatchdogTimeoutSec"] = config.NativeWatchdogTimeoutSec,
             ["logLevel"] = NormalizeLogLevel(config.LogLevel),
             ["debugWaitForDebugger"] = config.DebugWaitForDebugger,
-            ["debugWaitTimeoutSec"] = config.DebugWaitTimeoutSec
+            ["debugWaitTimeoutSec"] = config.DebugWaitTimeoutSec,
+            // 更新检查(加载器功能): 同样是白名单字典, 漏键 = 保存时删掉 = 用户关掉的
+            // 「启动时自动检查更新」被静默恢复成开启。
+            // updateCheckIntervalHours 已从加载器删除(改为每次启动都查), 这里不再写它。
+            ["updateCheckEnabled"] = config.UpdateCheckEnabled,
+            ["updateCheckUrl"] = config.UpdateCheckUrl ?? "",
+            ["updateCheckMirror"] = string.IsNullOrWhiteSpace(config.UpdateCheckMirror) ? "auto" : config.UpdateCheckMirror,
+            ["updateCheckTimeoutSec"] = config.UpdateCheckTimeoutSec
         }, new JsonSerializerOptions { WriteIndented = true });
         WriteAllBytesProtected(LoaderConfigPath(gameDirectory), System.Text.Encoding.UTF8.GetBytes(json));
     }
