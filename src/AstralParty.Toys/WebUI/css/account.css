@@ -1,4 +1,4 @@
-.nav-crumb-btn[data-page="account"] { order: 7; }
+.nav-crumb-btn[data-page="account"] { order: 8; }
 #accountView { display: block; overflow-y: auto; }
 .account-page { width: 100%; max-width: none; padding: 24px 20px 32px; margin: 0; color: var(--v2-text); }
 .account-heading, .account-toolbar, .account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }

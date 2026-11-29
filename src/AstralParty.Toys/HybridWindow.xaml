@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="AstralParty.Toys · 吉星派对工具箱"
-        Width="1120" Height="700" MinWidth="900" MinHeight="580"
+        Width="1120" Height="740" MinWidth="900" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#121420"
         Loaded="Window_Loaded">

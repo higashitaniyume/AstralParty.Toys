@@ -1,4 +1,4 @@
-.nav-crumb-btn[data-page="hub"] { order: 7; }
+.nav-crumb-btn[data-page="hub"] { order: 9; }
 #hubView { display: block; overflow-y: auto; }
 .hub-page { width: 100%; max-width: 1400px; padding: 22px 22px 42px; margin: 0 auto; color: var(--v2-text); }
 .hub-page [hidden] { display: none !important; }

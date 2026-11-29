@@ -73,7 +73,7 @@ public sealed class AppConfigSection
     /// <summary>可在设置中控制显示/隐藏的左侧边栏入口（按界面展示顺序，从「概览」到「移动设备」）。</summary>
     public static readonly IReadOnlyList<string> ManageableSidebarPages =
     [
-        "home", "tools", "speedhack", "mods", "workshop", "skins", "profiles", "hub", "devices"
+        "home", "tools", "speedhack", "mods", "workshop", "skins", "profiles", "account", "hub", "devices"
     ];
 
     /// <summary>默认隐藏的左侧边栏入口。</summary>

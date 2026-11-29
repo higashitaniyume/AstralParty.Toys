@@ -379,9 +379,13 @@ public sealed class ConfigLocationTests
         var settingsJs = Web("js/v2/settings.js");
         var dispatcherJs = Web("js/core/dispatcher.js");
 
+        Assert.Contains("data-page=\"account\"", indexHtml);
+        Assert.DoesNotContain("data-page=\"account\" hidden", indexHtml);
         Assert.Contains("data-page=\"hub\" hidden", indexHtml);
         Assert.Contains(".nav-crumb-btn[hidden] { display: none !important; }", layoutCss);
 
+        Assert.Contains("account", AppConfigSection.ManageableSidebarPages);
+        Assert.DoesNotContain("account", AppConfigSection.DefaultHiddenSidebarPages);
         foreach (var page in AppConfigSection.ManageableSidebarPages)
         {
             Assert.Contains($"page: '{page}'", shellJs);
@@ -393,6 +397,26 @@ public sealed class ConfigLocationTests
         Assert.Contains("<fieldset class=\"v2-sidebar-fieldset\">", settingsJs);
         Assert.Contains("<legend class=\"v2-sr-only\">", settingsJs);
         Assert.Contains("data-v2g-sidebar-page=", settingsJs);
+    }
+
+    [Fact]
+    public void HybridWindow_MinHeight_FitsAllSidebarButtons()
+    {
+        var xaml = File.ReadAllText(Path.Combine(TestPaths.AppSourceDirectory, "HybridWindow.xaml"));
+        var heightMatch = System.Text.RegularExpressions.Regex.Match(xaml, @"\bHeight=""(\d+)""");
+        var minHeightMatch = System.Text.RegularExpressions.Regex.Match(xaml, @"\bMinHeight=""(\d+)""");
+
+        Assert.True(heightMatch.Success);
+        Assert.True(minHeightMatch.Success);
+
+        int height = int.Parse(heightMatch.Groups[1].Value);
+        int minHeight = int.Parse(minHeightMatch.Groups[1].Value);
+
+        int totalButtons = AppConfigSection.ManageableSidebarPages.Count + 2;
+        int required = 44 + 16 + totalButtons * 47 + (totalButtons - 1) * 4;
+
+        Assert.True(minHeight >= required, $"MinHeight ({minHeight}) 应不小于全部侧栏按钮所需最小高度 ({required})");
+        Assert.True(height >= minHeight, $"初始高度 Height ({height}) 应不小于 MinHeight ({minHeight})");
     }
 
     /// <summary>读内嵌的 WebUI 文件（页面与脚本都在程序集里）。</summary>

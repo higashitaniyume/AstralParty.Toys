@@ -637,13 +637,19 @@ public sealed class MyAccountTests : IDisposable
     public void PageAssetsNavigationAndLifecycleAreEmbedded()
     {
         string index = Web("index.html");
-        Assert.Contains("data-page=\"hub\"", index);
+        Assert.Contains("data-page=\"account\"", index);
+        Assert.DoesNotContain("data-page=\"account\" hidden", index);
+        Assert.Contains("data-page=\"hub\" hidden", index);
+        Assert.Contains("M182-200q-51 0-79-35.5T82-322l42-300", index);
+        Assert.DoesNotContain("id=\"accountBackHubBtn\"", index);
         Assert.Contains("id=\"hubView\"", index);
         Assert.Contains("id=\"accountView\"", index);
         Assert.Contains("id=\"accountStats\"", index);
         Assert.Contains("js/account.js", index);
         Assert.Contains("css/account.css", index);
-        Assert.Contains("MyAccountModule?.onHide()", Web("js/core/router.js"));
+        var router = Web("js/core/router.js");
+        Assert.Contains("MyAccountModule?.onHide()", router);
+        Assert.DoesNotContain("pageName === 'account' ? 'hub'", router);
         Assert.Contains("myAccountLeave", Web("js/account.js"));
         Assert.DoesNotContain("connectRequestBase64", Web("js/account.js"));
         Assert.DoesNotContain("fetch(", Web("js/account.js"));

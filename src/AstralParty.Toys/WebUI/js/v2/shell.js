@@ -263,6 +263,7 @@
     { page: 'workshop', label: '市场', desc: '社区模组与资源包浏览安装' },
     { page: 'skins', label: '自定义', desc: '角色皮肤、卡牌皮肤、音效、字体与主页背景' },
     { page: 'profiles', label: '游戏多开', desc: '独立账号档案与多开启动管理' },
+    { page: 'account', label: '我的账号', desc: '本机凭据直连、角色使用、好友状态与最近对局' },
     { page: 'hub', label: '组队大厅', desc: '联机找车、组队房间与个人名片', defaultHidden: true },
     { page: 'devices', label: '移动设备', desc: 'USB 连接 iOS / 安卓设备管理' },
   ];
