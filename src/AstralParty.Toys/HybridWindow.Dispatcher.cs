@@ -39,7 +39,9 @@ public partial class HybridWindow
                     or "modProfileApply" or "modHistoryRollback"
                     or "accountProfileActivate" or "accountProfileLaunch" or "accountProfileRename"
                     or "accountProfileDelete" or "accountProfileSetWindowTitle"
-                    or "speedhackInstall" or "speedhackUninstall" or "workshopInstall" or "appUninstall")
+                    or "speedhackInstall" or "speedhackUninstall" or "workshopInstall" or "appUninstall"
+                    or "skinChancePickImage" or "skinChanceSetStage" or "skinChanceResetStage"
+                    or "skinChanceSaveRaw" or "skinChanceSetRoot" or "skinChanceToggle")
             {
                 if (type is "modDisableLoader" or "modRestoreLoader") Post(new { type = "modRecoveryDone" });
                 throw new InvalidOperationException("游戏文件操作正在进行（安装 / 更新 / 导入），请等待完成后再修改。");
@@ -802,6 +804,19 @@ public partial class HybridWindow
                 case "homeBgRestore":
                 case "homeBgOpenFolder":
                     HandleHomeBackgroundMessage(type, root);
+                    break;
+                // 自定义 → 战损立绘（第三方模组 SkinChanceMod，从市场安装）
+                case "skinChanceGet":
+                case "skinChanceDetail":
+                case "skinChancePickImage":
+                case "skinChanceSetStage":
+                case "skinChanceResetStage":
+                case "skinChanceSaveRaw":
+                case "skinChanceSetRoot":
+                case "skinChanceToggle":
+                case "skinChanceOpenFolder":
+                case "skinChanceCheckUpdate":
+                    HandleSkinChanceMessage(type, root);
                     break;
                 case "skinsGetProfiles":
                     PushSkinProfiles();

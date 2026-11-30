@@ -332,6 +332,19 @@ host?.addEventListener('message', event => {
       window.V2Fonts?.applied(msg.payload);
       break;
 
+    case 'skinChanceState':
+      window.V2SkinChance?.renderState(msg.payload);
+      break;
+    case 'skinChanceDetailState':
+      window.V2SkinChance?.renderDetail(msg.payload);
+      break;
+    case 'skinChanceBusy':
+      window.V2SkinChance?.renderBusy?.(msg.payload);
+      break;
+    case 'skinChanceMarket':
+      window.V2SkinChance?.renderMarket(msg.payload);
+      break;
+
     case 'characterExportTasks':
       window.CharacterSkinsModule?.exportTasks(msg.payload);
       break;

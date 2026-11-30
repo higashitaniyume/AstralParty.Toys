@@ -319,6 +319,7 @@
       'devices.unsupportedModProfiles': 'Mod profiles and history rollback are supported on local PC directories only.',
       'devices.unsupportedFonts': 'Custom fonts are supported on local PC directories only.',
       'devices.unsupportedHomeBg': 'Custom home backgrounds are supported on local PC directories only.',
+      'devices.unsupportedSkinChance': 'Battle-damage portraits need local PC access to the mod skin configs and images; not supported on devices yet.',
       'devices.lastResultOk': 'Operation succeeded',
       'devices.lastResultFail': 'Operation failed',
       'devices.copySerial': 'Device serial copied',

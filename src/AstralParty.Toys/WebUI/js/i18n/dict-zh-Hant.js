@@ -319,6 +319,7 @@
       'devices.unsupportedModProfiles': '模組方案與歷史回滾目前僅支援本機遊戲目錄。',
       'devices.unsupportedFonts': '自訂字型目前僅支援本機遊戲目錄。',
       'devices.unsupportedHomeBg': '主頁背景自訂目前僅支援本機遊戲目錄。',
+      'devices.unsupportedSkinChance': '戰損立繪需要在本機遊戲目錄裡讀寫造型設定與貼圖，暫不支援裝置。',
       'devices.lastResultOk': '操作成功',
       'devices.lastResultFail': '操作失敗',
       'devices.copySerial': '已複製裝置序號',

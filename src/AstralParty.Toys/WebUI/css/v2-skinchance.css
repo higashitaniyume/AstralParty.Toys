@@ -1,0 +1,32 @@
+/* 自定义 → 战损立绘：皮肤清单与三档贴图 */
+.v2sc-list { padding: 0; overflow: hidden; }
+.v2sc-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto 92px; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--v2-border); background: none; color: inherit; text-align: left; cursor: pointer; }
+.v2sc-row:last-child { border-bottom: 0; }
+.v2sc-row:hover { background: var(--v2-well); }
+.v2sc-hero { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--gp-text-muted); }
+.v2sc-name { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.v2sc-name b { font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.v2sc-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--v2-mono); font-size: 11px; color: var(--gp-text-muted); }
+.v2sc-chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.v2sc-chip { padding: 2px 7px; border-radius: 999px; border: 1px solid var(--v2-border); font-size: 11px; color: var(--gp-text-muted); white-space: nowrap; }
+.v2sc-chip.ok { color: var(--gp-green); border-color: var(--v2-border-strong); }
+.v2sc-chip.miss { color: var(--gp-gold); border-color: var(--v2-border-strong); }
+.v2sc-state { text-align: right; font-size: 12px; color: var(--v2-text-soft); }
+.v2sc-stage { margin-bottom: 12px; border: 1px solid var(--v2-border); border-radius: 12px; background: var(--v2-panel); overflow: hidden; }
+.v2sc-stage-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--v2-border); }
+.v2sc-stage-head b { font-weight: 600; }
+.v2sc-stage-body { display: flex; gap: 18px; padding: 14px; align-items: flex-start; }
+.v2sc-thumb { flex: none; width: 140px; height: 200px; border-radius: 8px; background: var(--v2-well); display: grid; place-items: center; overflow: hidden; }
+.v2sc-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.v2sc-placeholder { padding: 10px; text-align: center; font-size: 12px; color: var(--gp-text-muted); }
+.v2sc-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 10px; }
+.v2sc-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--gp-text-muted); }
+.v2sc-fields input { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--v2-border-strong); background: var(--gp-bg); color: var(--v2-text); font: inherit; }
+.v2sc-fields input:focus { outline: 0; border-color: var(--gp-pink); }
+.v2sc-fields .v2-btn { white-space: nowrap; }
+@media (max-width: 860px) {
+  .v2sc-row { grid-template-columns: 70px minmax(0, 1fr) auto; }
+  .v2sc-state { display: none; }
+  .v2sc-stage-body { flex-direction: column; }
+  .v2sc-fields { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

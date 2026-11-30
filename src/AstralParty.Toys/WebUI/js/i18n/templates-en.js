@@ -4,6 +4,34 @@
   window.I18N_TEMPLATES = window.I18N_TEMPLATES || {};
   window.I18N_TEMPLATES.en = [
       {
+        "s": "市场最新版本：{0}",
+        "t": "Latest on market: {0}"
+      },
+      {
+        "s": "≤{0}% {1}",
+        "t": "≤{0}% {1}"
+      },
+      {
+        "s": "{0} 档已配置",
+        "t": "{0} configured"
+      },
+      {
+        "s": "显示 {0} / {1} 张",
+        "t": "Showing {0} / {1} skins"
+      },
+      {
+        "s": "角色 {0}",
+        "t": "Character {0}"
+      },
+      {
+        "s": "{0} / {1} 张",
+        "t": "{0} / {1} skins"
+      },
+      {
+        "s": "血量 ≤ {0}%",
+        "t": "HP ≤ {0}%"
+      },
+      {
         "s": "：不用打开游戏，也不占游戏内的 10 个席位。",
         "t": ": no need to launch the game, and it doesn't use any of the game's 10 slots."
       },

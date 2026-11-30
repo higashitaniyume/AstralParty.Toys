@@ -28,11 +28,11 @@
 
   /* ---------- 外框 ---------- */
   // 角色皮肤功能目前不稳定，入口暂时隐藏；恢复时把 ['characters', '角色'] 加回来即可，v2-characters.js 还在
-  const TABS = [['cards', '卡牌'], ['audio', '音效'], ['resource', '资源包'], ['homebg', '主页背景'], ['background', '背景']];
+  const TABS = [['cards', '卡牌'], ['audio', '音效'], ['resource', '资源包'], ['homebg', '主页背景'], ['skinchance', '战损立绘'], ['background', '背景']];
   // 自定义分成两组：改游戏文件的放「游戏自定义」，只改 Toys 自身外观的放「Toys 自定义」
   function sideNav() {
     const cur = tab();
-    const gameTabs = [['cards', '卡牌', 'playing_cards'], ['audio', '音效', 'graphic_eq'], ['resource', '资源包', 'folder_zip'], ['fonts', '字体', 'font_download'], ['homebg', '主页背景', 'home']];
+    const gameTabs = [['cards', '卡牌', 'playing_cards'], ['audio', '音效', 'graphic_eq'], ['resource', '资源包', 'folder_zip'], ['fonts', '字体', 'font_download'], ['homebg', '主页背景', 'home'], ['skinchance', '战损立绘', 'auto_awesome']];
     if (window.V2Chars) gameTabs.push(['characters', '角色', 'person']);
     const toysTabs = [['background', '背景', 'wallpaper']];
     const btn = ([k, l, icon]) => `<button class="v2-side-tab${cur === k ? ' on' : ''}" data-v2s-tab="${k}" role="tab" aria-selected="${cur === k}">${window.Icons?.svg(icon) || ''}<span>${l}</span></button>`;
@@ -470,6 +470,7 @@
       : t === 'resource' ? resourceView()
       : t === 'fonts' ? (window.V2Fonts ? window.V2Fonts.html() : frameHead())
       : t === 'homebg' ? homeBgView()
+      : t === 'skinchance' ? (window.V2SkinChance ? window.V2SkinChance.html() : frameHead())
       : t === 'background' && window.V2Bg ? window.V2Bg.html()
       : window.V2Chars ? window.V2Chars.html()
       : frameHead();
@@ -487,6 +488,7 @@
     // 进度条内容是宿主回报的纯数据，重画后补上文字（不放进模板里，避免逐百分比重画整页）
     paintPackStrip();
     if (t === 'characters') window.V2Chars?.afterRender?.();
+    if (t === 'skinchance') window.V2SkinChance?.afterRender?.();
   }
 
   // 给 v2-characters.js 用
@@ -617,7 +619,12 @@
     const q = sel => t.closest(sel);
     let el;
     if ((el = q('[data-v2s]'))) { if (!el.disabled) actions[el.dataset.v2s]?.(el); return; }
-    if ((el = q('[data-v2s-tab]'))) { if (el.dataset.v2sTab === 'homebg') K.hbAsked = false; CS()?.switchTab(el.dataset.v2sTab); return; }
+    if ((el = q('[data-v2s-tab]'))) {
+      if (el.dataset.v2sTab === 'homebg') K.hbAsked = false;
+      if (el.dataset.v2sTab === 'skinchance') window.V2SkinChance?.reset?.();
+      CS()?.switchTab(el.dataset.v2sTab);
+      return;
+    }
     if ((el = q('[data-v2s-card]'))) {
       K.cardScheme = el.dataset.v2sCard; K.cardCat = 'all'; K.cardQ = '';
       if (SK()) { SK().selectedSkin = K.cardScheme; post({ type: 'skinsGetCards', name: K.cardScheme }); }
@@ -652,6 +659,7 @@
       // 卡牌由 GameLibModule 自动刷新；音效、资源包、字体要重新向宿主要一次新游戏的数据
       if (tab() === 'audio' || tab() === 'resource' || tab() === 'fonts') CS()?.switchTab(tab());
       if (tab() === 'homebg') { K.hb = null; K.hbAsked = false; render(); }
+      if (tab() === 'skinchance') { window.V2SkinChance?.reset?.(); render(); }
       return;
     }
     if (t.id === 'v2sHbHide') { post({ type: 'homeBgSetHideTheme', hide: t.checked }); return; }

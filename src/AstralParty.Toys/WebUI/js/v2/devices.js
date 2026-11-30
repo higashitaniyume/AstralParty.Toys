@@ -1243,6 +1243,7 @@
     ['[data-v2s-tab="resource"]', 'devices.unsupportedResources'],
     ['[data-v2s-tab="fonts"]', 'devices.unsupportedFonts'],
     ['[data-v2s-tab="homebg"]', 'devices.unsupportedHomeBg'],
+    ['[data-v2s-tab="skinchance"]', 'devices.unsupportedSkinChance'],
     ['[data-v2s-tab="characters"]', 'devices.unsupportedCharacter'],
   ];
 

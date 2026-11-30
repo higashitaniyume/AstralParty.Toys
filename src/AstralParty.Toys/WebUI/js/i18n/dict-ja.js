@@ -319,6 +319,7 @@
       'devices.unsupportedModProfiles': 'Mod プランと履歴ロールバックは本 PC のゲームフォルダのみ対応です。',
       'devices.unsupportedFonts': 'カスタムフォントは本 PC のゲームフォルダのみ対応です。',
       'devices.unsupportedHomeBg': 'ホーム背景のカスタマイズは本 PC のゲームフォルダのみ対応です。',
+      'devices.unsupportedSkinChance': '戦損立ち絵は本 PC のゲームフォルダーで設定と画像を読み書きする必要があり、デバイスは未対応です。',
       'devices.lastResultOk': '操作成功',
       'devices.lastResultFail': '操作失敗',
       'devices.copySerial': 'シリアル番号をコピーしました',

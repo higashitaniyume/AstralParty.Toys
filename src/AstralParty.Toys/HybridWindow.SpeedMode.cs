@@ -8,7 +8,7 @@ public partial class HybridWindow
     private bool GameFileOperationBusy =>
         _loaderRecoveryBusy || _modPackageImportRunning || _modUpdateRunning || _modImportRunning ||
         _modInstallRunning || _modRollbackRunning || _workshopBusy || _modProfileRunning ||
-        _gameDataMigrationBusy;
+        _gameDataMigrationBusy || _skinChanceBusy;
 
     private void PrepareGameSpeedForLaunch()
     {

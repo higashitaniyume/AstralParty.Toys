@@ -319,6 +319,7 @@
       'devices.unsupportedModProfiles': '模组方案与历史回滚目前仅支持本机游戏目录。',
       'devices.unsupportedFonts': '自定义字体目前仅支持本机游戏目录。',
       'devices.unsupportedHomeBg': '主页背景自定义目前仅支持本机游戏目录。',
+      'devices.unsupportedSkinChance': '战损立绘需要在本机游戏目录里读写皮肤配置和贴图，暂不支持设备。',
       'devices.lastResultOk': '操作成功',
       'devices.lastResultFail': '操作失败',
       'devices.copySerial': '已复制设备序列号',
