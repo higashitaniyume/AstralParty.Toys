@@ -276,7 +276,7 @@ host?.addEventListener('message', event => {
       break;
 
     case 'modLoaderConfig':
-      if (window.ModsModule) window.ModsModule.renderLoaderSettings(msg.payload?.config);
+      if (window.ModsModule) window.ModsModule.renderLoaderSettings(msg.payload?.config, msg.payload);
       break;
 
     case 'modSpeedhackSync':

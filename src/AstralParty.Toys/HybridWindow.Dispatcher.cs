@@ -576,7 +576,16 @@ public partial class HybridWindow
                     }
                     break;
                 case "modReadLoaderConfig":
-                    Post(new { type = "modLoaderConfig", payload = new { config = _modManager.ReadLoaderConfig(RequireModGameDirectory()) } });
+                    Post(new
+                    {
+                        type = "modLoaderConfig",
+                        payload = new
+                        {
+                            config = _modManager.ReadLoaderConfig(RequireModGameDirectory()),
+                            bootOverlay = _modManager.ReadBootOverlayConfig(RequireModGameDirectory()),
+                            bootOverlayPath = _modManager.BootOverlayConfigPath(RequireModGameDirectory())
+                        }
+                    });
                     break;
                 case "modSyncSpeedhack":
                     PushGameSpeedSync(_modManager.GetStatus());
@@ -595,13 +604,23 @@ public partial class HybridWindow
                         {
                             var loaderDirectory = RequireModGameDirectory();
                             var config = modLoaderCfgElement.Deserialize<LoaderConfig>(WebReadOptions) ?? new LoaderConfig();
+                            // 加载界面配置与门开关是两份文件（boot-overlay.json / doorstop_config.json），
+                            // 同一个「保存」按钮一起提交，但各写各的：界面参数不该混进原生层的白名单字典。
+                            BootOverlayConfig? bootOverlay = null;
+                            if (root.TryGetProperty("bootOverlay", out var bootOverlayElement) &&
+                                bootOverlayElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+                            {
+                                bootOverlay = bootOverlayElement.Deserialize<BootOverlayConfig>(WebReadOptions);
+                            }
+
                             using var loaderOp = CreateRollbackJournal().Begin(
                                 "loaderConfigSave", "保存加载器设置", loaderDirectory,
                                 includeMods: false, includeLoader: true, includeProfiles: false,
                                 preserveAccountFields: true);
                             _modManager.SaveLoaderConfig(loaderDirectory, config);
+                            if (bootOverlay != null) _modManager.SaveBootOverlayConfig(loaderDirectory, bootOverlay);
                             loaderOp.Commit();
-                            Post(new { type = "toast", message = "已保存加载器设置（重启游戏生效）" });
+                            Post(new { type = "toast", message = "已保存加载器设置（加载界面外观立即生效，其余重启游戏生效）" });
                             // 加载器设置里的「Steam 绕过」与首页的「绕过 Steam 启动」是同一个配置：改完回推给首页
                             Post(new { type = "steamBypassSync", payload = new { enabled = ModManager.IsSteamBypassActive(config) } });
                         }

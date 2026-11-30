@@ -127,10 +127,30 @@
     openLoaderSettings() {
       post({ type: 'modReadLoaderConfig' });
     },
-    renderLoaderSettings(config) {
+    renderLoaderSettings(config, payload) {
       if (!config) return;
       // 同步变速栏（加载器设置里的基础倍速与页面变速开关一致）
       this.syncSpeedhackBar(config);
+
+      // 加载界面配置（<加载器目录>\boot-overlay.json）与门开关分属两个文件，但同一个弹窗保存
+      const boot = payload?.bootOverlay || {};
+      const bootPaths = { path: payload?.bootOverlayPath || '' };
+      this._bootOverlayDefaults = {
+        enabled: true, waitForClick: true, autoEnterHoldSeconds: 0.24,
+        backgroundOpacity: 0.75, backgroundColor: '#FBB8D9', bannerColor: '#F5A8CF',
+        progressColor: '#F2579E', accentColor: '#F0478F',
+        timelineRows: 9, rowSpacing: 78, bannerHeight: 96,
+        exitFadeSeconds: 0.32, progressLerpSpeed: 2.5,
+        enterText: '进入游戏', quitText: '退出', enterKeys: 'Enter,Space',
+        mascotEnabled: true, mascotMode: 'random', mascotKey: '',
+        mascotHeightPx: 172, mascotFlip: true, mascotSpeed: 1,
+        mascotLoadTimeoutMs: 3000, mascotMaxAttempts: 3,
+        mascotAvoidRecentCount: 10, mascotFadeSeconds: 0.25
+      };
+      const bootValue = key => {
+        const v = boot[key];
+        return v === undefined || v === null ? this._bootOverlayDefaults[key] : v;
+      };
 
       const basicRows = [
         ['enabled', '启用加载器', 'bool', config.enabled],
@@ -187,9 +207,47 @@
         ['sdkVersion', 'SDK 版本（只读，随包更新）', 'readonly', config.sdkVersion]
       ];
 
+      // 加载界面（全屏加载遮罩）：与门开关分属两个文件，读写在 <加载器目录>\boot-overlay.json。
+      // 外观 / 不透明度 / 开关保存即生效；横幅高度与行距这类布局参数重启游戏生效。
+      const overlayRows = [
+        ['__overlay', '加载界面（全屏加载遮罩 · boot-overlay.json）', 'header', ''],
+        ['__bo_enabled', '显示加载界面（关闭后不覆盖画面，模组照常加载；排障也可用环境变量 CESIUM_BOOT_OVERLAY=0）', 'bool', bootValue('enabled')],
+        ['__bo_waitForClick', '加载完成后等待点击「进入游戏」（关闭 = 自动进入游戏）', 'bool', bootValue('waitForClick')],
+        ['__bo_autoEnterHoldSeconds', '自动进入前在完成画面停留的秒数（仅关闭「等待点击」时生效，0 ~ 5）', 'number', bootValue('autoEnterHoldSeconds'), { min: 0, max: 5, step: 0.05 }],
+        ['__bo_backgroundOpacity', '背景不透明度 0 ~ 1（只影响背景色块，不影响文字与时间轴；0 = 完全透出游戏画面）', 'number', bootValue('backgroundOpacity'), { min: 0, max: 1, step: 0.05 }],
+        ['__bo_backgroundColor', '背景色（#RRGGBB；透明度以上面的「背景不透明度」为准）', 'text', bootValue('backgroundColor')],
+        ['__bo_bannerColor', '底部横幅底色（#RRGGBB）', 'text', bootValue('bannerColor')],
+        ['__bo_progressColor', '进度条填充色（#RRGGBB）', 'text', bootValue('progressColor')],
+        ['__bo_accentColor', '时间轴与边框强调色（#RRGGBB）', 'text', bootValue('accentColor')],
+        ['__bo_timelineRows', '时间轴同时显示的行数（3 ~ 14）', 'number', bootValue('timelineRows'), { min: 3, max: 14, step: 1 }],
+        ['__bo_rowSpacing', '时间轴行距（像素，40 ~ 160）', 'number', bootValue('rowSpacing'), { min: 40, max: 160, step: 1 }],
+        ['__bo_bannerHeight', '底部横幅高度（像素，40 ~ 240；重启游戏生效）', 'number', bootValue('bannerHeight'), { min: 40, max: 240, step: 1 }],
+        ['__bo_enterText', '「进入游戏」按钮文案', 'text', bootValue('enterText')],
+        ['__bo_quitText', '「退出」按钮文案', 'text', bootValue('quitText')],
+        ['__bo_enterKeys', '确认进入的快捷键（逗号分隔：Enter / KeypadEnter / Space）', 'text', bootValue('enterKeys')],
+        ['__bo_mascotEnabled', '显示进度条上的角色走路动画', 'bool', bootValue('mascotEnabled')],
+        ['__bo_mascotMode', '角色抽取：random = 每次启动从所有角色皮肤随机一个；fixed = 固定下面的动画键；off = 不显示', 'text', bootValue('mascotMode')],
+        ['__bo_mascotKey', 'fixed 模式使用的动画键（如 Hero107_04_Walk_PC，留空 = 官方默认角色）', 'text', bootValue('mascotKey')],
+        ['__bo_mascotHeightPx', '角色显示高度（像素，64 ~ 640）', 'number', bootValue('mascotHeightPx'), { min: 64, max: 640, step: 1 }],
+        ['__bo_mascotFlip', '水平镜像（原生走路精灵默认朝左，勾选后朝右行进）', 'bool', bootValue('mascotFlip')],
+        ['__bo_mascotSpeed', '走路播放速度倍率（0.25 ~ 2）', 'number', bootValue('mascotSpeed'), { min: 0.25, max: 2, step: 0.05 }],
+        ['__bo_mascotLoadTimeoutMs', '单个候选动画加载超时（毫秒，500 ~ 10000）', 'number', bootValue('mascotLoadTimeoutMs'), { min: 500, max: 10000, step: 100 }],
+        ['__bo_mascotMaxAttempts', '最多尝试几个候选（1 ~ 6；全部失败回退官方默认角色）', 'number', bootValue('mascotMaxAttempts'), { min: 1, max: 6, step: 1 }],
+        ['__bo_mascotAvoidRecentCount', '避开最近抽到过的角色数（0 ~ 50；0 = 不避重）', 'number', bootValue('mascotAvoidRecentCount'), { min: 0, max: 50, step: 1 }],
+        ['__bo_mascotFadeSeconds', '角色淡入时长（秒，0 ~ 2）', 'number', bootValue('mascotFadeSeconds'), { min: 0, max: 2, step: 0.05 }],
+        // 这两项界面上不暴露，但必须原样带回：否则保存一次「加载器设置」就会把用户手改的值重置成默认。
+        ['__bo_exitFadeSeconds', '', 'hidden', bootValue('exitFadeSeconds')],
+        ['__bo_progressLerpSpeed', '', 'hidden', bootValue('progressLerpSpeed')],
+        ['__bo_path', '', 'readonly', bootPaths.path || '（尚未生成，首次启动游戏时创建）']
+      ];
+
       const html = `
         <div class="cfg-form">
           ${basicRows.map(r => this.cfgRow(...r)).join('')}
+          <details class="mods-help cfg-advanced" open>
+            <summary>加载界面（加载动画 · 外观 · 角色走路小人）</summary>
+            ${overlayRows.map(r => this.cfgRow(...r)).join('')}
+          </details>
           <details class="mods-help cfg-advanced">
             <summary>高级选项（排查 · 转储与看门狗 · Steam 绕过细节 · 引导 · 超时）</summary>
             ${advancedRows.map(r => this.cfgRow(...r)).join('')}
@@ -198,13 +256,16 @@
             <button class="secondary-btn" data-cfg-cancel>取消</button>
             <button class="primary-btn" data-cfg-save>保存设置</button>
           </div>
-          <div class="cfg-hint">保存后重启游戏生效；日常只需要改「启用加载器」或「启动时基础倍速」。</div>
+          <div class="cfg-hint">加载界面外观与不透明度保存后立即生效，其余（横幅高度、行距等布局）重启游戏生效；日常只需要改「启用加载器」或「启动时基础倍速」。</div>
         </div>`;
       openModal('加载器设置', html, 'settings', 'modal-wide');
       $('globalModal')?.querySelector('[data-cfg-cancel]')?.addEventListener('click', closeModal);
       $('globalModal')?.querySelector('[data-cfg-save]')?.addEventListener('click', () => {
         const cfg = this.collectLoaderConfig();
-        if (cfg) post({ type: 'modSaveLoaderConfig', config: cfg });
+        if (!cfg) return;
+        const bootOverlay = this.collectBootOverlayConfig();
+        if (!bootOverlay) return;
+        post({ type: 'modSaveLoaderConfig', config: cfg, bootOverlay });
       });
     },
     cfgRow(id, label, kind, value, attrs) {
@@ -308,6 +369,81 @@
         tapTapBypassRestartCheck: bool('tapTapBypassRestartCheck'),
         tapTapBypassLogin: bool('tapTapBypassLogin'),
         sdkVersion: text('sdkVersion')
+      };
+    },
+
+    /// 收集「加载界面」分组（boot-overlay.json）。数值越界在这里就拦住，避免保存后
+    /// 加载器又静默夹紧出「界面写 0.2、实际跑 0.35」这种最难排查的不一致。
+    collectBootOverlayConfig() {
+      const modal = $('globalModal');
+      if (!modal) return null;
+      const get = id => modal.querySelector(`[data-cfg="${id}"]`);
+      const bool = id => get(id)?.checked === true;
+      const num = id => {
+        const el = get(id);
+        return el ? Number(el.value) : 0;
+      };
+      const text = id => get(id)?.value ?? '';
+
+      const ranges = [
+        ['__bo_autoEnterHoldSeconds', '自动进入前的停留时间', 0, 5],
+        ['__bo_backgroundOpacity', '背景不透明度', 0, 1],
+        ['__bo_timelineRows', '时间轴行数', 3, 14],
+        ['__bo_rowSpacing', '时间轴行距', 40, 160],
+        ['__bo_bannerHeight', '底部横幅高度', 40, 240],
+        ['__bo_mascotHeightPx', '角色显示高度', 64, 640],
+        ['__bo_mascotSpeed', '走路播放速度', 0.25, 2],
+        ['__bo_mascotLoadTimeoutMs', '候选动画加载超时', 500, 10000],
+        ['__bo_mascotMaxAttempts', '最大尝试次数', 1, 6],
+        ['__bo_mascotAvoidRecentCount', '避重角色数', 0, 50],
+        ['__bo_mascotFadeSeconds', '角色淡入时长', 0, 2]
+      ];
+      for (const [id, label, min, max] of ranges) {
+        const v = num(id);
+        if (!(v >= min && v <= max)) {
+          toast(`${label}必须在 ${min} ~ ${max} 之间`);
+          return null;
+        }
+      }
+
+      // 颜色必须是 #RRGGBB 或 #RRGGBBAA（加载器解析失败会静默回退默认色）
+      for (const [id, label] of [['__bo_backgroundColor', '背景色'], ['__bo_bannerColor', '底部横幅底色'],
+        ['__bo_progressColor', '进度条填充色'], ['__bo_accentColor', '强调色']]) {
+        const v = text(id).trim();
+        if (v && !/^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v)) {
+          toast(`${label}必须是 #RRGGBB 或 #RRGGBBAA`);
+          return null;
+        }
+      }
+
+      const mode = text('__bo_mascotMode').trim().toLowerCase();
+      return {
+        enabled: bool('__bo_enabled'),
+        waitForClick: bool('__bo_waitForClick'),
+        autoEnterHoldSeconds: num('__bo_autoEnterHoldSeconds'),
+        backgroundOpacity: num('__bo_backgroundOpacity'),
+        backgroundColor: text('__bo_backgroundColor').trim(),
+        bannerColor: text('__bo_bannerColor').trim(),
+        progressColor: text('__bo_progressColor').trim(),
+        accentColor: text('__bo_accentColor').trim(),
+        timelineRows: Math.round(num('__bo_timelineRows')),
+        rowSpacing: num('__bo_rowSpacing'),
+        bannerHeight: num('__bo_bannerHeight'),
+        exitFadeSeconds: num('__bo_exitFadeSeconds'),
+        progressLerpSpeed: num('__bo_progressLerpSpeed'),
+        enterText: text('__bo_enterText'),
+        quitText: text('__bo_quitText'),
+        enterKeys: text('__bo_enterKeys'),
+        mascotEnabled: bool('__bo_mascotEnabled'),
+        mascotMode: (mode === 'fixed' || mode === 'off') ? mode : 'random',
+        mascotKey: text('__bo_mascotKey').trim(),
+        mascotHeightPx: num('__bo_mascotHeightPx'),
+        mascotFlip: bool('__bo_mascotFlip'),
+        mascotSpeed: num('__bo_mascotSpeed'),
+        mascotLoadTimeoutMs: Math.round(num('__bo_mascotLoadTimeoutMs')),
+        mascotMaxAttempts: Math.round(num('__bo_mascotMaxAttempts')),
+        mascotAvoidRecentCount: Math.round(num('__bo_mascotAvoidRecentCount')),
+        mascotFadeSeconds: num('__bo_mascotFadeSeconds')
       };
     },
 

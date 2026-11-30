@@ -24,15 +24,34 @@
   const profiles = () => AppState.gameProfiles?.profiles || GL()?.data?.profiles || [];
   const drives = () => GL()?.data?.drives || AppState.gameProfiles?.drives || [];
   const EDITIONS = [['cn', '国服'], ['global', '国际服'], ['taptap', 'TapTap'], ['custom', '自定义']];
-  // 本项目只保留简体中文：启动时固定语言，设置页不提供切换
-  const DEFAULT_LANG = 'zh-Hans';
-  function enforceLanguage() {
-    if ((window.i18n?.lang || DEFAULT_LANG) === DEFAULT_LANG) return;
-    window.i18n?.setLanguage(DEFAULT_LANG, true);
-    post({ type: 'setLanguage', language: DEFAULT_LANG });   // 宿主也用它生成回放报告里的文字
+  // 界面语言：跟随系统 / 简体 / 繁体 / 英语 / 日语。宿主用同一个值生成回放报告里的文字。
+  const UI_LANGS = [
+    ['auto', '跟随系统', 'Auto'],
+    ['zh-Hans', '简体中文', '简体中文'],
+    ['zh-Hant', '繁體中文', '繁體中文'],
+    ['en', 'English', 'English'],
+    ['ja', '日本語', '日本語'],
+  ];
+  const langPref = () => { try { return localStorage.getItem('appLanguage') || 'auto'; } catch { return 'auto'; } };
+  const langLabel = v => (UI_LANGS.find(l => l[0] === v) || UI_LANGS[0])[1];
+  function setUiLanguage(value) {
+    // 跟随系统时**不要**把解析出来的具体语言写进 localStorage，否则下次启动就不再跟随系统了；
+    // i18n.init 读到 "auto" 不在 LANGUAGES 里，会自动退回 detectSystemLanguage。
+    try { localStorage.setItem('appLanguage', value); } catch { /* 存不了也不影响本次 */ }
+    const target = value === 'auto' ? (window.i18n?.detectSystemLanguage?.() || 'zh-Hans') : value;
+    window.i18n?.setLanguage(target, false);
+    post({ type: 'setLanguage', language: target });
   }
   const SOURCES = { steam: 'Steam 库', registry: '注册表', common: '常见位置', deep: '深度扫描' };
-  const motionOn = () => { try { return localStorage.getItem('motionEnabled') !== 'false'; } catch { return true; } };
+
+  /// 启动时把界面语言落到用户选择上：跟随系统交给 i18n 自己决定，固定语言则设成该语言。
+  function enforceStartupLanguage() {
+    const pref = langPref();
+    if (pref === 'auto') return;
+    if ((window.i18n?.lang || 'zh-Hans') === pref) return;
+    window.i18n?.setLanguage(pref, true);
+    post({ type: 'setLanguage', language: pref });   // 宿主也用它生成回放报告里的文字
+  }  const motionOn = () => { try { return localStorage.getItem('motionEnabled') !== 'false'; } catch { return true; } };
 
   // ---------- 运行日志：宿主写日志时实时推过来；打开日志页时补一次本次运行的历史 ----------
   const MAX_LOGS = 400;
@@ -480,6 +499,8 @@
     if (tab === 'credits') main = window.V2Credits?.render?.() || '';
     else if (tab === 'ui') main = `
       <div class="v2-card"><div class="v2-card-title"><span>界面</span></div>
+        <div class="v2-row"><span class="k">界面语言</span><span class="v v2-muted">工具界面与回放报告的语言；跟随系统时按 Windows 显示语言决定</span>
+          <select id="v2gLanguage" class="v2-select">${UI_LANGS.map(([v, l]) => `<option value="${v}" ${langPref() === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
         <div class="v2-row"><span class="k">界面动画</span><span class="v v2-muted">关掉后切页、弹窗都没有过渡动画</span>
           <label class="v2-switch"><input type="checkbox" id="v2gMotion" ${motionOn() ? 'checked' : ''}><span></span></label></div>
       </div>${sidebarCardHtml()}`;
@@ -950,6 +971,11 @@
   document.addEventListener('change', ev => {
     const t = ev.target;
     if (!t.closest?.('#v2Settings')) return;
+    if (t.id === 'v2gLanguage') {
+      setUiLanguage(t.value);
+      render();
+      return toast(`界面语言：${langLabel(t.value)}`);
+    }
     if (t.id === 'v2gMotion') {
       document.body.classList.toggle('reduce-motion', !t.checked);
       try { localStorage.setItem('motionEnabled', String(t.checked)); } catch { /* 存不了也不影响本次 */ }
@@ -996,7 +1022,7 @@
       if (or) gl.renderScanResult = function (p) { const r = or.call(this, p); G.scan = { mode: p?.mode, running: false, candidates: p?.candidates || [] }; render(); return r; };
     }
     const sm = window.SettingsModule;
-    if (sm?.applyLibrarySettings) { const o = sm.applyLibrarySettings; sm.applyLibrarySettings = function (...a) { const r = o.apply(this, a); enforceLanguage(); render(); return r; }; }
+    if (sm?.applyLibrarySettings) { const o = sm.applyLibrarySettings; sm.applyLibrarySettings = function (...a) { const r = o.apply(this, a); render(); return r; }; }
     if (sm?.renderUpdateState) { const o = sm.renderUpdateState; sm.renderUpdateState = function (...a) { const r = o.apply(this, a); if (!U().isComposing?.()) render(); return r; }; }
     const vm = window.VersionModule;
     if (vm?.render) { const o = vm.render; vm.render = function (...a) { const r = o.apply(this, a); render(); return r; }; }
@@ -1014,7 +1040,7 @@
         }
       }
     });
-    enforceLanguage();
+    enforceStartupLanguage();
     render();
   });
 
