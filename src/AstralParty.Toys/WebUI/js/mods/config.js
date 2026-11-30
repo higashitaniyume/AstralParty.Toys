@@ -136,8 +136,8 @@
       const boot = payload?.bootOverlay || {};
       const bootPaths = { path: payload?.bootOverlayPath || '' };
       this._bootOverlayDefaults = {
-        enabled: true, waitForClick: true, autoEnterHoldSeconds: 0.24,
-        backgroundOpacity: 0.75, backgroundColor: '#FBB8D9', bannerColor: '#F5A8CF',
+        enabled: true, waitForClick: false, autoEnterHoldSeconds: 0.24,
+        backgroundOpacity: 0.95, backgroundColor: '#FBB8D9', bannerColor: '#F5A8CF',
         progressColor: '#F2579E', accentColor: '#F0478F',
         timelineRows: 9, rowSpacing: 78, bannerHeight: 96,
         exitFadeSeconds: 0.32, progressLerpSpeed: 2.5,
@@ -245,7 +245,7 @@
         <div class="cfg-form">
           ${basicRows.map(r => this.cfgRow(...r)).join('')}
           <details class="mods-help cfg-advanced" open>
-            <summary>加载界面（加载动画 · 外观 · 角色走路小人）</summary>
+            <summary>加载界面（加载动画 · 外观）</summary>
             ${overlayRows.map(r => this.cfgRow(...r)).join('')}
           </details>
           <details class="mods-help cfg-advanced">

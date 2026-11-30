@@ -56,8 +56,9 @@ public sealed class BootOverlayConfigTests
         var config = harness.Manager.ReadBootOverlayConfig(harness.Game);
 
         Assert.True(config.Enabled);
-        Assert.True(config.WaitForClick);
-        Assert.Equal(0.75, config.BackgroundOpacity, 3);
+        // 与加载器默认值保持一致：自动进入 + 背景 95%
+        Assert.False(config.WaitForClick);
+        Assert.Equal(0.95, config.BackgroundOpacity, 3);
         Assert.Equal(9, config.TimelineRows);
         Assert.Equal("random", config.MascotMode);
         // 文件缺失时不该凭空落盘：首次启动由加载器自己生成带注释的模板

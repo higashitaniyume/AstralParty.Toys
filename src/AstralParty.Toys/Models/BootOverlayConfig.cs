@@ -11,14 +11,14 @@ public sealed class BootOverlayConfig
     /// <summary>是否显示全屏加载界面。</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>加载完成后是否等待点击「进入游戏」；false = 自动进入。</summary>
-    public bool WaitForClick { get; set; } = true;
+    /// <summary>加载完成后是否等待点击「进入游戏」；默认 false = 自动进入。</summary>
+    public bool WaitForClick { get; set; } = false;
 
     /// <summary>自动进入前在完成画面停留的秒数（仅 WaitForClick=false 时生效）。</summary>
     public double AutoEnterHoldSeconds { get; set; } = 0.24;
 
     /// <summary>背景不透明度 0~1（只影响背景色块，不影响文字与时间轴）。</summary>
-    public double BackgroundOpacity { get; set; } = 0.75;
+    public double BackgroundOpacity { get; set; } = 0.95;
 
     /// <summary>背景色（#RRGGBB 或 #RRGGBBAA，透明度以 BackgroundOpacity 为准）。</summary>
     public string BackgroundColor { get; set; } = "#FBB8D9";
