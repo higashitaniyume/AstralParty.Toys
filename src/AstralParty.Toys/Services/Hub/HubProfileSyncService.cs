@@ -1,4 +1,5 @@
 using AstralParty.Toys.Services.Account;
+using AstralParty.Toys.Services.Common;
 using AstralParty.Toys.Services.Replay;
 
 namespace AstralParty.Toys.Services.Hub;
@@ -332,7 +333,7 @@ public sealed class HubProfileSyncService
                         players = rm.Players?.Select(p => new
                         {
                             p.PlayerId,
-                            p.Name,
+                            Name = NickSanitizer.Clean(p.Name),
                             p.Level,
                             p.Gold,
                             p.HeroId,
@@ -355,7 +356,7 @@ public sealed class HubProfileSyncService
             {
                 b.Region,
                 b.Uid,
-                b.Nick,
+                Nick = NickSanitizer.Clean(b.Nick),
                 b.HeadIcon,
                 headImage = ResolveAvatarUrl(b.HeadIcon, snap?.UseHero ?? 0, assets, config, assetUrlMapper),
                 b.Level,

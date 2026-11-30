@@ -62,7 +62,9 @@ public sealed partial class ReplayAnalyzer
             var summary = new PlayerSummary
             {
                 Id = id,
-                Nickname = ReflectionValue.Text(player, "Nick") is { Length: > 0 } nick ? nick : id.ToString(),
+                Nickname = ReflectionValue.Text(player, "Nick") is { Length: > 0 } nick
+                    ? Services.Common.NickSanitizer.Clean(nick)
+                    : id.ToString(),
                 Slot = ReflectionValue.Int(player, "Slot"),
                 AccountLevel = ReflectionValue.Int(player, "Level"),
                 HeroId = heroId,

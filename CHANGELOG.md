@@ -2,6 +2,13 @@
 
 欢迎您使用 **AstralParty.Toys**（吉星派对工具箱）与 **CesiumLoader** 模组加载器，衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
+## [未发布]
+
+### 修复与改进
+
+- 修复组队大厅结算页显示人数过多的问题：只统计真实玩家，不再把 PVE 怪物算进来。
+- 组队大厅结算页、对局明细与公开名片的昵称自动清除彩色、渐变等富文本标签，只显示纯文字。
+
 ## [v2.5.4] - 2026-11-28
 
 ### 修复与改进

@@ -3,6 +3,12 @@
   'use strict';
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // 昵称里可能带 FairyGUI UBB（玩家/模组改名），结算与明细页一律先剥标签再转义，
+  // 避免老数据或未来来源漏清洗时把 [color=#…] 原样显示出来。
+  const UBB_TAGS = 'b|i|u|s|sup|sub|font|size|color|url|img|align|li|b1|strike|shadow|outline|glow|gradient';
+  const UBB_RE = new RegExp(`\\[/?(?:${UBB_TAGS})(?:=[^\\]]*)?\\]|\\[/?#(?:[0-9a-fA-F]{3,8}(?:,[0-9a-fA-F]{3,8})*)?\\]`, 'gi');
+  const stripUbb = v => String(v ?? '').replace(UBB_RE, '').replace(/<\/?(?:color|b|i|u|s|size)(?:=[^>]*)?>/gi, '').replace(/\s+/g, ' ').trim();
+  const nickEsc = v => esc(stripUbb(v));
   const $id = id => document.getElementById(id);
   const imgUrl = v => typeof v === 'string' && /^https:\/\/(assets|materials\d+|hubavatars)\.aspatoys\.hiynet\.localhost\//.test(v) ? v : '';
 
@@ -1190,7 +1196,7 @@
     $id('hubCreateRegionLabel').textContent = regionLabel(S.region);
     const sel = $id('hubCreateUid');
     sel.innerHTML = bindings.map(b =>
-      `<option value="${esc(b.uid)}" ${b.isPrimary ? 'selected' : ''}>${esc(b.nick || b.uid)} (UID: ${esc(b.uid)}${b.level ? ` · Lv.${b.level}` : ''})</option>`
+      `<option value="${esc(b.uid)}" ${b.isPrimary ? 'selected' : ''}>${nickEsc(b.nick || b.uid)} (UID: ${esc(b.uid)}${b.level ? ` · Lv.${b.level}` : ''})</option>`
     ).join('');
     const primaryInRegion = bindings.find(b => b.isPrimary) || bindings[0];
     $id('hubCreateTitle').value = `${primaryInRegion?.nick || S.me.displayName} 的队伍`;
@@ -1224,7 +1230,7 @@
     $id('hubJoinPassword').value = '';
     $id('hubJoinErr').textContent = '';
     $id('hubJoinUid').innerHTML = bindings.map(b =>
-      `<option value="${esc(b.uid)}" ${b.isPrimary ? 'selected' : ''}>${esc(b.nick || b.uid)} (UID: ${esc(b.uid)})</option>`
+      `<option value="${esc(b.uid)}" ${b.isPrimary ? 'selected' : ''}>${nickEsc(b.nick || b.uid)} (UID: ${esc(b.uid)})</option>`
     ).join('');
     $id('hubJoinRoomDialog').showModal();
   }
@@ -1441,7 +1447,7 @@
               <span>自动进房</span>
               <input id="hubAutoJoinSwitch" type="checkbox" switch ${S.autoJoinEnabled ? 'checked' : ''} />
             </label>
-            ${bindings.length > 1 ? `<select id="hubRoomSwitchUid" class="v2-select">${bindings.map(b => `<option value="${esc(b.uid)}" ${selfMember?.activeUid === b.uid ? 'selected' : ''}>${esc(b.nick || b.uid)} (${esc(b.uid)})</option>`).join('')}</select>` : ''}
+            ${bindings.length > 1 ? `<select id="hubRoomSwitchUid" class="v2-select">${bindings.map(b => `<option value="${esc(b.uid)}" ${selfMember?.activeUid === b.uid ? 'selected' : ''}>${nickEsc(b.nick || b.uid)} (${esc(b.uid)})</option>`).join('')}</select>` : ''}
             ${isHost ? `<select id="hubHostMapTypeSelect" class="v2-select" title="自动建房游戏模式">
               <option value="4" ${S.gameMapType === 4 ? 'selected' : ''}>PVE 模式</option>
               <option value="1" ${S.gameMapType === 1 ? 'selected' : ''}>PVP 模式</option>
@@ -1548,7 +1554,7 @@
           <div class="account-detail-player">
             ${imgUrl(p.image) ? `<img class="account-detail-avatar" src="${esc(p.image)}" alt="" loading="lazy" />` : '<span class="account-detail-avatar placeholder" aria-hidden="true"></span>'}
             <div>
-              <strong>${esc(p.name || p.playerId)}</strong>${p.isSelf ? ' <em class="account-tag">我</em>' : ''}
+              <strong>${nickEsc(p.name || p.playerId)}</strong>${p.isSelf ? ' <em class="account-tag">我</em>' : ''}
               <small>Lv.${esc(p.playerLevel ?? '—')}</small>
             </div>
           </div>
@@ -1704,7 +1710,7 @@
             ${renderAvatar(binding.headImage || snap?.headImage, binding.nick || binding.uid, 56, 'hub-showcase-avatar')}
             <div class="account-profile-main">
               <div class="account-profile-title">
-                <strong>${esc(snap?.nick || binding.nick || binding.uid)}</strong>
+                <strong>${nickEsc(snap?.nick || binding.nick || binding.uid)}</strong>
                 <span class="hub-pill">${esc(regionLabel(binding.region))}</span>
                 ${binding.isPrimary ? '<span class="hub-pill pink">主号</span>' : ''}
                 <span class="account-uid">UID ${esc(binding.uid)}</span>
@@ -1811,7 +1817,7 @@
             return `
               <button type="button" class="hub-binding-pill ${isSel ? 'is-active' : ''}" data-hub-select-binding="${esc(key)}">
                 ${imgUrl(b.headImage) ? `<img src="${esc(b.headImage)}" alt="" />` : ''}
-                <span>${esc(b.nick || b.uid)}</span>
+                <span>${nickEsc(b.nick || b.uid)}</span>
                 <span class="hub-pill">${esc(b.region === 'int' ? 'INT' : 'CN')}</span>
               </button>`;
           }).join('')}
@@ -1966,7 +1972,7 @@
             <div class="hub-member-top">
               ${renderAvatar(b.headImage || snap?.headImage, b.nick || p.displayName, 44, 'hub-avatar')}
               <div>
-                <strong>${esc(snap?.nick || b.nick || p.displayName)} <span class="hub-pill">${esc(regionLabel(b.region))}</span>${b.isPrimary ? ' <span class="hub-pill pink">主号</span>' : ''}</strong>
+                <strong>${nickEsc(snap?.nick || b.nick || p.displayName)} <span class="hub-pill">${esc(regionLabel(b.region))}</span>${b.isPrimary ? ' <span class="hub-pill pink">主号</span>' : ''}</strong>
                 <div class="hub-muted">UID ${esc(b.uid)}${(snap?.level ?? b.level) ? ` · Lv.${snap?.level ?? b.level}` : ''}${snap?.useHeroName ? ` · 常用 ${esc(snap.useHeroName)}` : ''}</div>
               </div>
             </div>
@@ -2048,7 +2054,7 @@
           <div class="hub-member-top">
             ${imgUrl(p2?.heroImage || p.heroImage) ? `<img class="hub-avatar" src="${esc(p2?.heroImage || p.heroImage)}" alt="" />` : `<div class="hub-avatar">${esc(p.rank || '-')}</div>`}
             <div class="hub-member-info">
-              <strong>#${esc(p.rank)} ${esc(p.name || p.playerId)} ${p.isBot ? '<span class="hub-pill">AI</span>' : ''}</strong>
+              <strong>#${esc(p.rank)} ${nickEsc(p.name || p.playerId)} ${p.isBot ? '<span class="hub-pill">AI</span>' : ''}</strong>
               <small>${esc(p2?.heroName || p.heroName)} · Lv.${esc(p.level)} · UID ${esc(p.playerId)}</small>
             </div>
           </div>

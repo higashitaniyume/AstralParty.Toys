@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AstralParty.Toys.Services.Common;
 using AstralParty.Toys.Services.Replay;
 
 namespace AstralParty.Toys.Services.Hub;
@@ -108,7 +109,7 @@ public sealed class HubSettlementService
                 return new
                 {
                     p.PlayerId,
-                    p.Name,
+                    Name = NickSanitizer.Clean(p.Name),
                     p.Slot,
                     p.Rank,
                     p.HeroId,
@@ -219,7 +220,7 @@ public sealed class HubSettlementService
             return new
             {
                 playerId = p.Id.ToString(),
-                p.Nickname,
+                Nickname = NickSanitizer.Clean(p.Nickname),
                 p.Slot,
                 p.AccountLevel,
                 p.HeroId,
