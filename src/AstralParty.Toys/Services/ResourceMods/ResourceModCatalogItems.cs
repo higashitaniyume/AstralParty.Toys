@@ -3,14 +3,14 @@ using System.Security.Cryptography;
 using System.Text;
 using AddressablesTools.Catalog;
 using AddressablesTools.Classes;
+using AstralParty.Toys.AssetEngine.Catalog;
 
 namespace AstralParty.Toys.Services.ResourceMods;
 
 internal static partial class ResourceModCatalog
 {
-    public const string BundledAssetProviderId = "UnityEngine.ResourceManagement.ResourceProviders.BundledAssetProvider";
+    public const string BundledAssetProviderId = CatalogWorkspace.BundledAssetProviderId;
 
-    /// <summary>mod.json 的 Add：用 Reference 的依赖结构新建一个 Addressable，指向模组 bundle。</summary>
     public static bool AddAddressable(ContentCatalogData catalog, string name, string file, string? container, string? reference)
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(reference) || !File.Exists(file)) return false;
@@ -37,7 +37,6 @@ internal static partial class ResourceModCatalog
         return true;
     }
 
-    /// <summary>mod.json Redirect / replace.txt：把已有 Addressable 指到模组 bundle。</summary>
     public static bool RedirectAddressable(ContentCatalogData catalog, string name, string file, string? container)
     {
         if (string.IsNullOrWhiteSpace(name) || !File.Exists(file)) return false;
@@ -89,7 +88,6 @@ internal static partial class ResourceModCatalog
             if (catalog.Resources.TryGetValue(key, out var dependencies) && dependencies.Count > 0)
                 return dependencies.FirstOrDefault(item => item.ProviderId == AssetBundleProviderId);
 
-            // 数值键在 JSON / bundle 两套 catalog 里可能是 int 或 long，按文本再找一次。
             var keyText = key.ToString();
             foreach (var pair in catalog.Resources)
             {
@@ -106,7 +104,7 @@ internal static partial class ResourceModCatalog
     {
         var stem = Path.GetFileNameWithoutExtension(file);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(file + File.GetLastWriteTimeUtc(file).Ticks)))[..8].ToLowerInvariant();
-        var primaryKey = "toys." + (stem.Length > 40 ? stem[..40] : stem) + "." + hash + ".bundle";
+        var primaryKey = "prism." + (stem.Length > 40 ? stem[..40] : stem) + "." + hash + ".bundle";
         if (catalog.Resources.TryGetValue(primaryKey, out var existing) && existing.Count > 0)
             return existing[0];
 

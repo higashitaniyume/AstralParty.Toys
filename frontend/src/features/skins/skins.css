@@ -1793,6 +1793,56 @@
   height: 6px;
 }
 
+/* Resource Mod & Skin Chance Logs / Raw Editors */
+.v2-log {
+  margin: 0 18px 16px;
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--v2-well);
+  border: 1px solid var(--v2-border);
+  border-radius: 8px;
+  font-family: var(--v2-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--gp-text-sub);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.v2-log-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 120px;
+  max-height: 260px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  resize: vertical;
+  overflow: auto;
+  background: var(--v2-well);
+  border: 1px solid var(--v2-border);
+  border-radius: 8px;
+  font-family: var(--v2-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--gp-text-sub);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.v2-log-input:focus-visible {
+  outline: 2px solid var(--gp-pink);
+  outline-offset: 2px;
+  border-color: var(--v2-border-strong);
+}
+
 html body.v2-has-bg :is(
   .v2-scheme,
   .v2-tcard,

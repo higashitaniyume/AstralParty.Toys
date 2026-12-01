@@ -276,7 +276,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
             </div>
           ))
         ) : (
-          <div className="v2-empty">还没有资源包。点「导入资源包」添加 RML 格式的 ZIP。</div>
+          <div className="v2-empty">还没有资源包。点「导入资源包」添加 Prism / RML 格式的 ZIP。</div>
         )}
       </div>
 
@@ -397,7 +397,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
         </div>
       </details>
 
-      {/* First-time RML disclaimer */}
+      {/* First-time Prism disclaimer */}
       <Dialog
         open={rmlNoticeOpen}
         onClose={() => {
@@ -408,10 +408,10 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
           }
           setRmlNoticeOpen(false);
         }}
-        label="RML 资源模组安装器"
+        label="Prism 资源模组安装器"
       >
         <div className="v2-modal-head">
-          <b>RML 资源模组安装器</b>
+          <b>Prism 资源模组安装器</b>
           <button
             type="button"
             className="v2-icon-btn"
@@ -430,7 +430,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
         </div>
         <div style={{ padding: '16px 18px', fontSize: 13, lineHeight: 1.65 }}>
           <p style={{ margin: '0 0 10px' }}>
-            本页面是 <strong>RML（ResourceModLoader）</strong> 格式资源模组的安装器，并非游戏官方功能。
+            本页面由 <strong>Prism 资源替换引擎（AstralParty.Toys.AssetEngine）</strong> 驱动，支持 <code>prism-pack.json</code> 与传统 RML 格式资源模组，并非游戏官方功能。
           </p>
           <p style={{ margin: '0 0 10px' }}>
             项目仓库：{' '}
@@ -445,19 +445,6 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
               }
             >
               AstralParty.Toys
-            </button>{' '}
-            · 内置引擎：{' '}
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() =>
-                post({
-                  type: 'openBrowser',
-                  url: 'https://github.com/zxy19/ResourceModLoader',
-                })
-              }
-            >
-              zxy19/ResourceModLoader
             </button>
           </p>
           <p style={{ margin: 0 }}>

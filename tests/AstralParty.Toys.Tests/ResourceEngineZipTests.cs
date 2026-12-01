@@ -1,12 +1,11 @@
 using System.IO.Compression;
-using System.Reflection;
 using System.Text;
+using AstralParty.Toys.AssetEngine.Planners;
 
 namespace AstralParty.Toys.Tests;
 
 /// <summary>
-/// RML 引擎内部（ResourceModEngine）的嵌套 ZIP 解压：Mod 目录里再放 ZIP 时也要保留中文件名。
-/// 引擎的 Zip 类不公开，这里按类型名反射调用。
+/// 新资源引擎内部嵌套 ZIP 解压：Mod 目录里再放 ZIP 时也要保留中文文件名。
 /// </summary>
 public sealed class ResourceEngineZipTests
 {
@@ -27,9 +26,8 @@ public sealed class ResourceEngineZipTests
                 using (var stream = archive.CreateEntry("皮肤/替换.bundle").Open()) stream.Write(content);
             }
 
-            var type = Type.GetType("ResourceModLoader.Module.Zip, AstralParty.Toys.ResourceEngine", throwOnError: true)!;
-            var method = type.GetMethod("ExtractAndGetPath", BindingFlags.Public | BindingFlags.Static)!;
-            var extracted = (string)method.Invoke(null, new object[] { zip })!;
+            var work = Path.Combine(root, ".work");
+            var extracted = ArchiveExtractor.ExtractToWorkDirectory(zip, work);
 
             Assert.False(string.IsNullOrEmpty(extracted));
             Assert.True(File.Exists(Path.Combine(extracted, "预览", "效果图.png")));

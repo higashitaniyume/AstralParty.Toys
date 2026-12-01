@@ -566,7 +566,7 @@ public sealed class ModProfileService
         var problem = "";
         if (string.IsNullOrWhiteSpace(GameDirectory) || !Directory.Exists(GameDirectory))
             problem = "还没有选择游戏目录。";
-        else if (!Directory.Exists(Path.Combine(GameDirectory, ModManager.LoaderFolderName)))
+        else if (!ModManager.HasLoaderDirectory(GameDirectory))
             problem = "这个游戏目录里没有加载器。";
         else if (profile.Mods.Count == 0 && !profile.IncludesLoader)
             problem = "方案里没有记录任何内容。";
@@ -624,7 +624,7 @@ public sealed class ModProfileService
             plan.Details.Add(plan.BlockReason);
             return plan;
         }
-        if (!Directory.Exists(Path.Combine(GameDirectory, ModManager.LoaderFolderName)))
+        if (!ModManager.HasLoaderDirectory(GameDirectory))
         {
             plan.Blocked = true;
             plan.BlockReason = "这个游戏目录里没有加载器（AstralParty_ModLoader），先安装加载器再套用方案。";

@@ -180,7 +180,28 @@ public sealed partial class ModManager
     /// </summary>
     private static bool HasLoaderOnDisk(string gameDirectory)
         => File.Exists(Path.Combine(gameDirectory, LoaderDllName))
-           || Directory.Exists(Path.Combine(gameDirectory, LoaderFolderName));
+           || HasLoaderDirectory(gameDirectory);
+
+    /// <summary>
+    /// <c>AstralParty_ModLoader\</c> 是否存在且包含除 <c>prism\</c> 以外的加载器内容。
+    /// 避免仅启用资源引擎（<c>prism\</c>）但未安装 CesiumLoader 时被误判为加载器残留。
+    /// </summary>
+    internal static bool HasLoaderDirectory(string gameDirectory)
+    {
+        var root = Path.Combine(gameDirectory, LoaderFolderName);
+        if (!Directory.Exists(root)) return false;
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(root)
+                .Any(p => !string.Equals(Path.GetFileName(p),
+                    AstralParty.Toys.AssetEngine.Layout.PrismStoreLayout.PrismFolderName,
+                    StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     /// <summary>文件 SHA256 是否等于给定的十六进制哈希（读不到文件 / 哈希串非法 → false）。</summary>
     private static bool MatchesHash(string path, string expectedHex)

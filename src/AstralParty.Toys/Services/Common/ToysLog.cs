@@ -495,7 +495,7 @@ public static class ToysLog
         if (category.Contains("Workshop", StringComparison.OrdinalIgnoreCase)) return "Workshop";
         if (category.Contains(".Services.Skins.", StringComparison.OrdinalIgnoreCase)
             || category.Contains(".Services.ResourceMods.", StringComparison.OrdinalIgnoreCase)
-            || category.Contains("ResourceModLoader", StringComparison.OrdinalIgnoreCase)
+            || category.Contains("AssetEngine", StringComparison.OrdinalIgnoreCase)
             || category.Contains("ResourceMod", StringComparison.OrdinalIgnoreCase)
             || category.Contains("Skin", StringComparison.OrdinalIgnoreCase)
             || category.Contains("Audio", StringComparison.OrdinalIgnoreCase)

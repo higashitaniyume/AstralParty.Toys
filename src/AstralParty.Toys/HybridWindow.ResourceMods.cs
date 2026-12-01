@@ -46,14 +46,14 @@ public partial class HybridWindow
         if (!_resourceModBusy) return;
         var paused = root.TryGetProperty("paused", out var value) && value.GetBoolean();
         _resourceModPaused = paused;
-        ResourceModLoader.EngineControl.SetPaused(paused);
+        _resourceModManager.SetPaused(paused);
         Post(new { type = "resourceModsPaused", paused });
     }
 
     private void HandleResourceModCancel()
     {
         if (!_resourceModBusy) return;
-        ResourceModLoader.EngineControl.SetPaused(false);
+        _resourceModManager.SetPaused(false);
         _resourceModPaused = false;
         Post(new { type = "resourceModsPaused", paused = false });
         _resourceModCts?.Cancel();
@@ -93,7 +93,7 @@ public partial class HybridWindow
 
         var dialog = new OpenFileDialog
         {
-            Title = "导入资源模组（RML 格式 ZIP）",
+            Title = "导入资源模组（Prism / RML 格式 ZIP）",
             Filter = "资源模组包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
             CheckFileExists = true
         };
@@ -140,7 +140,7 @@ public partial class HybridWindow
             _resourceModPaused = false;
             _resourceModCts.Dispose();
             _resourceModCts = null;
-            ResourceModLoader.EngineControl.SetPaused(false);
+            _resourceModManager.SetPaused(false);
             PostResourceModProgressFinished();
             await PushResourceModStatusAsync();
         }
@@ -181,7 +181,7 @@ public partial class HybridWindow
             _resourceModPaused = false;
             _resourceModCts.Dispose();
             _resourceModCts = null;
-            ResourceModLoader.EngineControl.SetPaused(false);
+            _resourceModManager.SetPaused(false);
             PostResourceModProgressFinished();
             await PushResourceModStatusAsync();
         }
@@ -248,7 +248,7 @@ public partial class HybridWindow
             _resourceModPaused = false;
             _resourceModCts.Dispose();
             _resourceModCts = null;
-            ResourceModLoader.EngineControl.SetPaused(false);
+            _resourceModManager.SetPaused(false);
             PostResourceModOperation(false, "");
             await PushResourceModStatusAsync();
         }
@@ -286,7 +286,7 @@ public partial class HybridWindow
             _resourceModPaused = false;
             _resourceModCts.Dispose();
             _resourceModCts = null;
-            ResourceModLoader.EngineControl.SetPaused(false);
+            _resourceModManager.SetPaused(false);
             PostResourceModOperation(false, "");
             await PushResourceModStatusAsync();
         }

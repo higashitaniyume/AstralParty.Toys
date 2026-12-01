@@ -54,7 +54,7 @@ public partial class HybridWindow
                 var loaderInstalled = !string.IsNullOrWhiteSpace(directory) &&
                                       File.Exists(_modManager.LoaderConfigPath(directory));
                 var loaderMissing = !string.IsNullOrWhiteSpace(directory) &&
-                                    !Directory.Exists(Path.Combine(directory, ModManager.LoaderFolderName));
+                                    !ModManager.HasLoaderDirectory(directory);
                 return new
                 {
                     gameDirectory = directory,

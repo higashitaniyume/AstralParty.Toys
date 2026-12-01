@@ -3,18 +3,20 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
-using ResourceModLoader;
+using AstralParty.Toys.AssetEngine.Engine;
+using AstralParty.Toys.AssetEngine.Layout;
+using AstralParty.Toys.AssetEngine.Planners;
 
 namespace AstralParty.Toys.Services.ResourceMods;
 
 /// <summary>
-/// 资源模组安装器：ZIP 按原目录结构落地到游戏目录，交给内置的 ResourceModLoader 引擎
-/// 解析 mod.json / replace.txt / 图片 / Patch，并改写 Addressables catalog。
+/// 资源模组安装器：模组包保存在 <c>AstralParty_ModLoader\prism\</c>，
+/// 交给内置的 <see cref="AssetEngine.Engine.AssetEngine"/>（Prism 引擎）规划、合并、对齐并改写 Addressables catalog。
 /// </summary>
 public sealed partial class ResourceModManager
 {
-    public const string StoreFolderName = "AstralParty_ResourceMods";
+    public const string StoreFolderName = @"AstralParty_ModLoader\prism";
+    public const string LegacyStoreFolderName = PrismStoreLayout.LegacyStoreFolderName;
     private const string ManifestFileName = "installed.json";
     private const string PackagesFolderName = "packages";
     private const string DisabledFolderName = "disabled";
@@ -29,17 +31,24 @@ public sealed partial class ResourceModManager
 
     private readonly object _gate = new();
     private readonly ILogger<ResourceModManager> _logger;
+    private readonly PauseGate _pauseGate = new();
+    private readonly AssetEngine.Engine.AssetEngine _engine = new();
 
     public ResourceModManager(ILogger<ResourceModManager>? logger = null)
     {
         _logger = logger ?? ToysLog.CreateLogger<ResourceModManager>();
     }
 
+    public bool IsPaused => _pauseGate.IsPaused;
+
+    public void SetPaused(bool paused) => _pauseGate.SetPaused(paused);
+
     public string GetStoreDirectory(string gameDirectory)
     {
         var layout = ResourceModCatalog.TryResolve(gameDirectory)
             ?? throw new InvalidOperationException("未能识别游戏目录，请先在「模组管理」里选择游戏目录。");
-        return Path.Combine(layout.GameDirectory, StoreFolderName);
+        MigrateLegacyStoreIfNeeded(layout.Inner);
+        return layout.Inner.Prism.Root;
     }
 
     public ResourceModStatus GetStatus(string? gameDirectory)
@@ -54,8 +63,10 @@ public sealed partial class ResourceModManager
                 return status;
             }
 
+            MigrateLegacyStoreIfNeeded(layout.Inner);
+
             status.GameDirectory = layout.GameDirectory;
-            status.StoreDirectory = Path.Combine(layout.GameDirectory, StoreFolderName);
+            status.StoreDirectory = layout.Inner.Prism.Root;
             status.StoreExists = Directory.Exists(status.StoreDirectory);
             status.CatalogVersion = layout.CatalogVersion;
             status.GameRunning = SpeedhackManager.IsGameRunning();
@@ -136,7 +147,6 @@ public sealed partial class ResourceModManager
             var packagesDir = Path.Combine(store, PackagesFolderName);
             var finalDir = Path.Combine(packagesDir, id);
             var tempDir = Path.Combine(packagesDir, ".import-" + id);
-            // 被替换的旧包要移出 packages：RML 引擎递归扫描该目录，留在里面会被当成第二个模组一起应用。
             var retiredDir = Path.Combine(store, ".replaced-" + id);
             Directory.CreateDirectory(packagesDir);
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
@@ -153,7 +163,7 @@ public sealed partial class ResourceModManager
 
             try
             {
-                using var archive = CompatZipArchive.OpenRead(zipPath);
+                using var archive = ArchiveExtractor.OpenRead(zipPath);
                 var files = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToList();
                 ImportLimits.EnsureFreeSpace(store, files.Sum(entry => entry.Length) + (32L << 20));
 
@@ -165,8 +175,17 @@ public sealed partial class ResourceModManager
                     index++;
                     ReportProgress(progress, "import", 2 + (int)(38.0 * index / Math.Max(1, files.Count)),
                         "解压模组文件", entry.FullName, canPause: false);
+
                     var relative = entry.FullName.Replace('\\', '/').TrimStart('/');
                     if (relative.Length == 0 || relative.Contains("..", StringComparison.Ordinal)) continue;
+
+                    // 跳过误打包的编辑器备份残留（如 *.bundle.bak）
+                    if (Path.GetFileName(relative).EndsWith(".bak", StringComparison.OrdinalIgnoreCase))
+                    {
+                        package.SkippedEntries.Add(entry.FullName);
+                        continue;
+                    }
+
                     var destination = Path.GetFullPath(Path.Combine(tempDir, relative.Replace('/', Path.DirectorySeparatorChar)));
                     if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
@@ -177,13 +196,13 @@ public sealed partial class ResourceModManager
 
                 package.FileCount = files.Count - package.SkippedEntries.Count;
                 package.Size = Directory.EnumerateFiles(tempDir, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
-                package.HasModJson = fileExists(tempDir, "mod.json");
+                package.HasModJson = fileExists(tempDir, "mod.json") || fileExists(tempDir, AstralPackManifest.FileName);
                 package.HasPatch = fileExists(tempDir, ".patch.");
 
                 if (package.FileCount == 0)
                     throw new InvalidDataException("压缩包里没有可安装的文件。");
                 if (!HasRecognizableContent(tempDir))
-                    throw new InvalidDataException("压缩包里没有可识别的资源模组内容（bundle / mod.json / replace.txt / 图片 / patch）。");
+                    throw new InvalidDataException("压缩包里没有可识别的资源模组内容（bundle / prism-pack.json / mod.json / replace.txt / 图片 / patch）。");
 
                 TryDeleteDirectory(retiredDir);
                 if (Directory.Exists(finalDir)) Directory.Move(finalDir, retiredDir);
@@ -226,7 +245,6 @@ public sealed partial class ResourceModManager
                 }
                 catch (OperationCanceledException)
                 {
-                    // 回滚：恢复被替换的旧包，撤销本次清单变更，catalog 已由 Apply 还原。
                     TryDeleteDirectory(finalDir);
                     if (Directory.Exists(retiredDir)) Directory.Move(retiredDir, finalDir);
                     manifest.Mods.RemoveAll(mod => string.Equals(mod.Id, id, StringComparison.OrdinalIgnoreCase));
@@ -241,11 +259,53 @@ public sealed partial class ResourceModManager
                     TryDeleteDirectory(retiredDir);
                 }
             }
-            // 未应用（等待稍后应用）时旧包也已用不上，一并清掉，避免残留在 store 里。
             TryDeleteDirectory(retiredDir);
             if (!result.Applied)
                 ReportProgress(progress, "done", 100, "安装完成", result.PendingReason ?? "", canPause: false, canCancel: false);
             return result;
+        }
+    }
+
+    private void MigrateLegacyStoreIfNeeded(AstralGameLayout layout)
+    {
+        var legacyRoot = layout.Prism.LegacyRoot;
+        var newRoot = layout.Prism.Root;
+        if (!Directory.Exists(legacyRoot)) return;
+        if (File.Exists(layout.Prism.ManifestPath)) return;
+
+        try
+        {
+            Directory.CreateDirectory(newRoot);
+            foreach (var folder in new[] { PackagesFolderName, DisabledFolderName, BackupFolderName })
+            {
+                var src = Path.Combine(legacyRoot, folder);
+                var dst = Path.Combine(newRoot, folder);
+                if (Directory.Exists(src) && !Directory.Exists(dst))
+                    Directory.Move(src, dst);
+            }
+
+            var legacyManifest = Path.Combine(legacyRoot, ManifestFileName);
+            if (File.Exists(legacyManifest) && !File.Exists(layout.Prism.ManifestPath))
+                File.Move(legacyManifest, layout.Prism.ManifestPath);
+
+            // 旧版应用过的话需要按新生成的 prism 路径重新写入一次 catalog
+            if (File.Exists(layout.Prism.ManifestPath))
+            {
+                var manifest = LoadManifest(newRoot);
+                if (manifest.Applied is not null)
+                {
+                    manifest.Applied.Signature = "";
+                    SaveManifest(newRoot, manifest);
+                }
+            }
+
+            CatalogBackupStore.CleanupLegacyRmlSidecars(layout);
+            TryDeleteDirectory(legacyRoot);
+            _logger.LogInformation("已自动迁移旧资源模组目录：{Legacy} -> {Prism}", legacyRoot, newRoot);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "迁移旧资源模组目录失败：{Legacy}", legacyRoot);
         }
     }
 }

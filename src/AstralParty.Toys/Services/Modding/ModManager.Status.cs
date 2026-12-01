@@ -80,7 +80,7 @@ public sealed partial class ModManager
             status.LoaderRoot = loaderRoot;
             if (loaderRoot.Length > 0)
             {
-                status.LoaderRootExists = Directory.Exists(loaderRoot);
+                status.LoaderRootExists = HasLoaderDirectory(directory);
                 status.Mods = ScanMods(Path.Combine(loaderRoot, ModsFolderName), Path.Combine(loaderRoot, DisabledModsFolderName));
                 status.Sdk = ScanMods(Path.Combine(loaderRoot, SdkFolderName));
             }

@@ -172,7 +172,7 @@ public sealed partial class ModManager
     {
         var dll = Path.Combine(gameDirectory, LoaderDllName);
         var dllExists = File.Exists(dll);
-        if (!dllExists && !Directory.Exists(Path.Combine(gameDirectory, LoaderFolderName))) return (false, false, "");
+        if (!dllExists && !HasLoaderDirectory(gameDirectory)) return (false, false, "");
         return (true, !dllExists || ClassifyLoaderOrigin(gameDirectory, dll).Length > 0, ReadCurrentInstallationVersion(gameDirectory));
     }
 
@@ -188,7 +188,7 @@ public sealed partial class ModManager
     /// 目录都不在了（玩家手工删干净）就不算停用 —— 否则重装时不会写回 version.dll，界面却说装好了。</summary>
     private bool IsRetainedDisabled(string directory) => ReadRetainedInstallation(directory) is { Disabled: true, Removed: false }
         && !File.Exists(Path.Combine(directory, LoaderDllName))
-        && Directory.Exists(Path.Combine(directory, LoaderFolderName));
+        && HasLoaderDirectory(directory);
 
     private void ApplyRetainedStatus(ModStatus status)
     {
@@ -268,7 +268,7 @@ public sealed partial class ModManager
         cancellationToken = timeout.Token;
         var target = Path.Combine(gameDirectory, LoaderDllName);
         var coreTarget = Path.Combine(gameDirectory, CoreDllName);
-        if (!Directory.Exists(Path.Combine(gameDirectory, LoaderFolderName)))
+        if (!HasLoaderDirectory(gameDirectory))
             throw new InvalidOperationException("加载器目录已缺失，请使用安装功能恢复完整组件。");
         var record = ReadRetainedInstallation(gameDirectory);
         if (record?.Removed == true) throw new InvalidOperationException("加载器已完整卸载，请重新安装。");

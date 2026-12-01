@@ -57,7 +57,7 @@ public sealed partial class ModManager
         var dllPath = Path.Combine(gameDirectory, LoaderDllName);
         var loaderRoot = Path.Combine(gameDirectory, LoaderFolderName);
         var dllExists = File.Exists(dllPath);
-        var loaderRootExists = Directory.Exists(loaderRoot);
+        var loaderRootExists = HasLoaderDirectory(gameDirectory);
 
         if (!dllExists && !loaderRootExists)
             return new UninstallResult { Message = "游戏目录中没有加载器文件，无需卸载。" };
@@ -115,7 +115,21 @@ public sealed partial class ModManager
         {
             try
             {
-                Directory.Delete(loaderRoot, recursive: true);
+                // 保留 prism\（资源替换工作区与官方 catalog 备份），避免卸载 CesiumLoader 时误删资源模组备份。
+                foreach (var entry in Directory.EnumerateFileSystemEntries(loaderRoot))
+                {
+                    if (string.Equals(Path.GetFileName(entry),
+                            AstralParty.Toys.AssetEngine.Layout.PrismStoreLayout.PrismFolderName,
+                            StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
+                    else File.Delete(entry);
+                }
+
+                if (!Directory.EnumerateFileSystemEntries(loaderRoot).Any())
+                    Directory.Delete(loaderRoot, recursive: false);
+
                 result.RemovedConfig = true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

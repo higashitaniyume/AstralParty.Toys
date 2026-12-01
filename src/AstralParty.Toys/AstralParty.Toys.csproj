@@ -17,7 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ResourceModEngine\ResourceModEngine.csproj" />
+    <ProjectReference Include="..\AstralParty.Toys.AssetEngine\AstralParty.Toys.AssetEngine.csproj" />
     <ProjectReference Include="..\AstralParty.Toys.Mobile\AstralParty.Toys.Mobile.csproj" />
   </ItemGroup>
 
