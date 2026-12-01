@@ -6,9 +6,12 @@ export default defineConfig(({ mode }) => {
   // debug-disk mode builds directly into the C# Debug output directory so HybridWindow's
   // AllowDiskWebRoot picks up the React rewrite without touching src/AstralParty.Toys/WebUI yet.
   const isDebugDisk = mode === 'debug-disk';
-  const outDir = isDebugDisk
-    ? path.resolve(__dirname, '../src/AstralParty.Toys/bin/Debug/net8.0-windows/WebUI')
-    : path.resolve(__dirname, '../src/AstralParty.Toys/WebUI');
+  const envOutDir = process.env.WEBUI_OUTDIR?.trim();
+  const outDir = envOutDir
+    ? path.resolve(envOutDir)
+    : isDebugDisk
+      ? path.resolve(__dirname, '../src/AstralParty.Toys/bin/Debug/net8.0-windows/WebUI')
+      : path.resolve(__dirname, '../src/AstralParty.Toys/WebUI');
 
   return {
     plugins: [react()],

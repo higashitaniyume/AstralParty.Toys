@@ -492,24 +492,40 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
             ((msg.payload?.packages as Array<{ name: string; from: string; to: string }>) ?? []),
           );
         break;
-      case 'workshopConsentRequired':
-        useWorkshopStore.getState().setConsent('required');
-        useWorkshopStore.getState().openConsentModal();
+      case 'workshopConsentRequired': {
+        const ws = useWorkshopStore.getState();
+        ws.setLoading(false);
+        ws.setConsent('required');
+        ws.openConsentModal();
         useSkinsStore.getState().receiveSkinChanceWorkshopEvent('workshopConsentRequired', msg.payload);
         break;
+      }
       case 'workshopConsent':
-        if (msg.payload?.accepted) {
+        if (msg.payload?.granted ?? msg.payload?.accepted) {
           const ws = useWorkshopStore.getState();
           ws.setConsent('granted');
           ws.closeConsentModal(false);
           store.showToast('已开启市场功能');
-          post({
-            type: ws.catalog === 'resources' ? 'workshopResourceList' : 'workshopList',
-            query: ws.query,
-            tag: ws.tag,
-            sort: ws.sort,
-            page: 1,
-          });
+          ws.setLoading(true, 1);
+          post(
+            ws.catalog === 'resources'
+              ? {
+                  type: 'workshopResourceList',
+                  resourceType: ws.resourceType || '',
+                  query: ws.query,
+                  tag: ws.tag,
+                  rating: ws.rating || '',
+                  sort: ws.sort,
+                  page: 1,
+                }
+              : {
+                  type: 'workshopList',
+                  query: ws.query,
+                  tag: ws.tag,
+                  sort: ws.sort,
+                  page: 1,
+                },
+          );
         }
         break;
       case 'workshopStickers':

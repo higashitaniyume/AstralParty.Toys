@@ -218,7 +218,7 @@ export function DevicesModals() {
             </div>
             <button
               type="button"
-              className="v2-btn icon ghost sm dv-experimental-close"
+              className="v2-icon-btn dv-experimental-close"
               aria-label={ts('关闭')}
               onClick={() => closeExperimentalNotice(true)}
             >
@@ -250,6 +250,13 @@ export function DevicesModals() {
               </li>
             </ul>
             <div className="dv-experimental-foot">
+              <button
+                type="button"
+                className="v2-btn ghost"
+                onClick={() => closeExperimentalNotice(false)}
+              >
+                {ts('关闭')}
+              </button>
               <button
                 type="button"
                 className="v2-btn primary"

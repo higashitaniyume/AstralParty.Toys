@@ -74,11 +74,8 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <!-- 前端页面内嵌进 exe：发布目录不再带 WebUI 文件夹，运行时由 EmbeddedWebStore 直接提供。
-         LogicalName 保留原始相对路径（默认命名会把 css/base.css 压成 css.base.css，无法还原）。
-         开发时若 exe 同目录存在 WebUI\index.html，则优先走磁盘映射，改完刷新即可见效。 -->
-    <EmbeddedResource Include="WebUI\**\*">
-      <LogicalName>AstralParty.Toys.WebUI/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+         由下方 BuildFrontendWebUi + RefreshWebUiEmbeddedResources 目标在生成前自动构建并注入，
+         确保新增的 Vite hash 文件在同一次 build/publish 中被正确打包且不重复。 -->
     <EmbeddedResource Include="PackedAssets\**\*.webp;PackedAssets\**\*.png" />
     <!-- 仓库根的 CHANGELOG.md 编译进程序集，供「关于 → 更新日志」在程序内展示（宿主读它回推给前端）。 -->
     <EmbeddedResource Include="..\..\CHANGELOG.md">
@@ -90,5 +87,61 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AstralParty.Toys.Tests" />
   </ItemGroup>
+
+  <!-- 生成前自动构建 pnpm React 前端（支持 Visual Studio / Rider F5、dotnet build、dotnet publish；可通过 -p:SkipWebUiBuild=true 跳过） -->
+  <PropertyGroup>
+    <FrontendDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\frontend'))</FrontendDir>
+    <SkipWebUiBuild Condition="'$(SkipWebUiBuild)' == ''">false</SkipWebUiBuild>
+    <FrontendEmbedStampFile>$(MSBuildProjectDirectory)\obj\frontend-webui-$(Configuration).stamp</FrontendEmbedStampFile>
+    <FrontendDebugStampFile>$(MSBuildProjectDirectory)\obj\frontend-webui-debug-$(Configuration)-$(Platform).stamp</FrontendDebugStampFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrontendInput Include="$(FrontendDir)\index.html;$(FrontendDir)\package.json;$(FrontendDir)\pnpm-lock.yaml;$(FrontendDir)\tsconfig*.json;$(FrontendDir)\vite.config.ts;$(FrontendDir)\src\**\*;$(FrontendDir)\public\**\*" />
+  </ItemGroup>
+
+  <Target Name="BuildFrontendWebUi"
+          BeforeTargets="BeforeBuild;AssignTargetPaths"
+          Inputs="@(FrontendInput)"
+          Outputs="$(FrontendEmbedStampFile);$(MSBuildProjectDirectory)\WebUI\index.html"
+          Condition="'$(SkipWebUiBuild)' != 'true' And Exists('$(FrontendDir)\package.json')">
+    <Message Importance="High" Text="Building WebUI frontend with pnpm..." />
+    <Exec Condition="!Exists('$(FrontendDir)\node_modules')"
+          Command="pnpm install --frozen-lockfile"
+          WorkingDirectory="$(FrontendDir)" />
+    <Exec Command="pnpm build" WorkingDirectory="$(FrontendDir)" />
+    <Touch Files="$(FrontendEmbedStampFile)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="RefreshWebUiEmbeddedResources"
+          DependsOnTargets="BuildFrontendWebUi"
+          BeforeTargets="BeforeBuild;AssignTargetPaths;PrepareForBuild;BeforeResGen">
+    <ItemGroup>
+      <_BuiltWebUiFile Include="WebUI\**\*" />
+      <EmbeddedResource Include="@(_BuiltWebUiFile)">
+        <LogicalName>AstralParty.Toys.WebUI/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="BuildFrontendWebUiDebug"
+          DependsOnTargets="BuildFrontendWebUi"
+          BeforeTargets="BeforeBuild"
+          Inputs="@(FrontendInput);$(FrontendEmbedStampFile)"
+          Outputs="$(FrontendDebugStampFile);$(TargetDir)WebUI\index.html"
+          Condition="'$(Configuration)' == 'Debug' And '$(SkipWebUiBuild)' != 'true' And Exists('$(FrontendDir)\package.json')">
+    <PropertyGroup>
+      <_DebugWebUiDir>$([System.IO.Path]::GetFullPath('$(TargetDir)WebUI'))</_DebugWebUiDir>
+    </PropertyGroup>
+    <Message Importance="High" Text="Building Debug WebUI frontend to $(_DebugWebUiDir)..." />
+    <Exec Command="pnpm build:debug"
+          WorkingDirectory="$(FrontendDir)"
+          EnvironmentVariables="WEBUI_OUTDIR=$(_DebugWebUiDir)" />
+    <Touch Files="$(FrontendDebugStampFile)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="CleanFrontendWebUiStamps" AfterTargets="Clean">
+    <Delete Files="$(FrontendEmbedStampFile);$(FrontendDebugStampFile)" />
+  </Target>
 </Project>
 

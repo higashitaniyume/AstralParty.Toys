@@ -585,8 +585,10 @@
 }
 
 .workshop-detail-cover {
-  flex: 0 0 240px;
-  aspect-ratio: 16 / 9;
+  flex: 0 0 300px;
+  aspect-ratio: auto;
+  height: auto;
+  min-height: 150px;
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -597,8 +599,26 @@
 
 .workshop-detail-cover img {
   width: 100%;
-  height: 100%;
+  height: auto;
+  max-height: 360px;
   object-fit: contain;
+  display: block;
+}
+
+.workshop-detail-cover .workshop-cover-fallback {
+  min-height: 150px;
+  font-size: 34px;
+}
+
+@media (max-width: 720px) {
+  .workshop-detail-hero {
+    flex-direction: column;
+  }
+
+  .workshop-detail-cover {
+    flex: 0 0 auto;
+    width: 100%;
+  }
 }
 
 .workshop-detail-main {
@@ -751,6 +771,33 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.workshop-license-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--v2-border);
+}
+
+.workshop-license-head h4 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.workshop-license-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--v2-panel-2);
+  border: 1px solid var(--v2-border);
+  font-family: var(--v2-mono);
+  font-size: 12px;
+  color: var(--v2-text-soft);
 }
 
 /* Floating Install Toast */
@@ -997,12 +1044,12 @@
   z-index: 950;
   display: flex;
   flex-direction: column;
-  width: min(380px, calc(100vw - 16px));
+  width: min(388px, calc(100vw - 16px));
   height: min(520px, calc(100dvh - 16px));
-  border: 1px solid var(--gp-border);
+  border: 1px solid var(--v2-border-strong);
   border-radius: 16px;
-  background: var(--gp-bg-panel);
-  box-shadow: var(--gp-shadow-lg);
+  background: var(--v2-float);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
   color: var(--gp-text-main);
   overflow: hidden;
   animation: forge-picker-in 0.15s ease-out;
@@ -1015,6 +1062,7 @@
 
 .forge-sticker-searchrow {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
@@ -1070,6 +1118,7 @@
 
 .forge-sticker-progress {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   gap: 6px;
   padding: 8px 12px;
@@ -1111,9 +1160,14 @@
 
 .forge-sticker-nav {
   display: flex;
+  flex: 0 0 auto;
+  align-items: center;
   gap: 6px;
   overflow-x: auto;
-  padding: 8px 12px;
+  overflow-y: hidden;
+  padding: 8px 12px 10px;
+  min-height: 56px;
+  scrollbar-width: thin;
   border-bottom: 1px solid var(--gp-border);
 }
 
@@ -1164,6 +1218,7 @@
 
 .forge-sticker-section {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px 4px;
@@ -1194,8 +1249,7 @@
 
 .forge-sticker-grid-inner {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 64px);
-  justify-content: start;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -1206,9 +1260,9 @@
 .forge-sticker-cell-btn {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
-  padding: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 4px;
   border-radius: 8px;
   cursor: pointer;
   transition: background 0.12s ease, box-shadow 0.12s ease;
@@ -1226,8 +1280,8 @@
 }
 
 .forge-sticker-cell-img {
-  width: 64px;
-  height: 64px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   transition: transform 0.12s ease;
 }
@@ -1317,6 +1371,7 @@
 
 .forge-sticker-preview {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 12px;
   padding: 8px 12px;

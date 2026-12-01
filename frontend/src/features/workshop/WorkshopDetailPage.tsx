@@ -507,7 +507,7 @@ export function WorkshopDetailPage() {
               {detail.readme ? (
                 <MarkdownView markdown={detail.readme} />
               ) : (
-                <div className="v2-muted">{ts('暂无说明文档')}</div>
+                <div className="v2-muted">{t('workshop.no_readme')}</div>
               )}
             </div>
           ) : null}
@@ -515,14 +515,19 @@ export function WorkshopDetailPage() {
           {/* License TabPanel */}
           {detailTab === 'license' ? (
             <div role="tabpanel" className="workshop-detail-section">
-              <p style={{ margin: '0 0 10px' }}>
-                <strong>{detail.license || t('workshop.license_none')}</strong>
-              </p>
-              {detail.licenseBody ? (
-                <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>
-                  {detail.licenseBody}
-                </pre>
-              ) : null}
+              <div className="workshop-license-head">
+                <h4>{t('workshop.license')}</h4>
+                <span className="workshop-license-tag">
+                  {detail.license || t('workshop.license_none')}
+                </span>
+              </div>
+              {detail.licenseText || detail.licenseBody ? (
+                <MarkdownView markdown={detail.licenseText || detail.licenseBody || ''} />
+              ) : (
+                <p className="v2-muted" style={{ margin: 0 }}>
+                  {t('workshop.no_license')}
+                </p>
+              )}
             </div>
           ) : null}
         </div>

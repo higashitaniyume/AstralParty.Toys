@@ -112,7 +112,7 @@ export function StickerBar({ modId }: { modId: string }) {
     const updatePosition = () => {
       if (!triggerRef.current) return;
       const rect = triggerRef.current.getBoundingClientRect();
-      const width = Math.min(380, window.innerWidth - 16);
+      const width = Math.min(388, window.innerWidth - 16);
       const height = Math.min(520, window.innerHeight - 16);
       const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
       const top =
@@ -207,9 +207,9 @@ export function StickerBar({ modId }: { modId: string }) {
                 ) : (
                   <span className="forge-sticker-pill-fallback">{item.stickerId.slice(0, 2)}</span>
                 )}
-                <span className="forge-sticker-particle p1" aria-hidden="true">✦</span>
-                <span className="forge-sticker-particle p2" aria-hidden="true">♥</span>
-                <span className="forge-sticker-particle p3" aria-hidden="true">★</span>
+                <span className="forge-telegram-particle p1" aria-hidden="true">✦</span>
+                <span className="forge-telegram-particle p2" aria-hidden="true">♥</span>
+                <span className="forge-telegram-particle p3" aria-hidden="true">★</span>
               </span>
               <span className="forge-sticker-pill-count">{item.count}</span>
             </button>

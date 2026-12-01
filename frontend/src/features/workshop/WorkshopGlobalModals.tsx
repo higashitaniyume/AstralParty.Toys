@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
@@ -28,6 +28,12 @@ export function WorkshopGlobalModals() {
   const dismissInstallToast = useWorkshopStore((s) => s.dismissInstallToast);
 
   const [agreeing, setAgreeing] = useState(false);
+
+  useEffect(() => {
+    if (!consentModalOpen) {
+      setAgreeing(false);
+    }
+  }, [consentModalOpen]);
 
   const effectiveBase = baseUrl || librarySettings?.workshopUrl || 'https://forge.hiynet.com';
   const running = installStatus === 'running';
@@ -76,22 +82,22 @@ export function WorkshopGlobalModals() {
             <CloseIcon />
           </button>
         </div>
-        <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <p style={{ margin: 0, textAlign: 'center', color: 'var(--gp-gold)' }}>
+        <div className="workshop-consent">
+          <p className="workshop-consent-warn">
             {t('workshop.consent_warn')}
           </p>
-          <p style={{ margin: 0, textAlign: 'center', color: 'var(--gp-gold)' }}>
+          <p className="workshop-consent-lead">
             {t('workshop.consent_lead')}
           </p>
-          <ul style={{ margin: 0, padding: '14px 18px 14px 34px', background: 'var(--v2-panel-2)', borderRadius: 10 }}>
+          <ul className="workshop-consent-points">
             <li>{t('workshop.consent_point_third_party')}</li>
             <li>{t('workshop.consent_point_risk')}</li>
             <li>{t('workshop.consent_point_network')}</li>
           </ul>
-          <p style={{ margin: 0, textAlign: 'center', color: 'var(--gp-gold)', wordBreak: 'break-all' }}>
+          <p className="workshop-consent-url">
             {t('workshop.consent_current_url', { url: effectiveBase })}
           </p>
-          <p style={{ margin: 0, textAlign: 'center', color: 'var(--gp-text-muted)', fontSize: 12 }}>
+          <p className="workshop-consent-url-note">
             {t('workshop.consent_default_url_note')}
           </p>
         </div>

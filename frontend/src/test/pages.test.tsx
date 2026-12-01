@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@/App';
+import { dispatchHostMessage } from '@/bridge/host';
 import type { ClientMessage, PageId } from '@/bridge/protocol';
 import { useDevicesStore, EXPERIMENTAL_NOTICE_STORAGE_KEY } from '@/features/devices/devicesStore';
 import { useHubStore } from '@/features/hub/hubStore';
@@ -279,5 +280,58 @@ describe('Full React WebUI page coverage & store flows', () => {
       });
     });
     expect(document.querySelector('.forge-sticker-pill.is-mine')).toBeInTheDocument();
+  });
+
+  it('renders WorkshopDetailPage licenseText via MarkdownView', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      detailKind: 'mod',
+      detailId: 'mod-lic',
+      detailTab: 'license',
+      detail: {
+        id: 'mod-lic',
+        name: 'Licensed Mod',
+        license: 'MIT',
+        licenseText: '# MIT License\n\nPermission is hereby granted.',
+      },
+    });
+    useAppStore.setState({ currentPage: 'workshopDetail' });
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'MIT License' })).toBeInTheDocument();
+    expect(screen.getByText('Permission is hereby granted.')).toBeInTheDocument();
+  });
+
+  it('closes workshop consent modal when host replies with granted=true and resets button state', () => {
+    useAppStore.setState({ currentPage: 'workshop' });
+    useWorkshopStore.setState({
+      consent: 'unknown',
+      consentModalOpen: false,
+      loading: true,
+      loaded: false,
+    });
+    render(<App />);
+
+    act(() => {
+      dispatchHostMessage({ type: 'workshopConsentRequired', payload: { version: 2 } });
+    });
+    expect(useWorkshopStore.getState().consentModalOpen).toBe(true);
+    expect(useWorkshopStore.getState().loading).toBe(false);
+
+    const agreeBtn = screen.getByRole('button', { name: '我已知晓并自愿承担风险' });
+    fireEvent.click(agreeBtn);
+    expect(posted.some((m) => m.type === 'workshopConsent' && m.accept === true)).toBe(true);
+    expect(screen.getByRole('button', { name: '正在启用…' })).toBeDisabled();
+
+    act(() => {
+      dispatchHostMessage({ type: 'workshopConsent', payload: { granted: true, version: 2 } });
+    });
+    expect(useWorkshopStore.getState().consent).toBe('granted');
+    expect(useWorkshopStore.getState().consentModalOpen).toBe(false);
+    expect(posted.some((m) => m.type === 'workshopList')).toBe(true);
+
+    act(() => {
+      dispatchHostMessage({ type: 'workshopConsentRequired', payload: { version: 3 } });
+    });
+    expect(screen.getByRole('button', { name: '我已知晓并自愿承担风险' })).toBeEnabled();
   });
 });

@@ -626,6 +626,25 @@ body.v2-has-bg :is(.v2-card, .v2-scheme, .v2-tcard, .v2-slot, .v2-seg, .v2-btn, 
   font-size: 15px;
 }
 
+.v2-btn.sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 7px;
+}
+
+.v2-btn.icon {
+  width: 32px;
+  padding: 0;
+  flex: none;
+}
+
+.v2-btn.icon.sm {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
 .v2-btn.ghost:hover:not(:disabled) {
   background: var(--v2-hover);
   color: var(--v2-text);
@@ -1301,6 +1320,81 @@ dialog.v2-dialog.changelog-wide {
 
 .v2-cl-never:hover {
   color: var(--v2-text);
+}
+
+/* Consent / Disclaimer Shared Styles (Workshop Market & My Account Privacy) */
+.workshop-consent {
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.workshop-consent-warn {
+  margin: 0;
+  text-align: center;
+  color: var(--gp-gold);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.workshop-consent-lead {
+  margin: 0;
+  text-align: center;
+  color: var(--gp-gold);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.65;
+}
+
+.workshop-consent-points {
+  margin: 0;
+  padding: 14px 18px 14px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--v2-border-strong);
+  border-radius: var(--gp-radius-md);
+  background: rgba(250, 204, 21, 0.06);
+  color: var(--gp-gold);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.workshop-consent-points li::marker {
+  color: var(--gp-gold);
+}
+
+.workshop-consent-url {
+  margin: 0;
+  text-align: center;
+  color: var(--gp-gold);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.workshop-consent-url-note {
+  margin: 0;
+  text-align: center;
+  color: var(--gp-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.workshop-consent-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+:root[data-theme="light"] .workshop-consent-points {
+  background: rgba(245, 158, 11, 0.09);
+  border-color: rgba(180, 83, 9, 0.25);
 }
 
 /* GitHub-style Markdown Typography */

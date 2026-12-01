@@ -1592,23 +1592,16 @@ html[data-theme="light"] .dv-corner-toast.is-bad .dv-ico { color: #dc2626; }
 }
 
 /* ---------- Experimental Notice Dialog ---------- */
-.v2-dialog.dv-experimental-dialog {
-  padding: 0;
-  width: min(900px, 94vw);
-  max-width: min(900px, 94vw);
-  max-height: 85vh;
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  border-radius: var(--gp-radius-lg, 14px);
-  background: linear-gradient(135deg, rgba(22, 28, 50, 0.98) 0%, rgba(14, 18, 34, 0.98) 100%);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 30px rgba(255, 23, 118, 0.2);
-  overflow: hidden;
+dialog.v2-dialog.dv-experimental-dialog {
+  width: min(760px, 94vw);
+  max-width: min(760px, 94vw);
 }
 
-.v2-dialog.dv-experimental-dialog > .v2-modal-box {
-  padding: 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
+dialog.v2-dialog.dv-experimental-dialog > .v2-modal-box {
+  background: linear-gradient(135deg, rgba(22, 28, 50, 0.98) 0%, rgba(14, 18, 34, 0.98) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--gp-radius-lg, 14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 30px rgba(255, 23, 118, 0.2);
 }
 
 .dv-experimental-form {
@@ -1705,7 +1698,7 @@ html[data-theme="light"] .dv-corner-toast.is-bad .dv-ico { color: #dc2626; }
   margin-top: 4px;
 }
 
-html[data-theme="light"] .v2-dialog.dv-experimental-dialog {
+:root[data-theme="light"] dialog.v2-dialog.dv-experimental-dialog > .v2-modal-box {
   border-color: var(--v2-border-strong);
   background: var(--v2-panel, #ffffff);
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2);

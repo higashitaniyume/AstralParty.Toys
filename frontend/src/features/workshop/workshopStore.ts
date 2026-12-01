@@ -89,6 +89,7 @@ export interface WorkshopItem {
   updatedAt?: string;
   repositoryUrl?: string;
   license?: string;
+  licenseText?: string;
   licenseBody?: string;
   readme?: string;
   versions?: WorkshopVersion[];

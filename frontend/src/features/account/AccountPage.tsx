@@ -6,7 +6,7 @@ import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
-import { RefreshIcon, ShieldIcon } from '@/ui/icons';
+import { CloseIcon, RefreshIcon, ShieldIcon } from '@/ui/icons';
 import './account.css';
 
 interface AccountEntry {
@@ -164,7 +164,7 @@ function matchDetailKey(m: Pick<AccountMatch, 'replayId' | 'index'>): string {
 }
 
 export function AccountPage() {
-  const { t, ts } = useI18n();
+  const { t } = useI18n();
   const navigate = useAppStore((s) => s.navigate);
   const showToast = useAppStore((s) => s.showToast);
   const openDownloadDialog = useReplaysStore((s) => s.openDownloadDialog);
@@ -543,17 +543,27 @@ export function AccountPage() {
 
       {/* Consent Gate */}
       {!consentGranted ? (
-        <section className="account-panel account-consent">
+        <section className="account-panel workshop-consent account-consent">
           <div className="account-safety">
             <ShieldIcon style={{ width: 42, height: 42 }} />
             <h3>{t('account.warning')}</h3>
           </div>
-          <p>{t('account.safety')}</p>
-          <p className="account-path account-consent-path">{credentialLocation}</p>
-          <p className="account-muted">
-            {t('account.direct')} {t('account.conflict')}
-          </p>
-          <div className="account-actions">
+          <p className="workshop-consent-lead">{t('account.safety')}</p>
+          <ul className="workshop-consent-points">
+            <li>{t('account.direct')}</li>
+            <li>{t('account.conflict')}</li>
+          </ul>
+          <p className="workshop-consent-url">{t('account.savedLocation')}</p>
+          <p className="workshop-consent-url account-consent-path">{credentialLocation}</p>
+          <p className="workshop-consent-url-note">{t('account.exportLocationNote')}</p>
+          <div className="workshop-consent-actions account-actions">
+            <button
+              type="button"
+              className="v2-btn ghost"
+              onClick={() => navigate('home')}
+            >
+              {t('account.decline')}
+            </button>
             <button
               type="button"
               className="v2-btn primary"
@@ -877,12 +887,7 @@ export function AccountPage() {
                     <div>
                       <strong>{c.name || String(c.id ?? '')}</strong>
                       <span>
-                        {(c.level ?? 0) > 0 ? <em className="account-tag">Lv.{c.level}</em> : null}
-                        {c.breakthrough ? (
-                          <em className="account-tag breakthrough">{t('account.breakthrough')}</em>
-                        ) : null}
-                        <b>{c.fightCount == null ? '—' : c.fightCount}</b>
-                        {t('account.count')}
+                        <b>{c.fightCount == null ? '—' : c.fightCount}</b> {t('account.count')}
                       </span>
                     </div>
                   </article>
@@ -1146,29 +1151,51 @@ export function AccountPage() {
         open={privacyOpen}
         onClose={() => setPrivacyOpen(false)}
         closedby="any"
-        size="narrow"
+        size="wide"
         label={t('account.privacy')}
       >
         <div className="v2-modal-head">
           <b>{t('account.privacy')}</b>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            onClick={() => setPrivacyOpen(false)}
+            aria-label={t('common.close')}
+          >
+            <CloseIcon />
+          </button>
         </div>
-        <div className="account-tutorial">
-          <p>{t('account.safety')}</p>
-          <p className="account-tutorial-path">{credentialLocation}</p>
-          <p>{t('account.direct')} {t('account.conflict')}</p>
+        <div className="workshop-consent account-consent">
+          <p className="workshop-consent-warn">{t('account.warning')}</p>
+          <p className="workshop-consent-lead">{t('account.safety')}</p>
+          <ul className="workshop-consent-points">
+            <li>{t('account.direct')}</li>
+            <li>{t('account.conflict')}</li>
+          </ul>
+          <p className="workshop-consent-url">{t('account.savedLocation')}</p>
+          <p className="workshop-consent-url account-consent-path">{credentialLocation}</p>
+          <p className="workshop-consent-url-note">{t('account.exportLocationNote')}</p>
+        </div>
+        <div className="v2-modal-foot">
+          <span className="v2-top-spacer" />
+          <button
+            type="button"
+            className="v2-btn ghost"
+            onClick={() => setPrivacyOpen(false)}
+          >
+            {t(consentGranted ? 'common.close' : 'account.decline')}
+          </button>
           {!consentGranted ? (
-            <div className="account-tutorial-actions">
-              <button
-                type="button"
-                className="v2-btn primary"
-                onClick={() => {
-                  setPrivacyOpen(false);
-                  post({ type: 'myAccountAccept', requestId: nextRequestId() });
-                }}
-              >
-                {t('account.accept')}
-              </button>
-            </div>
+            <button
+              type="button"
+              className="v2-btn primary"
+              onClick={() => {
+                setPrivacyOpen(false);
+                post({ type: 'myAccountAccept', requestId: nextRequestId() });
+              }}
+            >
+              {t('account.accept')}
+            </button>
           ) : null}
         </div>
       </Dialog>
@@ -1183,6 +1210,14 @@ export function AccountPage() {
       >
         <div className="v2-modal-head">
           <b>{t('account.tutorial')}</b>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            onClick={() => setTutorialOpen(false)}
+            aria-label={t('common.close')}
+          >
+            <CloseIcon />
+          </button>
         </div>
         <div className="account-tutorial">
           <div className="account-tutorial-status" role="status" aria-live="polite">
@@ -1213,16 +1248,17 @@ export function AccountPage() {
             <br />
             {credentialLocation}
           </p>
-          <div className="account-tutorial-actions">
-            {!consentGranted || !availability.gameFound || !availability.enabled ? (
-              <button type="button" className="v2-btn primary" onClick={handleTutorialAction}>
-                {tutorialActionLabel}
-              </button>
-            ) : null}
-            <button type="button" className="v2-btn" onClick={() => setTutorialOpen(false)}>
-              {ts('关闭')}
+        </div>
+        <div className="v2-modal-foot">
+          <span className="v2-top-spacer" />
+          <button type="button" className="v2-btn ghost" onClick={() => setTutorialOpen(false)}>
+            {t('common.close')}
+          </button>
+          {!consentGranted || !availability.gameFound || !availability.enabled ? (
+            <button type="button" className="v2-btn primary" onClick={handleTutorialAction}>
+              {tutorialActionLabel}
             </button>
-          </div>
+          ) : null}
         </div>
       </Dialog>
 
@@ -1239,6 +1275,17 @@ export function AccountPage() {
       >
         <div className="v2-modal-head">
           <b>{t('account.delete')}</b>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            onClick={() => {
+              post({ type: 'myAccountDeleteCancel' });
+              setDeleteConfirm(null);
+            }}
+            aria-label={t('common.close')}
+          >
+            <CloseIcon />
+          </button>
         </div>
         <div className="account-tutorial">
           <p>{t('account.deleteConfirm')}</p>
@@ -1247,35 +1294,36 @@ export function AccountPage() {
             {deleteConfirm?.path ?? credentialLocation}
           </p>
           <p className="account-muted">{t('account.deleteRegenerate')}</p>
-          <div className="account-tutorial-actions">
-            <button
-              type="button"
-              className="v2-btn"
-              onClick={() => {
-                post({ type: 'myAccountDeleteCancel' });
-                setDeleteConfirm(null);
-              }}
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className="v2-btn danger-fill"
-              onClick={() => {
-                const payload = deleteConfirm;
-                setDeleteConfirm(null);
-                if (payload) {
-                  post({
-                    type: 'myAccountDelete',
-                    token: payload.token,
-                    requestId: nextRequestId(),
-                  });
-                }
-              }}
-            >
-              {t('account.delete')}
-            </button>
-          </div>
+        </div>
+        <div className="v2-modal-foot">
+          <span className="v2-top-spacer" />
+          <button
+            type="button"
+            className="v2-btn ghost"
+            onClick={() => {
+              post({ type: 'myAccountDeleteCancel' });
+              setDeleteConfirm(null);
+            }}
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="v2-btn danger-fill"
+            onClick={() => {
+              const payload = deleteConfirm;
+              setDeleteConfirm(null);
+              if (payload) {
+                post({
+                  type: 'myAccountDelete',
+                  token: payload.token,
+                  requestId: nextRequestId(),
+                });
+              }
+            }}
+          >
+            {t('account.delete')}
+          </button>
         </div>
       </Dialog>
     </div>
