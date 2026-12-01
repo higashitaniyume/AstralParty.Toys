@@ -1,8 +1,10 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
+import { PasswordInput } from '@/ui/PasswordInput';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import { CheckIcon, CloseIcon, ShieldIcon } from '@/ui/icons';
 import { formatHubTime, HubAvatar, regionDisplayLabel } from './hubHelpers';
 import { useHubStore, type HubPrivacySettings } from './hubStore';
@@ -65,7 +67,7 @@ export function HubGlobalModals() {
   const inspectDialog = useHubStore((s) => s.inspectDialog);
   const closeInspectDialog = useHubStore((s) => s.closeInspectDialog);
 
-  const bindings = me?.bindings ?? [];
+  const bindings = useMemo(() => me?.bindings ?? [], [me?.bindings]);
 
   // Create room form
   const [crTitle, setCrTitle] = useState('');
@@ -206,75 +208,110 @@ export function HubGlobalModals() {
           }}
         >
           <div className="v2-modal-head">
-            <h2 id={titleIdCreate}>{ts('创建组队房间')}</h2>
-            <button type="button" className="v2-btn icon ghost sm" onClick={closeCreateRoom}>
+            <div className="v2-modal-head-stack">
+              <h2 id={titleIdCreate}>{ts('创建组队房间')}</h2>
+              <p className="v2-modal-sub">{ts('设置房间信息与人数上限，建房后队友即可一键加入')}</p>
+            </div>
+            <button
+              type="button"
+              className="v2-icon-btn"
+              aria-label={ts('关闭')}
+              onClick={closeCreateRoom}
+            >
               <CloseIcon />
             </button>
           </div>
-          <div className="v2-modal-body" style={{ display: 'grid', gap: 12 }}>
+          <div className="v2-modal-body v2-modal-form-body">
             <div className="hub-dialog-row">
-              <label className="v2-field">
-                <span className="v2-field-label">{ts('目标区服')}</span>
-                <select
-                  className="v2-select"
+              <div className="v2-field">
+                <span className="v2-field-label" id={`${titleIdCreate}-region`}>
+                  <span className="v2-field-title">{ts('目标区服')}</span>
+                </span>
+                <SegmentedControl
+                  labelledBy={`${titleIdCreate}-region`}
                   value={crRegion}
-                  onChange={(e) => setCrRegion(e.target.value)}
-                >
-                  <option value="cn">{ts('国服 (CN)')}</option>
-                  <option value="int">{ts('国际服 (INT)')}</option>
-                </select>
-              </label>
-              <label className="v2-field">
-                <span className="v2-field-label">{ts('人数上限')}</span>
-                <select
-                  className="v2-select"
+                  onChange={setCrRegion}
+                  options={[
+                    { value: 'cn', label: ts('国服 (CN)') },
+                    { value: 'int', label: ts('国际服 (INT)') },
+                  ]}
+                />
+              </div>
+              <div className="v2-field">
+                <span className="v2-field-label" id={`${titleIdCreate}-cap`}>
+                  <span className="v2-field-title">{ts('人数上限')}</span>
+                </span>
+                <SegmentedControl
+                  labelledBy={`${titleIdCreate}-cap`}
                   value={crCapacity}
-                  onChange={(e) => setCrCapacity(Number(e.target.value))}
-                >
-                  <option value={4}>4 {ts('人车队')}</option>
-                  <option value={3}>3 {ts('人车队')}</option>
-                  <option value={2}>2 {ts('人车队')}</option>
-                </select>
-              </label>
+                  onChange={setCrCapacity}
+                  options={[
+                    { value: 4, label: `4 ${ts('人')}` },
+                    { value: 3, label: `3 ${ts('人')}` },
+                    { value: 2, label: `2 ${ts('人')}` },
+                  ]}
+                />
+              </div>
             </div>
-            <label className="v2-field">
-              <span className="v2-field-label">{ts('房间标题')}</span>
+
+            <div className="v2-field">
+              <label htmlFor={`${titleIdCreate}-title`}>
+                <span className="v2-field-title">
+                  {ts('房间标题')}
+                  <span className="v2-field-req" aria-hidden="true">*</span>
+                </span>
+                <span className="v2-field-count">{crTitle.length}/40</span>
+              </label>
               <input
+                id={`${titleIdCreate}-title`}
                 type="text"
-                className="hub-input"
+                className="v2-input"
                 maxLength={40}
+                required
                 value={crTitle}
                 placeholder={ts('例如：PVE 速刷来熟练工 / 娱乐开黑')}
                 autoFocus
                 onChange={(e) => setCrTitle(e.target.value)}
               />
-            </label>
-            <label className="v2-field">
-              <span className="v2-field-label">{ts('房间公告 / 备注（可选）')}</span>
+            </div>
+
+            <div className="v2-field">
+              <label htmlFor={`${titleIdCreate}-note`}>
+                <span className="v2-field-title">{ts('房间公告 / 备注（可选）')}</span>
+                <span className="v2-field-count">{crNote.length}/80</span>
+              </label>
               <input
+                id={`${titleIdCreate}-note`}
                 type="text"
-                className="hub-input"
+                className="v2-input"
                 maxLength={80}
                 value={crNote}
                 placeholder={ts('例如：带什么角色、语音或打法说明')}
                 onChange={(e) => setCrNote(e.target.value)}
               />
-            </label>
+            </div>
+
             <div className="hub-dialog-row">
-              <label className="v2-field">
-                <span className="v2-field-label">{ts('房间密码（留空公开）')}</span>
-                <input
-                  type="password"
-                  className="hub-input"
+              <div className="v2-field">
+                <label htmlFor={`${titleIdCreate}-pwd`}>
+                  <span className="v2-field-title">{ts('房间密码（留空公开）')}</span>
+                </label>
+                <PasswordInput
+                  id={`${titleIdCreate}-pwd`}
+                  className="v2-input"
+                  autoComplete="new-password"
                   value={crPassword}
                   placeholder={ts('可选')}
                   onChange={(e) => setCrPassword(e.target.value)}
                 />
-              </label>
-              <label className="v2-field">
-                <span className="v2-field-label">{ts('出战游戏 UID')}</span>
+              </div>
+              <div className="v2-field">
+                <label htmlFor={`${titleIdCreate}-uid`}>
+                  <span className="v2-field-title">{ts('出战游戏 UID')}</span>
+                </label>
                 {bindings.length > 0 ? (
                   <select
+                    id={`${titleIdCreate}-uid`}
                     className="v2-select"
                     value={crActiveUid}
                     onChange={(e) => setCrActiveUid(e.target.value)}
@@ -288,14 +325,16 @@ export function HubGlobalModals() {
                   </select>
                 ) : (
                   <input
+                    id={`${titleIdCreate}-uid`}
                     type="text"
-                    className="hub-input"
+                    className="v2-input"
+                    inputMode="numeric"
                     value={crActiveUid}
                     placeholder={ts('可选')}
                     onChange={(e) => setCrActiveUid(e.target.value)}
                   />
                 )}
-              </label>
+              </div>
             </div>
           </div>
           <div className="v2-modal-foot">
@@ -327,28 +366,40 @@ export function HubGlobalModals() {
           >
             <div className="v2-modal-head">
               <h2 id={titleIdJoin}>{ts('加入加密房间')}</h2>
-              <button type="button" className="v2-btn icon ghost sm" onClick={closeJoinPrompt}>
+              <button
+                type="button"
+                className="v2-icon-btn"
+                aria-label={ts('关闭')}
+                onClick={closeJoinPrompt}
+              >
                 <CloseIcon />
               </button>
             </div>
-            <div className="v2-modal-body" style={{ display: 'grid', gap: 12 }}>
-              <p className="hub-muted">
-                {ts('房间')}: <strong>{joinPrompt.title}</strong>
-              </p>
-              <label className="v2-field">
-                <span className="v2-field-label">{ts('入队密码')}</span>
-                <input
-                  type="password"
-                  className="hub-input"
+            <div className="v2-modal-body v2-modal-form-body">
+              <div className="hub-dialog-banner">
+                <span className="hub-muted">{ts('房间')}</span>
+                <strong>{joinPrompt.title}</strong>
+              </div>
+              <div className="v2-field">
+                <label htmlFor={`${titleIdJoin}-pwd`}>
+                  <span className="v2-field-title">{ts('入队密码')}</span>
+                </label>
+                <PasswordInput
+                  id={`${titleIdJoin}-pwd`}
+                  className="v2-input"
+                  autoComplete="current-password"
                   value={jpPassword}
                   autoFocus
                   onChange={(e) => setJpPassword(e.target.value)}
                 />
-              </label>
+              </div>
               {bindings.length > 0 ? (
-                <label className="v2-field">
-                  <span className="v2-field-label">{ts('出战游戏 UID')}</span>
+                <div className="v2-field">
+                  <label htmlFor={`${titleIdJoin}-uid`}>
+                    <span className="v2-field-title">{ts('出战游戏 UID')}</span>
+                  </label>
                   <select
+                    id={`${titleIdJoin}-uid`}
                     className="v2-select"
                     value={jpUid}
                     onChange={(e) => setJpUid(e.target.value)}
@@ -360,7 +411,7 @@ export function HubGlobalModals() {
                       </option>
                     ))}
                   </select>
-                </label>
+                </div>
               ) : null}
               {joinPrompt.error ? <div className="dv-alert bad">{joinPrompt.error}</div> : null}
             </div>
@@ -378,153 +429,178 @@ export function HubGlobalModals() {
 
       {/* 3. Unified Auth Dialog */}
       <Dialog open={authDialog.open} onClose={closeAuthDialog} size="narrow" labelledBy={titleIdAuth}>
-        <div className="v2-modal-head">
-          <h2 id={titleIdAuth}>
-            {authDialog.mode === 'twofactor'
-              ? ts('二步验证 (2FA)')
-              : authDialog.mode === 'register'
-                ? ts('注册大厅账号')
-                : ts('登录组队大厅')}
-          </h2>
-          <button type="button" className="v2-btn icon ghost sm" onClick={closeAuthDialog}>
-            <CloseIcon />
-          </button>
-        </div>
-        <form onSubmit={handleAuthSubmit} style={{ display: 'grid', gap: 12 }}>
-          {authDialog.mode !== 'twofactor' ? (
-            <div className="hub-auth-tabs">
-              <button
-                type="button"
-                className={`hub-auth-tab${authDialog.mode === 'login' ? ' is-active' : ''}`}
-                onClick={() => setAuthDialogMode('login')}
-              >
-                {ts('账号密码登录')}
-              </button>
-              <button
-                type="button"
-                className={`hub-auth-tab${authDialog.mode === 'register' ? ' is-active' : ''}`}
-                onClick={() => setAuthDialogMode('register')}
-              >
-                {ts('注册新账号')}
-              </button>
-            </div>
-          ) : null}
+        <form onSubmit={handleAuthSubmit}>
+          <div className="v2-modal-head">
+            <h2 id={titleIdAuth}>
+              {authDialog.mode === 'twofactor'
+                ? ts('二步验证 (2FA)')
+                : authDialog.mode === 'register'
+                  ? ts('注册大厅账号')
+                  : ts('登录组队大厅')}
+            </h2>
+            <button
+              type="button"
+              className="v2-icon-btn"
+              aria-label={ts('关闭')}
+              onClick={closeAuthDialog}
+            >
+              <CloseIcon />
+            </button>
+          </div>
 
-          {authDialog.error ? <div className="dv-alert bad">{authDialog.error}</div> : null}
-
-          {authDialog.mode === 'twofactor' ? (
-            <>
-              <p className="hub-muted">
-                {ts('账号')} <strong>{authDialog.twoFactorUsername}</strong> {ts('已开启 TOTP 二步验证，请输入 6 位动态验证码或 8 位备用恢复码。')}
-              </p>
-              <label className="v2-field">
-                <span className="v2-field-label">
-                  {useRecovery ? ts('备用恢复码') : ts('6 位动态验证码')}
-                </span>
-                <input
-                  type="text"
-                  className="hub-input"
-                  value={totpInput}
-                  autoFocus
-                  placeholder={useRecovery ? 'XXXX-XXXX' : '123456'}
-                  onChange={(e) => setTotpInput(e.target.value)}
-                />
-              </label>
-              <label className="hub-auth-recovery-toggle">
-                <input
-                  type="checkbox"
-                  checked={useRecovery}
-                  onChange={(e) => setUseRecovery(e.target.checked)}
-                />
-                <span>{ts('使用一次性备用恢复码')}</span>
-              </label>
-              <div className="hub-toolbar">
+          <div className="v2-modal-body v2-modal-form-body">
+            {authDialog.mode !== 'twofactor' ? (
+              <div className="hub-auth-tabs" style={{ marginBottom: 2 }}>
                 <button
                   type="button"
-                  className="v2-btn ghost"
+                  className={`hub-auth-tab${authDialog.mode === 'login' ? ' is-active' : ''}`}
                   onClick={() => setAuthDialogMode('login')}
                 >
-                  {ts('返回登录')}
+                  {ts('账号密码登录')}
                 </button>
-                <span className="v2-top-spacer" />
                 <button
-                  type="submit"
-                  className="v2-btn primary"
-                  disabled={authDialog.busy || !totpInput.trim()}
+                  type="button"
+                  className={`hub-auth-tab${authDialog.mode === 'register' ? ' is-active' : ''}`}
+                  onClick={() => setAuthDialogMode('register')}
                 >
-                  {authDialog.busy ? ts('验证中…') : ts('验证并登录')}
+                  {ts('注册新账号')}
                 </button>
               </div>
-            </>
-          ) : (
-            <>
-              <label className="v2-field">
-                <span className="v2-field-label">{ts('用户名')}</span>
-                <input
-                  type="text"
-                  className="hub-input"
-                  value={authUser}
-                  placeholder={ts('输入用户名')}
-                  onChange={(e) => setAuthUser(e.target.value)}
-                />
-              </label>
-              <label className="v2-field">
-                <span className="v2-field-label">{ts('密码')}</span>
-                <input
-                  type="password"
-                  className="hub-input"
-                  value={authPass}
-                  placeholder={ts('输入密码')}
-                  onChange={(e) => setAuthPass(e.target.value)}
-                />
-              </label>
-              {authDialog.mode === 'register' ? (
-                <label className="v2-field">
-                  <span className="v2-field-label">{ts('确认密码')}</span>
+            ) : null}
+
+            {authDialog.error ? <div className="dv-alert bad">{authDialog.error}</div> : null}
+
+            {authDialog.mode === 'twofactor' ? (
+              <>
+                <p className="hub-muted" style={{ margin: 0 }}>
+                  {ts('账号')} <strong>{authDialog.twoFactorUsername}</strong> {ts('已开启 TOTP 二步验证，请输入 6 位动态验证码或 8 位备用恢复码。')}
+                </p>
+                <div className="v2-field">
+                  <label htmlFor={`${titleIdAuth}-totp`}>
+                    <span className="v2-field-title">
+                      {useRecovery ? ts('备用恢复码') : ts('6 位动态验证码')}
+                    </span>
+                  </label>
                   <input
-                    type="password"
-                    className="hub-input"
-                    value={authConfirmPass}
-                    placeholder={ts('再次输入密码')}
-                    onChange={(e) => setAuthConfirmPass(e.target.value)}
+                    id={`${titleIdAuth}-totp`}
+                    type="text"
+                    className="v2-input"
+                    inputMode={useRecovery ? 'text' : 'numeric'}
+                    autoComplete={useRecovery ? 'off' : 'one-time-code'}
+                    spellCheck={false}
+                    value={totpInput}
+                    autoFocus
+                    placeholder={useRecovery ? 'XXXX-XXXX' : '123456'}
+                    onChange={(e) => setTotpInput(e.target.value)}
                   />
+                </div>
+                <label className="hub-auth-recovery-toggle">
+                  <input
+                    type="checkbox"
+                    checked={useRecovery}
+                    onChange={(e) => setUseRecovery(e.target.checked)}
+                  />
+                  <span>{ts('使用一次性备用恢复码')}</span>
                 </label>
-              ) : null}
-
-              <div className="hub-auth-submit-row">
-                <button
-                  type="submit"
-                  className="v2-btn primary"
-                  style={{ width: '100%' }}
-                  disabled={authDialog.busy}
-                >
-                  {authDialog.busy
-                    ? ts('提交中…')
-                    : authDialog.mode === 'register'
-                      ? ts('注册并登录')
-                      : ts('登录')}
-                </button>
-              </div>
-
-              {serverConfig?.microsoftAuthEnabled !== false ? (
-                <>
-                  <div className="hub-auth-divider">
-                    <span>{ts('或使用第三方登录')}</span>
+                <div className="hub-toolbar" style={{ marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="v2-btn ghost"
+                    onClick={() => setAuthDialogMode('login')}
+                  >
+                    {ts('返回登录')}
+                  </button>
+                  <span className="v2-top-spacer" />
+                  <button
+                    type="submit"
+                    className="v2-btn primary"
+                    disabled={authDialog.busy || !totpInput.trim()}
+                  >
+                    {authDialog.busy ? ts('验证中…') : ts('验证并登录')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="v2-field">
+                  <label htmlFor={`${titleIdAuth}-user`}>
+                    <span className="v2-field-title">{ts('用户名')}</span>
+                  </label>
+                  <input
+                    id={`${titleIdAuth}-user`}
+                    type="text"
+                    className="v2-input"
+                    autoComplete="username"
+                    spellCheck={false}
+                    value={authUser}
+                    placeholder={ts('输入用户名')}
+                    onChange={(e) => setAuthUser(e.target.value)}
+                  />
+                </div>
+                <div className="v2-field">
+                  <label htmlFor={`${titleIdAuth}-pass`}>
+                    <span className="v2-field-title">{ts('密码')}</span>
+                  </label>
+                  <PasswordInput
+                    id={`${titleIdAuth}-pass`}
+                    className="v2-input"
+                    autoComplete={authDialog.mode === 'register' ? 'new-password' : 'current-password'}
+                    value={authPass}
+                    placeholder={ts('输入密码')}
+                    onChange={(e) => setAuthPass(e.target.value)}
+                  />
+                </div>
+                {authDialog.mode === 'register' ? (
+                  <div className="v2-field">
+                    <label htmlFor={`${titleIdAuth}-pass2`}>
+                      <span className="v2-field-title">{ts('确认密码')}</span>
+                    </label>
+                    <PasswordInput
+                      id={`${titleIdAuth}-pass2`}
+                      className="v2-input"
+                      autoComplete="new-password"
+                      value={authConfirmPass}
+                      placeholder={ts('再次输入密码')}
+                      onChange={(e) => setAuthConfirmPass(e.target.value)}
+                    />
                   </div>
-                  <div className="hub-auth-oauth-grid">
-                    <button
-                      type="button"
-                      className="v2-btn line"
-                      disabled={authDialog.busy}
-                      onClick={() => post({ type: 'hubSignIn' })}
-                    >
-                      {ts('通过 Microsoft 账号浏览器登录')}
-                    </button>
-                  </div>
-                </>
-              ) : null}
-            </>
-          )}
+                ) : null}
+
+                <div className="hub-auth-submit-row">
+                  <button
+                    type="submit"
+                    className="v2-btn primary"
+                    style={{ width: '100%' }}
+                    disabled={authDialog.busy}
+                  >
+                    {authDialog.busy
+                      ? ts('提交中…')
+                      : authDialog.mode === 'register'
+                        ? ts('注册并登录')
+                        : ts('登录')}
+                  </button>
+                </div>
+
+                {serverConfig?.microsoftAuthEnabled !== false ? (
+                  <>
+                    <div className="hub-auth-divider">
+                      <span>{ts('或使用第三方登录')}</span>
+                    </div>
+                    <div className="hub-auth-oauth-grid">
+                      <button
+                        type="button"
+                        className="v2-btn line"
+                        disabled={authDialog.busy}
+                        onClick={() => post({ type: 'hubSignIn' })}
+                      >
+                        {ts('通过 Microsoft 账号浏览器登录')}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </>
+            )}
+          </div>
         </form>
       </Dialog>
 
@@ -566,7 +642,12 @@ export function HubGlobalModals() {
             <ShieldIcon />
             <span>{ts('账号与安全中心')}</span>
           </h2>
-          <button type="button" className="v2-btn icon ghost sm" onClick={closeSecurityDialog}>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            aria-label={ts('关闭')}
+            onClick={closeSecurityDialog}
+          >
             <CloseIcon />
           </button>
         </div>
@@ -588,26 +669,26 @@ export function HubGlobalModals() {
                   {ts('用户名')}: <strong>{secStatus.username || '—'}</strong> ·{' '}
                   {secStatus.hasPassword ? ts('已设置密码') : ts('尚未设置本地密码')}
                 </p>
-                <div className="hub-toolbar" style={{ marginTop: 10 }}>
+                <div className="hub-sec-pw-row">
                   {secStatus.hasPassword && !secStatus.canResetPasswordWithoutCurrent ? (
-                    <input
-                      type="password"
-                      className="hub-input"
+                    <PasswordInput
+                      className="v2-input"
+                      autoComplete="current-password"
                       value={curPass}
                       placeholder={ts('当前密码')}
                       onChange={(e) => setCurPass(e.target.value)}
                     />
                   ) : null}
-                  <input
-                    type="password"
-                    className="hub-input"
+                  <PasswordInput
+                    className="v2-input"
+                    autoComplete="new-password"
                     value={newPass}
                     placeholder={ts('新密码')}
                     onChange={(e) => setNewPass(e.target.value)}
                   />
                   <button
                     type="button"
-                    className="v2-btn primary sm"
+                    className="v2-btn primary"
                     disabled={!newPass}
                     onClick={() => {
                       post({
@@ -803,7 +884,12 @@ export function HubGlobalModals() {
       <Dialog open={privacyOpen} onClose={closePrivacyDialog} size="wide" labelledBy={titleIdPrivacy}>
         <div className="v2-modal-head">
           <h2 id={titleIdPrivacy}>{ts('名片隐私设置')}</h2>
-          <button type="button" className="v2-btn icon ghost sm" onClick={closePrivacyDialog}>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            aria-label={ts('关闭')}
+            onClick={closePrivacyDialog}
+          >
             <CloseIcon />
           </button>
         </div>
@@ -815,17 +901,19 @@ export function HubGlobalModals() {
                   <strong>{ts(item.title)}</strong>
                   <small>{ts(item.desc)}</small>
                 </span>
-                <input
-                  type="checkbox"
-                  className="hub-switch-toggle"
-                  checked={Boolean(privacyDraft[item.key])}
-                  onChange={(e) =>
-                    setPrivacyDraft((prev) => ({
-                      ...prev,
-                      [item.key]: e.target.checked,
-                    }))
-                  }
-                />
+                <span className="v2-switch">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(privacyDraft[item.key])}
+                    onChange={(e) =>
+                      setPrivacyDraft((prev) => ({
+                        ...prev,
+                        [item.key]: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span aria-hidden="true" />
+                </span>
               </label>
             ))}
           </div>
@@ -852,30 +940,38 @@ export function HubGlobalModals() {
       <Dialog open={serverDialogOpen} onClose={closeServerDialog} labelledBy={titleIdServer}>
         <div className="v2-modal-head">
           <h2 id={titleIdServer}>{ts('大厅服务与游戏桥接诊断')}</h2>
-          <button type="button" className="v2-btn icon ghost sm" onClick={closeServerDialog}>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            aria-label={ts('关闭')}
+            onClick={closeServerDialog}
+          >
             <CloseIcon />
           </button>
         </div>
-        <div className="v2-modal-body" style={{ display: 'grid', gap: 14 }}>
+        <div className="v2-modal-body v2-modal-form-body">
           <form
-            className="hub-toolbar"
+            className="hub-server-form-row"
             onSubmit={(e) => {
               e.preventDefault();
               post({ type: 'hubSaveServerUrl', serverUrl: srvInput.trim() });
               closeServerDialog();
             }}
           >
-            <label className="v2-field" style={{ flex: 1 }}>
-              <span className="v2-field-label">{ts('组队大厅服务端地址')}</span>
+            <div className="v2-field" style={{ flex: 1 }}>
+              <label htmlFor={`${titleIdServer}-url`}>
+                <span className="v2-field-title">{ts('组队大厅服务端地址')}</span>
+              </label>
               <input
+                id={`${titleIdServer}-url`}
                 type="url"
-                className="hub-input"
+                className="v2-input"
                 value={srvInput}
                 placeholder="https://hub.hiynet.com"
                 onChange={(e) => setSrvInput(e.target.value)}
               />
-            </label>
-            <button type="submit" className="v2-btn primary" style={{ alignSelf: 'flex-end' }}>
+            </div>
+            <button type="submit" className="v2-btn primary">
               {ts('保存并重连')}
             </button>
           </form>
@@ -929,7 +1025,12 @@ export function HubGlobalModals() {
       <Dialog open={disbandOpen} onClose={closeDisbandDialog} size="narrow" labelledBy={titleIdDisband}>
         <div className="v2-modal-head">
           <h2 id={titleIdDisband}>{ts('确认解散房间')}</h2>
-          <button type="button" className="v2-btn icon ghost sm" onClick={closeDisbandDialog}>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            aria-label={ts('关闭')}
+            onClick={closeDisbandDialog}
+          >
             <CloseIcon />
           </button>
         </div>
@@ -983,7 +1084,12 @@ export function HubGlobalModals() {
                   ) : null}
                 </div>
               </div>
-              <button type="button" className="v2-btn icon ghost sm" onClick={closeInspectDialog}>
+              <button
+                type="button"
+                className="v2-icon-btn"
+                aria-label={ts('关闭')}
+                onClick={closeInspectDialog}
+              >
                 <CloseIcon />
               </button>
             </div>

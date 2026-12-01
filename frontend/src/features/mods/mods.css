@@ -116,19 +116,18 @@
 }
 
 .v2-mod.off .name {
-  color: var(--accent-red, #f87171);
-  text-decoration: line-through;
-  text-decoration-color: var(--accent-red, #f87171);
-  text-decoration-thickness: 2px;
+  color: var(--gp-text-muted);
+  opacity: 0.72;
 }
 
 .v2-mod.off .name .v2-tag,
 .v2-mod.off .name .v2-badge {
-  text-decoration: none;
+  opacity: 0.9;
 }
 
 .v2-mod.off .desc {
-  color: var(--accent-red, #f87171);
+  color: var(--gp-text-muted);
+  opacity: 0.65;
 }
 
 .v2-mod.sel {
@@ -405,60 +404,58 @@ body.reduce-motion .v2-modp.is-indeterminate .v2-modp-bar i {
 .cfg-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 18px;
+  gap: 8px;
+  padding: 18px 20px;
 }
 
 .cfg-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  padding: 8px 10px;
+  margin: 0 -10px;
+  border-radius: 8px;
   font-size: 13px;
   color: var(--v2-text);
+  transition: background-color var(--ui-motion-fast) ease;
+}
+
+.cfg-row:hover {
+  background: var(--v2-hover);
 }
 
 .cfg-row.cfg-check {
-  gap: 8px;
+  gap: 10px;
   align-items: flex-start;
   cursor: pointer;
 }
 
 .cfg-row.cfg-check span {
-  line-height: 1.6;
+  line-height: 1.55;
 }
 
 .cfg-row input[type='checkbox'] {
   accent-color: var(--gp-pink);
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
-  margin-top: 3px;
+  margin-top: 2px;
   cursor: pointer;
 }
 
 .cfg-row input[type='number'],
 .cfg-row input[type='text'] {
-  flex: 0 1 280px;
+  flex: 0 1 260px;
   min-width: 120px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--v2-border-strong);
-  background: var(--gp-bg);
-  color: var(--v2-text);
-  font-size: 13px;
 }
 
 .cfg-row input[type='number'] {
-  flex: 0 1 160px;
-}
-
-.cfg-row input:focus {
-  border-color: var(--gp-pink);
-  outline: none;
+  flex: 0 1 150px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cfg-row input:read-only {
-  opacity: 0.6;
+  opacity: 0.65;
 }
 
 .cfg-label {
@@ -539,10 +536,11 @@ body.reduce-motion .v2-modp.is-indeterminate .v2-modp-bar i {
 .key-btn {
   flex: 0 1 240px;
   min-width: 140px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--v2-border-strong);
-  background: var(--gp-bg);
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--ui-input-border);
+  background: var(--ui-input-bg);
   color: var(--v2-text);
   font-size: 12.5px;
   text-align: left;
@@ -557,15 +555,16 @@ body.reduce-motion .v2-modp.is-indeterminate .v2-modp-bar i {
 .key-btn.capturing {
   border-color: var(--gp-gold);
   color: var(--gp-gold);
-  background: rgba(250, 204, 21, 0.12);
+  background: rgba(245, 185, 66, 0.12);
+  box-shadow: 0 0 0 3px rgba(245, 185, 66, 0.2);
 }
 
 .key-clear {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
-  border-radius: 8px;
-  border: 1px solid var(--v2-border-strong);
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--ui-input-border);
   background: transparent;
   color: var(--gp-text-muted);
   font-size: 14px;

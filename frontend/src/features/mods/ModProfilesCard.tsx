@@ -318,80 +318,111 @@ export function ModProfilesCard() {
         size="narrow"
         label={ts('保存当前为新方案')}
       >
-        <div className="v2-modal-head">
-          <b>{ts('保存当前为新方案')}</b>
-          <button type="button" className="v2-icon-btn" onClick={() => setCaptureOpen(false)}>
-            <CloseIcon />
-          </button>
-        </div>
-        <div className="cfg-form">
-          <label style={{ display: 'grid', gap: 6 }}>
-            <span>{ts('方案名称')}</span>
-            <input
-              type="text"
-              autoFocus
-              maxLength={nameRule.maxLength}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder={ts('例如：PVE 日常')}
-              value={capName}
-              onChange={(e) => setCapName(e.target.value)}
-            />
-          </label>
-          <div className="v2-muted" style={{ fontSize: 12, color: captureError ? 'var(--gp-gold)' : undefined }}>
-            {captureError ||
-              (capName.trim()
-                ? ts('名称可用。')
-                : `方案名可以用中文、数字、空格、下划线和连字符，最多 ${nameRule.maxLength} 个字符。`)}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const cleanName = capName.trim();
+            if (!cleanName || captureError) return;
+            setCaptureOpen(false);
+            post({
+              type: 'modProfileCapture',
+              name: cleanName,
+              note: capNote.trim(),
+              includeConfigs: capCfg,
+              includeLoader: capLdr,
+            });
+          }}
+        >
+          <div className="v2-modal-head">
+            <b>{ts('保存当前为新方案')}</b>
+            <button
+              type="button"
+              className="v2-icon-btn"
+              aria-label={ts('关闭')}
+              onClick={() => setCaptureOpen(false)}
+            >
+              <CloseIcon />
+            </button>
           </div>
-          <label style={{ display: 'grid', gap: 6 }}>
-            <span>{ts('备注（可选）')}</span>
-            <input
-              type="text"
-              maxLength={maxNoteLength}
-              spellCheck={false}
-              placeholder={ts('例如：只开胜率助手和面板')}
-              value={capNote}
-              onChange={(e) => setCapNote(e.target.value)}
-            />
-          </label>
-          <label className="util-check-row">
-            <input type="checkbox" checked={capCfg} onChange={(e) => setCapCfg(e.target.checked)} />
-            {ts('包含每个模组的配置文件')}
-          </label>
-          <label className="util-check-row">
-            <input type="checkbox" checked={capLdr} onChange={(e) => setCapLdr(e.target.checked)} />
-            {ts('包含加载器设置（倍速、控制台、绕过、日志等）')}
-          </label>
-          <p className="v2-muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.6 }}>
-            {ts('方案不包含模组本体（DLL / 资源）；换到别的游戏目录时，缺的模组会被跳过。保存后它会成为当前方案。')}
-          </p>
-        </div>
-        <div className="v2-modal-foot">
-          <button type="button" className="v2-btn ghost" onClick={() => setCaptureOpen(false)}>
-            {ts('取消')}
-          </button>
-          <span className="v2-top-spacer" />
-          <button
-            type="button"
-            className="v2-btn primary"
-            disabled={!capName.trim() || Boolean(captureError)}
-            onClick={() => {
-              const cleanName = capName.trim();
-              if (!cleanName || captureError) return;
-              setCaptureOpen(false);
-              post({
-                type: 'modProfileCapture',
-                name: cleanName,
-                note: capNote.trim(),
-                includeConfigs: capCfg,
-                includeLoader: capLdr,
-              });
-            }}
-          >
-            {ts('保存')}
-          </button>
-        </div>
+          <div className="v2-modal-body v2-modal-form-body">
+            <div className="v2-field">
+              <label htmlFor="modProfileCapName">
+                <span className="v2-field-title">
+                  {ts('方案名称')}
+                  <span className="v2-field-req" aria-hidden="true">*</span>
+                </span>
+                <span className="v2-field-count">
+                  {capName.length}/{nameRule.maxLength}
+                </span>
+              </label>
+              <input
+                id="modProfileCapName"
+                type="text"
+                className="v2-input"
+                autoFocus
+                maxLength={nameRule.maxLength}
+                spellCheck={false}
+                autoComplete="off"
+                aria-invalid={Boolean(captureError) || undefined}
+                placeholder={ts('例如：PVE 日常')}
+                value={capName}
+                onChange={(e) => setCapName(e.target.value)}
+              />
+              {captureError ? (
+                <p className="v2-field-error">{captureError}</p>
+              ) : (
+                <small>
+                  {capName.trim()
+                    ? ts('名称可用。')
+                    : `方案名可以用中文、数字、空格、下划线和连字符，最多 ${nameRule.maxLength} 个字符。`}
+                </small>
+              )}
+            </div>
+
+            <div className="v2-field">
+              <label htmlFor="modProfileCapNote">
+                <span className="v2-field-title">{ts('备注（可选）')}</span>
+                <span className="v2-field-count">
+                  {capNote.length}/{maxNoteLength}
+                </span>
+              </label>
+              <input
+                id="modProfileCapNote"
+                type="text"
+                className="v2-input"
+                maxLength={maxNoteLength}
+                spellCheck={false}
+                placeholder={ts('例如：只开胜率助手和面板')}
+                value={capNote}
+                onChange={(e) => setCapNote(e.target.value)}
+              />
+            </div>
+
+            <label className="util-check-row">
+              <input type="checkbox" checked={capCfg} onChange={(e) => setCapCfg(e.target.checked)} />
+              <span>{ts('包含每个模组的配置文件')}</span>
+            </label>
+            <label className="util-check-row">
+              <input type="checkbox" checked={capLdr} onChange={(e) => setCapLdr(e.target.checked)} />
+              <span>{ts('包含加载器设置（倍速、控制台、绕过、日志等）')}</span>
+            </label>
+            <p className="v2-field-hint">
+              {ts('方案不包含模组本体（DLL / 资源）；换到别的游戏目录时，缺的模组会被跳过。保存后它会成为当前方案。')}
+            </p>
+          </div>
+          <div className="v2-modal-foot">
+            <button type="button" className="v2-btn ghost" onClick={() => setCaptureOpen(false)}>
+              {ts('取消')}
+            </button>
+            <button
+              type="submit"
+              className="v2-btn primary"
+              disabled={!capName.trim() || Boolean(captureError)}
+            >
+              {ts('保存')}
+            </button>
+          </div>
+        </form>
       </Dialog>
 
       {/* Profile Manager Modal */}
@@ -490,44 +521,61 @@ export function ModProfilesCard() {
         size="narrow"
         label={ts('重命名方案')}
       >
-        <div className="v2-modal-head">
-          <b>{ts('重命名方案')}</b>
-          <button type="button" className="v2-icon-btn" onClick={() => setRenameTarget(null)}>
-            <CloseIcon />
-          </button>
-        </div>
-        <div className="cfg-form">
-          <input
-            type="text"
-            autoFocus
-            maxLength={nameRule.maxLength}
-            spellCheck={false}
-            value={renameValue}
-            onChange={(e) => setRenameValue(e.target.value)}
-          />
-          {renameError ? (
-            <div style={{ fontSize: 12, color: 'var(--gp-gold)' }}>{renameError}</div>
-          ) : null}
-        </div>
-        <div className="v2-modal-foot">
-          <button type="button" className="v2-btn ghost" onClick={() => setRenameTarget(null)}>
-            {ts('取消')}
-          </button>
-          <span className="v2-top-spacer" />
-          <button
-            type="button"
-            className="v2-btn primary"
-            disabled={Boolean(renameError) || renameValue.trim() === renameTarget?.name}
-            onClick={() => {
-              if (!renameTarget || renameError) return;
-              const newName = renameValue.trim();
-              setRenameTarget(null);
-              post({ type: 'modProfileRename', name: renameTarget.name, newName });
-            }}
-          >
-            {ts('改名')}
-          </button>
-        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!renameTarget || renameError || renameValue.trim() === renameTarget.name) return;
+            const newName = renameValue.trim();
+            setRenameTarget(null);
+            post({ type: 'modProfileRename', name: renameTarget.name, newName });
+          }}
+        >
+          <div className="v2-modal-head">
+            <b>{ts('重命名方案')}</b>
+            <button
+              type="button"
+              className="v2-icon-btn"
+              aria-label={ts('关闭')}
+              onClick={() => setRenameTarget(null)}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+          <div className="v2-modal-body v2-modal-form-body">
+            <div className="v2-field">
+              <label htmlFor="modProfileRenameInput">
+                <span className="v2-field-title">{ts('新方案名称')}</span>
+                <span className="v2-field-count">
+                  {renameValue.length}/{nameRule.maxLength}
+                </span>
+              </label>
+              <input
+                id="modProfileRenameInput"
+                type="text"
+                className="v2-input"
+                autoFocus
+                maxLength={nameRule.maxLength}
+                spellCheck={false}
+                aria-invalid={Boolean(renameError) || undefined}
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+              />
+              {renameError ? <p className="v2-field-error">{renameError}</p> : null}
+            </div>
+          </div>
+          <div className="v2-modal-foot">
+            <button type="button" className="v2-btn ghost" onClick={() => setRenameTarget(null)}>
+              {ts('取消')}
+            </button>
+            <button
+              type="submit"
+              className="v2-btn primary"
+              disabled={Boolean(renameError) || renameValue.trim() === renameTarget?.name}
+            >
+              {ts('改名')}
+            </button>
+          </div>
+        </form>
       </Dialog>
 
       {/* Note Modal */}
@@ -538,43 +586,56 @@ export function ModProfilesCard() {
         size="narrow"
         label={ts('方案备注')}
       >
-        <div className="v2-modal-head">
-          <b>{ts('方案备注')}</b>
-          <button type="button" className="v2-icon-btn" onClick={() => setNoteTarget(null)}>
-            <CloseIcon />
-          </button>
-        </div>
-        <div className="cfg-form">
-          <textarea
-            rows={3}
-            autoFocus
-            maxLength={maxNoteLength}
-            spellCheck={false}
-            value={noteValue}
-            onChange={(e) => setNoteValue(e.target.value)}
-          />
-          <p className="v2-muted" style={{ margin: 0, fontSize: 12 }}>
-            {ts('只保存在本机的方案文件里。')}
-          </p>
-        </div>
-        <div className="v2-modal-foot">
-          <button type="button" className="v2-btn ghost" onClick={() => setNoteTarget(null)}>
-            {ts('取消')}
-          </button>
-          <span className="v2-top-spacer" />
-          <button
-            type="button"
-            className="v2-btn primary"
-            onClick={() => {
-              if (!noteTarget) return;
-              const target = noteTarget.name;
-              setNoteTarget(null);
-              post({ type: 'modProfileSetNote', name: target, note: noteValue.trim() });
-            }}
-          >
-            {ts('保存')}
-          </button>
-        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!noteTarget) return;
+            const target = noteTarget.name;
+            setNoteTarget(null);
+            post({ type: 'modProfileSetNote', name: target, note: noteValue.trim() });
+          }}
+        >
+          <div className="v2-modal-head">
+            <b>{ts('方案备注')}</b>
+            <button
+              type="button"
+              className="v2-icon-btn"
+              aria-label={ts('关闭')}
+              onClick={() => setNoteTarget(null)}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+          <div className="v2-modal-body v2-modal-form-body">
+            <div className="v2-field">
+              <label htmlFor="modProfileNoteInput">
+                <span className="v2-field-title">{ts('备注内容')}</span>
+                <span className="v2-field-count">
+                  {noteValue.length}/{maxNoteLength}
+                </span>
+              </label>
+              <textarea
+                id="modProfileNoteInput"
+                className="v2-textarea"
+                rows={3}
+                autoFocus
+                maxLength={maxNoteLength}
+                spellCheck={false}
+                value={noteValue}
+                onChange={(e) => setNoteValue(e.target.value)}
+              />
+              <small>{ts('只保存在本机的方案文件里。')}</small>
+            </div>
+          </div>
+          <div className="v2-modal-foot">
+            <button type="button" className="v2-btn ghost" onClick={() => setNoteTarget(null)}>
+              {ts('取消')}
+            </button>
+            <button type="submit" className="v2-btn primary">
+              {ts('保存')}
+            </button>
+          </div>
+        </form>
       </Dialog>
 
       {/* Apply Plan Confirmation */}

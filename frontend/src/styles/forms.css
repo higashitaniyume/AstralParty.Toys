@@ -1,0 +1,545 @@
+/* Unified Modern Desktop Forms, Modals, Segmented Controls, Tooltips & Toast Styles */
+
+/* ---------- Modal Polish ---------- */
+.v2-modal-box {
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-float-shadow);
+  border: 1px solid var(--v2-border-strong);
+}
+
+.v2-modal-head {
+  padding: 16px 20px;
+  background: transparent;
+}
+
+.v2-modal-head b,
+.v2-modal-head h1,
+.v2-modal-head h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--v2-text);
+}
+
+.v2-modal-head-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.v2-modal-sub {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--gp-text-muted);
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.v2-modal-body {
+  padding: 18px 20px;
+}
+
+.v2-modal-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.v2-modal-body > .v2-field + .v2-field {
+  margin-top: 14px;
+}
+
+.v2-modal-foot {
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 13px 20px;
+  background: color-mix(in srgb, var(--v2-panel-2-solid) 65%, transparent);
+}
+
+/* ---------- Unified Field Container ---------- */
+.v2-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.v2-field > label,
+.v2-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v2-text-soft);
+  line-height: 1.35;
+  margin: 0;
+}
+
+.v2-field-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.v2-field-req {
+  color: var(--gp-pink);
+  font-weight: 700;
+}
+
+.v2-field-count {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--gp-text-muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.v2-field small,
+.v2-field-hint {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+  color: var(--gp-text-muted);
+  line-height: 1.5;
+}
+
+.v2-field-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--accent-red);
+  line-height: 1.45;
+}
+
+/* ---------- Unified Input / Textarea / Select Primitives ---------- */
+.v2-input,
+.v2-textarea,
+.hub-input,
+.dv-input,
+.profiles-input,
+.speed-input-number,
+.table-search-input,
+.v2-field :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+  textarea
+),
+.v2-modal-body :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+  textarea
+),
+.hub-dialog-form :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+  textarea
+),
+.cfg-row :is(input[type="text"], input[type="number"], input[type="password"], input[type="url"]),
+.cfg-form > :is(input[type="text"], input[type="number"], textarea) {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-input-bg);
+  border: 1px solid var(--ui-input-border);
+  color: var(--v2-text);
+  font-size: 13.5px;
+  line-height: 1.4;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.08);
+  transition:
+    border-color var(--ui-motion-fast) ease,
+    background-color var(--ui-motion-fast) ease,
+    box-shadow var(--ui-motion-fast) ease;
+}
+
+.v2-textarea,
+.v2-field textarea,
+.v2-modal-body textarea,
+.cfg-form textarea {
+  height: auto;
+  min-height: 82px;
+  padding: 9px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.cfg-row :is(input[type="text"], input[type="number"]) {
+  width: auto;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.speed-input-number {
+  width: 96px;
+}
+
+.profiles-input {
+  flex: 1;
+  min-width: 220px;
+  width: auto;
+}
+
+.table-search-input {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+:is(
+  .v2-input,
+  .v2-textarea,
+  .hub-input,
+  .dv-input,
+  .profiles-input,
+  .speed-input-number,
+  .table-search-input,
+  .v2-field input,
+  .v2-field textarea,
+  .v2-modal-body input,
+  .v2-modal-body textarea,
+  .hub-dialog-form input,
+  .hub-dialog-form textarea,
+  .cfg-row input,
+  .cfg-form > input,
+  .cfg-form > textarea
+)::placeholder {
+  color: var(--gp-text-muted);
+  opacity: 0.78;
+}
+
+:is(
+  .v2-input,
+  .v2-textarea,
+  .hub-input,
+  .dv-input,
+  .profiles-input,
+  .speed-input-number,
+  .table-search-input,
+  .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .v2-field textarea,
+  .v2-modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .v2-modal-body textarea,
+  .hub-dialog-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .hub-dialog-form textarea,
+  .cfg-row input:not([type="checkbox"]),
+  .cfg-form > input:not([type="checkbox"]),
+  .cfg-form > textarea
+):hover:not(:disabled):not(:focus):not(:read-only) {
+  border-color: var(--ui-input-border-hover);
+  background: var(--ui-input-bg-hover);
+}
+
+:is(
+  .v2-input,
+  .v2-textarea,
+  .hub-input,
+  .dv-input,
+  .profiles-input,
+  .speed-input-number,
+  .table-search-input,
+  .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .v2-field textarea,
+  .v2-modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .v2-modal-body textarea,
+  .hub-dialog-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .hub-dialog-form textarea,
+  .cfg-row input:not([type="checkbox"]),
+  .cfg-form > input:not([type="checkbox"]),
+  .cfg-form > textarea
+):focus-visible,
+:is(
+  .v2-input,
+  .v2-textarea,
+  .hub-input,
+  .dv-input,
+  .profiles-input,
+  .speed-input-number,
+  .table-search-input,
+  .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .v2-field textarea,
+  .v2-modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .v2-modal-body textarea,
+  .hub-dialog-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .hub-dialog-form textarea,
+  .cfg-row input:not([type="checkbox"]),
+  .cfg-form > input:not([type="checkbox"]),
+  .cfg-form > textarea
+):focus {
+  border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring);
+  outline: none;
+}
+
+:is(
+  .v2-input,
+  .v2-textarea,
+  .hub-input,
+  .dv-input,
+  .profiles-input,
+  .speed-input-number,
+  .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .v2-field textarea
+):is(:user-invalid, [aria-invalid="true"]) {
+  border-color: var(--accent-red);
+  box-shadow: 0 0 0 3px var(--ui-danger-ring);
+}
+
+:is(
+  .v2-input,
+  .v2-textarea,
+  .hub-input,
+  .dv-input,
+  .profiles-input,
+  .speed-input-number,
+  .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .v2-field textarea,
+  .cfg-row input:not([type="checkbox"])
+):disabled,
+:is(
+  .v2-input,
+  .v2-textarea,
+  .hub-input,
+  .dv-input,
+  .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .cfg-row input:not([type="checkbox"])
+):read-only {
+  opacity: 0.65;
+  cursor: default;
+}
+
+/* ---------- Unified Select Controls ---------- */
+.v2-select,
+.workshop-select,
+.profiles-mode-select,
+.v2-field select,
+.v2-modal-body select {
+  height: 36px;
+  min-width: 120px;
+  padding: 0 32px 0 12px;
+  border-radius: var(--ui-radius-sm);
+  background-color: var(--ui-input-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238b95ab' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px 14px;
+  border: 1px solid var(--ui-input-border);
+  color: var(--v2-text);
+  font-size: 13.5px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  color-scheme: dark;
+  transition:
+    border-color var(--ui-motion-fast) ease,
+    background-color var(--ui-motion-fast) ease,
+    box-shadow var(--ui-motion-fast) ease;
+}
+
+:root[data-theme="light"] :is(.v2-select, .workshop-select, .profiles-mode-select, .v2-field select, .v2-modal-body select) {
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  color: #111827;
+  color-scheme: light;
+}
+
+:is(.v2-select, .workshop-select, .profiles-mode-select, .v2-field select, .v2-modal-body select):hover:not(:disabled) {
+  border-color: var(--ui-input-border-hover);
+  background-color: var(--ui-input-bg-hover);
+}
+
+:is(.v2-select, .workshop-select, .profiles-mode-select, .v2-field select, .v2-modal-body select):focus-visible {
+  border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring);
+  outline: none;
+}
+
+:is(.v2-select, .workshop-select, .profiles-mode-select, .v2-field select, .v2-modal-body select):disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.v2-select.v2-mod-select {
+  height: 30px;
+  min-width: 0;
+  padding: 0 28px 0 10px;
+  font-size: 12.5px;
+  background-position: right 8px center;
+}
+
+.v2-field > select,
+.v2-field > .v2-select {
+  width: 100%;
+}
+
+/* ---------- Password Input with Visibility Toggle ---------- */
+.ui-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.ui-password-wrap > input {
+  width: 100%;
+  padding-inline-end: 38px !important;
+}
+
+.ui-password-toggle {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--gp-text-muted);
+  background: transparent;
+  padding: 0;
+}
+
+.ui-password-toggle:hover:not(:disabled) {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+
+.ui-password-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Segmented Control (Desktop Radio Group) ---------- */
+.ui-segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--v2-well);
+  border: 1px solid var(--ui-input-border);
+  min-height: 36px;
+}
+
+.ui-segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--gp-text-muted);
+  white-space: nowrap;
+  border: 1px solid transparent;
+  background: transparent;
+}
+
+.ui-segmented-item:hover:not(:disabled):not([aria-checked="true"]) {
+  color: var(--v2-text);
+  background: var(--v2-hover);
+}
+
+.ui-segmented-item[aria-checked="true"] {
+  background: var(--v2-panel-2-solid);
+  color: var(--v2-text);
+  border-color: var(--v2-border-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  font-weight: 600;
+}
+
+:root[data-theme="light"] .ui-segmented-item[aria-checked="true"] {
+  background: #ffffff;
+  color: var(--gp-pink);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.ui-segmented-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-segmented-badge {
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--v2-pink-soft);
+  color: var(--gp-pink);
+  font-weight: 600;
+}
+
+/* ---------- Radix Tooltip ---------- */
+.ui-tooltip-content {
+  z-index: 1200;
+  max-width: 240px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--v2-float);
+  border: 1px solid var(--v2-border-strong);
+  box-shadow: var(--ui-float-shadow);
+  color: var(--v2-text);
+  font-size: 12.5px;
+  line-height: 1.4;
+  pointer-events: none;
+  animation: ui-tooltip-in 120ms var(--motion-ease) both;
+}
+
+.ui-tooltip-title {
+  font-weight: 600;
+  color: var(--v2-text);
+}
+
+.ui-tooltip-desc {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--gp-text-muted);
+  line-height: 1.4;
+}
+
+@keyframes ui-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ---------- Sonner Toast Integration ---------- */
+.ui-sonner-toast {
+  background: var(--v2-float) !important;
+  color: var(--v2-text) !important;
+  border: 1px solid var(--v2-border-strong) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--ui-float-shadow) !important;
+  font-family: inherit !important;
+  font-size: 13px !important;
+  padding: 10px 14px !important;
+}
+
+.ui-sonner-toast [data-title] {
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.ui-sonner-toast [data-close-button] {
+  background: var(--v2-panel-2-solid) !important;
+  border: 1px solid var(--v2-border) !important;
+  color: var(--gp-text-muted) !important;
+}
+
+.ui-sonner-toast [data-close-button]:hover {
+  color: var(--v2-text) !important;
+  background: var(--v2-hover) !important;
+}

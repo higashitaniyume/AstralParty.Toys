@@ -154,55 +154,26 @@
 
 /* 表单数字输入 */
 .v2-num {
-  width: 72px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--gp-bg);
-  border: 1px solid var(--v2-border-strong);
+  width: 76px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-input-bg);
+  border: 1px solid var(--ui-input-border);
   color: var(--v2-text);
-  font-size: 14px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
 }
 
-.v2-num:focus {
+.v2-num:focus-visible {
   border-color: var(--gp-pink);
-}
-
-.v2-field {
-  margin-bottom: 14px;
-}
-
-.v2-field label {
-  display: block;
-  font-weight: 500;
-  margin-bottom: 2px;
-}
-
-.v2-field small {
-  display: block;
-  color: var(--gp-text-muted);
-  font-size: 12px;
-  margin-bottom: 6px;
-}
-
-.v2-field input,
-.v2-field textarea {
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--gp-bg);
-  border: 1px solid var(--v2-border-strong);
-  color: var(--v2-text);
-}
-
-.v2-field input:focus,
-.v2-field textarea:focus {
-  border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring);
+  outline: none;
 }
 
 .v2-err {
   color: #f43f5e;
-  font-size: 13px;
+  font-size: 12.5px;
   margin: 0;
   min-height: 18px;
 }

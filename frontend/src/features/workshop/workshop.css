@@ -142,16 +142,25 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 10px;
-  height: 34px;
-  border: 1px solid var(--v2-border-strong);
-  border-radius: 8px;
-  background: var(--v2-panel);
+  padding: 0 11px;
+  height: 36px;
+  border: 1px solid var(--ui-input-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-input-bg);
   color: var(--gp-text-muted);
+  transition:
+    border-color var(--ui-motion-fast) ease,
+    background-color var(--ui-motion-fast) ease,
+    box-shadow var(--ui-motion-fast) ease;
+}
+
+.workshop-search:hover {
+  border-color: var(--ui-input-border-hover);
 }
 
 .workshop-search:focus-within {
   border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring);
 }
 
 .workshop-search svg {
@@ -173,17 +182,8 @@
 }
 
 .workshop-select {
-  height: 34px;
   min-width: 100px;
-  max-width: 170px;
-  padding: 0 10px;
-  border: 1px solid var(--v2-border-strong);
-  border-radius: 8px;
-  background: var(--v2-panel-solid, var(--gp-bg));
-  color: var(--v2-text);
-  font-size: 13px;
-  font-family: inherit;
-  cursor: pointer;
+  max-width: 175px;
 }
 
 .workshop-threads-picker {
@@ -261,7 +261,11 @@
   position: relative;
   background: var(--v2-panel);
   border: 1px solid var(--v2-border);
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-card-shadow);
+  transition:
+    border-color var(--ui-motion-fast) ease,
+    box-shadow var(--ui-motion-fast) ease;
 }
 
 .workshop-card {

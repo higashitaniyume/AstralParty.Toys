@@ -79,21 +79,27 @@
   align-items: flex-start;
   gap: 4px;
   min-height: 74px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--v2-border-strong);
+  padding: 13px 15px;
+  border-radius: var(--ui-radius-md);
+  border: 1px solid var(--v2-border);
   background: var(--v2-panel-2);
   color: var(--v2-text-soft);
   text-align: left;
+  transition:
+    border-color var(--ui-motion-fast) ease,
+    background-color var(--ui-motion-fast) ease,
+    box-shadow var(--ui-motion-fast) ease;
 }
 
 .v2-launch-mode:hover:not(:disabled) {
-  border-color: var(--gp-pink);
+  border-color: var(--v2-border-strong);
+  background: var(--v2-row-hover);
 }
 
 .v2-launch-mode.on {
   border-color: var(--gp-pink);
   background: var(--v2-pink-soft);
+  box-shadow: 0 0 0 1px var(--gp-pink);
   color: var(--v2-text);
 }
 

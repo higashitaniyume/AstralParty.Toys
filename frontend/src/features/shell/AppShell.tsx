@@ -8,6 +8,7 @@ import { registerCoreHostHandlers } from '@/stores/hostRouter';
 import { ConfirmDeleteDialog } from '@/ui/ConfirmDeleteDialog';
 import { ContextMenu } from '@/ui/ContextMenu';
 import { ToastHost } from '@/ui/ToastHost';
+import { TooltipProvider } from '@/ui/Tooltip';
 import { ChangelogModal } from './ChangelogModal';
 import { DevicesCornerHud } from '@/features/devices/DevicesModals';
 import { HubGlobalModals } from '@/features/hub/HubDialogs';
@@ -49,7 +50,7 @@ export function AppShell({
   }, [setLanguage]);
 
   return (
-    <>
+    <TooltipProvider delayDuration={350}>
       <div id="v2BgLayer" className="v2-bg-layer" aria-hidden="true" />
 
       <div className="app-shell">
@@ -96,6 +97,6 @@ export function AppShell({
           />
         ))}
       </div>
-    </>
+    </TooltipProvider>
   );
 }

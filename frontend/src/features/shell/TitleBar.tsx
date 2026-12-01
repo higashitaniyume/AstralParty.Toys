@@ -3,6 +3,7 @@ import { Copy, Minus, Square, X } from 'lucide-react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore, type ContextMenuItem } from '@/stores/appStore';
+import { Tooltip } from '@/ui/Tooltip';
 import {
   BookIcon,
   CheckIcon,
@@ -166,6 +167,12 @@ export function TitleBar() {
         ? `${currentTarget.online === false ? `（${ts('离线')}）` : ''}${currentTarget.label}`
         : `[${currentTarget.editionLabel || ''}] ${currentTarget.label}`;
 
+  const targetDotClass = !targets.length || currentTarget?.online === false
+    ? 'is-offline'
+    : currentTarget?.kind === 'mobile'
+      ? 'is-mobile'
+      : 'is-online';
+
   return (
     <header className="global-header" onMouseDown={handleHeaderMouseDown}>
       <div
@@ -191,36 +198,42 @@ export function TitleBar() {
         </div>
       </div>
 
-      <button
-        id="appVersionChip"
-        type="button"
-        className="app-version-chip"
-        title={ts('查看详细版本信息')}
-        onClick={() => post({ type: 'openChangelogModal', tab: 'app' })}
-      >
-        <span className="app-version-chip-value">{versionText}</span>
-        {commitText ? <span className="app-version-chip-commit">{commitText}</span> : null}
-      </button>
+      <Tooltip side="bottom" content={ts('查看版本与更新日志')}>
+        <button
+          id="appVersionChip"
+          type="button"
+          className="app-version-chip"
+          onClick={() => post({ type: 'openChangelogModal', tab: 'app' })}
+        >
+          <span className="app-version-chip-value">{versionText}</span>
+          {commitText ? <span className="app-version-chip-commit">{commitText}</span> : null}
+        </button>
+      </Tooltip>
 
-      <button
-        id="v2GlobalGameBtn"
-        type="button"
-        data-v2menu=""
-        className={`v2-global-game${currentTarget?.kind === 'mobile' ? ' is-device' : ''}`}
-        aria-label={ts('切换当前游戏目录（全局）')}
-        title={currentTarget?.subtitle || ts('点击选择当前游戏或设备')}
-        onClick={(e) => handleOpenTargetMenu(e.currentTarget)}
+      <Tooltip
+        side="bottom"
+        content={currentTarget?.subtitle || ts('切换当前操作的游戏或移动设备')}
       >
-        {!targets.length ? (
-          <PlusIcon />
-        ) : currentTarget?.kind === 'mobile' ? (
-          <PhoneIcon />
-        ) : (
-          <FolderIcon />
-        )}
-        <span className="v2-global-game-text">{targetLabel}</span>
-        <ChevronDownIcon />
-      </button>
+        <button
+          id="v2GlobalGameBtn"
+          type="button"
+          data-v2menu=""
+          className={`v2-global-game${currentTarget?.kind === 'mobile' ? ' is-device' : ''}`}
+          aria-label={ts('切换当前游戏目录（全局）')}
+          onClick={(e) => handleOpenTargetMenu(e.currentTarget)}
+        >
+          <span className={`v2-target-dot ${targetDotClass}`} aria-hidden="true" />
+          {!targets.length ? (
+            <PlusIcon />
+          ) : currentTarget?.kind === 'mobile' ? (
+            <PhoneIcon />
+          ) : (
+            <FolderIcon />
+          )}
+          <span className="v2-global-game-text">{targetLabel}</span>
+          <ChevronDownIcon />
+        </button>
+      </Tooltip>
 
       <div className="v2-top-spacer" />
 
@@ -231,10 +244,12 @@ export function TitleBar() {
           const showing = jumpTip.visible && jumpTip.key === key;
           return (
             <div key={key} className="v2-jump">
-              <button type="button" className="v2-tb-btn" onClick={() => handleJumpClick(key)}>
-                {key === 'wiki' ? <BookIcon /> : <ExternalLinkIcon />}
-                <span>{key === 'wiki' ? 'WIKI' : 'GitHub'}</span>
-              </button>
+              <Tooltip side="bottom" content={`${ts('在浏览器打开')} ${item.name}`}>
+                <button type="button" className="v2-tb-btn" onClick={() => handleJumpClick(key)}>
+                  {key === 'wiki' ? <BookIcon /> : <ExternalLinkIcon />}
+                  <span>{key === 'wiki' ? 'WIKI' : 'GitHub'}</span>
+                </button>
+              </Tooltip>
               <div
                 className={`v2-jump-tip done${showing ? ' show' : ''}`}
                 role="status"

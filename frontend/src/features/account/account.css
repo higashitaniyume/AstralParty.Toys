@@ -95,8 +95,9 @@
 .account-panel {
   background: var(--v2-panel);
   border: 1px solid var(--v2-border);
-  border-radius: 14px;
-  padding: 22px;
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-card-shadow);
+  padding: 20px 22px;
   margin-bottom: 18px;
 }
 
@@ -120,33 +121,16 @@
   margin-top: 12px;
 }
 
-.account-page .v2-btn {
-  justify-content: center;
-  min-height: 36px;
-  border: 1px solid color-mix(in srgb, var(--v2-text) 40%, transparent);
-  background: var(--v2-panel-2);
+.account-page .v2-btn:not(.primary):not(.ghost):not(.danger):not(.danger-fill):not(.account-danger) {
+  border: 1px solid var(--v2-border-strong);
+  background: color-mix(in srgb, var(--v2-panel-2-solid) 55%, transparent);
   color: var(--v2-text-soft);
-  cursor: pointer;
 }
 
-.account-page .v2-btn:hover:not(:disabled) {
-  border-color: var(--gp-pink);
-  background: var(--v2-pink-soft);
+.account-page .v2-btn:not(.primary):not(.danger):not(.danger-fill):not(.account-danger):hover:not(:disabled) {
+  border-color: var(--ui-input-border-hover);
+  background: var(--v2-hover);
   color: var(--v2-text);
-}
-
-.account-page .v2-btn:active:not(:disabled) {
-  box-shadow: inset 0 0 0 1px var(--gp-pink);
-}
-
-.account-page .v2-btn.primary {
-  border-color: var(--gp-pink);
-  background: var(--gp-pink);
-  color: #fff;
-}
-
-.account-page .v2-btn.primary:hover:not(:disabled) {
-  background: var(--gp-pink-hover);
 }
 
 .account-page .v2-btn:disabled {
@@ -155,7 +139,7 @@
 }
 
 .account-page .v2-btn.account-danger {
-  border-color: #f43f5e;
+  border: 1px solid rgba(244, 63, 94, 0.45);
   color: #f43f5e;
 }
 
@@ -175,13 +159,20 @@
   min-width: 170px;
   flex: 1;
   max-width: 320px;
-  background: var(--v2-well);
+  height: 36px;
+  background: var(--ui-input-bg);
   color: var(--v2-text);
-  border: 1px solid var(--v2-border-strong);
-  border-radius: 7px;
-  padding: 9px 12px;
+  border: 1px solid var(--ui-input-border);
+  border-radius: var(--ui-radius-sm);
+  padding: 0 12px;
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+}
+
+.account-toolbar input:not([type='checkbox']):focus-visible {
+  border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring);
+  outline: none;
 }
 
 .account-toolbar select {

@@ -913,13 +913,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 14px;
+  padding: 11px 14px;
   border-radius: 10px;
   background: var(--v2-panel-2);
   border: 1px solid var(--v2-border);
   cursor: pointer;
   font-size: 13px;
+  transition: border-color var(--ui-motion-fast) ease, background-color var(--ui-motion-fast) ease;
+}
+
+.hub-switch-row:hover {
+  border-color: var(--v2-border-strong);
 }
 
 .hub-switch-row span strong {
@@ -1060,7 +1065,55 @@
 .hub-dialog-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 14px;
+}
+
+@media (max-width: 560px) {
+  .hub-dialog-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hub-dialog-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--v2-panel-2);
+  border: 1px solid var(--v2-border);
+  font-size: 13px;
+}
+
+.hub-dialog-banner strong {
+  color: var(--v2-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-sec-pw-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) auto;
+  gap: 10px;
+  margin-top: 12px;
+  align-items: center;
+}
+
+.hub-server-form-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 540px) {
+  .hub-sec-pw-row {
+    grid-template-columns: 1fr;
+  }
+  .hub-server-form-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .hub-inspect-kpis {
@@ -1095,29 +1148,44 @@
 .hub-auth-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
   padding: 4px;
   border-radius: 10px;
   background: var(--v2-well);
   border: 1px solid var(--v2-border);
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .hub-auth-tab {
-  height: 36px;
-  border: 0;
+  height: 32px;
+  border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: var(--gp-text-sub);
+  color: var(--gp-text-muted);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 
+.hub-auth-tab:hover:not(.is-active) {
+  color: var(--v2-text);
+  background: var(--v2-hover);
+}
+
 .hub-auth-tab.is-active {
-  background: var(--gp-pink);
-  color: #fff;
+  background: var(--v2-panel-2-solid);
+  border-color: var(--v2-border-strong);
+  color: var(--v2-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+:root[data-theme="light"] .hub-auth-tab.is-active {
+  background: #ffffff;
+  color: var(--gp-pink);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
 .hub-auth-submit-row {

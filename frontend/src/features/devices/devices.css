@@ -820,22 +820,24 @@ html[data-theme="light"] .dv-alert.bad svg { color: #dc2626; }
 .dv-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 11px;
-  border-radius: 8px;
-  border: 1px solid var(--v2-border-strong);
-  background: var(--v2-well);
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--ui-input-border);
+  background: var(--ui-input-bg);
   color: var(--v2-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 html[data-theme="light"] .dv-input {
-  background: var(--v2-panel-solid);
+  background: #ffffff;
 }
 
 .dv-input:focus-visible {
-  outline: 2px solid var(--gp-pink);
-  outline-offset: 1px;
+  border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring);
+  outline: none;
 }
 
 .dv-pkg-grid {

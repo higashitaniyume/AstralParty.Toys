@@ -108,18 +108,19 @@ export function ReplayGlobalModals() {
             <CloseIcon />
           </button>
         </div>
-        <div style={{ padding: '16px 18px' }}>
-          <p className="download-intro">
+        <div className="v2-modal-body v2-modal-form-body">
+          <p className="download-intro" style={{ margin: 0 }}>
             {ts('回放由服务器录制后放在官方回放服务器上，游戏里点「保存回放」也是从那里拉的。填上回放 ID 就能直接下载进')}
             <strong>{ts('回放库')}</strong>
             {ts('：不用打开游戏，也不占游戏内的 10 个席位。')}
           </p>
 
           <div className="download-form">
-            <div className="v2-field" style={{ marginBottom: 0 }}>
+            <div className="v2-field">
               <label htmlFor="replayDownloadIdInput">{ts('回放 ID')}</label>
               <input
                 id="replayDownloadIdInput"
+                className="v2-input"
                 inputMode="numeric"
                 autoComplete="off"
                 autoFocus
@@ -135,7 +136,7 @@ export function ReplayGlobalModals() {
               />
             </div>
 
-            <div className="v2-field" style={{ marginBottom: 0 }}>
+            <div className="v2-field">
               <label htmlFor="replayDownloadCdnSelect">
                 {ts('回放服务器（不确定就按当前游戏版本选）')}
               </label>

@@ -1,0 +1,145 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClientMessage } from '@/bridge/protocol';
+import { HubGlobalModals } from '@/features/hub/HubDialogs';
+import { useHubStore } from '@/features/hub/hubStore';
+import { ModProfilesCard } from '@/features/mods/ModProfilesCard';
+import { I18nProvider } from '@/i18n/context';
+import { useAppStore } from '@/stores/appStore';
+import { PasswordInput } from '@/ui/PasswordInput';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+
+describe('Modern desktop form primitives & modal forms', () => {
+  const posted: ClientMessage[] = [];
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('appLanguage', 'zh-Hans');
+    posted.length = 0;
+    (window as { chrome?: unknown }).chrome = {
+      webview: {
+        postMessage: (msg: ClientMessage) => {
+          posted.push(msg);
+        },
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    };
+  });
+
+  afterEach(() => {
+    delete (window as { chrome?: unknown }).chrome;
+    useHubStore.setState({
+      createRoomOpen: false,
+      authDialog: {
+        open: false,
+        mode: 'login',
+        twoFactorTicket: '',
+        twoFactorUsername: '',
+        error: '',
+        busy: false,
+      },
+    });
+  });
+
+  it('toggles PasswordInput visibility and aria-pressed state', () => {
+    render(
+      <I18nProvider>
+        <PasswordInput aria-label="测试密码" placeholder="输入密码" />
+      </I18nProvider>,
+    );
+
+    const input = screen.getByLabelText('测试密码') as HTMLInputElement;
+    const toggleBtn = screen.getByRole('button', { name: '显示密码' });
+    expect(input.type).toBe('password');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(toggleBtn);
+    expect(input.type).toBe('text');
+    expect(screen.getByRole('button', { name: '隐藏密码' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('handles SegmentedControl radio selection cleanly', () => {
+    const onChange = vi.fn();
+    render(
+      <SegmentedControl
+        ariaLabel="区服"
+        value="cn"
+        onChange={onChange}
+        options={[
+          { value: 'cn', label: '国服 (CN)' },
+          { value: 'int', label: '国际服 (INT)' },
+        ]}
+      />,
+    );
+
+    const cnBtn = screen.getByRole('radio', { name: '国服 (CN)' });
+    const intBtn = screen.getByRole('radio', { name: '国际服 (INT)' });
+    expect(cnBtn).toHaveAttribute('aria-checked', 'true');
+    expect(intBtn).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(intBtn);
+    expect(onChange).toHaveBeenCalledWith('int');
+  });
+
+  it('renders Hub Create Room dialog with segmented controls, counters, and submits values', () => {
+    useHubStore.setState({
+      region: 'cn',
+      createRoomOpen: true,
+      me: null,
+    });
+
+    render(
+      <I18nProvider>
+        <HubGlobalModals />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText('创建组队房间')).toBeInTheDocument();
+    expect(screen.getByText('0/40')).toBeInTheDocument();
+    expect(screen.getByText('0/80')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: '国际服 (INT)' }));
+    fireEvent.click(screen.getByRole('radio', { name: '3 人' }));
+
+    const titleInput = screen.getByPlaceholderText('例如：PVE 速刷来熟练工 / 娱乐开黑');
+    fireEvent.change(titleInput, { target: { value: '测试车队' } });
+    expect(screen.getByText('4/40')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '立即建房' }));
+    expect(posted).toContainEqual({
+      type: 'hubCreateRoom',
+      region: 'int',
+      title: '测试车队',
+      note: null,
+      password: null,
+      capacity: 3,
+      activeUid: null,
+    });
+  });
+
+  it('renders ModProfilesCard capture dialog with unified v2-input and character count', () => {
+    useAppStore.setState({
+      modProfiles: {
+        profiles: [],
+        nameRule: { maxLength: 32, pattern: '' },
+        maxNoteLength: 100,
+      },
+    });
+
+    render(
+      <I18nProvider>
+        <ModProfilesCard />
+      </I18nProvider>,
+    );
+
+    act(() => {
+      screen.getByRole('button', { name: '保存当前为新方案…' }).click();
+    });
+
+    const nameInput = screen.getByPlaceholderText('例如：PVE 日常');
+    expect(nameInput).toHaveClass('v2-input');
+    fireEvent.change(nameInput, { target: { value: 'PVE 日常' } });
+    expect(screen.getByText('6/32')).toBeInTheDocument();
+  });
+});

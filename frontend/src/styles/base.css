@@ -4,6 +4,10 @@
   box-sizing: border-box;
 }
 
+:root {
+  accent-color: var(--gp-pink);
+}
+
 html,
 body,
 #root {
@@ -16,6 +20,12 @@ body,
   color: var(--gp-text-main);
   background: var(--gp-bg);
   user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--v2-pink-soft);
+  color: var(--v2-text);
 }
 
 button,
@@ -23,6 +33,7 @@ input,
 select,
 textarea {
   font: inherit;
+  color: inherit;
   outline: none;
 }
 
@@ -48,30 +59,31 @@ button {
 
 :is(button, [role="button"], a[href], summary):focus-visible {
   outline: 2px solid var(--gp-pink);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 /* Pin native select option colors for WebView2 dark & light schemes */
 select option,
 select optgroup {
-  background-color: #141826;
+  background-color: #171a24;
   color: #f3f5fa;
 }
 
 :root[data-theme="light"] select option,
 :root[data-theme="light"] select optgroup {
   background-color: #ffffff;
-  color: #1f2233;
+  color: #111827;
 }
 
 :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--gp-pink);
   transition: accent-color var(--ui-motion-fast) ease, opacity var(--ui-motion-fast) ease;
 }
 
-/* Native Scrollbars */
+/* Sleek Desktop Scrollbars */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -79,25 +91,27 @@ select optgroup {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.18);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.34);
+  border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 :root[data-theme="light"] ::-webkit-scrollbar-thumb {
-  background: rgba(31, 34, 51, 0.28);
-  border-color: transparent;
+  background: rgba(15, 23, 42, 0.2);
+  border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 :root[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(31, 34, 51, 0.45);
+  background: rgba(15, 23, 42, 0.36);
+  border: 2px solid transparent;
   background-clip: padding-box;
 }
 
@@ -109,42 +123,66 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
+  background: rgba(8, 10, 16, 0);
+  transition-property: background-color, backdrop-filter, opacity, display, overlay;
+  transition-duration: var(--ui-motion-normal);
+  transition-timing-function: var(--ui-motion-ease);
+  transition-behavior: allow-discrete;
 }
 
 dialog {
   opacity: 0;
-  translate: 0 6px;
-  transition:
-    opacity var(--ui-motion-normal) ease,
-    translate var(--ui-motion-normal) var(--ui-motion-ease),
-    display var(--ui-motion-normal) allow-discrete,
-    overlay var(--ui-motion-normal) allow-discrete;
+  transition-property: opacity, transform, translate, display, overlay;
+  transition-duration: var(--ui-motion-normal);
+  transition-timing-function: var(--ui-motion-ease);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog {
+    transform: scale(0.98);
+    translate: 0 6px;
+  }
 }
 
 dialog[open] {
   opacity: 1;
-  translate: 0 0;
 }
 
-dialog::backdrop {
-  opacity: 0;
-  transition:
-    opacity var(--ui-motion-normal) ease,
-    display var(--ui-motion-normal) allow-discrete,
-    overlay var(--ui-motion-normal) allow-discrete;
-}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    transform: scale(1);
+    translate: 0 0;
 
-dialog[open]::backdrop {
-  opacity: 1;
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.98);
+      translate: 0 6px;
+    }
+  }
 }
 
 @starting-style {
   dialog[open] {
     opacity: 0;
-    translate: 0 6px;
   }
-  dialog[open]::backdrop {
-    opacity: 0;
+}
+
+dialog[open]::backdrop {
+  background: rgba(8, 10, 16, 0.56);
+  backdrop-filter: blur(6px);
+
+  @starting-style {
+    background: rgba(8, 10, 16, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+:root[data-theme="light"] dialog[open]::backdrop {
+  background: rgba(15, 23, 42, 0.28);
+
+  @starting-style {
+    background: rgba(15, 23, 42, 0);
   }
 }
 
@@ -173,7 +211,7 @@ details > summary {
 /* Root View Transition for theme toggle */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 0.5s;
+  animation-duration: 0.42s;
 }
 
 /* Reduced Motion (both in-app toggle and OS preference) */

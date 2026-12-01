@@ -112,17 +112,6 @@
 .profiles-input {
   flex: 1;
   min-width: 220px;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--v2-border-strong);
-  border-radius: 8px;
-  background: var(--gp-bg);
-  color: var(--v2-text);
-  font-size: 14px;
-}
-
-.profiles-input:focus {
-  border-color: var(--gp-pink);
 }
 
 .profiles-name-hint {
@@ -146,7 +135,7 @@
   padding: 28px;
   text-align: center;
   border: 1px solid var(--v2-border);
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: var(--v2-panel);
   color: var(--gp-text-muted);
 }
@@ -156,10 +145,11 @@
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
-  padding: 14px 16px;
+  padding: 15px 18px;
   border: 1px solid var(--v2-border);
-  border-radius: 10px;
+  border-radius: var(--ui-radius-md);
   background: var(--v2-panel);
+  box-shadow: var(--ui-card-shadow);
 }
 
 .profiles-card:hover {
@@ -261,19 +251,7 @@
 
 .profiles-mode-select {
   height: 34px;
-  padding: 0 8px;
-  border: 1px solid var(--v2-border-strong);
-  border-radius: 8px;
-  background: var(--gp-bg);
-  color: var(--gp-text-sub);
   font-size: 13px;
-  color-scheme: dark;
-}
-
-:root[data-theme="light"] .profiles-mode-select {
-  background: #ffffff;
-  color: #1f2233;
-  color-scheme: light;
 }
 
 .profiles-note {

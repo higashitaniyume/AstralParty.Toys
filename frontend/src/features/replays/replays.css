@@ -545,20 +545,9 @@
 }
 
 .table-search-input {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1.5px solid rgba(255, 255, 255, 0.2);
-  border-radius: var(--gp-radius-full);
-  padding: 6px 16px;
-  color: #ffffff;
-  font-size: 13px;
   width: 280px;
-  transition: all 0.2s ease;
-}
-
-.table-search-input:focus {
-  border-color: var(--gp-pink);
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 0 10px rgba(255, 23, 118, 0.35);
+  border-radius: var(--gp-radius-full);
+  padding: 0 14px;
 }
 
 .table-scroll-wrap {
@@ -1361,12 +1350,6 @@
 :root[data-theme='light'] .table-filter-bar {
   background: rgba(31, 34, 51, 0.03);
   border-bottom-color: rgba(31, 34, 51, 0.08);
-}
-
-:root[data-theme='light'] .table-search-input {
-  background: rgba(31, 34, 51, 0.08);
-  border-color: rgba(31, 34, 51, 0.2);
-  color: var(--gp-text-main);
 }
 
 :root[data-theme='light'] .light-table th {

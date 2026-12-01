@@ -162,17 +162,24 @@ export function MetaFormModal({
             <CloseIcon />
           </button>
         </div>
-        <div style={{ padding: '16px 18px' }}>
+        <div className="v2-modal-body v2-modal-form-body">
           {fields.map((f, idx) => (
             <div className="v2-field" key={f.key}>
               <label htmlFor={`v2sf_${f.key}`}>
-                {f.label}
-                {f.required ? null : <span className="v2-muted">（可选）</span>}
+                <span className="v2-field-title">
+                  {f.label}
+                  {f.required ? (
+                    <span className="v2-field-req" aria-hidden="true">*</span>
+                  ) : (
+                    <span className="v2-muted" style={{ fontWeight: 400 }}>（可选）</span>
+                  )}
+                </span>
               </label>
               {f.hint ? <small>{f.hint}</small> : null}
               {f.multiline ? (
                 <textarea
                   id={`v2sf_${f.key}`}
+                  className="v2-textarea"
                   rows={2}
                   value={values[f.key] ?? ''}
                   onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
@@ -181,6 +188,7 @@ export function MetaFormModal({
               ) : (
                 <input
                   id={`v2sf_${f.key}`}
+                  className="v2-input"
                   value={values[f.key] ?? ''}
                   onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
                   spellCheck={false}
@@ -189,7 +197,7 @@ export function MetaFormModal({
               )}
             </div>
           ))}
-          {error ? <p className="v2-err">{error}</p> : null}
+          {error ? <p className="v2-field-error">{error}</p> : null}
         </div>
         <div className="v2-modal-foot">
           <span className="v2-top-spacer" />

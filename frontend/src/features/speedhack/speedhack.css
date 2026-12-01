@@ -56,15 +56,19 @@
   gap: 10px;
   padding: 16px;
   border-radius: var(--gp-radius-md);
-  border: 2px solid var(--gp-border);
+  border: 1.5px solid var(--v2-border);
   background: var(--v2-panel-2);
-  transition: all 220ms var(--motion-ease);
+  transition:
+    border-color var(--ui-motion-normal) ease,
+    background-color var(--ui-motion-normal) ease,
+    box-shadow var(--ui-motion-normal) ease,
+    transform var(--ui-motion-normal) var(--motion-ease);
 }
 
 .speedhack-mode-card:has(.mode-card-button:not(:disabled)):hover {
-  border-color: var(--gp-pink);
-  background: rgba(255, 74, 150, 0.08);
-  transform: translateY(-2px);
+  border-color: var(--v2-border-strong);
+  background: var(--v2-row-hover);
+  transform: translateY(-1px);
 }
 
 .speedhack-mode-card:has(.mode-card-button:not(:disabled)) {
@@ -73,8 +77,8 @@
 
 .speedhack-mode-card-selected {
   border-color: var(--gp-pink);
-  background: linear-gradient(135deg, rgba(255, 74, 150, 0.15) 0%, rgba(255, 74, 150, 0.08) 100%);
-  box-shadow: 0 0 20px rgba(255, 74, 150, 0.2), var(--gp-shadow-sm);
+  background: var(--v2-pink-soft);
+  box-shadow: 0 0 0 1px var(--gp-pink), var(--gp-shadow-sm);
 }
 
 .mode-card-header {
@@ -188,13 +192,7 @@
 }
 
 .speed-input-number {
-  width: 92px;
-  padding: 8px 10px;
-  border: 1px solid var(--gp-border);
-  border-radius: var(--gp-radius-sm);
-  background: var(--v2-well);
-  color: var(--gp-text-main);
-  font: inherit;
+  width: 96px;
   font-variant-numeric: tabular-nums;
 }
 

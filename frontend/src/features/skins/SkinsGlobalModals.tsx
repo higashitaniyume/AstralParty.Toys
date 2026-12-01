@@ -740,14 +740,15 @@ function AnimBindingModal({ open, onClose }: { open: boolean; onClose: () => voi
             <CloseIcon />
           </button>
         </div>
-        <div style={{ padding: '16px 18px' }}>
-          <p className="v2-muted" style={{ margin: '0 0 12px', fontSize: 13 }}>
+        <div className="v2-modal-body v2-modal-form-body">
+          <p className="v2-muted" style={{ margin: 0, fontSize: 13 }}>
             填写普通卡牌编号，或异画自己的编号。普通卡牌绑定只替换普通版；异画需要单独指定。
           </p>
           <div className="v2-field">
             <label htmlFor="skinAnimationBinding">卡牌 / 异画编号</label>
             <input
               id="skinAnimationBinding"
+              className="v2-input"
               inputMode="numeric"
               placeholder="例如 10001"
               value={binding}

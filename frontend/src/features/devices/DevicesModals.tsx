@@ -88,23 +88,26 @@ export function DevicesModals() {
         <div className="dv-config-row">
           <span className="dv-config-label">{field.name}</span>
           {field.kind === 'bool' ? (
-            <input
-              type="checkbox"
-              className="dv-checkbox"
-              checked={draft ? draft.boolValue : Boolean(field.boolValue)}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                setDrafts((prev) => ({
-                  ...prev,
-                  [field.name]: {
-                    key: field.name,
-                    kind: 'bool',
-                    boolValue: checked,
-                    textValue: '',
-                  },
-                }));
-              }}
-            />
+            <label className="v2-switch">
+              <input
+                type="checkbox"
+                aria-label={field.name}
+                checked={draft ? draft.boolValue : Boolean(field.boolValue)}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setDrafts((prev) => ({
+                    ...prev,
+                    [field.name]: {
+                      key: field.name,
+                      kind: 'bool',
+                      boolValue: checked,
+                      textValue: '',
+                    },
+                  }));
+                }}
+              />
+              <span aria-hidden="true" />
+            </label>
           ) : (
             <span className="dv-pill">{field.kind}</span>
           )}
@@ -157,14 +160,14 @@ export function DevicesModals() {
               </h2>
               <button
                 type="button"
-                className="v2-btn icon ghost sm"
+                className="v2-icon-btn"
                 aria-label={ts('关闭')}
                 onClick={closeConfigModal}
               >
                 <CloseIcon />
               </button>
             </div>
-            <div className="v2-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="v2-modal-body v2-modal-form-body">
               <div className="dv-panel-toolbar">
                 <span className="dv-payload-path">{configModal.path}</span>
                 <button

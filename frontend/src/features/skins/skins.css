@@ -398,17 +398,20 @@
 
 .v2sc-fields input {
   width: 100%;
-  padding: 6px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--v2-border-strong);
-  background: var(--gp-bg);
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--ui-input-border);
+  background: var(--ui-input-bg);
   color: var(--v2-text);
   font: inherit;
+  font-size: 13px;
 }
 
-.v2sc-fields input:focus {
+.v2sc-fields input:focus-visible {
   outline: 0;
   border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring);
 }
 
 .v2sc-fields .v2-btn {

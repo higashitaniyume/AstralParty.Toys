@@ -35,6 +35,14 @@ if (typeof window !== 'undefined') {
     configurable: true,
   });
 
+  if (typeof window.ResizeObserver === 'undefined') {
+    window.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+
   if (typeof window.matchMedia !== 'function') {
     window.matchMedia = (query: string) =>
       ({
