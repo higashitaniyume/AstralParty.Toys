@@ -504,5 +504,27 @@ describe('Full React WebUI page coverage & store flows', () => {
     fireEvent.click(schemeBtn);
     expect(useSkinsStore.getState().audioScheme).toBe('custom-sfx');
     expect(screen.getByText('点击音效')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /批量替换/ }));
+    expect(posted).toContainEqual({ type: 'audioSkinsBatchPick', schemeId: 'custom-sfx' });
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'audioSkinBatchPreview',
+        payload: {
+          token: 'tok-1',
+          schemeId: 'custom-sfx',
+          matches: [{ id: 1, label: '点击音效', name: 'SE_Click', file: 'SE_Click.ogg' }],
+          skipped: [{ file: 'unknown.wav', reason: '文件名里没有音效名或编号' }],
+        },
+      });
+    });
+
+    expect(screen.getByText('批量替换')).toBeInTheDocument();
+    expect(screen.getByText('← SE_Click.ogg')).toBeInTheDocument();
+    expect(screen.getByText('覆盖原来的替换')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '替换 1 条' }));
+    expect(posted).toContainEqual({ type: 'audioSkinsBatchApply', token: 'tok-1' });
   });
 });

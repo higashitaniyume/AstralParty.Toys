@@ -39,6 +39,7 @@ import {
   Smartphone,
   Spade,
   Sparkles,
+  Square,
   Store,
   Sun,
   Trash2,
@@ -100,6 +101,10 @@ export function NavSettingsIcon({ size = 20, strokeWidth = 1.8, ...props }: Icon
 
 export function PlayIcon({ size = 16, strokeWidth = 1.8, ...props }: IconProps) {
   return <Play size={size} strokeWidth={strokeWidth} fill="currentColor" aria-hidden="true" {...props} />;
+}
+
+export function StopIcon({ size = 16, strokeWidth = 1.8, ...props }: IconProps) {
+  return <Square size={size} strokeWidth={strokeWidth} fill="currentColor" aria-hidden="true" {...props} />;
 }
 
 export function ChevronDownIcon({ size = 16, strokeWidth = 2, ...props }: IconProps) {

@@ -49,14 +49,9 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'windowState':
         store.setMaximized(Boolean(msg.maximized));
         break;
-      case 'toast': {
-        let text = msg.message;
-        if (/^已同步并就绪 0 个原版音频/.test(String(text))) {
-          text = '没有提取到原版音频：电脑上没有事先导出的 audio-export 文件夹（替换、静音不受影响）';
-        }
-        store.showToast(text);
+      case 'toast':
+        store.showToast(msg.message);
         break;
-      }
       case 'loading':
         store.setLoading(Boolean(msg.active), msg.message ?? '');
         break;
@@ -210,7 +205,10 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         useSkinsStore.getState().receiveAudioExtractProgress(msg.payload);
         break;
       case 'audioSkinExtractDone':
-        useSkinsStore.getState().receiveAudioExtractDone();
+        useSkinsStore.getState().receiveAudioExtractDone(msg.payload);
+        break;
+      case 'audioSkinBatchPreview':
+        useSkinsStore.getState().receiveAudioBatchPreview(msg.payload);
         break;
       case 'resourceModsStatus':
         useSkinsStore.getState().receiveResourceStatus(msg.payload);

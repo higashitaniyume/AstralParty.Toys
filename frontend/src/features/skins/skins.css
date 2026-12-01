@@ -241,6 +241,10 @@
   font-size: 12px;
 }
 
+.v2-audio .play.on {
+  color: var(--gp-pink);
+}
+
 /* SkinChance */
 .v2sc-list {
   padding: 0;

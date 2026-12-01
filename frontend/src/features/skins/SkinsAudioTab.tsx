@@ -18,6 +18,7 @@ import {
   RefreshIcon,
   SearchIcon,
   SlidersIcon,
+  StopIcon,
   TrashIcon,
   UploadIcon,
 } from '@/ui/icons';
@@ -31,7 +32,7 @@ import {
   thumbBg,
   type MetaFieldSpec,
 } from './skinsHelpers';
-import { useSkinsStore, type AudioSkinItem } from './skinsStore';
+import { useSkinsStore, type AudioBatchPreviewPayload, type AudioSkinItem } from './skinsStore';
 
 const AUDIO_CATS: ReadonlyArray<readonly [string, string]> = [
   ['UI', '界面交互'],
@@ -63,6 +64,8 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
   const aLimit = useSkinsStore((s) => s.audioLimit);
   const extractProgress = useSkinsStore((s) => s.audioExtractProgress);
   const extractEmpty = useSkinsStore((s) => s.audioExtractEmpty);
+  const extractProblem = useSkinsStore((s) => s.audioExtractProblem);
+  const batchPreview = useSkinsStore((s) => s.audioBatchPreview);
 
   const openAudioScheme = useSkinsStore((s) => s.openAudioScheme);
   const setAudioCat = useSkinsStore((s) => s.setAudioCat);
@@ -70,6 +73,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
   const setAudioChar = useSkinsStore((s) => s.setAudioChar);
   const setAudioQuery = useSkinsStore((s) => s.setAudioQuery);
   const showMoreAudio = useSkinsStore((s) => s.showMoreAudio);
+  const clearBatchPreview = useSkinsStore((s) => s.clearAudioBatchPreview);
 
   const [prepOpen, setPrepOpen] = useState(false);
   const [volumes, setVolumes] = useState<Record<number, number>>({});
@@ -191,8 +195,8 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
     <div className="v2-notice">
       <InfoIcon />
       <span style={{ flex: 1 }}>
-        刚才提取到 <b>0 个</b>：这台电脑上没有事先导出的 audio-export 文件夹，所以暂时
-        <b>听不了原版</b>。替换、静音、调音量都不受影响。
+        刚才<b>没有找到原版音频</b>
+        {extractProblem ? `：${extractProblem}` : ''}。替换、静音、调音量都不受影响。
       </span>
       <button type="button" className="v2-btn line" onClick={() => setPrepOpen(true)}>
         了解详情…
@@ -202,7 +206,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
     <div className="v2-notice">
       <InfoIcon />
       <span style={{ flex: 1 }}>
-        暂时<b>听不了原版</b>：需要事先导出好的原版音频（替换、静音、调音量都不受影响）
+        暂时<b>听不了原版</b>：先从游戏里找出原版音频（约 2 秒，替换、静音、调音量都不受影响）
       </span>
       <button type="button" className="v2-btn line" onClick={() => setPrepOpen(true)}>
         准备原版音频…
@@ -237,7 +241,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
           }),
       },
       {
-        label: '导入方案 ZIP…',
+        label: '导入别人分享的方案（ZIP）…',
         icon: <UploadIcon />,
         onSelect: () => post({ type: 'audioSkinsImportZip' }),
       },
@@ -308,7 +312,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
           <div className="v2-adv">
             <div className="v2-row">
               <span className="n">导出原版音频包</span>
-              <span className="d">把整理好的原版音频打成 ZIP，换电脑时直接导入</span>
+              <span className="d">把原版音频打成 ZIP，只用来试听对比，不是替换方案（会先把没试听过的都转换一遍，约 100 MB）</span>
               <button
                 type="button"
                 className="v2-btn line"
@@ -319,10 +323,10 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
               </button>
             </div>
             <div className="v2-row">
-              <span className="n">重新整理原版音频</span>
-              <span className="d">游戏更新后，原版音频可能有变化</span>
+              <span className="n">重新准备原版音频</span>
+              <span className="d">游戏更新后原版音频可能有变化，重新从游戏里找一遍</span>
               <button type="button" className="v2-btn line" onClick={() => setPrepOpen(true)}>
-                整理…
+                准备…
               </button>
             </div>
             <div className="v2-row">
@@ -419,7 +423,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
         onSelect: duplicateCurrent,
       },
       {
-        label: '导出方案 ZIP',
+        label: '导出方案 ZIP（分享给别人）',
         icon: <DownloadIcon />,
         disabled: isDefault,
         onSelect: () => post({ type: 'audioSkinsExportZip', id: p.id }),
@@ -452,7 +456,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
     const base = { schemeId: p.id, configId: item.id, eventName: item.name };
     openContextMenu(e.currentTarget, [
       {
-        label: '替换音频（.wav）…',
+        label: '替换音频（wav / ogg / mp3）…',
         icon: <UploadIcon />,
         onSelect: () => post({ type: 'audioSkinsPickAndReplace', ...base, volume: 1.0 }),
       },
@@ -615,6 +619,17 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
                 spellCheck={false}
               />
             </label>
+            {!isDefault ? (
+              <button
+                type="button"
+                className="v2-btn line"
+                title="一次选多个音频文件，按文件名对应到音效"
+                onClick={() => post({ type: 'audioSkinsBatchPick', schemeId: p.id })}
+              >
+                <UploadIcon />
+                批量替换…
+              </button>
+            ) : null}
           </div>
 
           <div className="v2-card">
@@ -691,21 +706,21 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
                     ) : null}
                     <button
                       type="button"
-                      className="v2-btn ghost play"
+                      className={`v2-btn ghost play${playingUrl === item.originalPreviewUrl ? ' on' : ''}`}
                       disabled={!item.hasOriginal}
                       title={item.hasOriginal ? undefined : '先「准备原版音频」才能试听'}
                       onClick={() => togglePlay(item.originalPreviewUrl || '')}
                     >
-                      <PlayIcon />
+                      {playingUrl === item.originalPreviewUrl ? <StopIcon size={13} /> : <PlayIcon />}
                       {playingUrl === item.originalPreviewUrl ? '暂停' : '原版'}
                     </button>
                     {item.action === 'replace' && item.previewUrl ? (
                       <button
                         type="button"
-                        className="v2-btn ghost play"
+                        className={`v2-btn ghost play${playingUrl === item.previewUrl ? ' on' : ''}`}
                         onClick={() => togglePlay(item.previewUrl ?? '')}
                       >
-                        <PlayIcon />
+                        {playingUrl === item.previewUrl ? <StopIcon size={13} /> : <PlayIcon />}
                         {playingUrl === item.previewUrl ? '暂停' : '新的'}
                       </button>
                     ) : null}
@@ -738,6 +753,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
       )}
 
       <AudioPrepDialog open={prepOpen} onClose={() => setPrepOpen(false)} />
+      <AudioBatchModal preview={batchPreview} items={items} onClose={clearBatchPreview} />
       {metaModal ? (
         <MetaFormModal
           open={metaModal.open}
@@ -752,6 +768,129 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
   );
 }
 
+function AudioBatchModal({
+  preview,
+  items,
+  onClose,
+}: {
+  preview: AudioBatchPreviewPayload | null;
+  items: AudioSkinItem[];
+  onClose: () => void;
+}) {
+  if (!preview) return null;
+  const matches = preview.matches || [];
+  const skipped = preview.skipped || [];
+  const replaced = new Set(items.filter((i) => i.action === 'replace').map((i) => i.id));
+
+  const cancel = () => {
+    onClose();
+    post({ type: 'audioSkinsBatchCancel' });
+  };
+
+  return (
+    <Dialog open={Boolean(preview)} onClose={cancel} closedby="any" label="批量替换">
+      <div className="v2-modal-head">
+        <b>批量替换</b>
+        <button type="button" className="v2-icon-btn" onClick={cancel} aria-label="关闭">
+          <CloseIcon />
+        </button>
+      </div>
+      <div style={{ padding: '16px 18px', maxHeight: '60vh', overflow: 'auto', fontSize: 13 }}>
+        <p style={{ margin: '0 0 10px' }}>
+          {matches.length ? (
+            <>
+              对上 <b>{matches.length}</b> 个文件，确认后替换下面这些音效
+            </>
+          ) : (
+            <>
+              <b>一个文件都没有对上</b>，方案没有改动
+            </>
+          )}
+          {skipped.length ? (
+            <>
+              ，另有 <b>{skipped.length}</b> 个没对上
+            </>
+          ) : null}
+          。
+        </p>
+
+        {matches.map((m) => (
+          <div
+            key={`${m.id}-${m.file}`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '6px 0',
+              borderTop: '1px solid var(--v2-border)',
+            }}
+          >
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span className="v2-muted">#{m.id}</span> {m.label || m.name}
+            </span>
+            <span className="v2-muted" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+              ← {m.file}
+            </span>
+            {replaced.has(m.id) ? <span className="v2-badge">覆盖原来的替换</span> : null}
+          </div>
+        ))}
+
+        {skipped.length ? (
+          <>
+            <p style={{ margin: '14px 0 4px' }}>
+              <b>没对上的文件</b>
+            </p>
+            {skipped.map((s) => (
+              <div
+                key={`${s.file}-${s.reason}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '6px 0',
+                  borderTop: '1px solid var(--v2-border)',
+                }}
+              >
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{s.file}</span>
+                <span className="v2-muted" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                  {s.reason}
+                </span>
+              </div>
+            ))}
+          </>
+        ) : null}
+
+        <div className="v2-notice" style={{ margin: '14px 0 0' }}>
+          <InfoIcon />
+          <span>
+            文件名可以是音效名（<span style={{ fontFamily: 'var(--v2-mono)' }}>Voice_101_achieve.wav</span>）、编号（
+            <span style={{ fontFamily: 'var(--v2-mono)' }}>1010101.ogg</span>）或「编号_音效名」。用「导出原版音频包」导出的文件改好后，不改名就能直接批量换回来。
+          </span>
+        </div>
+      </div>
+      <div className="v2-modal-foot">
+        <span className="v2-top-spacer" />
+        <button type="button" className="v2-btn ghost" onClick={cancel}>
+          {matches.length ? '取消' : '关闭'}
+        </button>
+        {matches.length ? (
+          <button
+            type="button"
+            className="v2-btn primary"
+            onClick={() => {
+              const token = preview.token;
+              onClose();
+              post({ type: 'audioSkinsBatchApply', token });
+            }}
+          >
+            替换 {matches.length} 条
+          </button>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
 function AudioPrepDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onClose={onClose} label="准备原版音频">
@@ -763,27 +902,26 @@ function AudioPrepDialog({ open, onClose }: { open: boolean; onClose: () => void
       </div>
       <div style={{ padding: '16px 18px' }}>
         <p style={{ margin: '0 0 10px' }}>
-          想「试听原版」，要先把约 1,300 个原版音频放进游戏目录的{' '}
-          <span style={{ fontFamily: 'var(--v2-mono)' }}>AstralParty_ModLoader\audio-cache\</span>。
+          想「试听原版」，要先从<b>这台电脑上安装的游戏</b>里找出原版音频。
         </p>
-        <div className="v2-notice" style={{ margin: '0 0 10px' }}>
+        <ul className="v2-confirm-lines" style={{ margin: '0 0 10px' }}>
+          <li>
+            只<b>读</b>游戏文件，不会修改游戏
+          </li>
+          <li>「开始准备」只记下每条音效在游戏文件里的位置，约 1～2 秒，几乎不占空间</li>
+          <li>
+            试听某一条时才把它转换成 ogg，存进游戏目录的{' '}
+            <span style={{ fontFamily: 'var(--v2-mono)' }}>AstralParty_ModLoader\audio-cache\</span>
+          </li>
+          <li>游戏更新后，在「更多」里点「重新准备原版音频」</li>
+        </ul>
+        <div className="v2-notice" style={{ margin: 0 }}>
           <InfoIcon />
           <span>
-            <b>目前的限制：</b>「从游戏提取」其实<b>不会解包游戏</b>，只会从一个事先导出好的{' '}
-            <span style={{ fontFamily: 'var(--v2-mono)' }}>audio-export</span>{' '}
-            文件夹里复制。这个文件夹和原版音频包目前都没有公开，所以在大多数电脑上会提取到 0 个。
+            找不到时，先启动一次游戏完成资源更新再试，或者导入别人用「导出原版音频包」导出的 ZIP。
+            <b>原版音频包只用来试听对比，不会改变游戏里的声音</b>；别人做好的替换方案，要在「新建方案 ▾ → 导入别人分享的方案」里导入。
           </span>
         </div>
-        <ul className="v2-confirm-lines" style={{ margin: 0 }}>
-          <li>
-            如果你从别处拿到了别人导出的 <b>audio-export</b> 文件夹，放进游戏目录（或
-            AstralParty_ModLoader 里）再点「尝试提取」
-          </li>
-          <li>
-            如果你拿到了<b>原版音频包 ZIP</b>，点「导入音频包 ZIP」
-          </li>
-          <li>两样都没有也没关系：替换、静音、调音量都能正常用，只是听不了原版对比</li>
-        </ul>
       </div>
       <div className="v2-modal-foot">
         <button type="button" className="v2-btn ghost" onClick={onClose}>
@@ -799,7 +937,7 @@ function AudioPrepDialog({ open, onClose }: { open: boolean; onClose: () => void
           }}
         >
           <UploadIcon />
-          导入音频包 ZIP…
+          导入原版音频包（ZIP）…
         </button>
         <button
           type="button"
@@ -809,7 +947,7 @@ function AudioPrepDialog({ open, onClose }: { open: boolean; onClose: () => void
             post({ type: 'audioSkinsExtractGameAudio' });
           }}
         >
-          尝试提取
+          开始准备
         </button>
       </div>
     </Dialog>

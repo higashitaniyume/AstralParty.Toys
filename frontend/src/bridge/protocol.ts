@@ -413,6 +413,7 @@ export type HostMessage =
   | { type: 'audioSkinItems'; payload: Record<string, unknown> }
   | { type: 'audioSkinExtractProgress'; payload: Record<string, unknown> }
   | { type: 'audioSkinExtractDone'; payload?: Record<string, unknown> }
+  | { type: 'audioSkinBatchPreview'; payload: Record<string, unknown> }
   | { type: 'skinChanceState'; payload: Record<string, unknown> }
   | { type: 'skinChanceDetailState'; payload: Record<string, unknown> }
   | { type: 'skinChanceBusy'; payload: Record<string, unknown> }
@@ -678,6 +679,9 @@ export type ClientMessage =
   | { type: 'audioSkinsRevertAudio'; [key: string]: unknown }
   | { type: 'audioSkinsSetMute'; [key: string]: unknown }
   | { type: 'audioSkinsSetVolume'; [key: string]: unknown }
+  | { type: 'audioSkinsBatchPick'; schemeId: string }
+  | { type: 'audioSkinsBatchApply'; token: string }
+  | { type: 'audioSkinsBatchCancel' }
   | { type: 'skinChanceGet' }
   | { type: 'skinChanceDetail'; [key: string]: unknown }
   | { type: 'skinChancePickImage'; [key: string]: unknown }

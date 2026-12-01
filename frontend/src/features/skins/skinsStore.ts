@@ -98,6 +98,25 @@ export interface AudioSkinItem {
   previewUrl?: string;
 }
 
+export interface AudioBatchMatchItem {
+  id: number;
+  label: string;
+  name: string;
+  file: string;
+}
+
+export interface AudioBatchSkipItem {
+  file: string;
+  reason: string;
+}
+
+export interface AudioBatchPreviewPayload {
+  token: string;
+  schemeId: string;
+  matches: AudioBatchMatchItem[];
+  skipped: AudioBatchSkipItem[];
+}
+
 export interface ResourceModEntry {
   id: string;
   name: string;
@@ -435,6 +454,8 @@ export interface SkinsStoreState {
   audioExtractProgress: { progress?: number; message?: string } | null;
   audioExtractChecking: boolean;
   audioExtractEmpty: boolean;
+  audioExtractProblem: string | null;
+  audioBatchPreview: AudioBatchPreviewPayload | null;
 
   // Resource Mods
   resourceStatus: ResourceModsStatusPayload | null;
@@ -590,7 +611,9 @@ export interface SkinsStoreState {
   receiveAudioProfiles: (payload: Record<string, unknown>) => void;
   receiveAudioItems: (payload: Record<string, unknown>) => void;
   receiveAudioExtractProgress: (payload: Record<string, unknown>) => void;
-  receiveAudioExtractDone: () => void;
+  receiveAudioExtractDone: (payload?: Record<string, unknown>) => void;
+  receiveAudioBatchPreview: (payload: Record<string, unknown>) => void;
+  clearAudioBatchPreview: () => void;
 
   receiveResourceStatus: (payload: Record<string, unknown>) => void;
   receiveResourceProgress: (payload: Record<string, unknown>) => void;
@@ -736,6 +759,8 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   audioExtractProgress: null,
   audioExtractChecking: false,
   audioExtractEmpty: false,
+  audioExtractProblem: null,
+  audioBatchPreview: null,
 
   // Resource Mods
   resourceStatus: null,
@@ -1162,11 +1187,25 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     set({ audioExtractProgress: payload as { progress?: number; message?: string } });
   },
 
-  receiveAudioExtractDone: () => {
+  receiveAudioExtractDone: (payload) => {
     const target = get().audioScheme ?? get().selectedAudioScheme;
-    set({ audioExtractProgress: null, audioExtractChecking: true });
+    const problem = payload?.problem ? String(payload.problem) : null;
+    set({ audioExtractProgress: null, audioExtractChecking: true, audioExtractProblem: problem });
     if (target) post({ type: 'audioSkinsGetItems', schemeId: target });
   },
+
+  receiveAudioBatchPreview: (payload) => {
+    set({
+      audioBatchPreview: {
+        token: String(payload?.token || ''),
+        schemeId: String(payload?.schemeId || ''),
+        matches: Array.isArray(payload?.matches) ? (payload.matches as AudioBatchMatchItem[]) : [],
+        skipped: Array.isArray(payload?.skipped) ? (payload.skipped as AudioBatchSkipItem[]) : [],
+      },
+    });
+  },
+
+  clearAudioBatchPreview: () => set({ audioBatchPreview: null }),
 
   receiveResourceStatus: (payload) => {
     set({ resourceStatus: payload as unknown as ResourceModsStatusPayload });
@@ -1496,8 +1535,10 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   onGameProfileChanged: () => {
     const t = get().tab;
     if (t === 'cards') post({ type: 'skinsGetProfiles' });
-    else if (t === 'audio') post({ type: 'audioSkinsGetProfiles' });
-    else if (t === 'resource') post({ type: 'resourceModsStatus' });
+    else if (t === 'audio') {
+      set({ audioBatchPreview: null, audioExtractProblem: null, audioExtractEmpty: false });
+      post({ type: 'audioSkinsGetProfiles' });
+    } else if (t === 'resource') post({ type: 'resourceModsStatus' });
     else if (t === 'fonts') post({ type: 'systemFonts' });
     else if (t === 'homebg') {
       set({ homeBgStatus: null, homeBgAsked: false });
