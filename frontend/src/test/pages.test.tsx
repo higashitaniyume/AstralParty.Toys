@@ -473,4 +473,36 @@ describe('Full React WebUI page coverage & store flows', () => {
     fireEvent.click(cancelBtn);
     expect(posted).toContainEqual({ type: 'gameDataMigrationCancel' });
   });
+
+  it('opens audio scheme detail view in SkinsAudioTab without React hook order error (#310)', () => {
+    useSkinsStore.setState({
+      tab: 'audio',
+      audioProfilesLoaded: true,
+      activeAudioScheme: 'default',
+      selectedAudioScheme: 'custom-sfx',
+      audioScheme: null,
+      loadedAudioForScheme: 'custom-sfx',
+      audioProfiles: [
+        { id: 'default', name: '官方默认音效', ruleCount: 0 },
+        { id: 'custom-sfx', name: '自定义音效方案', author: 'Tester', ruleCount: 1 },
+      ],
+      audioItems: [
+        {
+          id: 1,
+          name: 'SE_Click',
+          label: '点击音效',
+          category: 'UI',
+          hasOriginal: true,
+          action: 'replace',
+        },
+      ],
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    const schemeBtn = screen.getByRole('button', { name: /自定义音效方案/ });
+    fireEvent.click(schemeBtn);
+    expect(useSkinsStore.getState().audioScheme).toBe('custom-sfx');
+    expect(screen.getByText('点击音效')).toBeInTheDocument();
+  });
 });

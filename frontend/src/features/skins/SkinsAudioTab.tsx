@@ -97,6 +97,44 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
     };
   }, []);
 
+  const currentProfile = useMemo(
+    () => (audioScheme ? profiles.find((x) => x.id === audioScheme) ?? null : null),
+    [audioScheme, profiles],
+  );
+
+  const isVoice = aCat === 'Voice';
+  const voiceChars = useMemo(
+    () =>
+      [
+        ...new Set(
+          items
+            .filter((i) => i.category === 'Voice' && i.characterName)
+            .map((i) => i.characterName!),
+        ),
+      ].sort(),
+    [items],
+  );
+
+  const q = aQ.trim().toLowerCase();
+  const filteredItems = useMemo(
+    () =>
+      items.filter(
+        (i) =>
+          (aCat === 'all' || i.category === aCat) &&
+          (!isVoice || aChar === 'all' || i.characterName === aChar) &&
+          (aStatus === 'all' ||
+            (aStatus === 'changed' ? Boolean(i.action) : i.action === aStatus)) &&
+          (!q ||
+            ('#' + i.id).includes(q) ||
+            [i.name, i.label, i.characterName, i.skinName].some((v) =>
+              String(v ?? '')
+                .toLowerCase()
+                .includes(q),
+            )),
+      ),
+    [items, aCat, isVoice, aChar, aStatus, q],
+  );
+
   const togglePlay = (url: string) => {
     if (!url) return;
     if (audioElRef.current && playingUrl === url && !audioElRef.current.paused) {
@@ -205,11 +243,6 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
       },
     ]);
   };
-
-  const currentProfile = useMemo(
-    () => (audioScheme ? profiles.find((x) => x.id === audioScheme) ?? null : null),
-    [audioScheme, profiles],
-  );
 
   if (!audioScheme || !currentProfile) {
     return (
@@ -326,39 +359,6 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
   const isDefault = p.id === 'default';
   const on = p.id === activeScheme;
   const isLoaded = loadedFor === p.id || selectedScheme === p.id;
-  const isVoice = aCat === 'Voice';
-
-  const voiceChars = useMemo(
-    () =>
-      [
-        ...new Set(
-          items
-            .filter((i) => i.category === 'Voice' && i.characterName)
-            .map((i) => i.characterName!),
-        ),
-      ].sort(),
-    [items],
-  );
-
-  const q = aQ.trim().toLowerCase();
-  const filteredItems = useMemo(
-    () =>
-      items.filter(
-        (i) =>
-          (aCat === 'all' || i.category === aCat) &&
-          (!isVoice || aChar === 'all' || i.characterName === aChar) &&
-          (aStatus === 'all' ||
-            (aStatus === 'changed' ? Boolean(i.action) : i.action === aStatus)) &&
-          (!q ||
-            ('#' + i.id).includes(q) ||
-            [i.name, i.label, i.characterName, i.skinName].some((v) =>
-              String(v ?? '')
-                .toLowerCase()
-                .includes(q),
-            )),
-      ),
-    [items, aCat, isVoice, aChar, aStatus, q],
-  );
 
   const modified = fmtMinute(p.lastModified);
   const metaText = [
