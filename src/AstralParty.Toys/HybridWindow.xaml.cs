@@ -31,12 +31,29 @@ public partial class HybridWindow : Window
 
     private readonly string _assetDirectory;
     private readonly IReadOnlyList<string> _materialDirectories;
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly ILogger _logger;
+    private readonly ILogger _appUpdateLogger;
+    private readonly ILogger _modLogger;
+    private readonly ILogger _workshopLogger;
+    private readonly ILogger _skinsLogger;
+    private readonly ILogger _replayLogger;
+    private readonly ILogger _gameLogger;
+    private readonly ILogger _accountLogger;
+    private readonly ILogger _hubLogger;
+    private readonly ILogger _mobileLogger;
     private readonly HomeDataService _homeDataService;
     private readonly SpeedhackManager _speedhackManager;
     private readonly ModManager _modManager;
     private readonly SkinManager _skinManager;
     private readonly ReplayLibraryService _libraryService;
     private readonly GameLibraryService _gameLibrary;
+    private readonly AppUpdateService _appUpdateService;
+    private readonly WorkshopService _workshopService;
+    private readonly ResourceModManager _resourceModManager;
+    private readonly CharacterSkinManager _characterSkins;
+    private readonly AudioSkinSchemeManager _audioSkins;
+    private readonly CharacterExportQueue _characterExports;
     private ReplayAnalyzer? _analyzer;
     private ReplayReport? _report;
     private CoreWebView2Environment? _webEnvironment;
@@ -51,17 +68,48 @@ public partial class HybridWindow : Window
     /// <summary>回放下载的取消源：同一时刻只允许一个下载，见 <see cref="HandleReplayDownloadAsync"/>。</summary>
     private CancellationTokenSource? _replayDownloadCts;
 
-    public HybridWindow()
+    public HybridWindow(
+        ILoggerFactory loggerFactory,
+        HomeDataService homeDataService,
+        SpeedhackManager speedhackManager,
+        ModManager modManager,
+        SkinManager skinManager,
+        ReplayLibraryService libraryService,
+        GameLibraryService gameLibrary,
+        AppUpdateService appUpdateService,
+        WorkshopService workshopService,
+        ResourceModManager resourceModManager,
+        CharacterSkinManager characterSkins,
+        AudioSkinSchemeManager audioSkins,
+        CharacterExportQueue characterExports)
     {
         InitializeComponent();
+        _loggerFactory = loggerFactory;
+        _logger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow");
+        _appUpdateLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.AppUpdate");
+        _modLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Modding");
+        _workshopLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Workshop");
+        _skinsLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Skins");
+        _replayLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Replay");
+        _gameLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Game");
+        _accountLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Account");
+        _hubLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Hub");
+        _mobileLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Mobile");
+
         _assetDirectory = Path.Combine(_appDirectory, "Assets");
         _materialDirectories = MaterialSource.DiscoverAll(_appDirectory);
-        _homeDataService = new HomeDataService(_appDirectory);
-        _speedhackManager = new SpeedhackManager(_appDirectory);
-        _modManager = new ModManager(_appDirectory);
-        _skinManager = new SkinManager(_appDirectory);
-        _libraryService = new ReplayLibraryService(_appDirectory);
-        _gameLibrary = new GameLibraryService();
+        _homeDataService = homeDataService;
+        _speedhackManager = speedhackManager;
+        _modManager = modManager;
+        _skinManager = skinManager;
+        _libraryService = libraryService;
+        _gameLibrary = gameLibrary;
+        _appUpdateService = appUpdateService;
+        _workshopService = workshopService;
+        _resourceModManager = resourceModManager;
+        _characterSkins = characterSkins;
+        _audioSkins = audioSkins;
+        _characterExports = characterExports;
         // 界面上的「运行日志」：每次写日志都转发一条给网页（Post 会自己切到 UI 线程）
         Services.ToysLog.Written += OnToysLogWritten;
         EventHandler onProcessExit = (_, _) => CleanupHubRoomOnExit();
@@ -77,7 +125,14 @@ public partial class HybridWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        ApplyStartupTheme();
+        try
+        {
+            ApplyStartupTheme();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "应用启动主题失败：{Message}", ex.Message);
+        }
         await InitializeWebViewAsync();
     }
 
@@ -226,11 +281,19 @@ public partial class HybridWindow : Window
         // 可能从后台线程调用（如深度扫描的进度回调）：WebView2 必须在 UI 线程上访问
         if (!Dispatcher.CheckAccess())
         {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
             Dispatcher.BeginInvoke(() => Post(message));
             return;
         }
         if (!_webReady || WebView.CoreWebView2 is null) return;
-        WebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, JsonOptions));
+        try
+        {
+            WebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, JsonOptions));
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            _logger.LogTrace(ex, "窗口关闭期间忽略 WebView 消息发送");
+        }
     }
 
     private void ClassicButton_Click(object sender, RoutedEventArgs e) => OpenClassicWindow();

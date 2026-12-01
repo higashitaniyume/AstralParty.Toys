@@ -340,6 +340,8 @@ public partial class HybridWindow
         _workshopBusy = true;
         _workshopDownloadCts = new CancellationTokenSource();
         var token = _workshopDownloadCts.Token;
+        _workshopLogger.LogInformation("开始从市场安装资源：id={ResourceId}, version={Version}, gameDir={GameDir}",
+            id, version ?? "(latest)", gameDirectory);
 
         try
         {
@@ -396,6 +398,8 @@ public partial class HybridWindow
             var installResult = await Task.Run(() => ResourceInstaller.Install(gameDirectory, detail, selected, temporary, token), token);
             RefreshAfterResourceInstall(gameDirectory, installResult.Type);
 
+            _workshopLogger.LogInformation("市场资源安装完成：id={Id}, type={Type}, version={Version}, target={Target}",
+                detail.Id, installResult.Type, installResult.Version, installResult.TargetId);
             Post(new
             {
                 type = "workshopResourceResult",
@@ -415,10 +419,12 @@ public partial class HybridWindow
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
+            _workshopLogger.LogInformation("市场资源下载已取消：id={Id}", id);
             Post(new { type = "workshopResourceResult", payload = new { success = false, id, cancelled = true, message = "已暂停/取消下载（若支持断点续传，下次点击安装会从断点继续）。" } });
         }
         catch (Exception ex)
         {
+            _workshopLogger.LogError(ex, "市场资源安装失败：id={Id}", id);
             Post(new { type = "workshopResourceResult", payload = new { success = false, id, message = DescribeWorkshopError(ex) } });
         }
         finally

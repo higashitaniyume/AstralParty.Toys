@@ -52,6 +52,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _gameLogger.LogError(ex, "读取游戏位置失败：{Message}", ex.Message);
             if (request == _gameProfilesRequest)
                 Post(new { type = "error", message = $"读取游戏位置失败：{ex.Message}" });
         }
@@ -370,6 +371,8 @@ public partial class HybridWindow
     /// </summary>
     private void HandleLaunchGame(string mode, string? accountProfile = null, bool separateInstance = false)
     {
+        _modLogger.LogInformation("启动游戏：mode={Mode}, profile={Profile}, separateInstance={Separate}",
+            mode, string.IsNullOrWhiteSpace(accountProfile) ? "(默认)" : accountProfile, separateInstance);
         PrepareGameSpeedForLaunch();
         if (mode == "taptap")
         {
@@ -439,6 +442,8 @@ public partial class HybridWindow
 
             _modManager.SetSteamBypassProfile(directory, steamBypass);
             _modManager.SetTapTapBypassProfile(directory, tapTapBypass);
+            _modLogger.LogInformation("同步启动方式到加载器：mode={Mode}, steamBypass={Steam}, tapTapBypass={TapTap}",
+                mode, steamBypass, tapTapBypass);
 
             var message = mode switch
             {
@@ -452,6 +457,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _modLogger.LogWarning(ex, "同步启动方式到加载器配置失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"已记住这个选择，但同步加载器配置失败：{ex.Message}" });
         }
     }

@@ -89,9 +89,12 @@ public sealed partial class ModManager
             status.BundleHash = EmbeddedLoaderHash ?? "";
             status.Message = BuildStatusMessage(status) + (status.GameRunning
                 ? " 游戏正在运行：安装、更新、停用或恢复要重启游戏才生效，version.dll 被占用时请完全退出游戏再操作。" : "");
+            _logger.LogDebug("加载器状态扫描：dir={Dir}, installed={Installed}, managed={Managed}, coreMissing={CoreMissing}, mods={ModCount}",
+                status.GameDirectory, status.Installed, status.LoaderManaged, status.CoreMissing, status.Mods.Count);
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "读取加载器状态失败：{Dir}", status.GameDirectory);
             status.Message = $"读取状态失败：{ex.Message}";
         }
         return status;

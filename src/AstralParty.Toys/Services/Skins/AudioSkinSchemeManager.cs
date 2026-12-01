@@ -12,6 +12,12 @@ namespace AstralParty.Toys.Services.Skins;
 
 public sealed partial class AudioSkinSchemeManager
 {
+    private readonly ILogger<AudioSkinSchemeManager> _logger;
+
+    public AudioSkinSchemeManager(ILogger<AudioSkinSchemeManager>? logger = null)
+    {
+        _logger = logger ?? ToysLog.CreateLogger<AudioSkinSchemeManager>();
+    }
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -144,6 +150,7 @@ public sealed partial class AudioSkinSchemeManager
         if (!root.ContainsKey("voiceVolume")) root["voiceVolume"] = 1.0;
 
         ModConfigLocator.WriteText(gameDirectory, "AudioSkinMod", root.ToJsonString(JsonOptions));
+        _logger.LogInformation("切换语音方案：gameDir={GameDir}, schemeId={SchemeId}", gameDirectory, schemeId);
     }
 
     public List<AudioSkinProfile> GetProfiles(string gameDirectory)

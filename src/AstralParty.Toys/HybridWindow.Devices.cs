@@ -34,7 +34,19 @@ public partial class HybridWindow
     {
         var log = new MobileOperationLog(ToysPaths.LogsDirectory,
             "mobile-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-        log.Written += entry => Post(new { type = "deviceLog", payload = entry });
+        log.Written += entry =>
+        {
+            Post(new { type = "deviceLog", payload = entry });
+            // 同步将设备操作摘要写进主日志系统（文件级高密度 IO 记 Trace，一般操作按对应级别记）
+            var level = entry.Level.ToUpperInvariant() switch
+            {
+                "ERROR" => LogLevel.Error,
+                "WARN" => LogLevel.Warning,
+                "FILE" => LogLevel.Trace,
+                _ => LogLevel.Information
+            };
+            _mobileLogger.Log(level, "{Message}", entry.Message);
+        };
         return log;
     }
 

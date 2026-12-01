@@ -49,7 +49,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"CheckStartupUpdatedChangelogAsync failed: {ex.Message}");
+            _appUpdateLogger.LogWarning(ex, "启动检查更新日志弹窗失败：{Message}", ex.Message);
         }
     }
 
@@ -75,7 +75,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"HandleMarkChangelogSeen failed: {ex.Message}");
+            _appUpdateLogger.LogDebug(ex, "标记已读更新日志失败：{Message}", ex.Message);
         }
     }
 
@@ -186,7 +186,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"PushChangelogModalAsync GetStatus failed: {ex.Message}");
+            _appUpdateLogger.LogDebug(ex, "弹窗读取加载器版本状态失败：{Message}", ex.Message);
         }
 
         var localApp = UpdateChangelogService.NormalizeHeader(BundledAppChangelog(), isLoader: false);
@@ -261,7 +261,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"RefreshChangelogModalFromRemoteAsync failed: {ex.Message}");
+            _appUpdateLogger.LogDebug(ex, "后台刷新远端更新日志失败：{Message}", ex.Message);
         }
     }
 
@@ -300,7 +300,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"DownloadRepoChangelogAsync({repo}) failed: {ex.Message}");
+            ToysLog.Debug("changelog", $"下载仓库 {repo} 更新日志失败：{ex.Message}");
             return null;
         }
     }

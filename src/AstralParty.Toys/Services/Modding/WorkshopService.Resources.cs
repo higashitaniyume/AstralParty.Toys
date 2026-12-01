@@ -69,20 +69,25 @@ public sealed partial class WorkshopService
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        _logger.LogDebug("请求资源市场列表：url={Url}", url);
         try
         {
             using var response = await ApiHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             EnsureSuccess(response, "读取资源市场目录");
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-            return await JsonSerializer.DeserializeAsync<WorkshopResourceListResponse>(stream, Json, timeout.Token)
-                   ?? throw new WorkshopException("资源市场目录返回了空数据。");
+            var list = await JsonSerializer.DeserializeAsync<WorkshopResourceListResponse>(stream, Json, timeout.Token)
+                       ?? throw new WorkshopException("资源市场目录返回了空数据。");
+            _logger.LogDebug("资源市场列表返回：page={Page}, items={Count}, total={Total}", page, list.Items.Count, list.Total);
+            return list;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            _logger.LogWarning("读取资源市场目录超时：{Url}", url);
             throw new WorkshopException("连接市场超时，请检查市场地址或网络。");
         }
         catch (HttpRequestException ex)
         {
+            _logger.LogWarning(ex, "读取资源市场目录网络错误：{Url}", url);
             throw new WorkshopException($"无法连接市场：{ex.Message}");
         }
     }

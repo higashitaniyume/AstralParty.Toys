@@ -12,8 +12,6 @@ namespace AstralParty.Toys;
 
 public partial class HybridWindow
 {
-    private readonly AudioSkinSchemeManager _audioSkins = new();
-
     private void HandleAudioSkinMessage(string type, JsonElement root)
     {
         var game = ResolveAudioGameDirectory();
@@ -126,6 +124,8 @@ public partial class HybridWindow
                         var ext = Path.GetExtension(dialog.FileName).ToLowerInvariant();
                         var fileName = $"{configId}_{Path.GetFileName(dialog.FileName)}";
                         _audioSkins.SaveCustomAudio(game, schemeId, configId, eventName, bytes, fileName, volume);
+                        _skinsLogger.LogInformation("替换音效：scheme={SchemeId}, configId={ConfigId}, event={EventName}, bytes={Bytes}",
+                            schemeId, configId, eventName, bytes.Length);
                         PushAudioSkinItems(game, schemeId);
                         PushAudioSkinProfiles(game);
                         Post(new { type = "toast", message = $"已替换音频: {eventName}" });
@@ -140,6 +140,8 @@ public partial class HybridWindow
                     var configId = rcfgElem.GetInt32();
                     var eventName = root.TryGetProperty("eventName", out var renElem) ? renElem.GetString() ?? "" : "";
                     _audioSkins.RevertAudio(game, schemeId, configId, eventName);
+                    _skinsLogger.LogInformation("恢复原版音效：scheme={SchemeId}, configId={ConfigId}, event={EventName}",
+                        schemeId, configId, eventName);
                     PushAudioSkinItems(game, schemeId);
                     PushAudioSkinProfiles(game);
                     Post(new { type = "toast", message = $"已恢复原版音效: {eventName}" });
@@ -154,6 +156,8 @@ public partial class HybridWindow
                     var eventName = root.TryGetProperty("eventName", out var menElem) ? menElem.GetString() ?? "" : "";
                     var mute = root.TryGetProperty("mute", out var muteElem) && muteElem.GetBoolean();
                     _audioSkins.SetMute(game, schemeId, configId, eventName, mute);
+                    _skinsLogger.LogInformation("设置音效静音：scheme={SchemeId}, configId={ConfigId}, mute={Mute}",
+                        schemeId, configId, mute);
                     PushAudioSkinItems(game, schemeId);
                     PushAudioSkinProfiles(game);
                     Post(new { type = "toast", message = mute ? $"已静音: {eventName}" : $"已取消静音: {eventName}" });
@@ -168,6 +172,8 @@ public partial class HybridWindow
                     var eventName = root.TryGetProperty("eventName", out var venElem) ? venElem.GetString() ?? "" : "";
                     var volume = root.TryGetProperty("volume", out var volElem) ? (float)volElem.GetDouble() : 1.0f;
                     _audioSkins.SetVolume(game, schemeId, configId, eventName, volume);
+                    _skinsLogger.LogInformation("设置音效音量：scheme={SchemeId}, configId={ConfigId}, volume={Volume:0.##}",
+                        schemeId, configId, volume);
                 }
                 break;
 
@@ -184,6 +190,7 @@ public partial class HybridWindow
                     if (dialog.ShowDialog(this) == true)
                     {
                         _audioSkins.ExportZip(game, id, dialog.FileName);
+                        _skinsLogger.LogInformation("导出音效方案：{Id} -> {Path}", id, dialog.FileName);
                         Post(new { type = "toast", message = "音效方案已成功导出" });
                     }
                 }
@@ -199,6 +206,7 @@ public partial class HybridWindow
                     if (dialog.ShowDialog(this) == true)
                     {
                         _audioSkins.ImportZip(game, dialog.FileName);
+                        _skinsLogger.LogInformation("导入音效方案：{Path}", dialog.FileName);
                         PushAudioSkinProfiles(game);
                         var active = _audioSkins.GetActiveSchemeId(game);
                         PushAudioSkinItems(game, active);
@@ -219,11 +227,13 @@ public partial class HybridWindow
                         });
                         var active = _audioSkins.GetActiveSchemeId(game);
                         PushAudioSkinItems(game, active);
+                        _skinsLogger.LogInformation("同步提取游戏原版音频完成：count={Count}", extracted);
                         Post(new { type = "toast", message = $"已同步并就绪 {extracted} 个原版音频！" });
                         Post(new { type = "audioSkinExtractDone" });
                     }
                     catch (Exception ex)
                     {
+                        _skinsLogger.LogError(ex, "提取游戏音频失败：{Message}", ex.Message);
                         Post(new { type = "error", message = "提取游戏音频失败: " + ex.Message });
                         Post(new { type = "audioSkinExtractDone" });
                     }
@@ -251,11 +261,13 @@ public partial class HybridWindow
                                 });
                                 var active = _audioSkins.GetActiveSchemeId(game);
                                 PushAudioSkinItems(game, active);
+                                _skinsLogger.LogInformation("导入原版音频压缩包完成：count={Count}, path={Path}", count, zipPath);
                                 Post(new { type = "toast", message = $"已成功导入 {count} 首原版音频至试听缓存！" });
                                 Post(new { type = "audioSkinExtractDone" });
                             }
                             catch (Exception ex)
                             {
+                                _skinsLogger.LogError(ex, "导入原版音频失败：{Path}", zipPath);
                                 Post(new { type = "error", message = "导入原版音频失败: " + ex.Message });
                                 Post(new { type = "audioSkinExtractDone" });
                             }
@@ -284,11 +296,13 @@ public partial class HybridWindow
                                 {
                                     Post(new { type = "audioSkinExtractProgress", payload = new { message = msg, progress = prog } });
                                 });
+                                _skinsLogger.LogInformation("导出原版音频压缩包完成：count={Count}, path={Path}", count, zipPath);
                                 Post(new { type = "toast", message = $"已成功导出 {count} 首原版音频至 ZIP！" });
                                 Post(new { type = "audioSkinExtractDone" });
                             }
                             catch (Exception ex)
                             {
+                                _skinsLogger.LogError(ex, "导出原版音频失败：{Path}", zipPath);
                                 Post(new { type = "error", message = "导出原版音频失败: " + ex.Message });
                                 Post(new { type = "audioSkinExtractDone" });
                             }

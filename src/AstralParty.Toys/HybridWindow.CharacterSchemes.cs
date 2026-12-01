@@ -91,12 +91,14 @@ public partial class HybridWindow
                     break;
                 default: throw new InvalidOperationException("未知的方案操作");
             }
+            _skinsLogger.LogInformation("多人物方案操作完成：type={Type}, id={Id}", type, id);
             PushCharacterSkins();
             Post(new { type = "characterSchemesSaved", payload = new { success = true } });
             Post(new { type = "toast", message = "多人物方案已保存。完全退出并重启游戏后生效。" });
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "多人物方案操作失败：{Message}", ex.Message);
             Post(new { type = "characterSchemesSaved", payload = new { success = false, error = ex.Message } });
             Post(new { type = "error", message = "方案操作失败：" + ex.Message });
         }

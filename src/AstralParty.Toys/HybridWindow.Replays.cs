@@ -160,8 +160,16 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _replayLogger.LogError(ex, "回放库操作异常：{Message}", ex.Message);
             result = ReplayOperationResult.Fail($"操作失败：{ex.Message}");
         }
+
+        if (result.Ok)
+            _replayLogger.LogInformation("回放库操作完成：applied={Applied}, skipped={Skipped}, failed={Failed}",
+                result.Applied, result.Skipped, result.Failed);
+        else
+            _replayLogger.LogWarning("回放库操作未完全成功：applied={Applied}, failed={Failed}, msg={Msg}",
+                result.Applied, result.Failed, result.Messages.FirstOrDefault() ?? "");
 
         Post(new
         {
@@ -239,6 +247,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _replayLogger.LogError(ex, "下载回放异常：replayId={ReplayId}", replayId);
             result = ReplayOperationResult.Fail($"下载失败：{ex.Message}");
         }
         finally
@@ -246,6 +255,9 @@ public partial class HybridWindow
             _replayDownloadCts = null;
             cancellation.Dispose();
         }
+
+        _replayLogger.LogInformation("回放下载结束：replayId={ReplayId}, ok={Ok}, canceled={Canceled}, bytes={Bytes}",
+            replayId, result.Ok, result.Canceled, receivedBytes);
 
         PostDownloadState(replayId, result.Ok ? "done" : result.Canceled ? "canceled" : "failed",
             receivedBytes, totalBytes, result.Messages);
@@ -422,7 +434,7 @@ public partial class HybridWindow
         Post(new { type = "toast", message = "设置已保存。" });
     }
 
-    /// <summary>切换日志级别（debug / info / warn / error），立即生效并写进配置。</summary>
+    /// <summary>切换日志级别预设（trace / debug / info / warn / error / critical / none），立即生效并写进配置。</summary>
     private void HandleLoggingLevelChange(JsonElement root)
     {
         var requested = root.TryGetProperty("level", out var levelElement) ? levelElement.GetString() : null;
@@ -430,16 +442,85 @@ public partial class HybridWindow
         try
         {
             var store = ToysConfigStore.ForRoot(ToysPaths.Root);
-            var config = store.Update(current => current.Logging.Level = normalized);
+            var config = store.Update(current =>
+            {
+                current.Logging.Level = normalized;
+                current.Logging.EnabledLevels = ToysLog.LevelsAtOrAbove(normalized);
+            });
             ToysLog.Apply(config.Logging, ToysPaths.LogsDirectory);
-            ToysLog.Info("config", $"日志级别切换为 {normalized}");
+            _logger.LogInformation("日志级别预设切换为 {Level}（已启用：[{Enabled}]）",
+                normalized, string.Join(", ", ToysLog.EnabledLevels));
             Post(new { type = "toast", message = $"日志级别：{normalized}" });
             Post(new { type = "librarySettings", payload = BuildLibrarySettingsPayload() });
         }
         catch (Exception ex)
         {
-            ToysLog.Error("config", "切换日志级别失败", ex);
+            _logger.LogError(ex, "切换日志级别失败");
             Post(new { type = "toast", message = "切换日志级别失败：" + ex.Message });
+        }
+    }
+
+    /// <summary>保存多选日志级别、按模块独立覆盖及保留策略，立即热生效。</summary>
+    private void HandleLoggingSettingsSave(JsonElement root)
+    {
+        try
+        {
+            List<string>? enabledLevels = null;
+            if (root.TryGetProperty("enabledLevels", out var levelsEl) && levelsEl.ValueKind == JsonValueKind.Array)
+            {
+                enabledLevels = [];
+                foreach (var item in levelsEl.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                        enabledLevels.Add(item.GetString() ?? "");
+                }
+            }
+
+            Dictionary<string, string>? categoryLevels = null;
+            if (root.TryGetProperty("categoryLevels", out var catEl) && catEl.ValueKind == JsonValueKind.Object)
+            {
+                categoryLevels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var prop in catEl.EnumerateObject())
+                {
+                    if (prop.Value.ValueKind == JsonValueKind.String)
+                        categoryLevels[prop.Name] = prop.Value.GetString() ?? "";
+                }
+            }
+
+            int? retentionDays = root.TryGetProperty("retentionDays", out var retEl) && retEl.TryGetInt32(out var retVal)
+                ? retVal : null;
+            int? maxFileMb = root.TryGetProperty("maxFileMb", out var mbEl) && mbEl.TryGetInt32(out var mbVal)
+                ? mbVal : null;
+
+            var store = ToysConfigStore.ForRoot(ToysPaths.Root);
+            var config = store.Update(current =>
+            {
+                if (enabledLevels is not null)
+                {
+                    current.Logging.EnabledLevels = enabledLevels;
+                    current.Logging.Level = enabledLevels.Count > 0 ? ToysLog.NormalizeLevel(enabledLevels[0]) : "none";
+                }
+                if (categoryLevels is not null)
+                    current.Logging.CategoryLevels = categoryLevels;
+                if (retentionDays.HasValue)
+                    current.Logging.RetentionDays = retentionDays.Value;
+                if (maxFileMb.HasValue)
+                    current.Logging.MaxFileBytes = Math.Clamp(maxFileMb.Value, 1, 256) * 1024L * 1024L;
+            });
+
+            ToysLog.Apply(config.Logging, ToysPaths.LogsDirectory);
+            _logger.LogInformation("已保存日志设置：enabled=[{Levels}], modules={Modules}, retention={Days}d, maxMb={MaxMb}",
+                string.Join(", ", ToysLog.EnabledLevels),
+                ToysLog.CategoryLevels.Count,
+                ToysLog.RetentionDays,
+                Math.Round(ToysLog.MaxFileBytes / 1024d / 1024d));
+            Post(new { type = "librarySettings", payload = BuildLibrarySettingsPayload() });
+            Post(new { type = "toast", message = "日志设置已保存并立即生效。" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "保存日志设置失败");
+            Post(new { type = "toast", message = "保存日志设置失败：" + ex.Message });
         }
     }
 
@@ -450,7 +531,13 @@ public partial class HybridWindow
         defaultLibraryRoot = ToysPaths.DefaultRoot,
         replaysRoot = _libraryService.LibraryRoot,
         logsRoot = ToysPaths.LogsDirectory,
-        loggingLevel = ToysLog.Level.ToString().ToLowerInvariant(),
+        currentLogFile = ToysLog.CurrentLogFilePath ?? "",
+        loggingLevel = ToysLog.EnabledLevels.Count > 0 ? ToysLog.EnabledLevels[0] : "none",
+        loggingEnabledLevels = ToysLog.EnabledLevels,
+        loggingCategoryLevels = ToysLog.CategoryLevels,
+        loggingModules = ToysLog.ConfigurableModules.Select(m => new { key = m.Key, label = m.Label }).ToArray(),
+        loggingRetentionDays = ToysLog.RetentionDays,
+        loggingMaxFileMb = Math.Max(1, (int)Math.Round(ToysLog.MaxFileBytes / (1024d * 1024d))),
         autoMaintain = _libraryService.Settings.AutoMaintain,
         keepInGame = _libraryService.Settings.KeepInGame,
         capacity = ReplayLibraryService.GameSlotCapacity,
@@ -505,10 +592,13 @@ public partial class HybridWindow
                 _analyzer.Reload(_libraryService.Settings.Language);
                 return _analyzer.Analyze(path, progress);
             });
+            _replayLogger.LogInformation("回放解析完成：file={File}, version={Version}, map={Map}, rounds={Rounds}, frames={Frames}",
+                _report.FileName, _report.GameVersion, _report.MapName, _report.RoundCount, _report.FrameCount);
             Post(new { type = "report", payload = BuildClientReport(_report) });
         }
         catch (Exception ex)
         {
+            _replayLogger.LogError(ex, "回放解析失败：{Path}", path);
             Post(new { type = "error", message = ex.Message });
         }
         finally
@@ -624,10 +714,12 @@ public partial class HybridWindow
                 await File.WriteAllTextAsync(dialog.FileName, json, Encoding.UTF8);
             }
 
+            _replayLogger.LogInformation("导出筹码时间线完成：{Path}", dialog.FileName);
             Post(new { type = "toast", message = $"已成功导出筹码记录到 {Path.GetFileName(dialog.FileName)}" });
         }
         catch (Exception ex)
         {
+            _replayLogger.LogError(ex, "导出筹码时间线失败：{Path}", dialog.FileName);
             Post(new { type = "error", message = $"导出失败: {ex.Message}" });
         }
         finally
@@ -816,6 +908,7 @@ public partial class HybridWindow
         {
             var json = await Task.Run(() => JsonSerializer.Serialize(BuildExportReport(_report), new JsonSerializerOptions(JsonOptions) { WriteIndented = true }));
             await File.WriteAllTextAsync(dialog.FileName, json, Encoding.UTF8);
+            _replayLogger.LogInformation("导出回放完整报告：{Path} ({Length} chars)", dialog.FileName, json.Length);
             // 只报文件名：完整路径不换行，会长到把居中的 toast 胶囊撑出窗口
             Post(new { type = "toast", message = $"已导出到 {Path.GetFileName(dialog.FileName)}" });
         }

@@ -28,6 +28,12 @@ public sealed partial class ResourceModManager
     };
 
     private readonly object _gate = new();
+    private readonly ILogger<ResourceModManager> _logger;
+
+    public ResourceModManager(ILogger<ResourceModManager>? logger = null)
+    {
+        _logger = logger ?? ToysLog.CreateLogger<ResourceModManager>();
+    }
 
     public string GetStoreDirectory(string gameDirectory)
     {

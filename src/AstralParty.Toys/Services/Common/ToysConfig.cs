@@ -44,9 +44,7 @@ public sealed class ToysConfig
         App.Theme = string.Equals(App.Theme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
         App.HiddenSidebarPages = AppConfigSection.NormalizeHiddenSidebarPages(App.HiddenSidebarPages);
 
-        Logging.Level = ToysLog.NormalizeLevel(Logging.Level);
-        Logging.RetentionDays = Math.Clamp(Logging.RetentionDays, 1, 365);
-        Logging.MaxFileBytes = Math.Clamp(Logging.MaxFileBytes, 256 * 1024, 256L * 1024 * 1024);
+        Logging.Normalize();
 
         Replay.KeepInGame = Math.Clamp(Replay.KeepInGame, 1, ReplayServiceLimits.GameSlotCapacity);
 
@@ -115,14 +113,34 @@ public sealed class AppConfigSection
 
 public sealed class LoggingConfigSection
 {
-    /// <summary>debug / info / warn / error。</summary>
+    /// <summary>兼容字段：最低有效级别（trace / debug / info / warn / error / critical / none）。</summary>
     public string Level { get; set; } = "info";
+
+    /// <summary>
+    /// 勾选开启记录的日志级别集合（支持任意组合：trace / debug / info / warn / error / critical）。
+    /// 为 null 表示旧版配置，归一化时自动按 <see cref="Level"/> 推导（该级别及以上全部开启）。
+    /// </summary>
+    public List<string>? EnabledLevels { get; set; }
+
+    /// <summary>可选的按功能模块独立级别覆盖（例如 Workshop -> debug、Mobile -> trace）。</summary>
+    public Dictionary<string, string>? CategoryLevels { get; set; }
 
     /// <summary>日志保留天数。</summary>
     public int RetentionDays { get; set; } = ToysLog.DefaultRetentionDays;
 
-    /// <summary>单个日志文件的上限字节数，超了继续写 -1、-2。</summary>
+    /// <summary>单次启动日志文件的上限字节数，超了自动分卷。</summary>
     public long MaxFileBytes { get; set; } = ToysLog.DefaultMaxFileBytes;
+
+    public void Normalize()
+    {
+        var fallback = ToysLog.NormalizeLevel(Level);
+        var normalizedEnabled = ToysLog.NormalizeEnabledLevels(EnabledLevels, fallback);
+        EnabledLevels = normalizedEnabled;
+        Level = normalizedEnabled.Count > 0 ? normalizedEnabled[0] : "none";
+        CategoryLevels = ToysLog.NormalizeCategoryLevels(CategoryLevels);
+        RetentionDays = Math.Clamp(RetentionDays, 1, 365);
+        MaxFileBytes = Math.Clamp(MaxFileBytes, 256 * 1024, 256L * 1024 * 1024);
+    }
 }
 
 public sealed class ReplayConfigSection

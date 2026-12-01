@@ -11,10 +11,12 @@ public sealed class GameLibraryService
 {
     private readonly string? _profileDirectoryOverride;
     private readonly object _gate = new();
+    private readonly ILogger<GameLibraryService> _logger;
 
-    public GameLibraryService(string? profileDirectory = null)
+    public GameLibraryService(string? profileDirectory = null, ILogger<GameLibraryService>? logger = null)
     {
         _profileDirectoryOverride = profileDirectory is { Length: > 0 } ? Path.GetFullPath(profileDirectory) : null;
+        _logger = logger ?? ToysLog.CreateLogger<GameLibraryService>();
     }
 
     /// <summary>数据根目录；没显式指定时跟随 <see cref="ToysPaths.Root"/>。</summary>
@@ -35,8 +37,9 @@ public sealed class GameLibraryService
                 var data = JsonSerializer.Deserialize<GameLibraryData>(File.ReadAllText(StorePath));
                 return Sanitize(data ?? new GameLibraryData());
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogWarning(ex, "读取游戏目录档案失败，使用空档案：{Path}", StorePath);
                 return new GameLibraryData();
             }
         }

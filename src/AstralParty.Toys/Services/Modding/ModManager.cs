@@ -69,13 +69,16 @@ public sealed partial class ModManager
     }
 
     private readonly string? _profileDirectoryOverride;
+    private readonly ILogger<ModManager> _logger;
 
     /// <param name="appDirectory">工具目录；只用于提示信息。</param>
     /// <param name="profileDirectory">配置根目录（游戏目录记忆等），显式指定供测试。</param>
-    public ModManager(string appDirectory, string? profileDirectory = null)
+    /// <param name="logger">日志器（可选；未传时使用全局门面）。</param>
+    public ModManager(string appDirectory, string? profileDirectory = null, ILogger<ModManager>? logger = null)
     {
         _ = appDirectory;
         _profileDirectoryOverride = profileDirectory is { Length: > 0 } ? Path.GetFullPath(profileDirectory) : null;
+        _logger = logger ?? ToysLog.CreateLogger<ModManager>();
     }
 
     /// <summary>

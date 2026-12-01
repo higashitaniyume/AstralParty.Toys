@@ -117,6 +117,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "战损立绘操作失败：{Message}", ex.Message);
             Post(new { type = "error", message = "战损立绘：" + ex.Message });
         }
     }

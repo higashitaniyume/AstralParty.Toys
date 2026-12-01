@@ -25,27 +25,40 @@ public sealed partial class WorkshopService
             var fileName = Sanitize(modId) + "-" + token + ".webp";
             var path = Path.Combine(CoverRoot, fileName);
             if (File.Exists(path) && new FileInfo(path).Length > 0)
+            {
+                _logger.LogTrace("命中封面缓存：{ModId} -> {File}", modId, fileName);
                 return CoverOrigin + fileName;
+            }
 
             var absolute = ResolveUrl(baseUrl, coverUrl);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
             using var response = await ApiHttp.GetAsync(absolute, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            if (!response.IsSuccessStatusCode) return null;
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogDebug("缓存封面失败：mod={ModId}, status={StatusCode}", modId, (int)response.StatusCode);
+                return null;
+            }
 
             if (response.Content.Headers.ContentLength is > MaxCoverBytes) return null;
             var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
             if (bytes.Length == 0 || bytes.Length > MaxCoverBytes) return null;
             // 只缓存真正的 WebP：反向代理的错误页也可能带 200。
-            if (!IsWebp(bytes)) return null;
+            if (!IsWebp(bytes))
+            {
+                _logger.LogDebug("缓存封面跳过：mod={ModId} 返回非 WebP 内容", modId);
+                return null;
+            }
 
             File.WriteAllBytes(path, bytes);
+            _logger.LogTrace("已写入封面缓存：{ModId} ({Bytes} B)", modId, bytes.Length);
             return CoverOrigin + fileName;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // 封面只是装饰：下载失败就让页面显示占位符，不打断列表。
+            _logger.LogDebug("缓存封面异常（已忽略）：mod={ModId}, err={Message}", modId, ex.Message);
             return null;
         }
     }
@@ -71,7 +84,7 @@ public sealed partial class WorkshopService
     /// <summary>
     /// 支持指定包体积上限、并发线程数与期望 SHA-256 的下载入口（支持 HTTP Range 多线程与断点续传）。
     /// </summary>
-    public Task<(string Sha256, long SizeBytes)> DownloadPackageAsync(
+    public async Task<(string Sha256, long SizeBytes)> DownloadPackageAsync(
         string url,
         string targetPath,
         IProgress<WorkshopDownloadProgress>? progress,
@@ -80,16 +93,36 @@ public sealed partial class WorkshopService
         int maxThreads = WorkshopDownloadEngine.DefaultThreads,
         string? expectedSha256 = null,
         string? resumeCacheDirectory = null)
-        => WorkshopDownloadEngine.DownloadAsync(
-            DownloadHttp,
-            url,
-            targetPath,
-            string.IsNullOrWhiteSpace(resumeCacheDirectory) ? Path.Combine(CoverRoot, "downloads") : resumeCacheDirectory,
-            progress,
-            cancellationToken,
-            maxPackageBytes,
-            maxThreads,
-            expectedSha256);
+    {
+        _logger.LogInformation("开始下载市场包：url={Url}, threads={Threads}, maxBytes={MaxBytes}",
+            url, maxThreads, maxPackageBytes);
+        try
+        {
+            var result = await WorkshopDownloadEngine.DownloadAsync(
+                DownloadHttp,
+                url,
+                targetPath,
+                string.IsNullOrWhiteSpace(resumeCacheDirectory) ? Path.Combine(CoverRoot, "downloads") : resumeCacheDirectory,
+                progress,
+                cancellationToken,
+                maxPackageBytes,
+                maxThreads,
+                expectedSha256,
+                _logger);
+            _logger.LogInformation("市场包下载完成：size={Bytes} B, sha256={Sha}", result.SizeBytes, result.Sha256);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("市场包下载已取消：{Url}", url);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "市场包下载失败：{Url}", url);
+            throw;
+        }
+    }
 
     // ============================== 辅助 ==============================
 

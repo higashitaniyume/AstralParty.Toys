@@ -42,7 +42,8 @@ public sealed partial class ModManager
         if (package is not { Length: > 0 })
             throw new InvalidOperationException(
                 $"程序集缺少内置的 CesiumLoader 发布包（{EmbeddedPackageFileName}），无法安装。");
-        ToysLog.Info("modloader", $"安装内置 CesiumLoader 发布包（{FormatBytes(package.Length)}，内置 {BuiltInModIds.Count} 个模组）");
+        _logger.LogInformation("安装内置 CesiumLoader 发布包到 {GameDir}（{Size}，内置 {BuiltInCount} 个模组，overwrite={Overwrite}, allowDowngrade={AllowDowngrade}）",
+            gameDirectory, FormatBytes(package.Length), BuiltInModIds.Count, overwriteDll, allowDowngrade);
         return InstallPackage(gameDirectory, package, overwriteDll, allowDowngrade, progress);
     }
 
@@ -52,6 +53,7 @@ public sealed partial class ModManager
         if (string.IsNullOrWhiteSpace(gameDirectory) || !Directory.Exists(gameDirectory))
             throw new DirectoryNotFoundException($"游戏目录不存在：{gameDirectory ?? "(未选择)"}");
 
+        _logger.LogInformation("开始卸载加载器：gameDir={GameDir}, force={Force}", gameDirectory, force);
         var dllPath = Path.Combine(gameDirectory, LoaderDllName);
         var loaderRoot = Path.Combine(gameDirectory, LoaderFolderName);
         var dllExists = File.Exists(dllPath);
@@ -124,6 +126,8 @@ public sealed partial class ModManager
         }
 
         retained.Complete(disabled: false, removed: true);
+        _logger.LogInformation("卸载加载器完成：gameDir={GameDir}, removedDll={RemovedDll}, removedConfig={RemovedConfig}",
+            gameDirectory, result.RemovedDll, result.RemovedConfig);
         result.Message = SpeedhackManager.IsGameRunning()
             ? "加载器已卸载；当前正在运行的游戏进程仍加载着加载器，重启游戏后恢复正常。"
             : "加载器已卸载（游戏恢复正常）。";

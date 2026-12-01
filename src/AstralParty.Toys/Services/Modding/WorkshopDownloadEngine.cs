@@ -45,7 +45,8 @@ internal static class WorkshopDownloadEngine
         CancellationToken cancellationToken,
         long maxPackageBytes,
         int maxThreads,
-        string? expectedSha256)
+        string? expectedSha256,
+        ILogger? logger = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -66,6 +67,8 @@ internal static class WorkshopDownloadEngine
         var existing = TryLoadValidResumeState(partPath, metaPath, url, normalizedExpectedSha, maxPackageBytes);
         if (existing is not null)
         {
+            logger?.LogDebug("命中断点续传状态：key={Key}, total={Total} B, segments={Segments}",
+                cacheKey, existing.TotalBytes, existing.Segments.Count);
             ImportLimits.EnsureFreeSpace(targetPath, existing.TotalBytes);
             try
             {
@@ -75,6 +78,7 @@ internal static class WorkshopDownloadEngine
             }
             catch (RangeResetException)
             {
+                logger?.LogWarning("断点 Range 已失效，重置并重新下载：{Url}", url);
                 // 服务端资源变化或不再接受断点 Range，清理旧断点后从头下。
                 TryDeleteFile(metaPath);
                 TryDeleteFile(partPath);

@@ -50,12 +50,15 @@ public sealed partial class ReplayLibraryService
     private string? _supportedGameVersion;
     private bool _supportedGameVersionProbed;
     private HttpClient? _httpClient;
+    private readonly ILogger<ReplayLibraryService> _logger;
 
-    public ReplayLibraryService(string appDirectory, string? gameReplayDirectory = null, string? profileDirectory = null)
+    public ReplayLibraryService(string appDirectory, string? gameReplayDirectory = null,
+        string? profileDirectory = null, ILogger<ReplayLibraryService>? logger = null)
     {
         _appDirectory = appDirectory;
         _dataRootOverride = profileDirectory is { Length: > 0 } ? Path.GetFullPath(profileDirectory) : null;
         _gameDirectoryOverride = gameReplayDirectory;
+        _logger = logger ?? ToysLog.CreateLogger<ReplayLibraryService>();
         Settings = LoadSettings();
     }
 

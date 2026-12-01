@@ -3,6 +3,13 @@ public sealed record CharacterExportProgress(int Percent,string Message);
 public sealed record CharacterExportTask(string TaskId,string Game,string PackageId,string Name,string Status,int Percent,string Message);
 public sealed class CharacterExportQueue
 {
+    private readonly ILogger<CharacterExportQueue> _logger;
+
+    public CharacterExportQueue(ILogger<CharacterExportQueue>? logger = null)
+    {
+        _logger = logger ?? ToysLog.CreateLogger<CharacterExportQueue>();
+    }
+
     sealed class Entry
     {
         public required CharacterExportTask State;
@@ -23,7 +30,9 @@ public sealed class CharacterExportQueue
             if(entries.Any(x=>x.State.Game==game&&x.State.PackageId==packageId&&x.State.Status is "queued" or "running" or "canceling"))throw new InvalidOperationException("该方案已经在导出队列中");
             entries.Add(new(){State=new(id,game,packageId,name,"queued",0,"等待处理"),Work=work});start=!pumping;pumping=true;
         }
-        Notify();if(start)_=Task.Run(Pump);return id;
+        Notify();if(start)_=Task.Run(Pump);
+        _logger.LogInformation("加入皮肤导出队列：taskId={TaskId}, packageId={PackageId}, name={Name}", id, packageId, name);
+        return id;
     }
     public void Cancel(string id)
     {
@@ -52,9 +61,18 @@ public sealed class CharacterExportQueue
                     lock(gate){if(entry.State.Status!="running")return;entry.State=entry.State with{Percent=Math.Clamp(p.Percent,0,99),Message=p.Message};}Notify();
                 },entry.Cancellation.Token);
                 lock(gate)entry.State=entry.State with{Status="done",Percent=100,Message=message};
+                _logger.LogInformation("皮肤导出任务完成：taskId={TaskId}, packageId={PackageId}, message={Message}", entry.State.TaskId, entry.State.PackageId, message);
             }
-            catch(OperationCanceledException){lock(gate)entry.State=entry.State with{Status="canceled",Message="已终止任务，临时文件已清理"};}
-            catch(Exception ex){lock(gate)entry.State=entry.State with{Status="failed",Message=ex.Message};}
+            catch(OperationCanceledException)
+            {
+                lock(gate)entry.State=entry.State with{Status="canceled",Message="已终止任务，临时文件已清理"};
+                _logger.LogInformation("皮肤导出任务已取消：taskId={TaskId}, packageId={PackageId}", entry.State.TaskId, entry.State.PackageId);
+            }
+            catch(Exception ex)
+            {
+                lock(gate)entry.State=entry.State with{Status="failed",Message=ex.Message};
+                _logger.LogError(ex, "皮肤导出任务失败：taskId={TaskId}, packageId={PackageId}", entry.State.TaskId, entry.State.PackageId);
+            }
             finally{entry.Cancellation.Dispose();}
             Notify();
         }

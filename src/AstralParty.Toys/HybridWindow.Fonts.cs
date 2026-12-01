@@ -143,6 +143,8 @@ public partial class HybridWindow
 
             _modManager.SetFontModConfig(gameDirectory, family, applyToAll);
             op.Commit();
+            _skinsLogger.LogInformation("修改游戏字体设置：family={Family}, applyToAll={ApplyToAll}",
+                string.IsNullOrEmpty(family) ? "(默认)" : family, applyToAll);
 
             var running = _modManager.GetStatus().GameRunning;
             Post(new
@@ -162,6 +164,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "设置游戏字体失败：{Message}", ex.Message);
             Post(new { type = "fontModApplied", payload = new { ok = false, message = ex.Message } });
         }
     }

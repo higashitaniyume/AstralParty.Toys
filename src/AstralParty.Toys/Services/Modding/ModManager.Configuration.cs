@@ -101,8 +101,9 @@ public sealed partial class ModManager
             if (root.TryGetProperty("updateCheckMirror", out var ucm) && ucm.ValueKind == JsonValueKind.String) defaults.UpdateCheckMirror = ucm.GetString()!;
             if (root.TryGetProperty("updateCheckTimeoutSec", out var uct) && uct.ValueKind == JsonValueKind.Number) defaults.UpdateCheckTimeoutSec = uct.GetInt32();
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogWarning(ex, "读取加载器配置失败，使用默认值：{Path}", path);
             // 损坏配置按默认值返回(加载器同样容错)
         }
         return defaults;
@@ -182,6 +183,8 @@ public sealed partial class ModManager
             ["updateCheckTimeoutSec"] = config.UpdateCheckTimeoutSec
         }, new JsonSerializerOptions { WriteIndented = true });
         WriteAllBytesProtected(LoaderConfigPath(gameDirectory), System.Text.Encoding.UTF8.GetBytes(json));
+        _logger.LogInformation("保存加载器配置：gameDir={GameDir}, enabled={Enabled}, logLevel={LogLevel}, speed={Speed:0.##}, steamBypass={SteamBypass}",
+            gameDirectory, config.Enabled, config.LogLevel, config.SpeedhackBaseSpeed, config.SteamBypassEnabled);
     }
 
     /// <summary>日志级别规范化：与加载器 <c>normalize_log_level</c> 同口径（忽略大小写，

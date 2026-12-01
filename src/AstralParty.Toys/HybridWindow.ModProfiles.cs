@@ -215,7 +215,7 @@ public partial class HybridWindow
             return;
         }
         _modProfileRunning = true;
-        _ = ApplyModProfileAsync(name);
+        ObserveTask(ApplyModProfileAsync(name), _modLogger, "套用模组方案", notifyUser: true);
     }
 
     private async Task ApplyModProfileAsync(string name)
@@ -254,8 +254,8 @@ public partial class HybridWindow
         finally
         {
             _modProfileRunning = false;
-            _ = PushModStatusAsync();      // 会顺带回推 modProfiles
-            _ = PostSteamBypassSyncAsync();
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");      // 会顺带回推 modProfiles
+            ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");
         }
     }
 
@@ -314,7 +314,7 @@ public partial class HybridWindow
         }
 
         _modProfileRunning = true;
-        _ = RollbackModHistoryAsync(id, force);
+        ObserveTask(RollbackModHistoryAsync(id, force), _modLogger, "回滚操作历史", notifyUser: true);
     }
 
     private async Task RollbackModHistoryAsync(string id, bool force)

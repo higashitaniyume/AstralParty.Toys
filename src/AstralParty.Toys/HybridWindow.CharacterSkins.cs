@@ -9,7 +9,6 @@ namespace AstralParty.Toys;
 
 public partial class HybridWindow
 {
-    private readonly CharacterSkinManager _characterSkins = new();
     private sealed record CharacterCrop(string Token, string Game, string Id, string Slot, System.Windows.Media.Imaging.BitmapSource Image, CharacterImageTarget Target, string? Action = null, int FrameIndex = -1, string? ExpectedPath = null);
     private CharacterCrop? _characterCrop;
     private void SaveCharacterCrop(JsonElement root)
@@ -25,9 +24,15 @@ public partial class HybridWindow
             var rendered = SkinCropImage.RenderRegion(pending.Image, rect, pending.Target.Width, pending.Target.Height, contain);
             if (pending.Action != null) _characterSkins.SaveFrame(pending.Game, pending.Id, pending.Action, pending.FrameIndex, rendered, pending.ExpectedPath!);
             else _characterSkins.SaveImage(pending.Game, pending.Id, pending.Slot, rendered);
+            _skinsLogger.LogInformation("保存人物皮肤裁剪图片：id={Id}, slot={Slot}, action={Action}",
+                pending.Id, pending.Slot, pending.Action ?? "(静态)");
             _characterCrop = null; Post(new { type = "characterCropSaved", payload = new { token, success = true } }); PushCharacterSkins();
         }
-        catch (Exception ex) { Post(new { type = "characterCropSaved", payload = new { token, success = false, error = ex.Message } }); }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "保存人物皮肤裁剪失败：{Message}", ex.Message);
+            Post(new { type = "characterCropSaved", payload = new { token, success = false, error = ex.Message } });
+        }
     }
     private void PushCharacterSkins()
     {
@@ -88,7 +93,6 @@ public partial class HybridWindow
             }
         });
     }
-    private readonly CharacterExportQueue _characterExports = new();
     private bool _characterExportsSubscribed;
     private readonly HashSet<string> _completedCharacterExports = [];
     private void EnsureCharacterExports()
@@ -220,10 +224,15 @@ public partial class HybridWindow
                     }
                     break;
             }
+            _skinsLogger.LogInformation("人物皮肤操作完成：type={Type}, id={Id}", type, id);
             PushCharacterSkins();
             if (type != "characterSkinsGet") Post(new { type = "toast", message = "角色皮肤已保存。游戏内修改在完全退出并重启后生效。" });
         }
-        catch (Exception ex) { Post(new { type = "error", message = "角色皮肤操作失败：" + ex.Message }); }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "人物皮肤操作失败：{Message}", ex.Message);
+            Post(new { type = "error", message = "角色皮肤操作失败：" + ex.Message });
+        }
     }
     private CoreWebView2WebResourceResponse CreateCharacterSkinResponse(Uri uri)
     {

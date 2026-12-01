@@ -108,10 +108,15 @@ public partial class HybridWindow
                     try
                     {
                         AccountCredentials.Delete(deletion.Directory, deletion.Uid);
+                        _accountLogger.LogInformation("已删除本地账号凭据：uid={Uid}", deletion.Uid);
                         Post(new { type = "myAccountDeleteResult", payload = new { deletion.Uid, success = true } });
                         SendMyAccountAvailability();
                     }
-                    catch { Post(new { type = "myAccountDeleteResult", payload = new { deletion.Uid, success = false } }); }
+                    catch
+                    {
+                        _accountLogger.LogWarning("删除本地账号凭据失败：uid={Uid}", deletion.Uid);
+                        Post(new { type = "myAccountDeleteResult", payload = new { deletion.Uid, success = false } });
+                    }
                     break;
                 case "myAccountConnect":
                     if (_myAccountPageVisible && MyAccountConsent.Granted)
@@ -183,8 +188,9 @@ public partial class HybridWindow
         int generation = _myAccountGeneration;
         int requestId = _myAccountRequestId;
         AccountSession? session = null;
+        _accountLogger.LogInformation("开始连接账号会话：uid={Uid}", uid);
         Post(new { type = "myAccountState", payload = new { requestId, status = "connecting", stale = true } });
-        _ = MonitorMyAccountAsync(generation, directory, lifetime.Token);
+        ObserveTask(MonitorMyAccountAsync(generation, directory, lifetime.Token), _accountLogger, "监控账号运行状态");
         try
         {
             // Read only after consent and explicit account selection, never accept a file path from WebView.
@@ -196,6 +202,7 @@ public partial class HybridWindow
             if (MyAccountGameRunning(directory)) { StopMyAccount("game_running"); return; }
             var display = await Task.Run(() => BuildMyAccountPlayer(player, requestId), lifetime.Token);
             if (generation != _myAccountGeneration || lifetime.IsCancellationRequested) return;
+            _accountLogger.LogInformation("账号会话已连接：uid={Uid}", uid);
             Post(new { type = "myAccountPlayer", payload = display });
             Post(new { type = "myAccountState", payload = new { requestId, status = "connected", stale = true } });
             await RefreshMyAccountFriendsAsync(session, generation, lifetime.Token);

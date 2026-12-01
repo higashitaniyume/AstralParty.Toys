@@ -50,6 +50,7 @@ public partial class HybridWindow
             try
             {
                 AppConfigStore.Update(config => config.App.HiddenSidebarPages = normalized);
+                _logger.LogInformation("更新隐藏侧边栏页面配置：[{Pages}]", string.Join(", ", normalized));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -59,6 +60,7 @@ public partial class HybridWindow
         if (type != "uiThemeChanged") return false;
         bool light = root.TryGetProperty("light", out var value) && value.ValueKind == JsonValueKind.True;
         ApplyWindowBackground(light);
+        _logger.LogInformation("切换界面深浅色主题：{Theme}", light ? "light" : "dark");
         try
         {
             AppConfigStore.Update(config => config.App.Theme = light ? "light" : "dark");

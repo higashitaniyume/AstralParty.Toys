@@ -67,12 +67,14 @@ public partial class HybridWindow
                 preserveAccountFields: true, modFileNames: [ModManager.SpeedModeModFileName, ModManager.NativeSpeedModFileName]);
             _modManager.SaveGameSpeed(status, speed);
             operation.Commit();
+            _modLogger.LogInformation("保存游戏变速：gameDir={GameDir}, speed={Speed:0.##}x", status.GameDirectory, speed);
             Post(new { type = "toast", message = speed > 1.0
                 ? $"已启用变速：{speed:0.##}x（重启游戏生效）"
                 : "已禁用变速（恢复 1.0 正常速度，重启游戏生效）" });
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "设置游戏变速失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"设置变速失败：{ex.Message}" });
         }
         finally

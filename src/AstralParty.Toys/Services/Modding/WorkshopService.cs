@@ -64,6 +64,12 @@ public sealed partial class WorkshopService
 
     private HttpClient? _apiClient;
     private HttpClient? _downloadClient;
+    private readonly ILogger<WorkshopService> _logger;
+
+    public WorkshopService(ILogger<WorkshopService>? logger = null)
+    {
+        _logger = logger ?? ToysLog.CreateLogger<WorkshopService>();
+    }
 
     private HttpClient ApiHttp => _apiClient ??= CreateApiClient(ApiHandlerOverride);
 
@@ -105,20 +111,25 @@ public sealed partial class WorkshopService
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        _logger.LogDebug("请求市场模组列表：url={Url}", url);
         try
         {
             using var response = await ApiHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             EnsureSuccess(response, "读取模组目录");
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-            return await JsonSerializer.DeserializeAsync<WorkshopListResponse>(stream, Json, timeout.Token)
-                   ?? throw new WorkshopException("模组目录返回了空数据。");
+            var list = await JsonSerializer.DeserializeAsync<WorkshopListResponse>(stream, Json, timeout.Token)
+                       ?? throw new WorkshopException("模组目录返回了空数据。");
+            _logger.LogDebug("市场模组列表返回：page={Page}, items={Count}, total={Total}", page, list.Items.Count, list.Total);
+            return list;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            _logger.LogWarning("读取市场模组列表超时：{Url}", url);
             throw new WorkshopException("连接市场超时，请检查市场地址或网络。");
         }
         catch (HttpRequestException ex)
         {
+            _logger.LogWarning(ex, "读取市场模组列表网络错误：{Url}", url);
             throw new WorkshopException($"无法连接市场：{ex.Message}");
         }
     }
@@ -159,20 +170,25 @@ public sealed partial class WorkshopService
         var url = $"{NormalizeBaseUrl(baseUrl)}/api/mods/{Uri.EscapeDataString(id)}?lang={Uri.EscapeDataString(language)}";
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        _logger.LogDebug("请求市场模组详情：id={ModId}, url={Url}", id, url);
         try
         {
             using var response = await ApiHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             EnsureSuccess(response, "读取模组详情");
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-            return await JsonSerializer.DeserializeAsync<WorkshopModDetail>(stream, Json, timeout.Token)
-                   ?? throw new WorkshopException("模组详情返回了空数据。");
+            var detail = await JsonSerializer.DeserializeAsync<WorkshopModDetail>(stream, Json, timeout.Token)
+                         ?? throw new WorkshopException("模组详情返回了空数据。");
+            _logger.LogDebug("读取模组详情完成：id={ModId}, latestVersion={Version}", id, detail.LatestVersion);
+            return detail;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            _logger.LogWarning("读取模组详情超时：id={ModId}", id);
             throw new WorkshopException("连接市场超时，请检查市场地址或网络。");
         }
         catch (HttpRequestException ex)
         {
+            _logger.LogWarning(ex, "读取模组详情网络错误：id={ModId}", id);
             throw new WorkshopException($"无法连接市场：{ex.Message}");
         }
     }

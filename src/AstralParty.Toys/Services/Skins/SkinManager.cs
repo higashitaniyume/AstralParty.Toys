@@ -29,9 +29,11 @@ public sealed partial class SkinManager
     ];
 
     private readonly ConfigCatalog? _catalog;
+    private readonly ILogger<SkinManager> _logger;
 
-    public SkinManager(string appDirectory = "")
+    public SkinManager(string appDirectory = "", ILogger<SkinManager>? logger = null)
     {
+        _logger = logger ?? ToysLog.CreateLogger<SkinManager>();
         if (!string.IsNullOrEmpty(appDirectory))
         {
             try
@@ -44,16 +46,18 @@ public sealed partial class SkinManager
                     _catalog = new ConfigCatalog(protocol, dataDir);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogDebug(ex, "初始化卡牌配表目录失败（跳过目录增强）");
                 // Catalog optional
             }
         }
     }
 
-    public SkinManager(ConfigCatalog catalog)
+    public SkinManager(ConfigCatalog catalog, ILogger<SkinManager>? logger = null)
     {
         _catalog = catalog;
+        _logger = logger ?? ToysLog.CreateLogger<SkinManager>();
     }
 
     public string GetSkinsDirectory(string gameDirectory) =>
@@ -89,6 +93,7 @@ public sealed partial class SkinManager
         // 写到模组目录那份（CardSkinMod 读的就是它）
         ModConfigLocator.WriteText(gameDirectory, "CardSkinMod",
             JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
+        _logger.LogInformation("切换卡面皮肤方案：gameDir={GameDir}, activeSkin={Skin}", gameDirectory, skinName);
     }
     /// <summary>获取指定游戏目录下的所有可用皮肤方案。</summary>
     public List<SkinProfile> GetProfiles(string gameDirectory)
@@ -333,6 +338,7 @@ public sealed partial class SkinManager
         var category = CategorizeCard(baseName);
         var cardName = ResolveCardName(cardId, category, baseName);
         var size = new FileInfo(targetFilePath).Length;
+        _logger.LogInformation("替换卡面贴图：skin={Skin}, card={FileName}, size={Size} B", skinName, fileName, size);
         var previewUrl = GetPreviewUrl(skinName, fileName, targetFilePath);
         var fallbackUrl = GetPreviewUrl("default", fileName, Path.Combine(skinsDir, "default", fileName));
 

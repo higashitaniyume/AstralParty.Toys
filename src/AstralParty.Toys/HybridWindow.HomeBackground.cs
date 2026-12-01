@@ -112,10 +112,12 @@ public partial class HybridWindow
             try
             {
                 var message = work();
+                _skinsLogger.LogInformation("主页背景操作完成：{Message}", message);
                 Post(new { type = "toast", message });
             }
             catch (Exception ex)
             {
+                _skinsLogger.LogError(ex, "主页背景操作失败：{Message}", ex.Message);
                 Post(new { type = "error", message = "主页背景：" + ex.Message });
             }
             finally

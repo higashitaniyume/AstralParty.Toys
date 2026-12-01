@@ -50,10 +50,13 @@ public sealed partial class ResourceModManager
 
             var log = new List<string>();
             ResourceModLoader.EngineControl.Begin(cancellationToken);
+            _logger.LogInformation("开始应用资源模组：gameDir={GameDir}, catalogVersion={Version}",
+                layout.GameDirectory, layout.CatalogVersion);
             try
             {
                 RmlEngine.Apply(layout.GameDirectory, packagesDir, line =>
                 {
+                    LogEngineLine(line);
                     lock (log)
                     {
                         log.Add(line);
@@ -64,6 +67,7 @@ public sealed partial class ResourceModManager
             }
             catch (OperationCanceledException)
             {
+                _logger.LogInformation("已取消应用资源模组，开始还原 catalog：{GameDir}", layout.GameDirectory);
                 RestoreFiles(layout, backupJson, backupBundle);
                 TryDeleteDirectory(Path.Combine(layout.GameDirectory, "_generated"));
                 ReportProgress(progress, "cancelled", 100, "已取消并还原", "", canPause: false, canCancel: false);
@@ -71,6 +75,7 @@ public sealed partial class ResourceModManager
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "应用资源模组失败，已还原 catalog：{GameDir}", layout.GameDirectory);
                 RestoreFiles(layout, backupJson, backupBundle);
                 TryDeleteDirectory(Path.Combine(layout.GameDirectory, "_generated"));
                 var tail = TailLog(log);
@@ -454,6 +459,16 @@ public sealed partial class ResourceModManager
             : line.Contains("Mod扫描", StringComparison.Ordinal) ? "扫描模组"
             : "应用资源";
         ReportProgress(progress, "apply", percent, task, line);
+    }
+
+    private void LogEngineLine(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return;
+        if (line.StartsWith("[E]", StringComparison.Ordinal)) _logger.LogError("RML: {Line}", line);
+        else if (line.StartsWith("[W]", StringComparison.Ordinal)) _logger.LogWarning("RML: {Line}", line);
+        else if (line.StartsWith("[D]", StringComparison.Ordinal)) _logger.LogDebug("RML: {Line}", line);
+        else if (line.StartsWith("[", StringComparison.Ordinal) && line.Contains('/', StringComparison.Ordinal)) _logger.LogTrace("RML: {Line}", line);
+        else _logger.LogInformation("RML: {Line}", line);
     }
 
     private static string TailLog(List<string> log)

@@ -50,19 +50,23 @@ public sealed partial class SpeedhackManager
     private readonly string? _profileDirectoryOverride;
     private readonly string? _localDataRootOverride;
     private readonly string? _documentsDirectoryOverride;
+    private readonly ILogger<SpeedhackManager> _logger;
 
     /// <param name="appDirectory">工具目录；只用于提示信息，配置不跟 exe 走。</param>
     /// <param name="profileDirectory">显式指定数据根目录（测试用）。</param>
     /// <param name="localDataRoot">引导指针所在的本地目录（测试用）。</param>
     /// <param name="documentsDirectory">「文档」数据目录覆盖（测试用）。</param>
+    /// <param name="logger">日志器（可选）。</param>
     public SpeedhackManager(string appDirectory, string? profileDirectory = null,
-        string? localDataRoot = null, string? documentsDirectory = null)
+        string? localDataRoot = null, string? documentsDirectory = null,
+        ILogger<SpeedhackManager>? logger = null)
     {
         _ = appDirectory;
         _documentsDirectory = documentsDirectory ?? ToysPaths.DefaultRoot;
         _profileDirectoryOverride = profileDirectory is { Length: > 0 } ? Path.GetFullPath(profileDirectory) : null;
         _localDataRootOverride = localDataRoot;
         _documentsDirectoryOverride = documentsDirectory;
+        _logger = logger ?? ToysLog.CreateLogger<SpeedhackManager>();
     }
 
     /// <summary>
@@ -277,9 +281,11 @@ public sealed partial class SpeedhackManager
         {
             WriteAllBytesProtected(targetDll, EmbeddedDll!);
             WriteAllBytesProtected(Path.Combine(gameDirectory, ConfigName), EnsureProfileConfigBytes());
+            _logger.LogInformation("已安装独立变速器到 {GameDir}（overwrite={Overwrite}）", gameDirectory, overwriteDll);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _logger.LogError(ex, "安装独立变速器失败：{GameDir}", gameDirectory);
             throw new IOException(
                 $"写入游戏目录失败：{ex.Message}。" +
                 (IsGameRunning() ? "游戏正在运行时 version.dll 会被占用，无法覆盖——请完全退出游戏后再安装。" : ""), ex);

@@ -1357,7 +1357,7 @@ public partial class HybridWindow
         StopRoomStream();
         var cts = new CancellationTokenSource();
         _hubStreamCts = cts;
-        _ = RunRoomStreamLoopAsync(roomId, afterCursor, cts.Token);
+        ObserveTask(RunRoomStreamLoopAsync(roomId, afterCursor, cts.Token), _hubLogger, "监听大厅房间事件流");
     }
 
     private void StopRoomStream()
@@ -1483,7 +1483,7 @@ public partial class HybridWindow
     private void OnHubBridgeEvent(BridgeEventEnvelope env)
     {
         Post(new { type = "hubBridgeEvent", payload = env });
-        _ = HandleBridgeEventAsync(env);
+        ObserveTask(HandleBridgeEventAsync(env), _hubLogger, "处理大厅桥接事件");
     }
 
     private async Task HandleBridgeEventAsync(BridgeEventEnvelope env)
@@ -1495,6 +1495,7 @@ public partial class HybridWindow
         {
             case "login_ready":
             {
+                _hubLogger.LogInformation("大厅桥接事件：login_ready");
                 if (!string.IsNullOrEmpty(roomId) && api.HasToken && env.Data.ValueKind == JsonValueKind.Object)
                 {
                     var uid = env.Data.TryGetProperty("uid", out var uidEl) && uidEl.TryGetInt64(out var u) ? u : 0;
@@ -1553,7 +1554,7 @@ public partial class HybridWindow
                         }
                         catch (Exception ex)
                         {
-                            ToysLog.Warn("hub", $"同步房主游戏房间号失败：{ex.Message}");
+                            _hubLogger.LogWarning(ex, "同步房主游戏房间号失败：{Message}", ex.Message);
                         }
                     }
                 }
@@ -1563,6 +1564,7 @@ public partial class HybridWindow
             case "room_entered":
             case "room_joined":
             {
+                _hubLogger.LogInformation("大厅桥接事件：{EventType}", env.Type);
                 var sourceSession = _hubBridge?.GetSessionById(env.SessionId);
                 if (!string.IsNullOrEmpty(roomId) && api.HasToken && (sourceSession is null || IsMatchingActiveSession(sourceSession)))
                 {
@@ -1574,6 +1576,7 @@ public partial class HybridWindow
 
             case "room_left":
             {
+                _hubLogger.LogInformation("大厅桥接事件：room_left");
                 var sourceSession = _hubBridge?.GetSessionById(env.SessionId);
                 if (!string.IsNullOrEmpty(roomId) && api.HasToken && (sourceSession is null || IsMatchingActiveSession(sourceSession)))
                 {
@@ -1588,6 +1591,7 @@ public partial class HybridWindow
                 var reason = env.Data.ValueKind == JsonValueKind.Object
                     ? (ReadJsonStringOrNull(env.Data, "message") ?? ReadJsonStringOrNull(env.Data, "reason") ?? "自动创建游戏房间失败")
                     : "自动创建游戏房间失败";
+                _hubLogger.LogWarning("自动创建游戏房间失败：{Reason}", reason);
                 Post(new { type = "toast", message = reason });
                 break;
             }
@@ -1597,6 +1601,7 @@ public partial class HybridWindow
                 var reason = env.Data.ValueKind == JsonValueKind.Object
                     ? (ReadJsonStringOrNull(env.Data, "message") ?? ReadJsonStringOrNull(env.Data, "reason") ?? "自动进房失败")
                     : "自动进房失败";
+                _hubLogger.LogWarning("自动进房失败：{Reason}", reason);
                 Post(new { type = "toast", message = reason });
                 if (!string.IsNullOrEmpty(roomId) && api.HasToken)
                 {
@@ -1610,6 +1615,7 @@ public partial class HybridWindow
             {
                 var summary = HubSettlementService.ParseGameFinishedEvent(env);
                 if (summary is null) break;
+                _hubLogger.LogInformation("大厅收到对局结算事件：roomId={RoomId}", roomId ?? "(无)");
 
                 var assets = EnsureHubAssets();
                 var stage1 = EnsureHubSettlement().BuildStage1Payload(

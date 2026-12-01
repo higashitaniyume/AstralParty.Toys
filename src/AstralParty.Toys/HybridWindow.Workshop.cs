@@ -10,8 +10,6 @@ namespace AstralParty.Toys;
 /// </summary>
 public partial class HybridWindow
 {
-    private readonly WorkshopService _workshopService = new();
-
     /// <summary>下载中的取消源；同一时刻只允许一个市场安装。</summary>
     private CancellationTokenSource? _workshopDownloadCts;
 
@@ -45,12 +43,17 @@ public partial class HybridWindow
     /// <summary>「同意」持久化；「本次不用」什么都不写，下次进入会再问。</summary>
     private void HandleWorkshopConsent(bool accept)
     {
-        if (!accept) return;
+        if (!accept)
+        {
+            _workshopLogger.LogInformation("用户本次拒绝了市场免责条款");
+            return;
+        }
 
         var settings = _libraryService.Settings;
         settings.WorkshopConsentVersion = WorkshopConsent.CurrentVersion;
         settings.WorkshopConsentAt = DateTimeOffset.UtcNow;
         _libraryService.SaveSettings(settings);
+        _workshopLogger.LogInformation("用户同意市场免责条款：version={Version}", settings.WorkshopConsentVersion);
 
         Post(new
         {
@@ -386,6 +389,8 @@ public partial class HybridWindow
         _workshopBusy = true;
         _workshopDownloadCts = new CancellationTokenSource();
         var token = _workshopDownloadCts.Token;
+        _workshopLogger.LogInformation("开始从市场安装模组：id={ModId}, version={Version}, gameDir={GameDir}",
+            id, version ?? "(latest)", gameDirectory);
 
         try
         {
@@ -484,11 +489,13 @@ public partial class HybridWindow
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
+            _workshopLogger.LogInformation("市场模组下载已取消：id={ModId}", id);
             TryDeleteFile(temporary);
             Post(new { type = "workshopResult", payload = new { success = false, id, cancelled = true, message = "已取消下载。" } });
         }
         catch (Exception ex)
         {
+            _workshopLogger.LogError(ex, "市场模组下载或预检失败：id={ModId}", id);
             TryDeleteFile(temporary);
             Post(new { type = "workshopResult", payload = new { success = false, id, message = DescribeWorkshopError(ex) } });
         }
@@ -520,8 +527,11 @@ public partial class HybridWindow
             return;
         }
 
-        _ = ImportWorkshopPackageAsync(
-            pending.GameDirectory, pending.Id, pending.Version, pending.TempPath, allowDowngrade: true);
+        ObserveTask(
+            ImportWorkshopPackageAsync(pending.GameDirectory, pending.Id, pending.Version, pending.TempPath, allowDowngrade: true),
+            _workshopLogger,
+            "导入工坊模组",
+            notifyUser: true);
     }
 
     private async Task ImportWorkshopPackageAsync(
@@ -550,6 +560,7 @@ public partial class HybridWindow
                           (SpeedhackManager.IsGameRunning() ? "；重启游戏后生效" : "，重启游戏后生效");
             if (notes.Count > 0) message += "。" + string.Join("；", notes);
 
+            _workshopLogger.LogInformation("市场模组安装成功：id={ModId}, name={Name}, version={Version}", id, name, version);
             Post(new
             {
                 type = "workshopResult",
@@ -567,6 +578,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _workshopLogger.LogError(ex, "市场模组安装失败：id={ModId}, version={Version}", id, version);
             Post(new
             {
                 type = "workshopResult",

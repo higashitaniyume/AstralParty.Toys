@@ -10,6 +10,12 @@ namespace AstralParty.Toys.Services.Skins;
 public sealed record CharacterSkinProfile(string Id, CharacterSkinManifest Manifest, bool Active, string? Error);
 public sealed class CharacterSkinManager
 {
+    private readonly ILogger<CharacterSkinManager> _logger;
+
+    public CharacterSkinManager(ILogger<CharacterSkinManager>? logger = null)
+    {
+        _logger = logger ?? ToysLog.CreateLogger<CharacterSkinManager>();
+    }
     public static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     private static readonly JsonSerializerOptions ConfigWriteOptions = new()
     {
@@ -88,6 +94,7 @@ public sealed class CharacterSkinManager
             settings.ActivePackages.Add(id);
         }
         SaveSettings(game, settings);
+        _logger.LogInformation("切换人物皮肤包状态：id={Id}, enabled={Enabled}", id, enabled);
     }
 
     /// <summary>
@@ -138,6 +145,7 @@ public sealed class CharacterSkinManager
         var trash = Path.Combine(Root(game), ".deleted");
         Directory.CreateDirectory(trash);
         Directory.Move(dir, Path.Combine(trash, id + "-" + Guid.NewGuid().ToString("N")));
+        _logger.LogInformation("删除人物皮肤包：id={Id}", id);
     }
     public string Import(string game, string zipPath)
     {

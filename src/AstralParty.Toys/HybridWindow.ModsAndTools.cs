@@ -199,10 +199,11 @@ public partial class HybridWindow
             if (request == _modStatusRequest)
                 PushGameSpeedSync(status);
             if (request == _modStatusRequest)
-                _ = PushModProfilesAsync();   // 方案列表的"已修改 / 缺少 N 个"跟着模组状态一起变
+                ObserveTask(PushModProfilesAsync(), _modLogger, "刷新模组方案");   // 方案列表的"已修改 / 缺少 N 个"跟着模组状态一起变
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "读取模组状态失败：{Message}", ex.Message);
             if (request == _modStatusRequest)
                 Post(new { type = "error", message = $"读取模组状态失败：{ex.Message}" });
         }
@@ -263,7 +264,7 @@ public partial class HybridWindow
             return;
         }
         _modInstallRunning = true;
-        _ = InstallModLoaderAsync(overwriteDll, allowDowngrade);
+        ObserveTask(InstallModLoaderAsync(overwriteDll, allowDowngrade), _modLogger, "安装加载器", notifyUser: true);
     }
 
     private bool _modInstallRunning;
@@ -282,7 +283,7 @@ public partial class HybridWindow
             if (result.HasSkippedFiles)
                 message += $"；游戏目录里原有的 {string.Join("、", result.SkippedFiles)} 已保留，未覆盖。";
             Post(new { type = "toast", message = message });
-            _ = PostSteamBypassSyncAsync();   // 刚装/更新完，首页的启动方式单选框跟上新配置
+            ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");   // 刚装/更新完，首页的启动方式单选框跟上新配置
         }
         catch (Exception ex)
         {
@@ -293,7 +294,7 @@ public partial class HybridWindow
         finally
         {
             _modInstallRunning = false;
-            _ = PushModStatusAsync();
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
         }
     }
 
@@ -324,7 +325,7 @@ public partial class HybridWindow
             return;
         }
         _modRollbackRunning = true;
-        _ = RollbackModLoaderAsync(version);
+        ObserveTask(RollbackModLoaderAsync(version), _modLogger, "回滚加载器", notifyUser: true);
     }
 
     private async Task RollbackModLoaderAsync(string version)
@@ -428,7 +429,8 @@ public partial class HybridWindow
     /// <summary>等待界面回答「是否降级导入」的模组包路径；空 = 没有待确认的导入。</summary>
     private List<string> _pendingModImportPaths = new();
 
-    private void HandleModImport(string path) => _ = PrepareModImportAsync(new[] { path });
+    private void HandleModImport(string path) =>
+        ObserveTask(PrepareModImportAsync(new[] { path }), _modLogger, "准备导入模组", notifyUser: true);
 
     /// <summary>
     /// 导入模组：单个 DLL 直接复制进 mods\{ModId}\；ZIP 模组包按包内结构解压安装
@@ -508,7 +510,7 @@ public partial class HybridWindow
         var paths = _pendingModImportPaths;
         _pendingModImportPaths = new List<string>();
         if (!allow || paths.Count == 0) return;
-        _ = ImportModFilesAsync(paths, allowDowngrade: true);
+        ObserveTask(ImportModFilesAsync(paths, allowDowngrade: true), _modLogger, "导入模组", notifyUser: true);
     }
 
     private async Task ImportModFilesAsync(IReadOnlyList<string> paths, bool allowDowngrade)
@@ -543,10 +545,15 @@ public partial class HybridWindow
             foreach (var failure in outcome.Failures)
                 Post(new { type = "toast", message = $"导入失败：{failure}" });
         }
+        catch (Exception ex)
+        {
+            _modLogger.LogError(ex, "导入模组文件异常：{Message}", ex.Message);
+            Post(new { type = "error", message = $"导入模组失败：{ex.Message}" });
+        }
         finally
         {
             _modImportRunning = false;
-            _ = PushModStatusAsync();
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
         }
     }
 
@@ -660,15 +667,23 @@ public partial class HybridWindow
 
     private async void HandleModPickImport()
     {
-        var dialog = new OpenFileDialog
+        try
         {
-            Title = "选择要导入的模组（DLL 或 ZIP 模组包）",
-            Filter = "模组包 (*.zip)|*.zip|模组 DLL (*.dll)|*.dll|所有文件|*.*",
-            CheckFileExists = true,
-            Multiselect = true
-        };
-        if (dialog.ShowDialog(this) != true || dialog.FileNames.Length == 0) return;
-        await PrepareModImportAsync(dialog.FileNames);
+            var dialog = new OpenFileDialog
+            {
+                Title = "选择要导入的模组（DLL 或 ZIP 模组包）",
+                Filter = "模组包 (*.zip)|*.zip|模组 DLL (*.dll)|*.dll|所有文件|*.*",
+                CheckFileExists = true,
+                Multiselect = true
+            };
+            if (dialog.ShowDialog(this) != true || dialog.FileNames.Length == 0) return;
+            await PrepareModImportAsync(dialog.FileNames);
+        }
+        catch (Exception ex)
+        {
+            _modLogger.LogError(ex, "选择并导入模组异常：{Message}", ex.Message);
+            Post(new { type = "error", message = $"导入模组失败：{ex.Message}" });
+        }
     }
 
     private void HandleModDelete(string fileName)
@@ -696,6 +711,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "切换 mod 状态失败：{FileName}, enabled={Enabled}", fileName, enabled);
             Post(new { type = "toast", message = $"切换 mod 状态失败：{ex.Message}" });
         }
         _ = PushModStatusAsync();
@@ -712,12 +728,14 @@ public partial class HybridWindow
         {
             var (ok, failed) = _modManager.ToggleMods(RequireModGameDirectory(), fileNames, enabled);
             var verb = enabled ? "启用" : "禁用";
+            _modLogger.LogInformation("批量{Verb}模组：ok={Ok}, failed={Failed}", verb, ok, failed.Length);
             Post(new { type = "toast", message = failed.Length == 0
                 ? $"已{verb} {ok} 个模组（重启游戏后生效）"
                 : $"已{verb} {ok} 个模组，{failed.Length} 个失败：{string.Join("、", failed)}" });
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "批量切换 mod 状态失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"批量切换 mod 状态失败：{ex.Message}" });
         }
         _ = PushModStatusAsync();
@@ -733,12 +751,14 @@ public partial class HybridWindow
         try
         {
             var (ok, failed) = _modManager.DeleteMods(RequireModGameDirectory(), fileNames);
+            _modLogger.LogInformation("批量删除模组：ok={Ok}, failed={Failed}", ok, failed.Length);
             Post(new { type = "toast", message = failed.Length == 0
                 ? $"已删除 {ok} 个模组"
                 : $"已删除 {ok} 个模组，{failed.Length} 个失败：{string.Join("、", failed)}" });
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "批量删除 mod 失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"批量删除 mod 失败：{ex.Message}" });
         }
         _ = PushModStatusAsync();
@@ -820,11 +840,12 @@ public partial class HybridWindow
         {
             if (userInitiated)
             {
+                _modLogger.LogWarning(ex, "检查加载器更新失败：{Message}", ex.Message);
                 Post(new { type = "modUpdateCheck", payload = new { error = ex.Message } });
             }
             else
             {
-                Debug.WriteLine($"启动时自动检查加载器更新失败: {ex.Message}");
+                _modLogger.LogDebug(ex, "启动时自动检查加载器更新失败：{Message}", ex.Message);
             }
         }
         finally
@@ -862,7 +883,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"AnnounceLoaderUpdateIfNewer failed: {ex.Message}");
+            _modLogger.LogDebug(ex, "AnnounceLoaderUpdateIfNewer 失败：{Message}", ex.Message);
         }
     }
 
@@ -871,7 +892,10 @@ public partial class HybridWindow
     private async Task HandleModDownloadUpdateAsync(bool overwriteDll, bool allowDowngrade, string? mirrorType = null, string? customMirrorUrl = null)
     {
         if (_modUpdateRunning || _loaderRecoveryBusy || _modPackageImportRunning)
-            throw new InvalidOperationException("加载器操作正在进行，请稍候。");
+        {
+            Post(new { type = "error", message = "加载器操作正在进行，请稍候。" });
+            return;
+        }
         _modUpdateRunning = true;
         var reporter = LoaderProgressReporter();
         Post(new { type = "toast", message = "正在下载最新 CesiumLoader 并安装…" });
@@ -891,10 +915,12 @@ public partial class HybridWindow
                 .ConfigureAwait(true);
 
             var versionText = string.IsNullOrEmpty(manifest?.Version) ? "" : $"（{manifest.Version}）";
+            _modLogger.LogInformation("从 GitHub 更新加载器完成：version={Version}, gameDir={GameDir}",
+                manifest?.Version ?? "(未知)", directory);
             Post(new { type = "toast", message = $"加载器已更新{versionText}。" + (SpeedhackManager.IsGameRunning() ? "游戏正在运行，重启游戏后生效。" : "") });
-            _ = PushModStatusAsync();
-            _ = PostSteamBypassSyncAsync();   // 刚更新完，首页的启动方式单选框跟上新配置
-            _ = AnnounceLoaderUpdatedChangelogAsync(previousInstalledVersion, manifest?.Version, extractedChangelog);
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
+            ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");   // 刚更新完，首页的启动方式单选框跟上新配置
+            ObserveTask(AnnounceLoaderUpdatedChangelogAsync(previousInstalledVersion, manifest?.Version, extractedChangelog), _modLogger, "推送加载器更新日志");
         }
         catch (Exception ex)
         {
@@ -905,7 +931,7 @@ public partial class HybridWindow
         finally
         {
             _modUpdateRunning = false;
-            _ = PushModStatusAsync();
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
         }
     }
 
@@ -951,12 +977,14 @@ public partial class HybridWindow
             if (dialog.ShowDialog(this) == true)
             {
                 var importedName = _skinManager.ImportSkinZip(directory, dialog.FileName);
+                _skinsLogger.LogInformation("导入卡面皮肤压缩包：{Name} <- {Path}", importedName, dialog.FileName);
                 Post(new { type = "toast", message = $"成功导入皮肤方案: {importedName}" });
                 PushSkinProfiles();
             }
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "导入卡面皮肤压缩包失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"导入皮肤失败: {ex.Message}" });
         }
     }
@@ -979,11 +1007,13 @@ public partial class HybridWindow
             }
 
             var created = _skinManager.DuplicateProfile(directory, source, newName, displayName ?? newName, author ?? "", desc ?? "");
+            _skinsLogger.LogInformation("复制新建卡面皮肤方案：{Source} -> {Created}", source, created);
             Post(new { type = "toast", message = $"已创建新皮肤方案: {created}" });
             PushSkinProfiles();
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "新建卡面皮肤方案失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"新建方案失败: {ex.Message}" });
         }
     }
@@ -1018,9 +1048,14 @@ public partial class HybridWindow
                 }
             }
             _skinManager.ExportSkinZip(directory, name, path);
+            _skinsLogger.LogInformation("导出卡面皮肤方案：{Name} -> {Path}", name, path);
             Post(new { type = "toast", message = "皮肤方案已导出为 ZIP，可通过导入 ZIP 使用。" });
         }
-        catch (Exception ex) { Post(new { type = "toast", message = "导出失败：" + ex.Message }); }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "导出卡面皮肤方案失败：{Message}", ex.Message);
+            Post(new { type = "toast", message = "导出失败：" + ex.Message });
+        }
     }
     private bool _skinDownloadRunning;
     private CancellationTokenSource? _skinDownloadCancel;
@@ -1111,6 +1146,7 @@ public partial class HybridWindow
                 ToysLog.Warn("skins", "默认包已安装，但版本记录写入失败（下次仍会显示为未下载）。");
 
             PushSkinProfiles();
+            _skinsLogger.LogInformation("默认卡面皮肤包下载并安装完成：version={Version}", string.IsNullOrEmpty(version) ? "(latest)" : version);
             Post(new
             {
                 type = "toast",
@@ -1121,11 +1157,12 @@ public partial class HybridWindow
         }
         catch (OperationCanceledException)
         {
+            _skinsLogger.LogInformation("已取消下载默认卡面皮肤包");
             Post(new { type = "toast", message = "已取消下载默认包。" });
         }
         catch (Exception ex)
         {
-            ToysLog.Warn("skins", "下载默认皮肤包失败：" + ex.Message);
+            _skinsLogger.LogError(ex, "下载默认卡面皮肤包失败：{Message}", ex.Message);
             Post(new { type = "toast", message = "下载默认包失败：" + ex.Message });
         }
         finally
@@ -1155,13 +1192,18 @@ public partial class HybridWindow
             var x = root.GetProperty("x").GetInt32(); var y = root.GetProperty("y").GetInt32(); var size = root.GetProperty("size").GetInt32();
             var image = SkinCropImage.RenderSquare(pending.Image, new System.Windows.Int32Rect(x, y, size, size));
             var updated = _skinManager.SaveCroppedCard(pending.Directory, pending.Skin, pending.File, image);
+            _skinsLogger.LogInformation("保存裁剪卡面：skin={Skin}, file={File}", pending.Skin, pending.File);
             _pendingSkinCrop = null;
             Post(new { type = "skinsCropSaved", payload = new { token, success = true } });
             Post(new { type = "skinsCardUpdated", payload = new { skinName = pending.Skin, card = updated } });
             PushSkinProfiles();
             Post(new { type = "toast", message = "裁剪卡面已保存，重启游戏后生效。" });
         }
-        catch (Exception ex) { Post(new { type = "skinsCropSaved", payload = new { token, success = false, error = ex.Message } }); }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "保存裁剪卡面失败：{Message}", ex.Message);
+            Post(new { type = "skinsCropSaved", payload = new { token, success = false, error = ex.Message } });
+        }
     }
     private void HandlePickAndReplaceCard(JsonElement root)
     {
@@ -1213,6 +1255,7 @@ public partial class HybridWindow
 
             var directory = RequireModGameDirectory();
             var updated = _skinManager.RevertCardImage(directory, skinName, fileName);
+            _skinsLogger.LogInformation("还原卡面为默认：skin={Skin}, file={FileName}", skinName, fileName);
             Post(new { type = "toast", message = $"已还原卡面为默认：{updated.CardName} ({fileName})" });
             Post(new { type = "skinsCardUpdated", payload = new { skinName, card = updated } });
             PushSkinProfiles();

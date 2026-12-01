@@ -226,6 +226,7 @@ public sealed partial class ModManager
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { throw new IOException("删除 version.dll 失败，请退出游戏并检查文件权限后重试。", ex); }
         operation.Complete(disabled: true);
+        _logger.LogInformation("已停用加载器（移除代理 version.dll，保留核心与模组）：gameDir={GameDir}", gameDirectory);
         return "仅 version.dll（代理）已删除；CesiumLoader.dll（核心）与模组、配置、SDK、日志都保留 —— "
              + "没有代理时游戏不会加载核心，效果等同停用。" +
             (SpeedhackManager.IsGameRunning() ? "当前游戏进程仍加载着加载器，下次启动才停用。" : "可随时点击恢复 version.dll。");

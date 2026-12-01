@@ -116,6 +116,7 @@ public partial class HybridWindow
         try
         {
             service.Create(trimmed);
+            _accountLogger.LogInformation("新建多开档案成功：profile={Profile}", trimmed);
             Post(new
             {
                 type = "toast",
@@ -124,6 +125,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _accountLogger.LogError(ex, "新建多开档案失败：profile={Profile}", trimmed);
             Post(new { type = "toast", message = $"新建 profile 失败：{ex.Message}" });
         }
         _ = PushAccountProfilesAsync();
@@ -155,10 +157,12 @@ public partial class HybridWindow
                     SetLoaderProfileJournaled(gameDirectory, newName.Trim(),
                         $"档案改名后同步加载器配置（{name} → {newName.Trim()}）");
             }
+            _accountLogger.LogInformation("重命名多开档案：{Old} -> {New}", name, newName.Trim());
             Post(new { type = "toast", message = $"已改名为「{newName.Trim()}」。" });
         }
         catch (Exception ex)
         {
+            _accountLogger.LogError(ex, "重命名多开档案失败：{Old} -> {New}", name, newName);
             Post(new { type = "toast", message = $"改名失败：{ex.Message}" });
         }
         _ = PushAccountProfilesAsync();
@@ -188,6 +192,7 @@ public partial class HybridWindow
 
             if (outcome == DeleteOutcome.Failed)
             {
+                _accountLogger.LogWarning("删除多开档案失败：profile={Profile}, error={Error}", name, error);
                 Post(new { type = "toast", message = $"删除失败：{(string.IsNullOrEmpty(error) ? "文件可能被占用" : error)}" });
             }
             else
@@ -201,11 +206,13 @@ public partial class HybridWindow
                         SetLoaderProfileJournaled(gameDirectory, "",
                             $"删除档案后同步加载器配置（{name} → 默认）");
                 }
+                _accountLogger.LogInformation("删除多开档案成功：profile={Profile}, outcome={Outcome}", name, outcome);
                 Post(new { type = "toast", message = $"已删除 profile「{name}」。{RecycleBinHelper.Describe(outcome, toRecycleBin: true)}" });
             }
         }
         catch (Exception ex)
         {
+            _accountLogger.LogError(ex, "删除多开档案异常：profile={Profile}", name);
             Post(new { type = "toast", message = $"删除失败：{ex.Message}" });
         }
         _ = PushAccountProfilesAsync();
@@ -325,7 +332,7 @@ public partial class HybridWindow
         catch (Exception ex)
         {
             // 置前失败不应阻断启动流程 —— 调用方可以选择只拦不抢。
-            System.Diagnostics.Debug.WriteLine("focus profile failed: " + ex.Message);
+            _accountLogger.LogDebug(ex, "置前多开档案窗口失败（profile={Profile}）：{Message}", profile, ex.Message);
             return false;
         }
     }

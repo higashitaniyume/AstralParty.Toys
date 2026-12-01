@@ -7,7 +7,6 @@ namespace AstralParty.Toys;
 
 public partial class HybridWindow
 {
-    private readonly ResourceModManager _resourceModManager = new();
     private int _resourceModStatusRequest;
     private bool _resourceModBusy;
     private CancellationTokenSource? _resourceModCts;
@@ -117,6 +116,8 @@ public partial class HybridWindow
                     : result.PendingReason ?? "安装完成，等待应用。";
             var unsupported = package.Unsupported.Count > 0 ? $" {package.Unsupported.Count} 项暂不支持。" : "";
             var issues = result.ApplyErrors > 0 ? $" {result.ApplyErrors} 条引擎错误未生效。" : result.ApplyWarnings > 0 ? $" {result.ApplyWarnings} 条警告。" : "";
+            _skinsLogger.LogInformation("导入资源模组完成：{Name}, files={Files}, applied={Applied}, redirects={Redirects}",
+                package.Name, package.FileCount, result.Applied, result.Redirects);
             Post(new
             {
                 type = "toast",
@@ -125,10 +126,12 @@ public partial class HybridWindow
         }
         catch (OperationCanceledException)
         {
+            _skinsLogger.LogInformation("用户取消导入资源模组");
             Post(new { type = "toast", message = "已取消导入，游戏资源已恢复原状。" });
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "导入资源模组失败：{Message}", ex.Message);
             Post(new { type = "toast", message = "导入资源模组失败：" + ex.Message });
         }
         finally
@@ -195,10 +198,12 @@ public partial class HybridWindow
         try
         {
             await Task.Run(() => _resourceModManager.Restore(directory));
+            _skinsLogger.LogInformation("已还原官方游戏资源：{GameDir}", directory);
             Post(new { type = "toast", message = "已还原官方资源，重启游戏后生效。" });
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "还原官方游戏资源失败：{GameDir}", directory);
             Post(new { type = "toast", message = "恢复失败：" + ex.Message });
         }
         finally

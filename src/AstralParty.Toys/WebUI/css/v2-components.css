@@ -74,11 +74,24 @@ body.reduce-motion .v2-modp.is-indeterminate .v2-modp-bar i { animation: none; w
 .v2-livelog { margin: 0 18px 14px; padding: 8px 12px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--v2-well); font: 12px/1.6 var(--v2-mono); color: var(--gp-text-sub); user-select: text; -webkit-user-select: text; cursor: text; }
 .v2-livelog-line { display: flex; gap: 8px; align-items: baseline; white-space: pre-wrap; word-break: break-word; }
 .v2-livelog-line .t { flex: none; color: var(--gp-text-muted); font-variant-numeric: tabular-nums; }
-.v2-livelog-line .lv { flex: none; width: 40px; color: var(--gp-text-muted); }
+.v2-livelog-line .lv { flex: none; width: 44px; color: var(--gp-text-muted); }
 .v2-livelog-line .a { flex: none; color: var(--gp-blue); }
+.v2-livelog-line.lv-trace .lv { color: var(--gp-text-muted); opacity: .78; }
+.v2-livelog-line.lv-debug .lv { color: #38bdf8; }
 .v2-livelog-line.lv-warn .lv { color: var(--gp-gold); }
 .v2-livelog-line.lv-error .lv, .v2-livelog-line.lv-error .m { color: #f43f5e; }
+.v2-livelog-line.lv-critical .lv, .v2-livelog-line.lv-critical .m { color: #fb7185; font-weight: 600; }
 .v2-livelog-empty { color: var(--gp-text-muted); }
+.v2-log-levels { display: flex; flex-wrap: wrap; gap: 8px; }
+.v2-log-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--v2-border-strong); background: var(--v2-panel-2); font-size: 12px; cursor: pointer; user-select: none; }
+.v2-log-chip input { accent-color: var(--gp-pink); cursor: pointer; }
+.v2-log-chip.on { border-color: var(--gp-pink); background: var(--v2-pink-soft); color: var(--v2-text); }
+.v2-log-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.v2-log-modules { margin: 8px 18px 14px; border: 1px solid var(--v2-border); border-radius: 8px; background: var(--v2-panel-2); }
+.v2-log-modules summary { padding: 10px 14px; cursor: pointer; font-size: 13px; font-weight: 500; user-select: none; }
+.v2-log-module-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 14px; padding: 4px 14px 14px; }
+.v2-log-module-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.v2-log-filterbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 18px 10px; }
 
 /* ---------- 角色：向导 ---------- */
 .v2-modal-box.wide { width: 780px; }

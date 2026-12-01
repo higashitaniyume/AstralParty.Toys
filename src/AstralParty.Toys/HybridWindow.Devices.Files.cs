@@ -209,6 +209,10 @@ public partial class HybridWindow
         RunBusyDeviceOpAsync("文件操作失败", async () =>
         {
             var result = await Task.Run(operation);
+            if (result.Ok)
+                _mobileLogger.LogInformation("设备文件操作完成：target={Target}, message={Message}", target.Id, result.Message);
+            else
+                _mobileLogger.LogWarning("设备文件操作未完成：target={Target}, message={Message}", target.Id, result.Message);
             Post(new { type = "deviceFilesOpResult", payload = result, targetId = target.Id });
             if (result.Ok && refreshPath is not null)
             {

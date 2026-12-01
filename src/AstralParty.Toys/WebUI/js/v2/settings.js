@@ -55,14 +55,47 @@
 
   // ---------- 运行日志：宿主写日志时实时推过来；打开日志页时补一次本次运行的历史 ----------
   const MAX_LOGS = 400;
-  const LOG_LEVELS = { debug: '调试', info: '信息', warn: '警告', error: '错误' };
-  const LOG_EMPTY = '<div class="v2-livelog-empty">还没有日志。启动环境、加载器下载 / 安装和模组改动都会显示在这里。</div>';
+  const ALL_LOG_LEVELS = [
+    ['trace', 'Trace', '追踪'],
+    ['debug', 'Debug', '调试'],
+    ['info', 'Info', '信息'],
+    ['warn', 'Warn', '警告'],
+    ['error', 'Error', '错误'],
+    ['critical', 'Critical', '致命'],
+  ];
+  const DEFAULT_MODULES = [
+    { key: 'AppUpdate', label: '软件更新与版本' },
+    { key: 'Modding', label: '加载器与模组' },
+    { key: 'Workshop', label: '工坊市场' },
+    { key: 'Skins', label: '皮肤与资源包' },
+    { key: 'Replay', label: '回放库与分析' },
+    { key: 'Game', label: '游戏目录与数据' },
+    { key: 'Account', label: '我的账号与档案' },
+    { key: 'Hub', label: '组队大厅' },
+    { key: 'Mobile', label: '移动设备' },
+    { key: 'System', label: '系统与调度' },
+  ];
+  const LOG_LEVELS = { trace: '追踪', debug: '调试', info: '信息', warn: '警告', error: '错误', critical: '致命' };
+  const LOG_EMPTY = '<div class="v2-livelog-empty">还没有日志。启动环境、自动更新、市场下载、皮肤修改、加载器与模组操作都会显示在这里。</div>';
   const logKey = entry => entry.time + '\u0000' + entry.area + '\u0000' + entry.message;
   const logLineHtml = p => {
     const lv = String(p?.level || 'info').toLowerCase();
     return `<div class="v2-livelog-line lv-${esc(lv)}"><span class="t">${esc(p?.time || '')}</span><span class="lv">${esc(LOG_LEVELS[lv] || lv)}</span><span class="a">${esc(p?.area || 'app')}</span><span class="m">${esc(p?.message || '')}</span></div>`;
   };
-  const logBodyHtml = () => G.logs.length ? G.logs.map(logLineHtml).join('') : LOG_EMPTY;
+  const matchesLogViewFilter = p => {
+    const f = G.logViewFilter || 'all';
+    const lv = String(p?.level || 'info').toLowerCase();
+    if (f === 'warn+' && !['warn', 'error', 'critical'].includes(lv)) return false;
+    if (f === 'error+' && !['error', 'critical'].includes(lv)) return false;
+    const kw = (G.logViewQuery || '').trim().toLowerCase();
+    if (kw && !`${p?.area || ''} ${p?.message || ''}`.toLowerCase().includes(kw)) return false;
+    return true;
+  };
+  const filteredLogs = () => G.logs.filter(matchesLogViewFilter);
+  const logBodyHtml = () => {
+    const list = filteredLogs();
+    return list.length ? list.map(logLineHtml).join('') : LOG_EMPTY;
+  };
 
   function updateLogBadge() {
     const badge = $('v2gLogCount');
@@ -73,7 +106,7 @@
 
   function appendLog(payload) {
     const body = $('v2gLogBody');
-    if (!body) return;
+    if (!body || !matchesLogViewFilter(payload)) return;
     body.querySelector('.v2-livelog-empty')?.remove();
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 48;
     const tpl = document.createElement('template');
@@ -104,6 +137,30 @@
     const body = $('v2gLogBody');
     if (body) { body.innerHTML = logBodyHtml(); body.scrollTop = body.scrollHeight; }
     updateLogBadge();
+  }
+
+  const enabledLevelsSet = () => {
+    const arr = Array.isArray(LS().loggingEnabledLevels)
+      ? LS().loggingEnabledLevels
+      : ['info', 'warn', 'error', 'critical'];
+    return new Set(arr.map(x => String(x).toLowerCase()));
+  };
+
+  function postLoggingSettings(patch) {
+    const currentSet = enabledLevelsSet();
+    const enabledLevels = patch.enabledLevels !== undefined
+      ? patch.enabledLevels
+      : ALL_LOG_LEVELS.map(x => x[0]).filter(k => currentSet.has(k));
+    const categoryLevels = patch.categoryLevels !== undefined
+      ? patch.categoryLevels
+      : { ...(LS().loggingCategoryLevels || {}) };
+    post({
+      type: 'setLoggingSettings',
+      enabledLevels,
+      categoryLevels,
+      retentionDays: patch.retentionDays ?? Number(LS().loggingRetentionDays || 7),
+      maxFileMb: patch.maxFileMb ?? Number(LS().loggingMaxFileMb || 10),
+    });
   }
 
   const REPO_URL = 'https://github.com/higashitaniyume/AstralParty.Toys';
@@ -539,24 +596,74 @@
         <div class="v2-row"><span class="k">游戏热更缓存</span><span class="v v2-muted">清理 C 盘旧版本资源残留，或按需整体迁移到其他盘</span>
           <button class="v2-btn ghost" data-v2g="goStorageTab">前往存储与清理</button></div>
       </div>`;
-    else if (tab === 'logs') main = `
-      <div class="v2-card"><div class="v2-card-title"><span>日志</span></div>
-        <div class="v2-notice" style="margin:12px 18px 4px">${I().info}<span>这里是 <b>AstralParty.Toys</b> 自身的日志目录，不是游戏 / 模组日志目录；查看游戏或模组日志请到「模组」页打开日志文件夹。</span></div>
+    else if (tab === 'logs') {
+      const enabledSet = enabledLevelsSet();
+      const catLevels = LS().loggingCategoryLevels || {};
+      const modules = Array.isArray(LS().loggingModules) && LS().loggingModules.length ? LS().loggingModules : DEFAULT_MODULES;
+      const retentionDays = Number(LS().loggingRetentionDays || 7);
+      const maxFileMb = Number(LS().loggingMaxFileMb || 10);
+      const curFile = LS().currentLogFile || '';
+      const modCount = Object.keys(catLevels).length;
+      main = `
+      <div class="v2-card"><div class="v2-card-title"><span>日志配置 <span class="v2-muted" style="font-weight:400">MEL + Serilog</span></span></div>
+        <div class="v2-notice" style="margin:12px 18px 4px">${I().info}<span>这里是 <b>AstralParty.Toys</b> 自身的日志目录，不是游戏 / 模组日志目录；每次启动生成一个独立日志文件，立即热生效。</span></div>
         <div class="v2-row"><span class="k">日志文件夹</span>
           <span class="v v2-muted" style="font-family:var(--v2-mono);font-size:12px;white-space:normal">${esc(LS().logsRoot || '数据文件夹\\logs')}</span>
           <button class="v2-btn ghost" data-v2g="openLogs">打开</button></div>
-        <div class="v2-row"><span class="k">日志级别</span><span class="v v2-muted">排查问题时切到 Debug，平时保持 Info 即可</span>
-          <select id="v2gLogLevel" class="v2-select">${[['debug', 'Debug'], ['info', 'Info'], ['warn', 'Warn'], ['error', 'Error']].map(([v, l]) => `<option value="${v}" ${(LS().loggingLevel || 'info') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="v2-row"><span class="k">保留策略</span><span class="v v2-muted" style="white-space:normal">按天分文件，默认保留 7 天；单个文件超过 10 MB 时自动分卷</span></div>
+        ${curFile ? `<div class="v2-row"><span class="k">本次日志文件</span>
+          <span class="v v2-muted" style="font-family:var(--v2-mono);font-size:12px;white-space:normal">${esc(curFile)}</span></div>` : ''}
+        <div class="v2-row" style="align-items:flex-start"><span class="k" style="padding-top:4px">记录级别</span>
+          <div class="v" style="flex:1">
+            <div class="v2-log-levels">
+              ${ALL_LOG_LEVELS.map(([k, en, zh]) => {
+                const on = enabledSet.has(k);
+                return `<label class="v2-log-chip ${on ? 'on' : ''}"><input type="checkbox" data-v2g-log-level="${k}" ${on ? 'checked' : ''}><span>${en} · ${zh}</span></label>`;
+              }).join('')}
+            </div>
+            <div class="v2-log-presets">
+              <button class="v2-btn ghost" data-v2g="logPreset" data-level="trace">全部记录</button>
+              <button class="v2-btn ghost" data-v2g="logPreset" data-level="debug">Debug 及以上</button>
+              <button class="v2-btn ghost" data-v2g="logPreset" data-level="info">默认（Info 及以上）</button>
+              <button class="v2-btn ghost" data-v2g="logPreset" data-level="warn">仅警告与错误</button>
+              <button class="v2-btn ghost" data-v2g="logPreset" data-level="none">全部关闭</button>
+            </div>
+          </div>
+          <select id="v2gLogLevel" class="v2-select" title="快速预设">${[['trace', 'Trace+'], ['debug', 'Debug+'], ['info', 'Info+'], ['warn', 'Warn+'], ['error', 'Error+'], ['critical', 'Critical'], ['none', '关闭']].map(([v, l]) => `<option value="${v}" ${(LS().loggingLevel || 'info') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        </div>
+        <div class="v2-row"><span class="k">保留天数</span><span class="v v2-muted">自动清理超过该天数的历史日志文件（1～365 天）</span>
+          <input id="v2gLogRetention" class="v2-num" type="number" min="1" max="365" value="${retentionDays}"></div>
+        <div class="v2-row"><span class="k">单卷上限</span><span class="v v2-muted">单次启动日志超过该大小时自动分卷（1～256 MB）</span>
+          <input id="v2gLogMaxMb" class="v2-num" type="number" min="1" max="256" value="${maxFileMb}"></div>
+        <details class="v2-log-modules" ${G.logModulesOpen ? 'open' : ''}>
+          <summary id="v2gLogModulesSummary">按功能模块独立覆盖级别${modCount ? `（已覆盖 ${modCount} 项）` : '（可选，默认跟随上面勾选）'}</summary>
+          <div class="v2-log-module-grid">
+            ${modules.map(m => {
+              const cur = String(catLevels[m.key] || 'inherit').toLowerCase();
+              return `<div class="v2-log-module-item"><span>${esc(m.label)}</span>
+                <select class="v2-select" data-v2g-log-mod="${esc(m.key)}">
+                  ${[['inherit', '跟随全局'], ['trace', 'Trace+'], ['debug', 'Debug+'], ['info', 'Info+'], ['warn', 'Warn+'], ['error', 'Error+'], ['critical', 'Critical'], ['none', '关闭']].map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('')}
+                </select></div>`;
+            }).join('')}
+          </div>
+        </details>
       </div>
       <div class="v2-card">
         <div class="v2-card-title"><span>运行日志 <span class="v2-muted" style="font-weight:400">本次运行</span></span>
           <span><span class="v2-badge" id="v2gLogCount" ${G.logs.length ? '' : 'hidden'}>${G.logs.length}</span>
+          <button class="v2-btn ghost" data-v2g="copyLogs" ${G.logs.length ? '' : 'disabled'}>${I().copy}复制</button>
           <button class="v2-btn ghost" data-v2g="clearLogs" ${G.logs.length ? '' : 'disabled'}>清空</button>
           <button class="v2-btn ghost" data-v2g="openLogs">${I().folder}打开日志文件夹</button></span></div>
-        <p class="v2-muted" style="margin:0;padding:0 18px 10px;font-size:12px;line-height:1.6">只显示达到当前日志级别的记录；完整历史在日志文件里。启动环境、加载器下载 / 安装、模组改动都会记录。</p>
+        <div class="v2-log-filterbar">
+          <select id="v2gLogViewFilter" class="v2-select">
+            <option value="all" ${(G.logViewFilter || 'all') === 'all' ? 'selected' : ''}>显示全部已记录</option>
+            <option value="warn+" ${G.logViewFilter === 'warn+' ? 'selected' : ''}>仅 Warn 及以上</option>
+            <option value="error+" ${G.logViewFilter === 'error+' ? 'selected' : ''}>仅 Error / Critical</option>
+          </select>
+          <input id="v2gLogSearch" class="v2-select" style="flex:1;min-width:180px" placeholder="按来源或内容过滤…" value="${esc(G.logViewQuery || '')}">
+        </div>
         <div class="v2-livelog" id="v2gLogBody" role="log" aria-live="polite">${logBodyHtml()}</div>
       </div>`;
+    }
     else if (tab === 'net') main = `
       <div class="v2-card"><div class="v2-card-title"><span>网络</span></div>
         <div class="v2-row"><span class="k">下载镜像</span><span class="v v2-muted" style="white-space:normal">从 GitHub 下载加载器时走哪条线路。镜像是第三方服务器，能直连 GitHub 就选直连</span>
@@ -909,6 +1016,14 @@
     libOpen: () => post({ type: 'libraryOpenFolder' }),
     libDataOpen: () => post({ type: 'openDataRoot' }),
     openLogs: () => post({ type: 'openLogsFolder' }),
+    logPreset: el => {
+      const lv = el.dataset.level || 'info';
+      post({ type: 'setLoggingLevel', level: lv });
+    },
+    copyLogs: () => {
+      const text = filteredLogs().map(p => `${p.time || ''} [${String(p.level || 'info').toUpperCase()}] [${p.area || 'app'}] ${p.message || ''}`).join('\n');
+      Promise.resolve(navigator.clipboard?.writeText(text)).then(() => toast('已复制当前日志'), () => toast('复制失败'));
+    },
     clearLogs: () => {
       G.logs.length = 0;
       const body = $('v2gLogBody');
@@ -946,6 +1061,10 @@
     }
     if ((el = t.closest('[data-v2g-mig-target]'))) {
       if (!el.disabled) post({ type: 'gameDataMigrationPreview', targetFolder: el.dataset.v2gMigTarget });
+      return;
+    }
+    if ((el = t.closest('#v2gLogModulesSummary'))) {
+      G.logModulesOpen = !el.closest('details')?.open;
       return;
     }
     if ((el = t.closest('[data-v2g]'))) { if (!el.disabled) actions[el.dataset.v2g]?.(el); return; }
@@ -994,6 +1113,27 @@
     if (t.id === 'v2gWorkshopThreads') return saveLibrary({ workshopDownloadThreads: parseInt(t.value, 10) || 8 });
     if (t.id === 'v2gActiveTarget' && t.value) return post({ type: 'targetSetActive', id: t.value });
     if (t.id === 'v2gLogLevel') return post({ type: 'setLoggingLevel', level: t.value });
+    if (t.dataset?.v2gLogLevel) {
+      const checked = Array.from(document.querySelectorAll('#v2Settings input[data-v2g-log-level]:checked'))
+        .map(el => el.dataset.v2gLogLevel);
+      return postLoggingSettings({ enabledLevels: checked });
+    }
+    if (t.dataset?.v2gLogMod) {
+      G.logModulesOpen = true;
+      const modKey = t.dataset.v2gLogMod;
+      const nextCats = { ...(LS().loggingCategoryLevels || {}) };
+      if (t.value === 'inherit') delete nextCats[modKey];
+      else nextCats[modKey] = t.value;
+      return postLoggingSettings({ categoryLevels: nextCats });
+    }
+    if (t.id === 'v2gLogRetention') return postLoggingSettings({ retentionDays: Math.max(1, Math.min(365, parseInt(t.value, 10) || 7)) });
+    if (t.id === 'v2gLogMaxMb') return postLoggingSettings({ maxFileMb: Math.max(1, Math.min(256, parseInt(t.value, 10) || 10)) });
+    if (t.id === 'v2gLogViewFilter') {
+      G.logViewFilter = t.value;
+      const body = $('v2gLogBody');
+      if (body) { body.innerHTML = logBodyHtml(); body.scrollTop = body.scrollHeight; }
+      return;
+    }
     if (t.id === 'v2gCleanupRecycle') { G.cleanupRecycle = !!t.checked; return; }
     if (t.dataset?.v2gCleanupId) {
       G.cleanupSelected[t.dataset.v2gCleanupId] = !!t.checked;
@@ -1008,6 +1148,14 @@
       $(inputId)?.focus();
       return;
     }
+  });
+
+  document.addEventListener('input', ev => {
+    const t = ev.target;
+    if (t.id !== 'v2gLogSearch') return;
+    G.logViewQuery = t.value || '';
+    const body = $('v2gLogBody');
+    if (body) { body.innerHTML = logBodyHtml(); body.scrollTop = body.scrollHeight; }
   });
 
   // 原版这些数据回来时重画

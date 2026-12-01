@@ -98,6 +98,7 @@ public sealed partial class WorkshopService
             if (!response.IsSuccessStatusCode)
             {
                 // 旧版服务器或被关闭的端点：不打断列表，交由调用方回退到分页接口。
+                _logger.LogDebug("目录快照端点不可用，回退分页接口：HTTP {StatusCode}", (int)response.StatusCode);
                 slot.Entry = null;
                 slot.UnsupportedUntil = Clock.GetUtcNow() + UnsupportedSnapshotCooldown;
                 return null;
@@ -109,8 +110,9 @@ public sealed partial class WorkshopService
             {
                 snapshot = await JsonSerializer.DeserializeAsync<WorkshopCatalogSnapshot>(stream, Json, timeout.Token);
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
+                _logger.LogWarning(ex, "目录快照 JSON 解析失败，回退分页接口");
                 slot.Entry = null;
                 slot.UnsupportedUntil = Clock.GetUtcNow() + UnsupportedSnapshotCooldown;
                 return null;
@@ -119,6 +121,7 @@ public sealed partial class WorkshopService
             // ApiVersion < 2 说明对端返回的不是目录快照格式（例如通配 mock 或旧路由）。
             if (snapshot is null || snapshot.ApiVersion < 2 || snapshot.Items is null)
             {
+                _logger.LogDebug("目录快照格式不兼容（ApiVersion={Version}），回退分页接口", snapshot?.ApiVersion);
                 slot.Entry = null;
                 slot.UnsupportedUntil = Clock.GetUtcNow() + UnsupportedSnapshotCooldown;
                 return null;
@@ -128,14 +131,17 @@ public sealed partial class WorkshopService
             var expiresAt = Clock.GetUtcNow() + ResolveMaxAge(response);
             slot.Entry = new CachedCatalogSnapshot(snapshot, responseEtag, expiresAt);
             slot.UnsupportedUntil = DateTimeOffset.MinValue;
+            _logger.LogDebug("已缓存市场目录快照：items={Count}, etag={ETag}", snapshot.Items.Count, responseEtag ?? "(无)");
             return snapshot;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            _logger.LogWarning("拉取市场目录快照超时：{Url}", normalizedBase);
             throw new WorkshopException("连接市场超时，请检查市场地址或网络。");
         }
         catch (HttpRequestException ex)
         {
+            _logger.LogWarning(ex, "拉取市场目录快照网络错误：{Url}", normalizedBase);
             throw new WorkshopException($"无法连接市场：{ex.Message}");
         }
         finally
