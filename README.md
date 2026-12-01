@@ -9,7 +9,7 @@
 <img width="128" height="128" alt="UT_AccountHeadShot_70902" src="https://github.com/user-attachments/assets/5033cec1-86a9-41ef-8bda-af56f36a3a0e" />
 
 
-回放复盘 · 皮肤创作 · 模组管理 · 游戏变速
+回放复盘 · 皮肤创作 · 模组与资源市场 · 移动端支持 · 游戏多开与变速
 
 [![Release](https://img.shields.io/github/v/release/higashitaniyume/AstralParty.Toys?include_prereleases&style=flat-square&label=release)](https://github.com/higashitaniyume/AstralParty.Toys/releases)
 [![Release CI](https://img.shields.io/github/actions/workflow/status/higashitaniyume/AstralParty.Toys/release.yml?style=flat-square&label=Release%20CI)](https://github.com/higashitaniyume/AstralParty.Toys/actions/workflows/release.yml)
@@ -18,6 +18,7 @@
 
 ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![WebView2](https://img.shields.io/badge/WebView2-555?style=flat-square)
+![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)
 
 [下载最新版](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) · [更新记录](CHANGELOG.md) · [CesiumLoader](https://github.com/higashitaniyume/CesiumLoader) · [Android](https://github.com/aspatoys/AstralParty.Toys.Android) · [iOS](https://github.com/aspatoys/AstralParty.Toys.iOS) · [Linux](https://github.com/ParticleG/AstralParty.Toys.Linux)
 
@@ -78,11 +79,14 @@ winget upgrade Hiynet.AstralParty.Toys
 | 战损立绘 | 使用市场版 SkinChanceMod（TenkinMori）按血量切换局内左下角立绘：按皮肤导入三档贴图，调整血量上限、缩放与偏移，改完游戏内热重载生效 |
 | 模组管理 | 安装、更新、卸载 CesiumLoader；支持启动门就绪即启动机制；导入模组包（ZIP）或单个 DLL、编辑多语言配置说明与绑定热键；升级保留配置与停用状态、旧版本残留移入回收站，降级需确认 |
 | 模组方案 | 把当前启用状态、每个模组的配置与加载器设置保存成一套方案，随时一键切换；概览页选中即套用，方案全局共享；每次操作都能在「历史与回滚」里按原始内容还原 |
-| 资源模组 | 导入 RML 格式 ZIP；内置 RML 引擎解析 `.bundle`、`mod.json`、`replace.txt`、图片与 Patch，改写 Addressables catalog；显示进度、文件日志，可暂停/取消并还原；支持启停、删除与还原官方资源 |
-| 市场 | 浏览社区模组目录：搜索、标签筛选、排序与分页（默认按最近更新，记住你选过的排序方式）；点开模组进入独立详情页，按「详情 / 版本 / README / 许可证」分区查看简介、封面（完整比例展示）、下载地址、许可信息、开源仓库与各版本更新说明（README 与更新说明按 GitHub 风格排版）；下载后校验哈希再安装，更新与降级都有确认，保留配置与停用状态；安装时右下角显示步骤与进度；首次使用需阅读并同意第三方内容说明 |
+| 资源模组 | 内置 `AstralParty.Toys.AssetEngine` 引擎（工作区位于 `AstralParty_ModLoader/prism`），兼容 RML 格式 ZIP 与 AstralPack 资源包，解析 `.bundle`、`mod.json`、`replace.txt`、图片与 Patch 并改写 Addressables catalog；支持进度显示、操作日志、启停、删除与一键还原官方资源 |
+| 市场 | 整合「模组市场」与「资源市场」：支持目录快照快速浏览、搜索、标签/类型/分级筛选、排序与页码跳转；独立详情页按「详情 / 版本 / README / 许可证」展示图文介绍与依赖检查；支持 1–16 线程并发分段下载、断点续传与哈希校验；支持 `aspatoys://` 协议从网页直接唤起安装 |
+| 移动设备 | 支持通过 USB 连接对安卓（ADB）与 iOS（AFC / `house_arrest`）设备检测运行环境、投放移动端 CesiumLoader 载荷、补丁注入/还原游戏程序集，并管理设备端模组、配置文件、卡面皮肤与文件目录 |
+| 组队大厅 | 支持国服/国际服分区浏览与创建车队房间、队内实时聊天、多开按区服与账号路由自动开房/进房、全局悬浮车队状态栏、个人公开名片与战绩统计，以及邮箱/Microsoft 登录与 TOTP 二次验证 |
 | 启动与变速 | 管理多个游戏版本，选择 Steam 或绕过 Steam 启动，设置基础倍率与游戏内变速热键，支持控制台 Debug Shell 开关 |
 | 游戏多开 | 管理多套账号档案（profile）：新建、改名、删除（进回收站）、打开目录，页面上方可直接选择当前使用的档案；切换后由加载器把账号 / 存档 / 回放目录重定向过去，可直接用选中的档案启动游戏 |
-| 数据与日志 | 配置、缓存、日志与回放集中在同一个可自定义的数据文件夹；运行日志按天保存，可切换级别并一键打开日志文件夹 |
+| 存储与清理 | 可视化环形饼状图展示空间占用分布，全面覆盖游戏旧版本 Addressables 缓存/孤儿 bundle 及工具自身全部目录（WebView2 缓存、文档数据目录、多开外壳硬链接与目录联接等）；支持按风险勾选清理（过程可随时取消）以及整目录 NTFS 目录联接迁移与还原 |
+| 数据与日志 | 配置、缓存、日志与回放集中在可自定义的数据文件夹；支持简体中文、繁体中文、English、日本語多语言实时切换；运行日志支持按模块分级控制并一键打开日志文件夹 |
 
 CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热键、回合倒计时、战斗胜率助手、卡牌皮肤、音频替换、自动感谢、岔路标记、回合置前、隐藏 HUD、快捷短语、消息停留、主页底栏、帧率解锁、多语言支持、PVE 波次预告、星币商店一键购买、角色半透明、商店与筹码看板、选人地图预览、关键筹码置顶、PVE 面板、天使模式解锁、加载器更新提示、系统字体、工具箱玩家标识、组队大厅桥接、角色皮肤。功能与配置详见 [加载器文档](https://github.com/higashitaniyume/CesiumLoader#内置模组)。模组加载支持启动门机制，就绪后立刻启动；安装与模组配置变更通常需要重启游戏。
 
@@ -113,12 +117,13 @@ CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热
 | 数据文件夹（配置、缓存、日志、回放） | `%USERPROFILE%\Documents\AstralParty.Toys` |
 | 游戏回放缓存（国服） | `%USERPROFILE%\AppData\LocalLow\feimo\AstralParty_CN\Temp\Replay` |
 | 账号档案（游戏多开） | `%USERPROFILE%\AppData\LocalLow\feimo\AstralParty_CN_profiles\<档案名>` |
+| 多开实例外壳（硬链接/联接） | `%LOCALAPPDATA%\AstralParty.Toys\instances` |
 | WebView2 数据 | `%LOCALAPPDATA%\AstralParty.Toys\WebView2` |
-| 加载器、模组与日志 | 游戏目录下的 `version.dll` 与 `AstralParty_ModLoader\` |
+| 加载器、模组与日志 | 游戏目录下的 `version.dll`、`CesiumLoader.dll` 与 `AstralParty_ModLoader\` |
 | 模组方案与回滚记录 | 数据文件夹下的 `state\mod-profiles.json` 与 `state\rollback\` |
-| 资源模组与备份 | 游戏目录下的 `AstralParty_ResourceMods\` |
+| 资源模组与工作区 | 游戏目录下的 `AstralParty_ResourceMods\` 与 `AstralParty_ModLoader\prism\` |
 
-数据文件夹里包含统一配置 `AstralParty.Toys.Config.json`、回放归档 `replays\`、可随时删除的缓存 `cache\`、运行日志 `logs\`（按天分文件，默认保留 7 天，单文件上限 10 MB）以及安装历史 `install-history\`。设置页可以把整个数据文件夹换到任意空目录，现有内容会先复制校验、再删除源目录，搬完立刻生效。
+数据文件夹里包含统一配置 `AstralParty.Toys.Config.json`、回放归档 `replays\`、可随时删除的缓存 `cache\`、运行日志 `logs\`（按天分文件，默认保留 7 天，单文件上限 10 MB）、内置工具 `tools\`、自定义背景 `backgrounds\` 以及安装历史 `install-history\`。在「设置 → 存储与清理」可查看全部目录占用饼状图并按需勾选清理，或通过目录联接将游戏本地数据目录迁移至其他磁盘；在设置页也可以把整个数据文件夹换到任意空目录，现有内容会先复制校验、再删除源目录，搬完立刻生效。
 
 **归档会移动回放，放回游戏会复制并保留库内副本。** 自动整理需要在设置中开启；安装器卸载不会删除回放库或游戏目录中的模组。
 
@@ -126,17 +131,19 @@ CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热
 
 ## 开发
 
-技术栈：**.NET 8 · WPF · WebView2 · HTML/CSS/JavaScript**。页面、配表与展示素材内嵌分发。
+技术栈：**.NET 8 · WPF · WebView2 · React · TypeScript · Vite**。前端页面、配表与展示素材内嵌分发。
 
-在本仓库根目录执行，需要 .NET 8 SDK 或更高版本：
+在本仓库根目录执行，需要 **.NET 8 SDK** 与 **Node.js + pnpm**：
 
 ```powershell
+pnpm --dir frontend install
 dotnet run --project src/AstralParty.Toys/AstralParty.Toys.csproj
 dotnet test tests/AstralParty.Toys.Tests/AstralParty.Toys.Tests.csproj -c Release
+pnpm --dir frontend test
 dotnet publish src/AstralParty.Toys/AstralParty.Toys.csproj -c Release -r win-x64 --self-contained false
 ```
 
-测试自带合成回放；依赖真实回放或在线下载的用例默认跳过，可用 `ASTRAL_TEST_REPLAY` 或 `ASTRAL_TEST_REPLAY_ID` 启用。Debug 构建支持从程序旁的 `WebUI/` 加载页面，Release 使用内嵌资源。
+`dotnet build` 会自动构建前端资源并嵌入程序集；Debug 构建还支持加载输出目录下的 `WebUI/`（`pnpm --dir frontend build:debug`）以便本地热更新调试。内置单元套件包含合成回放；依赖真实回放或在线下载、移动真机的用例默认跳过，可通过相应环境变量按需启用。
 
 - [回放格式与解析口径](docs/replay-format.md)
 - [角色皮肤方案](docs/character-skin-schemes.md)
@@ -149,8 +156,6 @@ dotnet publish src/AstralParty.Toys/AstralParty.Toys.csproj -c Release -r win-x6
 企鹅：**1078464597** ／ Discord：<https://discord.gg/SZaYSwGX94>。反馈问题时可在程序「版本信息」中复制构建与环境信息。
 
 原创代码以 [GNU AGPL-3.0](LICENSE) 发布。Copyright © 2026 Yume Higashitani。
-
-资源模组安装器内置 [zxy19/ResourceModLoader](https://github.com/zxy19/ResourceModLoader) 的 Mod 引擎（MIT），其许可与版权声明见 [src/ResourceModEngine/LICENSE.txt](src/ResourceModEngine/LICENSE.txt)。
 
 内嵌的 Astral Party 协议程序集、配表与游戏素材归原权利人所有，不属于本项目的授权范围。CesiumLoader 各组件遵循其自身许可，详见 [加载器许可说明](https://github.com/higashitaniyume/CesiumLoader#许可)。
 

@@ -2,6 +2,22 @@
 
 欢迎您使用 **AstralParty.Toys**（吉星派对工具箱）与 **CesiumLoader** 模组加载器，衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
+## [Unreleased]
+
+### 新增与改进
+
+- 使用 React 重写前端界面。
+- 「存储与清理」升级为可视化存储管理：新增交互式占用环形饼状图（支持切换「全部 / 工具目录 / 游戏缓存」与悬停扇区高亮放大），覆盖游戏旧缓存及工具全部数据目录（WebView2 缓存目录、文档数据目录、多开实例外壳目录及旧版残留等）；自动识别多开目录的 NTFS 硬链接与目录联接并区分实际占用与表观大小，清理外壳时仅解除链接、不影响游戏本体；支持勾选指定目录清理并查看风险分级与快捷打开目录。
+- 资源模组更换为 `AstralParty.Toys.AssetEngine` 引擎，工作区位于 `AstralParty_ModLoader/prism`，兼容既有 RML 格式 ZIP 与 AstralPack 资源包，并在游戏热更后自动刷新干净的 catalog 备份。
+- 市场优先使用目录快照加速浏览与筛选并新增页码选择器；回放列表与详情中的玩家昵称自动清除富文本标签。
+- 日志系统支持按模块分级控制与更完整的操作记录。
+- 「设置 → 感谢」新增「捐款与赞助」分区。
+
+### 修复
+
+- 修复「存储与清理」中点击「立即清理」后中途取消无响应的问题，清理过程支持实时进度显示与随时取消。
+- 修复资源模组应用、启停与删除完成后进度状态可能卡住的问题，并在操作日志上方突出显示警告提示。
+
 ## [v2.5.5] - 2026-11-30
 
 ### 新增
