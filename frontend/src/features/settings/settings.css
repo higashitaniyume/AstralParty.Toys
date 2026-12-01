@@ -789,3 +789,254 @@
   background: rgba(2, 132, 199, 0.08);
   border-color: rgba(2, 132, 199, 0.25);
 }
+
+/* 扫描计算文件夹大小时的动态视觉反馈 */
+@property --storage-arc-start {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --storage-arc-end {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 150deg;
+}
+
+@property --storage-dash-anim {
+  syntax: "*";
+  inherits: false;
+  initial-value: , storage-arc-dash 2.4s ease-in-out infinite;
+}
+
+.storage-refresh-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .storage-refresh-icon.is-spinning svg {
+    animation: storage-spin 0.9s linear infinite;
+  }
+}
+
+.storage-scan-bar-wrap {
+  padding: 0;
+  line-height: 0;
+}
+
+.storage-scan-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 3px;
+  border: 0 solid;
+  overflow: clip;
+  container-type: inline-size;
+  background: var(--v2-panel-2);
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-animation-duration: 1.35s;
+}
+
+.storage-scan-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.storage-scan-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, transparent, var(--gp-pink), var(--gp-blue), transparent);
+  animation: storage-scan-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+.storage-scan-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, transparent, var(--gp-pink), var(--gp-blue), transparent);
+  animation: storage-scan-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .storage-scan-progress {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+}
+
+@keyframes storage-scan-indeterminate {
+  from, to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+.storage-pie-scanning {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.storage-pie-scan-ring {
+  --_thickness: 18px;
+  --_from: calc(90deg + var(--storage-arc-start, 0deg));
+  --_to: calc(90deg + var(--storage-arc-end, 150deg));
+  --_used-duration: 1.4s;
+  width: 164px;
+  height: 164px;
+  border-radius: 50%;
+  background: conic-gradient(
+      from var(--_from),
+      var(--gp-pink) calc(var(--_to) - var(--_from)),
+      rgba(56, 189, 248, 0.25) calc(var(--_to) - var(--_from) + 28deg),
+      transparent 0
+    )
+    var(--v2-panel-2);
+  animation:
+    storage-spin var(--_used-duration) linear infinite
+    var(--storage-dash-anim, );
+}
+
+@supports (background-clip: border-area) {
+  .storage-pie-scan-ring {
+    background-clip: border-area;
+    border: var(--_thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  .storage-pie-scan-ring {
+    --_inner-stop: calc(50% - var(--_thickness));
+    -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - var(--_thickness)), black calc(100% - var(--_thickness)));
+    mask-image: radial-gradient(farthest-side, transparent calc(100% - var(--_thickness)), black calc(100% - var(--_thickness)));
+  }
+}
+
+.storage-pie-rescan-ring {
+  position: absolute;
+  inset: 14px;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--gp-pink), transparent 95deg);
+  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 3px), black calc(100% - 3px));
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 3px), black calc(100% - 3px));
+  opacity: 0.72;
+  animation: storage-spin 1.15s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .storage-pie-scan-ring,
+  .storage-pie-rescan-ring {
+    --_used-duration: 6s;
+    --storage-dash-anim: ;
+    --storage-arc-end: 150deg;
+    animation-duration: 6s;
+  }
+}
+
+.storage-stat-pill.is-scanning {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(255, 23, 118, 0.28);
+}
+
+.storage-stat-pill.is-scanning::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+  transform: translateX(-100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .storage-stat-pill.is-scanning::after {
+    animation: storage-shimmer 1.3s ease-in-out infinite;
+  }
+}
+
+.storage-skeleton-row {
+  align-items: center;
+}
+
+.storage-skel-block {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--v2-panel-2);
+}
+
+.storage-skel-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+  transform: translateX(-100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .storage-skel-block::after {
+    animation: storage-shimmer 1.35s ease-in-out infinite;
+  }
+}
+
+.storage-skel-title {
+  width: 170px;
+  height: 15px;
+}
+
+.storage-skel-badge {
+  width: 68px;
+  height: 18px;
+}
+
+.storage-skel-meta {
+  width: 140px;
+  height: 14px;
+}
+
+.storage-skel-desc {
+  width: 82%;
+  max-width: 360px;
+  height: 12px;
+  margin-top: 6px;
+}
+
+.storage-skel-btn {
+  width: 56px;
+  height: 30px;
+  flex: none;
+}
+
+@keyframes storage-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes storage-arc-dash {
+  from {
+    --storage-arc-start: 0deg;
+    --storage-arc-end: 18deg;
+  }
+  50% {
+    --storage-arc-start: 100deg;
+    --storage-arc-end: 342deg;
+  }
+  to {
+    --storage-arc-start: 360deg;
+    --storage-arc-end: 378deg;
+  }
+}
+
+@keyframes storage-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}

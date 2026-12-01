@@ -86,9 +86,15 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         break;
       case 'gameProfiles': {
         const prevActiveId = store.gameProfiles?.activeId;
+        const prevActiveDir = store.gameProfiles?.profiles?.find((p) => p.active)?.directory;
         store.setGameProfiles(msg.payload);
-        if (prevActiveId && msg.payload.activeId && prevActiveId !== msg.payload.activeId) {
+        const nextActiveDir = msg.payload?.profiles?.find((p) => p.active)?.directory;
+        if (
+          (prevActiveId && msg.payload.activeId && prevActiveId !== msg.payload.activeId) ||
+          (prevActiveDir && nextActiveDir && prevActiveDir !== nextActiveDir)
+        ) {
           useSkinsStore.getState().onGameProfileChanged();
+          useSettingsStore.getState().onGameProfileChanged();
         }
         const activeTarget = msg.payload.targets?.find((t) => t.id === msg.payload.activeTargetId)
           ?? msg.payload.targets?.find((t) => t.active);

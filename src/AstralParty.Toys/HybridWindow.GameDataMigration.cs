@@ -399,6 +399,12 @@ public partial class HybridWindow
                 Path.Combine(Path.GetTempPath(), ".net", "AstralParty.Toys")
             };
             allowedRoots.AddRange(toysStatus.Items.Select(i => i.Path));
+            if (!string.IsNullOrWhiteSpace(toysStatus.ModLoader?.LoaderRoot))
+                allowedRoots.Add(toysStatus.ModLoader.LoaderRoot);
+            if (!string.IsNullOrWhiteSpace(toysStatus.ModLoader?.GameDirectory))
+                allowedRoots.Add(toysStatus.ModLoader.GameDirectory);
+            if (toysStatus.ModLoader?.Items is { Count: > 0 } modLoaderItems)
+                allowedRoots.AddRange(modLoaderItems.Select(i => i.Path));
 
             var allowed = allowedRoots.Any(r =>
             {
@@ -491,8 +497,14 @@ public partial class HybridWindow
             var toysSet = new HashSet<string>(toysItemIds, StringComparer.OrdinalIgnoreCase);
             var gamePlannedBytes = gamePre?.Items.Where(i => gameSet.Contains(i.Id) && i.SafeToClean).Sum(i => Math.Max(0, i.Bytes)) ?? 0;
             var gamePlannedFiles = gamePre?.Items.Where(i => gameSet.Contains(i.Id) && i.SafeToClean).Sum(i => Math.Max(0, i.FileCount)) ?? 0;
-            var toysPlannedBytes = toysPre?.Items.Where(i => toysSet.Contains(i.Id) && i.SafeToClean && i.Exists).Sum(i => Math.Max(0, i.Bytes)) ?? 0;
-            var toysPlannedFiles = toysPre?.Items.Where(i => toysSet.Contains(i.Id) && i.SafeToClean && i.Exists).Sum(i => Math.Max(0, i.FileCount)) ?? 0;
+            var toysPlannedBytes = toysPre?.Items
+                .Concat(toysPre.ModLoader?.Items ?? Array.Empty<ToysStorageItem>())
+                .Where(i => toysSet.Contains(i.Id) && i.SafeToClean && i.Exists)
+                .Sum(i => Math.Max(0, i.Bytes)) ?? 0;
+            var toysPlannedFiles = toysPre?.Items
+                .Concat(toysPre.ModLoader?.Items ?? Array.Empty<ToysStorageItem>())
+                .Where(i => toysSet.Contains(i.Id) && i.SafeToClean && i.Exists)
+                .Sum(i => Math.Max(0, i.FileCount)) ?? 0;
 
             var grandTotalBytes = gamePlannedBytes + toysPlannedBytes;
             var grandTotalFiles = gamePlannedFiles + toysPlannedFiles;

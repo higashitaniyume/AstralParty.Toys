@@ -27,6 +27,16 @@ public sealed record ToysStorageItem(
     string? Notice = null,
     bool DirectDeleteOnly = false);
 
+public sealed record ModLoaderStorageStatus(
+    bool Available,
+    bool Installed,
+    string? Error,
+    string? GameDirectory,
+    string? LoaderRoot,
+    long TotalBytes,
+    long ReclaimableBytes,
+    IReadOnlyList<ToysStorageItem> Items);
+
 public sealed record ToysStorageStatus(
     bool Available,
     string? Error,
@@ -35,7 +45,8 @@ public sealed record ToysStorageStatus(
     long TotalBytes,
     long ReclaimableBytes,
     bool GameRunning,
-    IReadOnlyList<ToysStorageItem> Items);
+    IReadOnlyList<ToysStorageItem> Items,
+    ModLoaderStorageStatus? ModLoader = null);
 
 public sealed record ToysStorageCleanResult(
     bool Ok,
@@ -74,6 +85,131 @@ public static class ToysStorageService
 
     public const string ItemLegacyDocs = "toys_legacy_docs";
     public const string ItemLegacyRoaming = "toys_legacy_roaming";
+
+    public const string ItemModLoaderMods = "ml_mods";
+    public const string ItemModLoaderDisabledMods = "ml_disabled_mods";
+    public const string ItemModLoaderSkins = "ml_skins";
+    public const string ItemModLoaderCharacterSkins = "ml_character_skins";
+    public const string ItemModLoaderAudioSchemes = "ml_audio_schemes";
+    public const string ItemModLoaderAudioCache = "ml_audio_cache";
+    public const string ItemModLoaderPrism = "ml_prism";
+    public const string ItemModLoaderData = "ml_data";
+    public const string ItemModLoaderLogs = "ml_logs";
+    public const string ItemModLoaderDumps = "ml_dumps";
+    public const string ItemModLoaderConfigsBak = "ml_configs_bak";
+    public const string ItemModLoaderRuntime = "ml_runtime";
+    public const string ItemModLoaderOther = "ml_other";
+
+    private sealed record ModLoaderSubdirSpec(
+        string Id,
+        string FolderName,
+        string Title,
+        string Description,
+        bool SafeToClean,
+        bool DefaultSelected,
+        string Risk,
+        string? BlockedReason = null,
+        string? Notice = null);
+
+    private static readonly ModLoaderSubdirSpec[] ModLoaderSubdirSpecs =
+    {
+        new(
+            ItemModLoaderMods,
+            "mods",
+            "已启用模组与配置 (mods)",
+            "当前已启用的托管模组 DLL、配置及随包资源；如需停用或移除请在「模组」页面管理。",
+            SafeToClean: false,
+            DefaultSelected: false,
+            Risk: "protected",
+            BlockedReason: "已安装模组请在「模组」页面停用或卸载，避免破坏配置与安装清单。"),
+        new(
+            ItemModLoaderDisabledMods,
+            "disabled_mods",
+            "已停用模组 (disabled_mods)",
+            "已停用但保留文件与配置的模组目录；可在「模组」页面重新启用或卸载。",
+            SafeToClean: false,
+            DefaultSelected: false,
+            Risk: "protected",
+            BlockedReason: "请通过「模组」页面管理停用的模组。"),
+        new(
+            ItemModLoaderSkins,
+            "skins",
+            "卡牌自定义皮肤 (skins)",
+            "卡面皮肤方案及默认卡面素材库（default）；请在「自定义 → 卡牌」页面管理。",
+            SafeToClean: false,
+            DefaultSelected: false,
+            Risk: "protected",
+            BlockedReason: "卡面方案属于用户资源，请在「自定义 → 卡牌」页面管理。"),
+        new(
+            ItemModLoaderCharacterSkins,
+            "character-skins",
+            "角色自定义皮肤 (character-skins)",
+            "角色立绘与外观皮肤方案资源；请在「自定义 → 角色」页面管理。",
+            SafeToClean: false,
+            DefaultSelected: false,
+            Risk: "protected",
+            BlockedReason: "角色皮肤请在「自定义 → 角色」页面管理。"),
+        new(
+            ItemModLoaderAudioSchemes,
+            "audio-schemes",
+            "自定义音效方案 (audio-schemes)",
+            "自定义语音与音效替换方案文件；请在「自定义 → 音效」页面管理。",
+            SafeToClean: false,
+            DefaultSelected: false,
+            Risk: "protected",
+            BlockedReason: "音效方案请在「自定义 → 音效」页面管理。"),
+        new(
+            ItemModLoaderAudioCache,
+            "audio-cache",
+            "原版音频提取与试听缓存 (audio-cache)",
+            "试听或导出游戏原版音频时按需转换缓存的 OGG/WAV 与索引文件；清理后试听时会自动重新提取。",
+            SafeToClean: true,
+            DefaultSelected: false,
+            Risk: "safe"),
+        new(
+            ItemModLoaderPrism,
+            "prism",
+            "Prism 资源模组 (prism)",
+            "Addressables 资源覆写与贴图/模型模组包；请在「自定义 → 资源模组」页面管理。",
+            SafeToClean: false,
+            DefaultSelected: false,
+            Risk: "protected",
+            BlockedReason: "资源模组请在「自定义 → 资源模组」页面管理。"),
+        new(
+            ItemModLoaderData,
+            "data",
+            "模组运行数据 (data)",
+            "工坊内容与模组本地运行时数据（如主页背景资源等）。",
+            SafeToClean: false,
+            DefaultSelected: false,
+            Risk: "protected",
+            BlockedReason: "模组运行数据受保护，请打开目录核对或在对应功能页管理。"),
+        new(
+            ItemModLoaderLogs,
+            "logs",
+            "加载器与模组日志 (logs)",
+            "CesiumLoader 代理、引导及模组历史运行日志；清理时会自动跳过游戏正在写入的日志文件。",
+            SafeToClean: true,
+            DefaultSelected: false,
+            Risk: "safe",
+            Notice: "正在被游戏进程占用的当前日志会自动跳过。"),
+        new(
+            ItemModLoaderDumps,
+            "dumps",
+            "崩溃转储文件 (dumps)",
+            "游戏或加载器异常退出时保存的诊断转储（.dmp），通常体积较大，确认无需排障后可安全清理。",
+            SafeToClean: true,
+            DefaultSelected: true,
+            Risk: "safe"),
+        new(
+            ItemModLoaderConfigsBak,
+            "configs.bak",
+            "旧版配置迁移备份 (configs.bak)",
+            "加载器 4.0.0 将集中配置迁往各模组目录后留下的旧配置备份；确认当前模组配置正常后可清理。",
+            SafeToClean: true,
+            DefaultSelected: false,
+            Risk: "caution"),
+    };
 
     private static readonly string[] WebView2CleanableSubPaths =
     {
@@ -407,6 +543,7 @@ public static class ToysStorageService
 
         var totalBytes = items.Sum(i => Math.Max(0, i.Bytes));
         var reclaimableBytes = items.Where(i => i.SafeToClean).Sum(i => Math.Max(0, i.Bytes));
+        var modLoader = InspectModLoader(gameDirectory);
 
         return new ToysStorageStatus(
             Available: true,
@@ -416,7 +553,8 @@ public static class ToysStorageService
             TotalBytes: totalBytes,
             ReclaimableBytes: reclaimableBytes,
             GameRunning: running,
-            Items: items);
+            Items: items,
+            ModLoader: modLoader);
     }
 
     public static async Task<ToysStorageCleanResult> CleanAsync(
@@ -447,7 +585,8 @@ public static class ToysStorageService
             isGameRunning);
 
         var selectedSet = new HashSet<string>(selectedItemIds ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
-        var targets = initial.Items.Where(i => selectedSet.Contains(i.Id) && i.SafeToClean && i.Exists).ToList();
+        var allInspectItems = initial.Items.Concat(initial.ModLoader?.Items ?? Array.Empty<ToysStorageItem>());
+        var targets = allInspectItems.Where(i => selectedSet.Contains(i.Id) && i.SafeToClean && i.Exists).ToList();
         if (targets.Count == 0)
         {
             return new ToysStorageCleanResult(
@@ -606,6 +745,8 @@ public static class ToysStorageService
                                 }, errors);
                             break;
                         }
+                        case ItemModLoaderDumps:
+                        case ItemModLoaderConfigsBak:
                         case ItemLegacyDocs:
                         case ItemLegacyRoaming:
                         {
@@ -628,7 +769,7 @@ public static class ToysStorageService
                         default:
                         {
                             // 持久工作目录保留顶层空文件夹，确保 WebView2 虚拟主机映射与运行期路径不失效
-                            var ignoreLocked = item.Id == ItemLogs;
+                            var ignoreLocked = item.Id is ItemLogs or ItemModLoaderLogs or ItemModLoaderAudioCache;
                             CleanDirectoryContents(
                                 item.Path,
                                 deleteRootDir: false,
@@ -767,6 +908,140 @@ public static class ToysStorageService
             LatestWriteTime: FormatDate(stats.LatestUtc),
             Notice: notice,
             DirectDeleteOnly: directDeleteOnly);
+    }
+
+    private static ModLoaderStorageStatus InspectModLoader(string? gameDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(gameDirectory) || !Directory.Exists(gameDirectory))
+        {
+            return new ModLoaderStorageStatus(
+                Available: false,
+                Installed: false,
+                Error: "未检测到当前游戏目录，请先在「设置 → 游戏目录」添加游戏。",
+                GameDirectory: null,
+                LoaderRoot: null,
+                TotalBytes: 0,
+                ReclaimableBytes: 0,
+                Items: Array.Empty<ToysStorageItem>());
+        }
+
+        var fullGameDir = Path.GetFullPath(gameDirectory.Trim());
+        var loaderRoot = Path.Combine(fullGameDir, "AstralParty_ModLoader");
+        var hasLoaderDir = Directory.Exists(loaderRoot);
+        var proxyDll = Path.Combine(fullGameDir, "version.dll");
+        var coreDll = Path.Combine(fullGameDir, "CesiumLoader.dll");
+        var hasLoaderDlls = File.Exists(coreDll);
+
+        if (!hasLoaderDir && !hasLoaderDlls)
+        {
+            return new ModLoaderStorageStatus(
+                Available: true,
+                Installed: false,
+                Error: null,
+                GameDirectory: fullGameDir,
+                LoaderRoot: loaderRoot,
+                TotalBytes: 0,
+                ReclaimableBytes: 0,
+                Items: Array.Empty<ToysStorageItem>());
+        }
+
+        var items = new List<ToysStorageItem>();
+        foreach (var spec in ModLoaderSubdirSpecs)
+        {
+            var dirPath = Path.Combine(loaderRoot, spec.FolderName);
+            if (!Directory.Exists(dirPath)) continue;
+            var item = BuildStandardDirItem(
+                id: spec.Id,
+                group: "modloader",
+                title: spec.Title,
+                description: spec.Description,
+                path: dirPath,
+                safeToClean: spec.SafeToClean,
+                defaultSelected: spec.DefaultSelected,
+                risk: spec.Risk,
+                blockedReason: spec.BlockedReason,
+                notice: spec.Notice);
+            if (item.Bytes > 0 || item.FileCount > 0)
+            {
+                items.Add(item);
+            }
+        }
+
+        var runtimeEntries = new[] { "sdk", "bootstrap", "manifests", "configs", "hub-bridge", "doorstop_config.json", "cesium-loader.json" };
+        var runtimePaths = new List<string>();
+        foreach (var rel in runtimeEntries)
+        {
+            var full = Path.Combine(loaderRoot, rel);
+            if (Directory.Exists(full) || File.Exists(full)) runtimePaths.Add(full);
+        }
+        if (File.Exists(coreDll)) runtimePaths.Add(coreDll);
+        if (hasLoaderDir && File.Exists(proxyDll)) runtimePaths.Add(proxyDll);
+
+        if (runtimePaths.Count > 0)
+        {
+            var runtimeStats = ScanEntries(runtimePaths, countAllHardLinksAsShared: false);
+            if (runtimeStats.UniqueBytes > 0 || runtimeStats.FileCount > 0)
+            {
+                items.Add(new ToysStorageItem(
+                    Id: ItemModLoaderRuntime,
+                    Group: "modloader",
+                    Title: "加载器核心组件与清单 (sdk / bootstrap / config)",
+                    Description: "CesiumLoader 引导、核心运行库、安装清单及配置文件（含游戏目录中的 version.dll / CesiumLoader.dll）；请在「模组」页面管理加载器安装与卸载。",
+                    Path: hasLoaderDir ? loaderRoot : fullGameDir,
+                    Bytes: runtimeStats.UniqueBytes,
+                    ApparentBytes: runtimeStats.ApparentBytes,
+                    FileCount: runtimeStats.FileCount,
+                    Exists: true,
+                    SafeToClean: false,
+                    DefaultSelected: false,
+                    Risk: "protected",
+                    BlockedReason: "加载器核心文件受保护，避免破坏游戏加载环境。",
+                    LatestWriteTime: FormatDate(runtimeStats.LatestUtc)));
+            }
+        }
+
+        if (hasLoaderDir)
+        {
+            var knownChildren = ModLoaderSubdirSpecs.Select(s => s.FolderName)
+                .Concat(runtimeEntries)
+                .ToArray();
+            var otherPaths = CollectRemainderEntries(loaderRoot, knownChildren);
+            if (otherPaths.Count > 0)
+            {
+                var otherStats = ScanEntries(otherPaths, countAllHardLinksAsShared: false);
+                if (otherStats.UniqueBytes > 0 || otherStats.FileCount > 0)
+                {
+                    items.Add(new ToysStorageItem(
+                        Id: ItemModLoaderOther,
+                        Group: "modloader",
+                        Title: "ModLoader 目录内其他文件",
+                        Description: "位于 AstralParty_ModLoader 根目录下的其余自定义或未分类文件（不提供自动删除，可打开目录核对）。",
+                        Path: loaderRoot,
+                        Bytes: otherStats.UniqueBytes,
+                        ApparentBytes: otherStats.ApparentBytes,
+                        FileCount: otherStats.FileCount,
+                        Exists: true,
+                        SafeToClean: false,
+                        DefaultSelected: false,
+                        Risk: "protected",
+                        BlockedReason: "未在预设清单中的自定义文件不支持一键删除，请打开目录手动核对。",
+                        LatestWriteTime: FormatDate(otherStats.LatestUtc)));
+                }
+            }
+        }
+
+        var totalBytes = items.Sum(i => Math.Max(0, i.Bytes));
+        var reclaimableBytes = items.Where(i => i.SafeToClean).Sum(i => Math.Max(0, i.Bytes));
+
+        return new ModLoaderStorageStatus(
+            Available: true,
+            Installed: items.Count > 0 || hasLoaderDir,
+            Error: null,
+            GameDirectory: fullGameDir,
+            LoaderRoot: loaderRoot,
+            TotalBytes: totalBytes,
+            ReclaimableBytes: reclaimableBytes,
+            Items: items);
     }
 
     private static ToysStorageItem BuildInstancesItem(string instancesDir, bool gameRunning)

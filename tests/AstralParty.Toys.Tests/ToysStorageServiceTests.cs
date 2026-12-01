@@ -183,4 +183,83 @@ public sealed class ToysStorageServiceTests
         Assert.True(result.DeletedFiles >= 1);
         Assert.Contains(files, File.Exists);
     }
+
+    [Fact]
+    public async Task InspectAndClean_ModLoaderBreakdown_ExcludesFromToysTotalAndPreservesProtected()
+    {
+        using var sb = new TestSandbox("toys-storage-modloader");
+        var dataRoot = sb.EnsureDirectory("docs", "AstralParty.Toys");
+        var localRoot = sb.EnsureDirectory("local", "AstralParty.Toys");
+        var gameDir = sb.EnsureDirectory("game");
+
+        sb.WriteFile("docs/AstralParty.Toys/cache/workshop/w1.webp", new byte[300]);
+        sb.WriteFile("game/version.dll", new byte[120]);
+        sb.WriteFile("game/CesiumLoader.dll", new byte[280]);
+        sb.WriteFile("game/AstralParty_ModLoader/sdk/CesiumLoader.SDK.dll", new byte[200]);
+        sb.WriteFile("game/AstralParty_ModLoader/mods/DemoMod/DemoMod.dll", new byte[500]);
+        sb.WriteFile("game/AstralParty_ModLoader/skins/default/card.png", new byte[600]);
+        sb.WriteFile("game/AstralParty_ModLoader/audio-cache/101.ogg", new byte[700]);
+        sb.WriteFile("game/AstralParty_ModLoader/logs/bootstrap.log", new byte[150]);
+        sb.WriteFile("game/AstralParty_ModLoader/dumps/crash.dmp", new byte[900]);
+        sb.WriteFile("game/AstralParty_ModLoader/custom-note.txt", new byte[80]);
+
+        var status = ToysStorageService.Inspect(
+            gameDirectory: gameDir,
+            dataRoot: dataRoot,
+            localDataRoot: localRoot,
+            legacyDocumentsRoot: sb.Combine("docs", "Old"),
+            legacyRoamingRoot: sb.Combine("roaming", "Old"),
+            tempRoot: sb.Combine("temp"),
+            currentBaseDir: sb.Combine("temp", "cur"),
+            isGameRunning: () => false);
+
+        // 工具自身占用与 ModLoader 占用分开统计，不重复计入工具数据总计
+        Assert.Equal(300, status.TotalBytes);
+        Assert.NotNull(status.ModLoader);
+        var ml = status.ModLoader!;
+        Assert.True(ml.Available);
+        Assert.True(ml.Installed);
+        Assert.Equal(Path.Combine(gameDir, "AstralParty_ModLoader"), ml.LoaderRoot);
+        Assert.Equal(120 + 280 + 200 + 500 + 600 + 700 + 150 + 900 + 80, ml.TotalBytes);
+        Assert.Equal(700 + 150 + 900, ml.ReclaimableBytes);
+
+        var mods = Assert.Single(ml.Items, i => i.Id == ToysStorageService.ItemModLoaderMods);
+        Assert.False(mods.SafeToClean);
+        Assert.Equal("protected", mods.Risk);
+
+        var runtime = Assert.Single(ml.Items, i => i.Id == ToysStorageService.ItemModLoaderRuntime);
+        Assert.Equal(120 + 280 + 200, runtime.Bytes);
+        Assert.False(runtime.SafeToClean);
+
+        var audioCache = Assert.Single(ml.Items, i => i.Id == ToysStorageService.ItemModLoaderAudioCache);
+        Assert.Equal(700, audioCache.Bytes);
+        Assert.True(audioCache.SafeToClean);
+        Assert.False(audioCache.DefaultSelected);
+
+        var dumps = Assert.Single(ml.Items, i => i.Id == ToysStorageService.ItemModLoaderDumps);
+        Assert.Equal(900, dumps.Bytes);
+        Assert.True(dumps.SafeToClean);
+        Assert.True(dumps.DefaultSelected);
+
+        var cleanRes = await ToysStorageService.CleanAsync(
+            new[] { ToysStorageService.ItemModLoaderAudioCache, ToysStorageService.ItemModLoaderDumps },
+            toRecycleBin: false,
+            gameDirectory: gameDir,
+            dataRoot: dataRoot,
+            localDataRoot: localRoot,
+            legacyDocumentsRoot: sb.Combine("docs", "Old"),
+            legacyRoamingRoot: sb.Combine("roaming", "Old"),
+            tempRoot: sb.Combine("temp"),
+            currentBaseDir: sb.Combine("temp", "cur"),
+            isGameRunning: () => false);
+
+        Assert.True(cleanRes.Ok, cleanRes.Message);
+        Assert.False(File.Exists(sb.Combine("game", "AstralParty_ModLoader", "audio-cache", "101.ogg")));
+        Assert.True(Directory.Exists(sb.Combine("game", "AstralParty_ModLoader", "audio-cache")));
+        Assert.False(Directory.Exists(sb.Combine("game", "AstralParty_ModLoader", "dumps")));
+        Assert.True(File.Exists(sb.Combine("game", "AstralParty_ModLoader", "mods", "DemoMod", "DemoMod.dll")));
+        Assert.True(File.Exists(sb.Combine("game", "version.dll")));
+        Assert.NotNull(cleanRes.Status?.ModLoader);
+        Assert.Equal(120 + 280 + 200 + 500 + 600 + 150 + 80, cleanRes.Status!.ModLoader!.TotalBytes);
+    }
 }

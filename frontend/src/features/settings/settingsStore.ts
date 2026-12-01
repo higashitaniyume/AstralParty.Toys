@@ -51,6 +51,17 @@ export interface ToysStorageItem {
   directDeleteOnly?: boolean;
 }
 
+export interface ModLoaderStorageStatus {
+  available: boolean;
+  installed: boolean;
+  error?: string | null;
+  gameDirectory?: string | null;
+  loaderRoot?: string | null;
+  totalBytes: number;
+  reclaimableBytes: number;
+  items: ToysStorageItem[];
+}
+
 export interface ToysStorageStatus {
   available: boolean;
   error?: string | null;
@@ -60,6 +71,7 @@ export interface ToysStorageStatus {
   reclaimableBytes: number;
   gameRunning: boolean;
   items: ToysStorageItem[];
+  modLoader?: ModLoaderStorageStatus | null;
 }
 
 export interface MigrationDrive {
@@ -182,6 +194,7 @@ interface SettingsStoreState {
   setToysSelected: (id: string, checked: boolean) => void;
   selectSafeStorageDefaults: () => void;
   clearAllStorageSelection: () => void;
+  onGameProfileChanged: () => void;
 
   setMigrationStatus: (status: MigrationStatus | null) => void;
   setMigrationPicked: (preview: MigrationPickedPreview | null) => void;
@@ -297,7 +310,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   setToysStorageStatus: (toysStorage) =>
     set((state) => {
       const nextSel: Record<string, boolean> = {};
-      for (const item of toysStorage?.items ?? []) {
+      const allItems = [
+        ...(toysStorage?.items ?? []),
+        ...(toysStorage?.modLoader?.items ?? []),
+      ];
+      for (const item of allItems) {
         if (!item.safeToClean || !item.exists) continue;
         nextSel[item.id] =
           state.toysSelected[item.id] !== undefined
@@ -319,7 +336,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         if (item.safeToClean) nextCleanup[item.id] = Boolean(item.defaultSelected ?? true);
       }
       const nextToys: Record<string, boolean> = {};
-      for (const item of state.toysStorage?.items ?? []) {
+      const allItems = [
+        ...(state.toysStorage?.items ?? []),
+        ...(state.toysStorage?.modLoader?.items ?? []),
+      ];
+      for (const item of allItems) {
         if (item.safeToClean && item.exists) {
           nextToys[item.id] = item.risk === 'safe' && (item.defaultSelected || item.id === 'toys_webview2' || item.id === 'toys_local_legacy' || item.id === 'toys_temp_extract');
         }
@@ -328,6 +349,18 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     }),
 
   clearAllStorageSelection: () => set({ cleanupSelected: {}, toysSelected: {} }),
+
+  onGameProfileChanged: () =>
+    set({
+      cleanup: null,
+      cleanupLoading: false,
+      cleanupSelected: {},
+      toysStorage: null,
+      toysStorageLoading: false,
+      toysSelected: {},
+      migration: null,
+      migrationLoading: false,
+    }),
 
   setMigrationStatus: (migration) => set({ migration, migrationLoading: false }),
   setMigrationPicked: (migrationPicked) => set({ migrationPicked }),

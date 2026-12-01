@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Sector, Tooltip, type PieSectorShapeProps } from 'recharts';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
@@ -7,7 +7,45 @@ import { SegmentedControl } from '@/ui/SegmentedControl';
 import { CloseIcon, FolderIcon, InfoIcon, RefreshIcon, TrashIcon } from '@/ui/icons';
 import { type ToysStorageItem, useSettingsStore } from './settingsStore';
 
-type StorageScope = 'all' | 'toys' | 'game';
+type StorageScope = 'all' | 'toys' | 'modloader' | 'game';
+
+function useAnimatedBytes(target: number, durationMs = 360): number {
+  const safeTarget = Math.max(0, Number(target) || 0);
+  const [display, setDisplay] = useState(safeTarget);
+  const displayRef = useRef(safeTarget);
+
+  useEffect(() => {
+    const start = displayRef.current;
+    if (start === safeTarget) return;
+
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion || typeof requestAnimationFrame !== 'function') {
+      displayRef.current = safeTarget;
+      setDisplay(safeTarget);
+      return;
+    }
+
+    let rafId = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - t0) / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = Math.round(start + (safeTarget - start) * eased);
+      displayRef.current = next;
+      setDisplay(next);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [safeTarget, durationMs]);
+
+  return display;
+}
 
 interface ChartSlice {
   id: string;
@@ -97,6 +135,8 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
 
   const cleanupItems = cleanup?.items ?? [];
   const toysItems = toysStorage?.items ?? [];
+  const modLoader = toysStorage?.modLoader ?? null;
+  const modLoaderItems = modLoader?.items ?? [];
 
   const localToysItems = useMemo(
     () => toysItems.filter((it) => it.group === 'local' || it.id === 'toys_temp_extract'),
@@ -119,17 +159,30 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
     () => toysItems.filter((it) => it.safeToClean && it.exists && toysSelected[it.id]),
     [toysItems, toysSelected],
   );
+  const selectedModLoader = useMemo(
+    () => modLoaderItems.filter((it) => it.safeToClean && it.exists && toysSelected[it.id]),
+    [modLoaderItems, toysSelected],
+  );
 
   const selectedGameBytes = selectedGame.reduce((sum, it) => sum + (Number(it.bytes) || 0), 0);
   const selectedGameFiles = selectedGame.reduce((sum, it) => sum + (Number(it.fileCount) || 0), 0);
   const selectedToysBytes = selectedToys.reduce((sum, it) => sum + (Number(it.bytes) || 0), 0);
   const selectedToysFiles = selectedToys.reduce((sum, it) => sum + (Number(it.fileCount) || 0), 0);
+  const selectedModLoaderBytes = selectedModLoader.reduce(
+    (sum, it) => sum + (Number(it.bytes) || 0),
+    0,
+  );
+  const selectedModLoaderFiles = selectedModLoader.reduce(
+    (sum, it) => sum + (Number(it.fileCount) || 0),
+    0,
+  );
 
-  const totalSelectedCount = selectedGame.length + selectedToys.length;
-  const totalSelectedBytes = selectedGameBytes + selectedToysBytes;
-  const totalSelectedFiles = selectedGameFiles + selectedToysFiles;
+  const totalSelectedCount =
+    selectedGame.length + selectedToys.length + selectedModLoader.length;
+  const totalSelectedBytes = selectedGameBytes + selectedToysBytes + selectedModLoaderBytes;
+  const totalSelectedFiles = selectedGameFiles + selectedToysFiles + selectedModLoaderFiles;
 
-  const hasCautionSelected = selectedToys.some(
+  const hasCautionSelected = [...selectedToys, ...selectedModLoader].some(
     (it) => it.risk === 'caution' || it.risk === 'warning',
   );
   const hasDirectOnlySelected = selectedToys.some((it) => it.directDeleteOnly);
@@ -187,6 +240,21 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
       }
     }
 
+    if (scope === 'all' || scope === 'modloader') {
+      for (const it of modLoaderItems) {
+        const b = Number(it.bytes) || 0;
+        if (b <= 0) continue;
+        raw.push({
+          id: `modloader:${it.id}`,
+          name: it.title,
+          value: b,
+          selected: Boolean(it.safeToClean && toysSelected[it.id]),
+          protectedItem: it.risk === 'protected' || !it.safeToClean,
+          groupLabel: 'ModLoader',
+        });
+      }
+    }
+
     raw.sort((a, b) => b.value - a.value);
     const total = raw.reduce((sum, item) => sum + item.value, 0);
 
@@ -210,15 +278,32 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
       }
     }
 
+    // 多个受保护分类同图时（如 ModLoader 拆分），使用调色板区分各扇区，避免全部显示同一种灰色
+    const protectedCount = grouped.filter((g) => g.protectedItem).length;
     const withColors: ChartSlice[] = grouped.map((item, idx) => ({
       ...item,
-      color: item.protectedItem
-        ? '#64748b'
-        : (SLICE_PALETTE[idx % SLICE_PALETTE.length] ?? '#f43f7e'),
+      color:
+        item.protectedItem && protectedCount <= 1
+          ? '#64748b'
+          : (SLICE_PALETTE[idx % SLICE_PALETTE.length] ?? '#f43f7e'),
     }));
 
     return { chartSlices: withColors, chartTotalBytes: total };
-  }, [cleanup?.gameAddressablesBundlesBytes, cleanupItems, cleanupSelected, scope, toysItems, toysSelected, ts]);
+  }, [
+    cleanup?.gameAddressablesBundlesBytes,
+    cleanupItems,
+    cleanupSelected,
+    modLoaderItems,
+    scope,
+    toysItems,
+    toysSelected,
+    ts,
+  ]);
+
+  const animatedToysTotal = useAnimatedBytes(toysStorage?.totalBytes ?? 0);
+  const animatedModLoaderTotal = useAnimatedBytes(modLoader?.totalBytes ?? 0);
+  const animatedCleanupReclaimable = useAnimatedBytes(cleanup?.totalReclaimableBytes ?? 0);
+  const animatedChartTotal = useAnimatedBytes(chartTotalBytes);
 
   const activeSlice = hoveredSliceId
     ? chartSlices.find((s) => s.id === hoveredSliceId) ?? null
@@ -335,6 +420,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
         <button
           type="button"
           className="v2-btn ghost"
+          aria-label={`${ts('打开')} ${it.title}`}
           disabled={!it.path || (!it.exists && !it.isHardLinked && it.risk !== 'protected')}
           onClick={() => post({ type: 'toysStorageOpenPath', path: it.path })}
         >
@@ -344,10 +430,25 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
     );
   };
 
+  const renderSkeletonRows = (count = 3) =>
+    Array.from({ length: count }, (_, idx) => (
+      <div key={`skel-${idx}`} className="v2-row storage-skeleton-row" aria-hidden="true">
+        <span className="k storage-item-key">
+          <span className="storage-skel-block storage-skel-title" />
+          <span className="storage-skel-block storage-skel-badge" />
+        </span>
+        <span className="v storage-item-body">
+          <span className="storage-skel-block storage-skel-meta" />
+          <span className="storage-skel-block storage-skel-desc" />
+        </span>
+        <span className="storage-skel-block storage-skel-btn" />
+      </div>
+    ));
+
   return (
     <>
       {/* 存储空间占用饼状图总览卡片 */}
-      <div className="v2-card">
+      <div className={`v2-card${scanningAny ? ' is-scanning' : ''}`}>
         <div className="v2-card-title">
           <span>{ts('存储空间分析与清理')}</span>
           <div className="storage-head-actions">
@@ -358,6 +459,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               options={[
                 { value: 'all', label: ts('全部') },
                 { value: 'toys', label: ts('工具目录') },
+                { value: 'modloader', label: 'ModLoader' },
                 { value: 'game', label: ts('游戏缓存') },
               ]}
             />
@@ -367,16 +469,27 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               disabled={scanningAny || migrationBusy}
               onClick={requestStorageStatus}
             >
-              <RefreshIcon />
+              <span className={`storage-refresh-icon${scanningAny ? ' is-spinning' : ''}`}>
+                <RefreshIcon />
+              </span>
               {ts(scanningAny ? '扫描中…' : '重新扫描')}
             </button>
           </div>
         </div>
+        {scanningAny ? (
+          <div className="storage-scan-bar-wrap">
+            <progress
+              className="storage-scan-progress"
+              aria-label={ts('正在扫描并计算文件夹占用大小')}
+            />
+          </div>
+        ) : null}
 
         <div className="storage-overview">
           <div className="storage-pie-box" aria-label={ts('存储空间占用饼状图')}>
             {chartSlices.length > 0 && chartTotalBytes > 0 ? (
               <>
+                {scanningAny ? <div className="storage-pie-rescan-ring" aria-hidden="true" /> : null}
                 <div className="storage-pie-center" aria-hidden="true">
                   {activeSlice ? (
                     <>
@@ -390,8 +503,10 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
                     </>
                   ) : (
                     <>
-                      <span className="storage-pie-center-label">{ts('实际占用')}</span>
-                      <strong className="storage-pie-center-val">{fmtBytes(chartTotalBytes)}</strong>
+                      <span className="storage-pie-center-label">
+                        {ts(scanningAny ? '正在计算…' : '实际占用')}
+                      </span>
+                      <strong className="storage-pie-center-val">{fmtBytes(animatedChartTotal)}</strong>
                       {totalSelectedBytes > 0 ? (
                         <span className="storage-pie-center-sel">
                           {ts('已选')} {fmtBytes(totalSelectedBytes)}
@@ -422,7 +537,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
                         <Cell
                           key={entry.id}
                           fill={entry.color}
-                          fillOpacity={entry.selected ? 1 : entry.protectedItem ? 0.55 : 0.84}
+                          fillOpacity={entry.selected ? 1 : entry.protectedItem ? 0.68 : 0.86}
                         />
                       ))}
                     </Pie>
@@ -445,22 +560,40 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
                   </PieChart>
                 </ResponsiveContainer>
               </>
+            ) : scanningAny ? (
+              <div className="storage-pie-scanning">
+                <div className="storage-pie-scan-ring" aria-hidden="true" />
+                <div className="storage-pie-center">
+                  <span className="storage-pie-center-label">{ts('扫描分析中')}</span>
+                  <strong className="storage-pie-center-val">{ts('计算目录…')}</strong>
+                </div>
+              </div>
             ) : (
               <div className="storage-pie-empty">
-                <span>{ts(scanningAny ? '正在统计各目录占用…' : '当前范围内暂无磁盘占用')}</span>
+                <span>{ts('当前范围内暂无磁盘占用')}</span>
               </div>
             )}
           </div>
 
           <div className="storage-legend-col">
             <div className="storage-summary-pills">
-              <div className="storage-stat-pill">
+              <div className={`storage-stat-pill${toysStorageLoading ? ' is-scanning' : ''}`}>
                 <span className="k">{ts('工具数据总计')}</span>
-                <b>{fmtBytes(toysStorage?.totalBytes ?? 0)}</b>
+                <b>{fmtBytes(animatedToysTotal)}</b>
               </div>
-              <div className="storage-stat-pill">
+              <div className={`storage-stat-pill${toysStorageLoading ? ' is-scanning' : ''}`}>
+                <span className="k">{ts('ModLoader 占用')}</span>
+                <b>
+                  {modLoader && !modLoader.available
+                    ? ts('未设置游戏')
+                    : modLoader && !modLoader.installed
+                      ? ts('未安装')
+                      : fmtBytes(animatedModLoaderTotal)}
+                </b>
+              </div>
+              <div className={`storage-stat-pill${cleanupLoading ? ' is-scanning' : ''}`}>
                 <span className="k">{ts('游戏旧缓存可释放')}</span>
-                <b>{fmtBytes(cleanup?.totalReclaimableBytes ?? 0)}</b>
+                <b>{fmtBytes(animatedCleanupReclaimable)}</b>
               </div>
               <div className="storage-stat-pill is-highlight">
                 <span className="k">{ts('当前已勾选释放')}</span>
@@ -521,6 +654,16 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
                 >
                   <FolderIcon />
                   {ts('打开 LocalAppData 目录')}
+                </button>
+              ) : null}
+              {modLoader?.installed && modLoader.loaderRoot ? (
+                <button
+                  type="button"
+                  className="v2-btn ghost"
+                  onClick={() => post({ type: 'toysStorageOpenPath', path: modLoader.loaderRoot! })}
+                >
+                  <FolderIcon />
+                  {ts('打开 ModLoader 目录')}
                 </button>
               ) : null}
             </div>
@@ -585,9 +728,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
           </span>
         </div>
         {!toysStorage ? (
-          <div className="v2-row">
-            <span className="v v2-muted">{ts('正在扫描 WebView2 与多开实例目录…')}</span>
-          </div>
+          renderSkeletonRows(2)
         ) : (
           <>
             {localToysItems.map(renderToysRow)}
@@ -605,14 +746,56 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
           </span>
         </div>
         {!toysStorage ? (
-          <div className="v2-row">
-            <span className="v v2-muted">{ts('正在扫描文档数据各子目录…')}</span>
-          </div>
+          renderSkeletonRows(4)
         ) : docsToysItems.length ? (
           docsToysItems.map(renderToysRow)
         ) : (
           <div className="v2-row">
             <span className="v v2-muted">{ts('未发现文档数据子目录。')}</span>
+          </div>
+        )}
+      </div>
+
+      {/* 当前游戏目录 ModLoader 占用 */}
+      <div className="v2-card" style={{ marginTop: '14px' }}>
+        <div className="v2-card-title">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>{ts('当前游戏 ModLoader 目录占用（AstralParty_ModLoader）')}</span>
+            {modLoader?.installed ? (
+              <span className="v2-badge">{fmtBytes(animatedModLoaderTotal)}</span>
+            ) : null}
+          </span>
+          <span className="v2-muted mono" style={{ fontSize: '12px', fontWeight: 400 }}>
+            {modLoader?.loaderRoot || modLoader?.gameDirectory || ''}
+          </span>
+        </div>
+        {!toysStorage ? (
+          renderSkeletonRows(3)
+        ) : !modLoader?.available ? (
+          <>
+            <div className="v2-notice" style={{ margin: '12px 18px' }}>
+              <InfoIcon />
+              <span>{modLoader?.error || ts('未能识别当前游戏目录。')}</span>
+            </div>
+            <div className="v2-row">
+              <span className="k">{ts('游戏目录')}</span>
+              <span className="v v2-muted">{ts('添加游戏目录后可查看该游戏内 ModLoader 占用情况')}</span>
+              <button type="button" className="v2-btn line" onClick={onGoGameTab}>
+                {ts('前往游戏目录')}
+              </button>
+            </div>
+          </>
+        ) : !modLoader.installed ? (
+          <div className="v2-row">
+            <span className="v v2-muted">
+              {ts('当前游戏目录尚未检测到 ModLoader 安装文件（未发现 AstralParty_ModLoader 目录）。')}
+            </span>
+          </div>
+        ) : modLoaderItems.length ? (
+          modLoaderItems.map(renderToysRow)
+        ) : (
+          <div className="v2-row">
+            <span className="v v2-muted">{ts('ModLoader 目录为空（0 B）。')}</span>
           </div>
         )}
       </div>
@@ -627,21 +810,21 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
             disabled={cleanupLoading || migrationBusy}
             onClick={requestStorageStatus}
           >
-            <RefreshIcon />
+            <span className={`storage-refresh-icon${cleanupLoading ? ' is-spinning' : ''}`}>
+              <RefreshIcon />
+            </span>
             {ts('重新检测')}
           </button>
         </div>
 
         {!cleanup ? (
-          <div className="v2-row">
-            <span className="v v2-muted">
-              {ts(
-                cleanupLoading
-                  ? '正在扫描 C 盘旧版热更缓存与游戏目录状态…'
-                  : '点击右上角「重新检测」开始扫描。',
-              )}
-            </span>
-          </div>
+          cleanupLoading ? (
+            renderSkeletonRows(2)
+          ) : (
+            <div className="v2-row">
+              <span className="v v2-muted">{ts('点击右上角「重新检测」开始扫描。')}</span>
+            </div>
+          )
         ) : !cleanup.available ? (
           <>
             <div className="v2-notice" style={{ margin: '12px 18px' }}>
@@ -992,7 +1175,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
                 <b>{it.title}</b>（{fmtBytes(it.bytes)} · {it.fileCount || 0} {ts('个文件')}）
               </li>
             ))}
-            {selectedToys.map((it) => (
+            {[...selectedToys, ...selectedModLoader].map((it) => (
               <li key={`t-${it.id}`}>
                 <b>{it.title}</b>（{fmtBytes(it.bytes)} · {it.fileCount || 0} {ts('个文件')}）
               </li>
@@ -1034,7 +1217,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               post({
                 type: 'storageCleanupRun',
                 gameItemIds: selectedGame.map((i) => i.id),
-                toysItemIds: selectedToys.map((i) => i.id),
+                toysItemIds: [...selectedToys, ...selectedModLoader].map((i) => i.id),
                 toRecycleBin: cleanupRecycle,
               });
             }}

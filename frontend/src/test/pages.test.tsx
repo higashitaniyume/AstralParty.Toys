@@ -527,4 +527,127 @@ describe('Full React WebUI page coverage & store flows', () => {
     fireEvent.click(screen.getByRole('button', { name: '替换 1 条' }));
     expect(posted).toContainEqual({ type: 'audioSkinsBatchApply', token: 'tok-1' });
   });
+
+  it('renders ModLoader storage breakdown, scope filter, and scanning animation in SettingsStorageTab', () => {
+    useSettingsStore.setState({
+      cleanup: null,
+      cleanupLoading: true,
+      toysStorage: null,
+      toysStorageLoading: true,
+      migration: null,
+      migrationLoading: true,
+      migrationBusy: false,
+      migrationProgress: null,
+      migrationDone: null,
+      cleanupSelected: {},
+      toysSelected: {},
+    });
+
+    useAppStore.setState({ currentPage: 'settings' });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('tab', { name: '存储与清理' }));
+    expect(document.querySelector('.storage-scan-progress')).toBeInTheDocument();
+    expect(document.querySelector('.storage-pie-scanning')).toBeInTheDocument();
+    expect(document.querySelectorAll('.storage-skeleton-row').length).toBeGreaterThan(0);
+    expect(document.querySelector('.storage-refresh-icon.is-spinning')).toBeInTheDocument();
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'gameDataCleanupStatus',
+        payload: {
+          available: true,
+          totalReclaimableBytes: 0,
+          cacheRedirectedToGameDir: true,
+          items: [],
+        },
+      });
+      dispatchHostMessage({
+        type: 'toysStorageStatus',
+        payload: {
+          available: true,
+          dataRoot: 'D:/Docs/AstralParty.Toys',
+          localRoot: 'C:/Users/Test/AppData/Local/AstralParty.Toys',
+          totalBytes: 2048,
+          reclaimableBytes: 0,
+          gameRunning: false,
+          items: [
+            {
+              id: 'toys_state_config',
+              group: 'documents',
+              title: '核心配置与状态档案 (state & Config)',
+              path: 'D:/Docs/AstralParty.Toys/state',
+              bytes: 2048,
+              fileCount: 2,
+              exists: true,
+              safeToClean: false,
+              defaultSelected: false,
+              risk: 'protected',
+            },
+          ],
+          modLoader: {
+            available: true,
+            installed: true,
+            gameDirectory: 'D:/Games/AstralParty',
+            loaderRoot: 'D:/Games/AstralParty/AstralParty_ModLoader',
+            totalBytes: 512000,
+            reclaimableBytes: 128000,
+            items: [
+              {
+                id: 'ml_mods',
+                group: 'modloader',
+                title: '已启用模组与配置 (mods)',
+                path: 'D:/Games/AstralParty/AstralParty_ModLoader/mods',
+                bytes: 384000,
+                fileCount: 12,
+                exists: true,
+                safeToClean: false,
+                defaultSelected: false,
+                risk: 'protected',
+              },
+              {
+                id: 'ml_dumps',
+                group: 'modloader',
+                title: '崩溃转储文件 (dumps)',
+                path: 'D:/Games/AstralParty/AstralParty_ModLoader/dumps',
+                bytes: 128000,
+                fileCount: 2,
+                exists: true,
+                safeToClean: true,
+                defaultSelected: true,
+                risk: 'safe',
+              },
+            ],
+          },
+        },
+      });
+      dispatchHostMessage({
+        type: 'gameDataMigrationStatus',
+        payload: { available: false, error: '未检测到需要迁移的数据' },
+      });
+    });
+
+    expect(document.querySelector('.storage-pie-scanning')).not.toBeInTheDocument();
+    expect(screen.getByText('当前游戏 ModLoader 目录占用（AstralParty_ModLoader）')).toBeInTheDocument();
+    expect(screen.getByText('ModLoader 占用')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 ModLoader 目录' }));
+    expect(posted).toContainEqual({
+      type: 'toysStorageOpenPath',
+      path: 'D:/Games/AstralParty/AstralParty_ModLoader',
+    });
+
+    fireEvent.click(screen.getByRole('radio', { name: 'ModLoader' }));
+    expect(screen.getAllByText('已启用模组与配置 (mods)').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('崩溃转储文件 (dumps)').length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole('button', { name: /清理已选项/ }));
+    fireEvent.click(screen.getByRole('button', { name: '立即清理' }));
+    expect(posted).toContainEqual({
+      type: 'storageCleanupRun',
+      gameItemIds: [],
+      toysItemIds: ['ml_dumps'],
+      toRecycleBin: false,
+    });
+  });
 });
