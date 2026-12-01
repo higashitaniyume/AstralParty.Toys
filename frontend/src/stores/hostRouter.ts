@@ -388,9 +388,22 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         }
         break;
       }
-      case 'workshopDetail':
-        useWorkshopStore.getState().setDetailResult('mod', msg.payload);
+      case 'workshopDetail': {
+        const ws = useWorkshopStore.getState();
+        ws.setDetailResult('mod', msg.payload);
+        const mod = msg.payload.mod as WorkshopItem | undefined;
+        const detailId = mod?.id || String(msg.payload.id ?? '');
+        if (detailId && !ws.stickerCountsByMod[detailId]) {
+          let voterId = 'anon';
+          try {
+            voterId = localStorage.getItem('forge.voter') || 'anon';
+          } catch {
+            // ignore
+          }
+          post({ type: 'workshopStickers', modIds: [detailId], voterId });
+        }
         break;
+      }
       case 'workshopResourceDetail':
         useWorkshopStore.getState().setDetailResult('resource', msg.payload);
         break;
@@ -540,6 +553,19 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       }
       case 'appUpdateState':
         store.setAppUpdateState(msg.payload);
+        break;
+      case 'changelog':
+        if (msg.payload?.markdown) {
+          store.refreshChangelogModal({ appMarkdown: msg.payload.markdown, appSource: 'bundled' });
+        }
+        break;
+      case 'loaderChangelog':
+        if (msg.payload?.markdown) {
+          store.refreshChangelogModal({
+            loaderMarkdown: msg.payload.markdown,
+            loaderSource: msg.payload.source || 'github',
+          });
+        }
         break;
       case 'changelogModal':
         store.openChangelogModal(msg.payload);

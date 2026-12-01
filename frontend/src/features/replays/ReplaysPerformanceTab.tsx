@@ -1,4 +1,13 @@
 import { useMemo, useState } from 'react';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useI18n } from '@/i18n/context';
 import { fmtNum } from './replayHelpers';
 import type { ReplayPerformancePoint, ReplayReportPayload } from './replaysStore';
@@ -37,7 +46,6 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
   const [metric, setMetric] = useState<MetricKey>('damage');
   const [cumulative, setCumulative] = useState(true);
   const [hiddenPlayers, setHiddenPlayers] = useState<Set<string>>(() => new Set());
-  const [hoverRound, setHoverRound] = useState<number | null>(null);
 
   const playerIndex = (id: string | number) =>
     Math.max(0, players.findIndex((p) => String(p.id) === String(id)));
@@ -48,6 +56,29 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
   const rounds = useMemo(
     () => [...new Set(data.flatMap((item) => (item.points ?? []).map((pt) => pt.round)))].sort((a, b) => a - b),
     [data],
+  );
+
+  const activeMetric = METRICS[metric];
+  const field = (metric === 'currentGold' || cumulative
+    ? activeMetric.total
+    : activeMetric.delta) as PointNumericKey;
+
+  const visible = useMemo(
+    () => data.filter((item) => !hiddenPlayers.has(String(item.playerId))),
+    [data, hiddenPlayers],
+  );
+
+  const chartData = useMemo(
+    () =>
+      rounds.map((r) => {
+        const row: Record<string, number> = { round: r };
+        for (const item of visible) {
+          const pt = (item.points ?? []).find((p) => p.round === r);
+          if (pt) row[String(item.playerId)] = Number(pt[field]) || 0;
+        }
+        return row;
+      }),
+    [field, rounds, visible],
   );
 
   if (!data.length) {
@@ -62,31 +93,10 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
   }
 
   const totalTransfer = players.reduce((sum, p) => sum + (p.transferGold ?? 0), 0);
-  const activeMetric = METRICS[metric];
-  const field = (metric === 'currentGold' || cumulative
-    ? activeMetric.total
-    : activeMetric.delta) as PointNumericKey;
   const modeText = metric === 'currentGold' ? '当前' : cumulative ? '累计' : '每回合新增';
-
-  const visible = data.filter((item) => !hiddenPlayers.has(String(item.playerId)));
-  const values = visible.flatMap((item) =>
-    (item.points ?? []).map((pt) => Number(pt[field]) || 0),
-  );
-  const minVal = Math.min(0, ...values);
-  const maxVal = Math.max(1, ...values);
-  const width = 900;
-  const height = 300;
-  const left = 64;
-  const right = 28;
-  const top = 20;
-  const bottom = 38;
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const maxRound = Math.max(1, ...rounds);
-  const xPos = (round: number) => left + (round / maxRound) * plotWidth;
-  const yPos = (val: number) => top + plotHeight - ((val - minVal) / (maxVal - minVal)) * plotHeight;
-  const axisStep = Math.max(1, Math.ceil(rounds.length / 12));
   const roundCount = Math.max(1, report.match?.roundCount ?? 1);
+  const reduceMotion =
+    typeof document !== 'undefined' && document.body.classList.contains('reduce-motion');
 
   return (
     <div className="replay-view">
@@ -156,101 +166,71 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
         </div>
 
         <div className="performance-chart-card">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
+          <div
+            className="performance-chart"
             role="img"
             aria-label={`${modeText}${activeMetric.label}曲线`}
-            className="performance-chart"
-            onMouseMove={(e) => {
-              const firstRound = rounds[0];
-              if (firstRound === undefined) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              const pointer = ((e.clientX - rect.left) / rect.width) * width;
-              const nearest = rounds.reduce(
-                (best, value) =>
-                  Math.abs(xPos(value) - pointer) < Math.abs(xPos(best) - pointer) ? value : best,
-                firstRound,
-              );
-              setHoverRound(nearest);
-            }}
-            onMouseLeave={() => setHoverRound(null)}
+            style={{ width: '100%', height: 300 }}
           >
-            {[0, 1, 2, 3, 4].map((tStep) => {
-              const val = minVal + ((maxVal - minVal) * tStep) / 4;
-              const y = yPos(val);
-              return (
-                <g key={tStep}>
-                  <line className="performance-grid-line" x1={left} x2={left + plotWidth} y1={y} y2={y} />
-                  <text className="performance-axis-text" x={left - 10} y={y + 4} textAnchor="end">
-                    {Math.round(val)}
-                  </text>
-                </g>
-              );
-            })}
-            {rounds.map((r, index) =>
-              index % axisStep === 0 || index === rounds.length - 1 ? (
-                <text
-                  key={r}
-                  className="performance-axis-text"
-                  x={xPos(r)}
-                  y={height - 14}
-                  textAnchor="middle"
-                >
-                  {r}
-                </text>
-              ) : null,
-            )}
-            <text className="performance-axis-text" x={left + plotWidth} y={height - 1} textAnchor="end">
-              {ts('回合')}
-            </text>
-            {visible.map((item) => {
-              const color = colorOf(item.playerId);
-              const points = item.points ?? [];
-              const polyline = points
-                .map((pt) => `${xPos(pt.round)},${yPos(Number(pt[field]) || 0)}`)
-                .join(' ');
-              return (
-                <g key={String(item.playerId)}>
-                  <polyline
-                    fill="none"
-                    stroke={color}
-                    strokeWidth="2.5"
-                    strokeLinejoin="round"
-                    points={polyline}
-                  />
-                  {points.map((pt) => (
-                    <circle
-                      key={pt.round}
-                      cx={xPos(pt.round)}
-                      cy={yPos(Number(pt[field]) || 0)}
-                      r="4"
-                      fill={color}
-                    >
-                      <title>{`${playerName(item.playerId)} · 第${pt.round}回合：${fmtNum(pt[field])}`}</title>
-                    </circle>
-                  ))}
-                </g>
-              );
-            })}
-          </svg>
-          {hoverRound !== null ? (
-            <div className="performance-tooltip">
-              <strong>
-                第 {hoverRound} 回合 · {modeText}
-              </strong>
-              {visible.map((item) => {
-                const pt = (item.points ?? []).find((v) => v.round === hoverRound);
-                return (
-                  <span
-                    key={String(item.playerId)}
-                    style={{ '--player-color': colorOf(item.playerId) } as React.CSSProperties}
-                  >
-                    {playerName(item.playerId)}：{pt ? fmtNum(pt[field]) : ts('未记录')}
-                  </span>
-                );
-              })}
-            </div>
-          ) : null}
+            <ResponsiveContainer width="100%" height={300} minWidth={300} minHeight={260}>
+              <LineChart data={chartData} margin={{ top: 16, right: 24, bottom: 16, left: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--v2-border)" />
+                <XAxis
+                  dataKey="round"
+                  stroke="var(--gp-text-muted)"
+                  tick={{ fill: 'var(--gp-text-muted)', fontSize: 12 }}
+                  tickFormatter={(val) => `${val}`}
+                />
+                <YAxis
+                  stroke="var(--gp-text-muted)"
+                  tick={{ fill: 'var(--gp-text-muted)', fontSize: 12 }}
+                  tickFormatter={(val) => fmtNum(Number(val))}
+                />
+                <Tooltip
+                  content={({ active, label }) => {
+                    if (!active || label == null) return null;
+                    const r = Number(label);
+                    return (
+                      <div className="performance-tooltip" style={{ marginTop: 0 }}>
+                        <strong>
+                          第 {r} 回合 · {modeText}
+                        </strong>
+                        {visible.map((item) => {
+                          const pt = (item.points ?? []).find((v) => v.round === r);
+                          return (
+                            <span
+                              key={String(item.playerId)}
+                              style={{ '--player-color': colorOf(item.playerId) } as React.CSSProperties}
+                            >
+                              {playerName(item.playerId)}：{pt ? fmtNum(pt[field]) : ts('未记录')}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    );
+                  }}
+                />
+                {visible.map((item) => {
+                  const idStr = String(item.playerId);
+                  const color = colorOf(item.playerId);
+                  return (
+                    <Line
+                      key={idStr}
+                      type="monotone"
+                      dataKey={idStr}
+                      name={playerName(item.playerId)}
+                      stroke={color}
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5, fill: color }}
+                      activeDot={{ r: 5.5, fill: color }}
+                      connectNulls
+                      isAnimationActive={!reduceMotion}
+                    />
+                  );
+                })}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
         </div>
 
         <div className="performance-player-grid">

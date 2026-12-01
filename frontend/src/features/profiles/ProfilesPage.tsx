@@ -210,7 +210,7 @@ export function ProfilesPage() {
           }}
         />
         <span className="profiles-option-text">
-          <span className="profiles-option-title">{t('profile.window_title_label')}</span>
+          <span className="profiles-option-title">{t('profile.window_title')}</span>
           <span className="profiles-option-hint">{t('profile.window_title_hint')}</span>
         </span>
       </label>

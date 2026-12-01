@@ -276,11 +276,17 @@
 
 /* 选项卡 */
 .hub-tablist {
-  display: flex;
+  display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--v2-border);
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   margin-bottom: 18px;
 }
 
@@ -290,10 +296,10 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
-  padding: 0 16px;
+  height: 36px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--gp-text-sub);
   font-size: 14px;
@@ -308,14 +314,15 @@
 
 .hub-tablist [role="tab"][aria-selected="true"] {
   color: var(--gp-pink);
+  background: var(--v2-panel-2);
 }
 
 .hub-tablist [role="tab"][aria-selected="true"]::after {
   content: "";
   position: absolute;
-  inset: auto 8px 0;
-  border-block-end: 3px solid var(--gp-pink);
-  border-radius: 3px 3px 0 0;
+  inset: auto 10px 2px;
+  border-block-end: 2px solid var(--gp-pink);
+  border-radius: 2px;
 }
 
 .hub-tablist [role="tab"]:focus-visible {
@@ -814,19 +821,26 @@
 }
 
 .hub-subtabs {
-  display: flex;
+  display: inline-flex;
+  max-width: 100%;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   overflow-x: auto;
   margin: 18px 0 14px;
-  border-bottom: 1px solid var(--v2-border);
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .hub-subtabs [role="tab"] {
   position: relative;
   flex: none;
-  padding: 9px 14px;
+  padding: 7px 14px;
   border: 0;
+  border-radius: 7px;
   background: transparent;
   color: var(--gp-text-sub);
   font-size: 13px;
@@ -836,16 +850,18 @@
 
 .hub-subtabs [role="tab"]:hover {
   color: var(--v2-text);
+  background: var(--v2-hover);
 }
 
 .hub-subtabs [role="tab"][aria-selected="true"] {
   color: var(--gp-pink);
+  background: var(--v2-panel-2);
 }
 
 .hub-subtabs [role="tab"][aria-selected="true"]::after {
   content: "";
   position: absolute;
-  inset: auto 6px 0;
+  inset: auto 10px 2px;
   border-block-end: 2px solid var(--gp-pink);
 }
 

@@ -166,7 +166,7 @@ interface AppStoreState {
   setLoading: (active: boolean, message?: string) => void;
 
   openChangelogModal: (payload: ChangelogModalPayload) => void;
-  refreshChangelogModal: (payload: ChangelogModalRefreshPayload) => void;
+  refreshChangelogModal: (payload: Partial<ChangelogModalRefreshPayload>) => void;
   setChangelogTab: (tab: 'app' | 'loader') => void;
   closeChangelogModal: () => void;
 
@@ -392,10 +392,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           ...state.changelogModal,
           payload: {
             ...state.changelogModal.payload,
-            appMarkdown: refresh.appMarkdown,
-            appSource: refresh.appSource,
-            loaderMarkdown: refresh.loaderMarkdown,
-            loaderSource: refresh.loaderSource,
+            appMarkdown: refresh.appMarkdown ?? state.changelogModal.payload.appMarkdown,
+            appSource: refresh.appSource ?? state.changelogModal.payload.appSource,
+            loaderMarkdown: refresh.loaderMarkdown ?? state.changelogModal.payload.loaderMarkdown,
+            loaderSource: refresh.loaderSource ?? state.changelogModal.payload.loaderSource,
           },
         },
       };

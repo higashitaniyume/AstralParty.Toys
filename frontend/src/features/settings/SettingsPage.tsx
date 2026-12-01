@@ -1057,7 +1057,24 @@ export function SettingsPage() {
                 </p>
                 <div className="v2-row">
                   <span className="k">{ts('QQ 群')}</span>
-                  <span className="v" />
+                  <span className="v" style={{ whiteSpace: 'normal' }}>
+                    <a
+                      href={QQ_JOIN_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        post({ type: 'openBrowser', url: QQ_JOIN_URL });
+                      }}
+                    >
+                      <img
+                        src="https://pub.idqqimg.com/wpa/images/group.png"
+                        alt="Astral Party Toys"
+                        title="Astral Party Toys"
+                        style={{ border: 0, display: 'inline-block', verticalAlign: 'middle' }}
+                      />
+                    </a>
+                  </span>
                   <a
                     className="v2-btn line"
                     href={QQ_JOIN_URL}

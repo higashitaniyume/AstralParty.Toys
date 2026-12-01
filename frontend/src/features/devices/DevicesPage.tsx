@@ -208,7 +208,7 @@ export function DevicesPage() {
   );
 
   return (
-    <div className="dv-page">
+    <div className="v2-page dv-page">
       <div className="dv-head">
         <div className="dv-head-text">
           <button

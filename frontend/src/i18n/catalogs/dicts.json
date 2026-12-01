@@ -879,7 +879,10 @@
     "settings.workshop": "市场",
     "settings.workshop_note": "模组目录由 Forge 提供；模组包仍由作者托管，下载后会校验 SHA-256。",
     "settings.workshop_url": "市场地址",
-    "settings.workshop_url_hint": "默认 https://forge.hiynet.com；留空或格式不正确会回退到默认值。"
+    "settings.workshop_url_hint": "默认 https://forge.hiynet.com；留空或格式不正确会回退到默认值。",
+    "workshop.threads_label": "线程",
+    "workshop.download_threads": "并发下载线程数",
+    "account.regionAbroad": "国际服"
   },
   "zh-Hant": {
     "settings.feedback_thanks": "感謝您的回饋、建議與意見～",
@@ -1761,7 +1764,10 @@
     "settings.workshop": "市場",
     "settings.workshop_note": "模組目錄由 Forge 提供；模組套件仍由作者託管，下載後會校驗 SHA-256。",
     "settings.workshop_url": "市場位址",
-    "settings.workshop_url_hint": "預設 https://forge.hiynet.com；留空或格式不正確會回到預設值。"
+    "settings.workshop_url_hint": "預設 https://forge.hiynet.com；留空或格式不正確會回到預設值。",
+    "workshop.threads_label": "執行緒",
+    "workshop.download_threads": "並行下載執行緒數",
+    "account.regionAbroad": "國際服"
   },
   "en": {
     "settings.feedback_thanks": "Thank you for your feedback, suggestions and ideas!",
@@ -2643,7 +2649,10 @@
     "settings.workshop": "Market",
     "settings.workshop_note": "The catalog is provided by Forge; mod packages stay on the author’s host and are verified against SHA-256 after download.",
     "settings.workshop_url": "Market address",
-    "settings.workshop_url_hint": "Defaults to https://forge.hiynet.com. A blank or invalid value falls back to the default."
+    "settings.workshop_url_hint": "Defaults to https://forge.hiynet.com. A blank or invalid value falls back to the default.",
+    "workshop.threads_label": "Threads",
+    "workshop.download_threads": "Download threads",
+    "account.regionAbroad": "Global"
   },
   "ja": {
     "settings.feedback_thanks": "ご意見・ご提案をお寄せいただき、ありがとうございます！",
@@ -3525,6 +3534,9 @@
     "settings.workshop": "マーケット",
     "settings.workshop_note": "カタログは Forge が提供します。MODパッケージは作者のホストにあり、ダウンロード後に SHA-256 で検証します。",
     "settings.workshop_url": "マーケットアドレス",
-    "settings.workshop_url_hint": "既定は https://forge.hiynet.com です。空欄や不正な値は既定値に戻ります。"
+    "settings.workshop_url_hint": "既定は https://forge.hiynet.com です。空欄や不正な値は既定値に戻ります。",
+    "workshop.threads_label": "スレッド",
+    "workshop.download_threads": "同時ダウンロード数",
+    "account.regionAbroad": "海外版"
   }
 }

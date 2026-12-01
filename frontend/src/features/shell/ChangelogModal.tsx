@@ -4,7 +4,14 @@ import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { MarkdownView } from '@/ui/MarkdownView';
-import { CloseIcon } from '@/ui/icons';
+import { CloseIcon, RefreshIcon } from '@/ui/icons';
+
+function formatSourceText(src: string | undefined, ts: (s: string) => string): string {
+  if (src === 'github') return ts('来源：GitHub 仓库最新 CHANGELOG.md');
+  if (src === 'package') return ts('来源：本次下载的加载器发布包');
+  if (src === 'bundled') return ts('来源：程序内置版本（可点右侧刷新获取最新）');
+  return ts('离线模式下暂未读取到远端日志');
+}
 
 export function ChangelogModal() {
   const { ts } = useI18n();
@@ -20,16 +27,36 @@ export function ChangelogModal() {
   const isApp = activeTab === 'app';
   const markdown = isApp ? payload?.appMarkdown ?? '' : payload?.loaderMarkdown ?? '';
   const source = isApp ? payload?.appSource : payload?.loaderSource;
-  const currentVersion = isApp
-    ? payload?.appCurrentVersion || '—'
-    : payload?.loaderCurrentVersion || payload?.loaderEmbeddedVersion || '—';
+  const appVer = payload?.appTargetVersion || payload?.appCurrentVersion || '—';
+  const loaderBase =
+    payload?.loaderTargetVersion ||
+    payload?.loaderCurrentVersion ||
+    payload?.loaderEmbeddedVersion ||
+    '';
+  const loaderVer = loaderBase ? `v${loaderBase}` : ts('未安装');
 
   return (
-    <Dialog open={open} onClose={closeChangelogModal} closedby="any" size="wide" labelledBy={titleId}>
-      <div className="v2-modal-head">
-        <h1 id={titleId}>{ts('更新日志')}</h1>
-        <span className="v2-tag">v{currentVersion}</span>
-        {source ? <span className="v2-tag blue">{source}</span> : null}
+    <Dialog
+      open={open}
+      onClose={closeChangelogModal}
+      closedby="any"
+      className="changelog-wide"
+      labelledBy={titleId}
+    >
+      <div className="v2-modal-head v2-cl-head">
+        <div className="v2-cl-title-wrap">
+          <h1 id={titleId}>{ts('更新日志')}</h1>
+          <div className="v2-cl-pills">
+            <span className="v2-cl-pill">
+              <span className="k">{ts('工具箱')}</span>
+              <b>v{appVer}</b>
+            </span>
+            <span className="v2-cl-pill">
+              <span className="k">{ts('加载器')}</span>
+              <b>{loaderVer}</b>
+            </span>
+          </div>
+        </div>
         <button
           type="button"
           className="v2-icon-btn"
@@ -40,33 +67,53 @@ export function ChangelogModal() {
         </button>
       </div>
 
-      <div className="v2-tabs" style={{ padding: '0 18px' }}>
-        <button
-          type="button"
-          className={activeTab === 'app' ? 'on' : ''}
-          onClick={() => setChangelogTab('app')}
-        >
-          {ts('AstralParty.Toys 工具箱')}
-        </button>
-        <button
-          type="button"
-          className={activeTab === 'loader' ? 'on' : ''}
-          onClick={() => setChangelogTab('loader')}
-        >
-          {ts('CesiumLoader 加载器')}
-        </button>
+      <div className="v2-cl-toolbar">
+        <div className="v2-tabs v2-cl-tabs">
+          <button
+            type="button"
+            className={`changelog-tab${activeTab === 'app' ? ' is-active on' : ''}`}
+            onClick={() => setChangelogTab('app')}
+          >
+            {ts('AstralParty.Toys 工具箱')}
+          </button>
+          <button
+            type="button"
+            className={`changelog-tab${activeTab === 'loader' ? ' is-active on' : ''}`}
+            onClick={() => setChangelogTab('loader')}
+          >
+            {ts('CesiumLoader 加载器')}
+          </button>
+        </div>
+        <div className="v2-cl-meta">
+          <span className="v2-cl-source">{formatSourceText(source, ts)}</span>
+          <button
+            type="button"
+            className="v2-btn line sm v2-cl-refresh"
+            onClick={() => {
+              post({ type: 'changelogGet' });
+              post({ type: 'loaderChangelogGet', fresh: true });
+            }}
+          >
+            <RefreshIcon />
+            <span>{ts('刷新')}</span>
+          </button>
+        </div>
       </div>
 
-      <div className="v2-modal-body" style={{ minHeight: '280px' }}>
+      <div className="v2-cl-scroll">
         {markdown ? (
           <MarkdownView markdown={markdown} />
         ) : (
-          <div className="v2-empty">{ts('暂无更新日志内容')}</div>
+          <p className="v2-cl-empty">
+            {isApp
+              ? ts('暂未读取到工具箱更新日志。')
+              : ts('暂未读取到加载器更新日志，可点击「刷新」尝试从 GitHub 获取。')}
+          </p>
         )}
       </div>
 
-      <div className="v2-modal-foot">
-        <label className="v2-check">
+      <div className="v2-modal-foot v2-cl-foot">
+        <label className="v2-check v2-cl-never">
           <input
             type="checkbox"
             checked={autoPopupEnabled}

@@ -235,21 +235,28 @@ export function WorkshopPage() {
                 requestPage(1, { overrideResourceType: '' });
               }}
             >
-              {t('common.all') || ts('全部')}
+              {t('workshop.types_all')}
             </button>
-            {resourceTypes.map((rt) => (
-              <button
-                key={rt.id}
-                type="button"
-                className={`workshop-type-pill${resourceType === rt.id ? ' is-active' : ''}`}
-                onClick={() => {
-                  setResourceType(rt.id);
-                  requestPage(1, { overrideResourceType: rt.id });
-                }}
-              >
-                {rt.name}
-              </button>
-            ))}
+            {resourceTypes
+              .filter((rt) => rt && rt.enabled !== false)
+              .map((rt) => {
+                const rtKey = rt.type || rt.id || '';
+                const rtLabel = rt.displayName || rt.name || rtKey;
+                return (
+                  <button
+                    key={rtKey}
+                    type="button"
+                    title={rt.description || undefined}
+                    className={`workshop-type-pill${resourceType === rtKey ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setResourceType(rtKey);
+                      requestPage(1, { overrideResourceType: rtKey });
+                    }}
+                  >
+                    {rtLabel}
+                  </button>
+                );
+              })}
           </div>
         ) : null}
 
@@ -290,8 +297,16 @@ export function WorkshopPage() {
             onKeyDown={(e) => {
               if (e.key === 'Enter') requestPage(1);
             }}
-            placeholder={ts('搜索模组、作者或说明…')}
-            aria-label={ts('搜索模组、作者或说明…')}
+            placeholder={
+              catalog === 'resources'
+                ? t('workshop.search_resources_placeholder')
+                : ts('搜索模组、作者或说明…')
+            }
+            aria-label={
+              catalog === 'resources'
+                ? t('workshop.search_resources_placeholder')
+                : ts('搜索模组、作者或说明…')
+            }
           />
           {query ? (
             <button
@@ -411,17 +426,32 @@ export function WorkshopPage() {
             </button>
           </div>
         ) : loading ? (
-          <div className="workshop-grid">
-            {Array.from({ length: 8 }, (_, idx) => (
-              <div key={idx} className="v2-skel-card" aria-hidden="true">
-                <div className="v2-skel v2-skel-thumb" />
-                <div className="v2-skel-body">
-                  <div className="v2-skel v2-skel-block" style={{ width: '65%' }} />
-                  <div className="v2-skel v2-skel-block" style={{ width: '90%' }} />
+          viewMode === 'list' ? (
+            <div className="workshop-list" aria-hidden="true">
+              {Array.from({ length: 6 }, (_, idx) => (
+                <div key={idx} className="workshop-row">
+                  <div className="v2-skel" style={{ width: 56, height: 56, borderRadius: 8, flex: 'none' }} />
+                  <div style={{ flex: 1, display: 'grid', gap: 6 }}>
+                    <div className="v2-skel v2-skel-block" style={{ width: '40%' }} />
+                    <div className="v2-skel v2-skel-block" style={{ width: '70%' }} />
+                  </div>
+                  <div className="v2-skel" style={{ width: 84, height: 30, borderRadius: 8 }} />
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="workshop-grid">
+              {Array.from({ length: 8 }, (_, idx) => (
+                <div key={idx} className="v2-skel-card" aria-hidden="true">
+                  <div className="v2-skel v2-skel-thumb" />
+                  <div className="v2-skel-body">
+                    <div className="v2-skel v2-skel-block" style={{ width: '65%' }} />
+                    <div className="v2-skel v2-skel-block" style={{ width: '90%' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
         ) : !filteredItems.length ? (
           <div className="workshop-empty">
             <p>{ts('当前筛选下没有找到内容')}</p>
@@ -483,7 +513,7 @@ export function WorkshopPage() {
                       disabled={isBusyItem || act.disabled}
                       onClick={() => handleInstall(item, act.version)}
                     >
-                      {isBusyItem ? t('workshop.installing_short') || ts('安装中…') : act.label}
+                      {isBusyItem ? t('workshop.installing') : act.label}
                     </button>
                   </div>
                 </article>
@@ -547,6 +577,7 @@ export function WorkshopPage() {
                       <span>·</span>
                       <span>{t('workshop.downloads_short', { count: formatNumber(item.downloads ?? 0) })}</span>
                     </div>
+                    {catalog === 'mods' ? <StickerBar modId={item.id} /> : null}
                     <div className="workshop-card-foot">
                       <span>{renderChip(item)}</span>
                       <button
@@ -603,10 +634,18 @@ export function WorkshopPage() {
             >
               {ts('下一页')}
             </button>
-            <span>{t('workshop.total', { total: formatNumber(total) })}</span>
+            <span>
+              {t(catalog === 'resources' ? 'workshop.total_resources' : 'workshop.total', {
+                total: formatNumber(total),
+              })}
+            </span>
           </div>
         ) : items.length ? (
-          <div className="workshop-notice">{t('workshop.total', { total: formatNumber(total) })}</div>
+          <div className="workshop-notice">
+            {t(catalog === 'resources' ? 'workshop.total_resources' : 'workshop.total', {
+              total: formatNumber(total),
+            })}
+          </div>
         ) : null}
       </div>
     </div>

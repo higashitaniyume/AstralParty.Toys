@@ -22,6 +22,7 @@ export function Dialog({
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -33,6 +34,7 @@ export function Dialog({
       } else {
         dialog.setAttribute('open', '');
       }
+      boxRef.current?.focus({ preventScroll: true });
     } else if (!open && dialog.open) {
       if (typeof dialog.close === 'function') {
         dialog.close();
@@ -107,7 +109,7 @@ export function Dialog({
       aria-label={labelledBy ? undefined : label}
       {...({ closedby } as Record<string, unknown>)}
     >
-      <div className="v2-modal-box">{children}</div>
+      <div ref={boxRef} className="v2-modal-box" tabIndex={-1}>{children}</div>
     </dialog>
   );
 }

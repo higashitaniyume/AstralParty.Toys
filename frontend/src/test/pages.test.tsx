@@ -226,10 +226,58 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://example.com' });
   });
 
-  it('renders WorkshopPage skeleton cards while loading', () => {
-    useWorkshopStore.setState({ consent: 'granted', loaded: false, loading: true, items: [] });
+  it('renders WorkshopPage list and grid skeletons while loading', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: false,
+      loading: true,
+      viewMode: 'grid',
+      items: [],
+    });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
     expect(document.querySelectorAll('.v2-skel-card').length).toBeGreaterThan(0);
+
+    act(() => {
+      useWorkshopStore.getState().setViewMode('list');
+    });
+    expect(document.querySelectorAll('.workshop-list .workshop-row .v2-skel').length).toBeGreaterThan(0);
+  });
+
+  it('renders Workshop resource type displayName and C# sticker reactions', () => {
+    act(() => {
+      useWorkshopStore.getState().applyStickersBulk({
+        items: [
+          {
+            modId: 'mod-1',
+            reactionTotal: 3,
+            stickers: [{ stickerId: 'stk-happy', imageUrl: 'https://workshop.aspatoys.hiynet.localhost/s.webp', count: 3, reactedByMe: true }],
+          },
+        ],
+      });
+    });
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      catalog: 'resources',
+      resourceTypes: [{ type: 'cards', displayName: '卡面方案', enabled: true }],
+      items: [
+        { id: 'mod-1', name: 'Sample Pack', latestVersion: '1.0.0', downloads: 10 },
+      ],
+      total: 1,
+    });
+    useAppStore.setState({ currentPage: 'workshop' });
+    render(<App />);
+    expect(screen.getByRole('button', { name: '卡面方案' })).toBeInTheDocument();
+
+    act(() => {
+      useWorkshopStore.getState().setCatalog('mods');
+      useWorkshopStore.setState({
+        items: [{ id: 'mod-1', name: 'Sample Mod', latestVersion: '1.0.0', downloads: 10 }],
+        total: 1,
+      });
+    });
+    expect(document.querySelector('.forge-sticker-pill.is-mine')).toBeInTheDocument();
   });
 });

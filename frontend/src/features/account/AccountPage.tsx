@@ -24,7 +24,14 @@ interface AccountAvailability {
   enabled?: boolean;
   gameFound?: boolean;
   gameRunning?: boolean;
-  accounts?: AccountEntry[];
+  accounts?: Array<string | AccountEntry>;
+}
+
+function normalizeAccountEntries(raw?: Array<string | AccountEntry> | null): AccountEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => (typeof item === 'string' ? { uid: item } : item))
+    .filter((item): item is AccountEntry => Boolean(item && item.uid));
 }
 
 interface AccountCharacter {
@@ -202,7 +209,10 @@ export function AccountPage() {
   const isActive = ACTIVE_STATUSES.has(status);
   const isConnected = status === 'connected';
   const consentGranted = availability.consent === true;
-  const accounts = availability.accounts ?? [];
+  const accounts = useMemo(
+    () => normalizeAccountEntries(availability.accounts),
+    [availability.accounts],
+  );
 
   const nextRequestId = () => {
     requestIdRef.current += 1;
@@ -246,7 +256,7 @@ export function AccountPage() {
         setAvailability(nextAvail);
         const granted = nextAvail.consent === true;
         if (granted) setPrivacyOpen(false);
-        const list = nextAvail.accounts ?? [];
+        const list = normalizeAccountEntries(nextAvail.accounts);
         const hasSelected = list.some((a) => a.uid === selectedUidRef.current);
         if (!hasSelected) {
           const fallbackUid = list[0]?.uid ?? '';
@@ -272,7 +282,7 @@ export function AccountPage() {
         case 'myAccountDeleteResult': {
           const ok = payload.success === true;
           const uid = String(payload.uid ?? '');
-          showToast(t(ok ? 'account.deleted' : 'account.deleteFailed'));
+          showToast(t(ok ? 'account.deleteSuccess' : 'account.deleteFailed'));
           if (ok && uid === selectedUidRef.current) {
             nextRequestId();
             clearAccountData();
@@ -460,11 +470,11 @@ export function AccountPage() {
   const statusText = `${t(`account.status.${status}`)}${diagnostic}${status === 'disconnected' && stale && player ? ` · ${t('account.stale')}` : ''}`;
 
   const noticeText = useMemo(() => {
-    if (!consentGranted) return t('account.needConsent');
-    if (availability.gameRunning) return t('account.gameRunningNotice');
-    if (!availability.installed) return t('account.needMod');
-    if (!availability.enabled) return t('account.enableMod');
-    if (accounts.length === 0) return t('account.needCredential');
+    if (!consentGranted) return t('account.tutorialConsent');
+    if (availability.gameRunning) return t('account.status.game_running');
+    if (!availability.installed) return t('account.noMod');
+    if (!availability.enabled) return t('account.disabledMod');
+    if (accounts.length === 0) return t('account.noCredentials');
     return '';
   }, [accounts.length, availability.enabled, availability.gameRunning, availability.installed, consentGranted, t]);
 
@@ -518,7 +528,7 @@ export function AccountPage() {
     <div className="v2-page-wrap account-page">
       <div className="account-heading">
         <div>
-          <h2>{t('account.title')}</h2>
+          <h2>{t('nav.account')}</h2>
           <p>{t('account.subtitle')}</p>
         </div>
         <div className="account-heading-actions">
@@ -536,18 +546,20 @@ export function AccountPage() {
         <section className="account-panel account-consent">
           <div className="account-safety">
             <ShieldIcon style={{ width: 42, height: 42 }} />
-            <h3>{t('account.consentHeadline')}</h3>
+            <h3>{t('account.warning')}</h3>
           </div>
-          <p>{t('account.consentLead')}</p>
+          <p>{t('account.safety')}</p>
           <p className="account-path account-consent-path">{credentialLocation}</p>
-          <p className="account-muted">{t('account.consentBody')}</p>
+          <p className="account-muted">
+            {t('account.direct')} {t('account.conflict')}
+          </p>
           <div className="account-actions">
             <button
               type="button"
               className="v2-btn primary"
               onClick={() => post({ type: 'myAccountAccept', requestId: nextRequestId() })}
             >
-              {t('account.consentAccept')}
+              {t('account.accept')}
             </button>
           </div>
         </section>
@@ -569,13 +581,23 @@ export function AccountPage() {
               }}
             >
               {accounts.length === 0 ? (
-                <option value="">{t('account.noCredentialShort')}</option>
+                <option value="">{t('account.select')}</option>
               ) : (
-                accounts.map((a) => (
-                  <option key={a.uid} value={a.uid}>
-                    {`${a.uid}${a.region === 'abroad' ? ` [${t('account.regionAbroad')}]` : ''}${a.server ? ` (${a.server})` : ''}${a.nickname ? ` · ${a.nickname}` : ''} (${fmtMinute(a.capturedAt)})`}
-                  </option>
-                ))
+                accounts.map((a) => {
+                  const meta = [
+                    a.region === 'abroad' ? `[${t('account.regionAbroad')}]` : '',
+                    a.server ? `(${a.server})` : '',
+                    a.nickname ? `· ${a.nickname}` : '',
+                    a.capturedAt ? `(${fmtMinute(a.capturedAt)})` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
+                  return (
+                    <option key={a.uid} value={a.uid}>
+                      {meta ? `${a.uid} ${meta}` : a.uid}
+                    </option>
+                  );
+                })
               )}
             </select>
 
@@ -607,7 +629,7 @@ export function AccountPage() {
               className="v2-btn"
               onClick={() => post({ type: 'myAccountDiscover', requestId: nextRequestId() })}
             >
-              {t('account.discover')}
+              {t('account.scan')}
             </button>
 
             <button
@@ -801,7 +823,7 @@ export function AccountPage() {
       {/* Tabs */}
       {consentGranted ? (
         <section className="account-panel">
-          <div className="account-tabs" role="tablist" aria-label={t('account.title')}>
+          <div className="account-tabs" role="tablist" aria-label={t('nav.account')}>
             {(
               [
                 ['accountCharacters', t('account.characters')],
@@ -831,8 +853,8 @@ export function AccountPage() {
                 type="search"
                 value={characterSearch}
                 onChange={(e) => setCharacterSearch(e.target.value)}
-                placeholder={t('account.searchCharacter')}
-                aria-label={t('account.searchCharacter')}
+                placeholder={t('account.search')}
+                aria-label={t('account.search')}
               />
               <label>
                 <input
@@ -880,8 +902,8 @@ export function AccountPage() {
                 type="search"
                 value={friendSearch}
                 onChange={(e) => setFriendSearch(e.target.value)}
-                placeholder={t('account.searchFriend')}
-                aria-label={t('account.searchFriend')}
+                placeholder={t('account.search')}
+                aria-label={t('account.search')}
               />
               <label>
                 <input
@@ -1131,9 +1153,9 @@ export function AccountPage() {
           <b>{t('account.privacy')}</b>
         </div>
         <div className="account-tutorial">
-          <p>{t('account.consentLead')}</p>
+          <p>{t('account.safety')}</p>
           <p className="account-tutorial-path">{credentialLocation}</p>
-          <p>{t('account.consentBody')}</p>
+          <p>{t('account.direct')} {t('account.conflict')}</p>
           {!consentGranted ? (
             <div className="account-tutorial-actions">
               <button
@@ -1144,7 +1166,7 @@ export function AccountPage() {
                   post({ type: 'myAccountAccept', requestId: nextRequestId() });
                 }}
               >
-                {t('account.consentAccept')}
+                {t('account.accept')}
               </button>
             </div>
           ) : null}
@@ -1213,18 +1235,18 @@ export function AccountPage() {
         }}
         closedby="closerequest"
         size="narrow"
-        label={t('account.deleteTitle')}
+        label={t('account.delete')}
       >
         <div className="v2-modal-head">
-          <b>{t('account.deleteTitle')}</b>
+          <b>{t('account.delete')}</b>
         </div>
         <div className="account-tutorial">
-          <p>
-            {t('account.deletePrompt').replace('{uid}', deleteConfirm?.uid ?? selectedUid)}
-          </p>
+          <p>{t('account.deleteConfirm')}</p>
+          <p>{t('account.deleteScope')}</p>
           <p className="account-tutorial-path">
             {deleteConfirm?.path ?? credentialLocation}
           </p>
+          <p className="account-muted">{t('account.deleteRegenerate')}</p>
           <div className="account-tutorial-actions">
             <button
               type="button"
@@ -1251,7 +1273,7 @@ export function AccountPage() {
                 }
               }}
             >
-              {t('account.deleteConfirm')}
+              {t('account.delete')}
             </button>
           </div>
         </div>

@@ -121,7 +121,18 @@ export interface StickerCatalogItem {
 export interface StickerCountItem {
   stickerId: string;
   count: number;
+  imageUrl?: string;
   reacted?: boolean;
+  reactedByMe?: boolean;
+}
+
+export interface WorkshopResourceType {
+  type: string;
+  displayName?: string;
+  description?: string;
+  enabled?: boolean;
+  id?: string;
+  name?: string;
 }
 
 interface WorkshopState {
@@ -135,7 +146,7 @@ interface WorkshopState {
   pageSize: number;
   pages: number;
   tags: string[];
-  resourceTypes: Array<{ id: string; name: string }>;
+  resourceTypes: WorkshopResourceType[];
   query: string;
   tag: string;
   sort: WorkshopSortMode;
@@ -319,7 +330,7 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
       const pageSize = Number(payload.pageSize ?? 24);
       const tags = Array.isArray(payload.tags) ? (payload.tags as string[]) : s.tags;
       const resourceTypes = Array.isArray(payload.resourceTypes)
-        ? (payload.resourceTypes as Array<{ id: string; name: string }>)
+        ? (payload.resourceTypes as WorkshopResourceType[])
         : s.resourceTypes;
       return {
         loading: false,
@@ -437,18 +448,49 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
       },
     }),
   applyStickersBulk: (payload) => {
+    const normalizeList = (raw: unknown): StickerCountItem[] =>
+      Array.isArray(raw)
+        ? (raw as StickerCountItem[]).map((s) => ({
+            ...s,
+            reacted: Boolean(s.reactedByMe ?? s.reacted),
+          }))
+        : [];
+
+    if (Array.isArray(payload.items)) {
+      const next: Record<string, StickerCountItem[]> = {};
+      for (const entry of payload.items as Array<{
+        modId?: string;
+        stickers?: StickerCountItem[];
+      }>) {
+        if (!entry?.modId) continue;
+        next[entry.modId] = normalizeList(entry.stickers);
+      }
+      set((s) => ({
+        stickerCountsByMod: { ...s.stickerCountsByMod, ...next },
+      }));
+      return;
+    }
+
     const map = (payload.counts ?? payload.mods ?? payload.stickers) as
       | Record<string, StickerCountItem[]>
       | undefined;
     if (!map || typeof map !== 'object') return;
+    const next: Record<string, StickerCountItem[]> = {};
+    for (const [id, list] of Object.entries(map)) {
+      next[id] = normalizeList(list);
+    }
     set((s) => ({
-      stickerCountsByMod: { ...s.stickerCountsByMod, ...map },
+      stickerCountsByMod: { ...s.stickerCountsByMod, ...next },
     }));
   },
   applyStickerToggle: (payload) => {
     const modId = String(payload.modId ?? '');
-    const items = (payload.items ?? payload.counts) as StickerCountItem[] | undefined;
-    if (!modId || !Array.isArray(items)) return;
+    const rawItems = payload.stickers ?? payload.items ?? payload.counts;
+    if (!modId || !Array.isArray(rawItems)) return;
+    const items = (rawItems as StickerCountItem[]).map((s) => ({
+      ...s,
+      reacted: Boolean(s.reactedByMe ?? s.reacted),
+    }));
     set((s) => ({
       stickerCountsByMod: { ...s.stickerCountsByMod, [modId]: items },
     }));

@@ -79,9 +79,10 @@ export function HubProfileView() {
   const snap = activeBinding?.snapshot ?? null;
   const activeBridgeSession = bridge?.sessions?.find((s) => s.isLoggedIn && s.uid);
 
+  const effectiveSubTab = profileSubTab === 'chars' ? 'overview' : profileSubTab;
+
   const subTabs: Array<{ id: typeof profileSubTab; label: string; selfOnly?: boolean }> = [
-    { id: 'overview', label: ts('战绩概览') },
-    { id: 'chars', label: ts('持有角色') },
+    { id: 'overview', label: ts('战绩与角色') },
     { id: 'matches', label: ts('最近对局') },
     ...(isViewingOther ? [] : [{ id: 'friends' as const, label: ts('游戏好友') }]),
     { id: 'lookup', label: ts('按 UID 查找名片') },
@@ -294,7 +295,7 @@ export function HubProfileView() {
             key={st.id}
             type="button"
             role="tab"
-            aria-selected={profileSubTab === st.id}
+            aria-selected={effectiveSubTab === st.id}
             onClick={() => setProfileSubTab(st.id)}
           >
             {st.label}
@@ -302,7 +303,7 @@ export function HubProfileView() {
         ))}
       </div>
 
-      {profileSubTab === 'overview' ? (
+      {effectiveSubTab === 'overview' ? (
         snap ? (
           <div className="hub-card account-page" style={{ padding: 20 }}>
             <div className="hub-showcase-head">
@@ -398,6 +399,33 @@ export function HubProfileView() {
                 </div>
               </div>
             ) : null}
+
+            <div className="account-winmaps" style={{ marginTop: 18 }}>
+              <span className="account-section-label">
+                {ts('持有角色')} {snap.characters?.length ? `(${snap.characters.length})` : ''}
+              </span>
+              {snap.characters?.length ? (
+                <div className="account-character-grid">
+                  {snap.characters.map((c) => (
+                    <div key={c.id} className="account-character">
+                      {resolveSafeHubImage(c.image) ? (
+                        <img src={resolveSafeHubImage(c.image)} alt={c.name} />
+                      ) : null}
+                      <div>
+                        <strong>{c.name || `#${c.id}`}</strong>
+                        <span>
+                          Lv.{c.level}
+                          {c.breakthrough ? ` · ${ts('已突破')}` : ''}
+                          {typeof c.fightCount === 'number' ? ` · ${c.fightCount} ${ts('场')}` : ''}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="hub-muted">{ts('暂无角色统计数据')}</p>
+              )}
+            </div>
           </div>
         ) : (
           <div className="hub-card">
@@ -410,33 +438,7 @@ export function HubProfileView() {
         )
       ) : null}
 
-      {profileSubTab === 'chars' ? (
-        <div className="hub-card account-page" style={{ padding: 20 }}>
-          {snap?.characters?.length ? (
-            <div className="account-character-grid">
-              {snap.characters.map((c) => (
-                <div key={c.id} className="account-character">
-                  {resolveSafeHubImage(c.image) ? (
-                    <img src={resolveSafeHubImage(c.image)} alt={c.name} />
-                  ) : null}
-                  <div>
-                    <strong>{c.name || `#${c.id}`}</strong>
-                    <span>
-                      Lv.{c.level}
-                      {c.breakthrough ? ` · ${ts('已突破')}` : ''}
-                      {typeof c.fightCount === 'number' ? ` · ${c.fightCount} ${ts('场')}` : ''}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="hub-muted">{ts('暂无角色统计数据')}</p>
-          )}
-        </div>
-      ) : null}
-
-      {profileSubTab === 'matches' ? (
+      {effectiveSubTab === 'matches' ? (
         <div className="hub-card account-page" style={{ padding: 20 }}>
           {snap?.recentMatches?.length ? (
             <div className="hub-tabpanel-inner">
@@ -533,7 +535,7 @@ export function HubProfileView() {
         </div>
       ) : null}
 
-      {profileSubTab === 'friends' && !isViewingOther ? (
+      {effectiveSubTab === 'friends' && !isViewingOther ? (
         <div className="hub-card">
           <div className="hub-card-head">
             <h3>{ts('游戏内好友列表（实时采集）')}</h3>
@@ -582,7 +584,7 @@ export function HubProfileView() {
         </div>
       ) : null}
 
-      {profileSubTab === 'lookup' ? (
+      {effectiveSubTab === 'lookup' ? (
         <div className="hub-card">
           <h3>{ts('按游戏 UID 查找大厅名片')}</h3>
           <form

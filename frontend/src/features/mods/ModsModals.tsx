@@ -742,62 +742,64 @@ export function ModsModals() {
             <CloseIcon />
           </button>
         </div>
-        <div style={{ padding: '8px 0 4px' }}>
-          {(rollbackVersionsModal ?? []).length ? (
-            rollbackVersionsModal!.map((v) => {
-              const can = v.packageAvailable && !v.current;
-              return (
-                <div key={v.version} className="v2-row">
-                  <span className="k">
-                    v{v.version}{' '}
-                    {v.current ? (
-                      <span className="v2-tag blue">{ts('当前')}</span>
-                    ) : !v.packageAvailable ? (
-                      <span className="v2-tag" title={ts('安装历史里只留下了加载器 DLL，没有完整发布包')}>
-                        {ts('缺少发布包')}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="v v2-muted">{fmtWhen(v.timeUtc)}</span>
-                  <button
-                    type="button"
-                    className="v2-btn line"
-                    disabled={!can}
-                    title={
-                      v.current
-                        ? ts('当前已经是这个版本')
-                        : v.packageAvailable
-                          ? ts('用安装历史里的发布包整包回滚')
-                          : ts('没有完整发布包，无法整包回滚')
-                    }
-                    onClick={() => {
-                      setRollbackVersionsModal(null);
-                      openConfirmDelete({
-                        title: `回滚到 v${v.version}？`,
-                        lines: [
-                          ts('用安装历史里的发布包重新安装加载器、SDK 与内置模组'),
-                          ts('你的模组配置和停用状态会保留'),
-                          modStatus?.status?.gameRunning
-                            ? ts('游戏正在运行：写入后要重启游戏才生效')
-                            : ts('重启游戏后生效'),
-                        ],
-                        okLabel: ts('回滚'),
-                        onConfirm: () => post({ type: 'modRollbackApply', version: v.version }),
-                      });
-                    }}
-                  >
-                    {ts('回滚')}
-                  </button>
-                </div>
-              );
-            })
-          ) : (
-            <div className="v2-empty">{ts('安装历史里没有可回滚的版本。')}</div>
-          )}
+        <div className="v2-modal-body">
+          <div style={{ padding: '4px 0' }}>
+            {(rollbackVersionsModal ?? []).length ? (
+              rollbackVersionsModal!.map((v) => {
+                const can = v.packageAvailable && !v.current;
+                return (
+                  <div key={v.version} className="v2-row">
+                    <span className="k">
+                      v{v.version}{' '}
+                      {v.current ? (
+                        <span className="v2-tag blue">{ts('当前')}</span>
+                      ) : !v.packageAvailable ? (
+                        <span className="v2-tag" title={ts('安装历史里只留下了加载器 DLL，没有完整发布包')}>
+                          {ts('缺少发布包')}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="v v2-muted">{fmtWhen(v.timeUtc)}</span>
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      disabled={!can}
+                      title={
+                        v.current
+                          ? ts('当前已经是这个版本')
+                          : v.packageAvailable
+                            ? ts('用安装历史里的发布包整包回滚')
+                            : ts('没有完整发布包，无法整包回滚')
+                      }
+                      onClick={() => {
+                        setRollbackVersionsModal(null);
+                        openConfirmDelete({
+                          title: `回滚到 v${v.version}？`,
+                          lines: [
+                            ts('用安装历史里的发布包重新安装加载器、SDK 与内置模组'),
+                            ts('你的模组配置和停用状态会保留'),
+                            modStatus?.status?.gameRunning
+                              ? ts('游戏正在运行：写入后要重启游戏才生效')
+                              : ts('重启游戏后生效'),
+                          ],
+                          okLabel: ts('回滚'),
+                          onConfirm: () => post({ type: 'modRollbackApply', version: v.version }),
+                        });
+                      }}
+                    >
+                      {ts('回滚')}
+                    </button>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="v2-empty">{ts('安装历史里没有可回滚的版本。')}</div>
+            )}
+          </div>
+          <p className="v2-muted" style={{ margin: '10px 0 0', fontSize: 12, lineHeight: 1.6 }}>
+            {ts('回滚会用当时那份发布包重新安装加载器、SDK 与内置模组，保留你的模组配置和停用状态。安装历史按「最近 20 次 / 30 天」保留。')}
+          </p>
         </div>
-        <p className="v2-muted" style={{ margin: 0, padding: '0 18px 12px', fontSize: 12, lineHeight: 1.6 }}>
-          {ts('回滚会用当时那份发布包重新安装加载器、SDK 与内置模组，保留你的模组配置和停用状态。安装历史按「最近 20 次 / 30 天」保留。')}
-        </p>
         <div className="v2-modal-foot">
           <span className="v2-top-spacer" />
           <button
