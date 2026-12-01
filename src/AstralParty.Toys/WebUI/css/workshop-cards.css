@@ -91,17 +91,53 @@
 
 .workshop-pager {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding-top: 4px;
+  gap: 8px 12px;
+  padding-top: 6px;
   color: var(--gp-text-muted);
   font-size: 12px;
 }
 
 .workshop-pager .secondary-btn {
-  padding: 6px 16px;
+  padding: 6px 14px;
   font-size: 12px;
+}
+
+.workshop-page-numbers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.workshop-page-num {
+  min-width: 32px;
+  padding: 6px 10px;
+}
+
+.workshop-page-num.is-active {
+  border-color: var(--gp-pink);
+  background: var(--gp-pink);
+  color: #fff;
+}
+
+.workshop-page-ellipsis {
+  padding: 0 4px;
+  color: var(--gp-text-muted);
+  user-select: none;
+}
+
+.workshop-page-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gp-text-muted);
+  font-size: 12px;
+}
+
+.workshop-page-select {
+  min-width: 84px;
 }
 
 /* ============================== 详情弹窗 ============================== */

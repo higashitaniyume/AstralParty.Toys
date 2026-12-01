@@ -35,6 +35,48 @@ public sealed class WorkshopModSummary
     public List<string> Platforms { get; set; } = new();
 }
 
+/// <summary>目录快照 <c>GET /api/mod-catalog</c> 中单个语言包的本地化文本。</summary>
+public sealed class WorkshopSnapshotLocale
+{
+    public string Name { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Description { get; set; } = "";
+}
+
+/// <summary>目录快照 <c>GET /api/mod-catalog</c> 中的单个模组条目。</summary>
+public sealed class WorkshopSnapshotItem
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Author { get; set; } = "";
+    public List<string> Tags { get; set; } = new();
+    public string? CoverUrl { get; set; }
+    public string LatestVersion { get; set; } = "";
+    public string SdkVersion { get; set; } = "";
+    public List<string> Platforms { get; set; } = new();
+    public long SizeBytes { get; set; }
+    public string Sha256 { get; set; } = "";
+    public string DownloadUrl { get; set; } = "";
+    public string UpdatedAt { get; set; } = "";
+    public long Downloads { get; set; }
+    public long Downloads7Days { get; set; }
+    public long Downloads30Days { get; set; }
+    public bool Featured { get; set; }
+    public string Origin { get; set; } = "official";
+    public Dictionary<string, WorkshopSnapshotLocale> Locales { get; set; } = new();
+}
+
+/// <summary>Forge <c>GET /api/mod-catalog</c> 全量目录快照响应。</summary>
+public sealed class WorkshopCatalogSnapshot
+{
+    public int ApiVersion { get; set; }
+    public string GeneratedAt { get; set; } = "";
+    public int Total { get; set; }
+    public List<string> Tags { get; set; } = new();
+    public List<WorkshopSnapshotItem> Items { get; set; } = new();
+}
+
 public sealed class WorkshopModDetail
 {
     public string Id { get; set; } = "";

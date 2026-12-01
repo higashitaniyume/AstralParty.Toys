@@ -135,10 +135,20 @@
               <button class="secondary-btn" id="workshopPrevBtn" data-i18n="workshop.prev_page">
                 上一页
               </button>
-              <span id="workshopPageInfo"></span>
+              <div id="workshopPageNumbers" class="workshop-page-numbers" role="group"></div>
               <button class="secondary-btn" id="workshopNextBtn" data-i18n="workshop.next_page">
                 下一页
               </button>
+              <span id="workshopPageInfo"></span>
+              <label class="workshop-page-jump">
+                <span data-i18n="workshop.jump_to_page">跳至</span>
+                <select
+                  id="workshopPageSelect"
+                  class="workshop-select workshop-page-select"
+                  data-i18n-title="workshop.page_select_label"
+                  aria-label="选择页码"
+                ></select>
+              </label>
             </div>
           </div>
         </section>

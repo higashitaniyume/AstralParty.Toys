@@ -107,18 +107,21 @@ public partial class HybridWindow
         var page = root.TryGetProperty("page", out var pageElement) && pageElement.TryGetInt32(out var parsedPage)
             ? parsedPage
             : 1;
+        var refresh = root.TryGetProperty("refresh", out var refreshElement)
+            && refreshElement.ValueKind == JsonValueKind.True;
 
         var baseUrl = WorkshopBaseUrl;
         try
         {
-            var list = await _workshopService.GetListAsync(
+            var list = await _workshopService.GetCatalogListAsync(
                 baseUrl,
                 _libraryService.Settings.Language,
                 query,
                 tag,
                 string.IsNullOrWhiteSpace(sort) ? "updated" : sort!,
                 page,
-                24);
+                24,
+                forceRefresh: refresh);
 
             var installed = await BuildInstalledModMapForTargetAsync();
             var builtIn = new HashSet<string>(ModManager.BuiltInModIds, StringComparer.OrdinalIgnoreCase);

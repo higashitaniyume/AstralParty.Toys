@@ -127,8 +127,13 @@ public sealed partial class WorkshopService
     internal async Task<Dictionary<string, string>> GetWindowsModVersionsAsync(string baseUrl, string language)
     {
         const int requestedPageSize = 60;
-        var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+
+        var snapshot = await TryGetCatalogSnapshotAsync(baseUrl, forceRefresh: false, timeout.Token);
+        if (snapshot is not null)
+            return ExtractWindowsModVersions(snapshot);
+
+        var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         for (var page = 1; ; page++)
         {
             var list = await GetListAsync(baseUrl, language, null, null, "name", page, requestedPageSize, timeout.Token);

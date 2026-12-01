@@ -85,11 +85,16 @@ public partial class HybridWindow
                              upgradeTargetVersion.Length > 0 && versionCompare < 0,
                 isCurrentVersion = gameVersion.Length > 0 && upgradeTargetVersion.Length > 0 && versionCompare == 0,
                 isNewerVersion = gameVersion.Length > 0 && upgradeTargetVersion.Length > 0 && versionCompare > 0,
-                winnerText = meta is { WinnerName.Length: > 0 } ? meta.WinnerName
+                winnerText = Services.Common.NickSanitizer.Clean(meta?.WinnerName) is { Length: > 0 } winnerName
+                    ? winnerName
                     : meta is { WinnerId: > 0 } ? $"玩家 {meta.WinnerId}" : "—",
                 playersText = meta is null || meta.Players.Count == 0
                     ? "—"
-                    : string.Join(" · ", meta.Players.Select(p => p.Nick.Length > 0 ? p.Nick : $"玩家 {p.Id}")),
+                    : string.Join(" · ", meta.Players.Select(p =>
+                    {
+                        var nick = Services.Common.NickSanitizer.Clean(p.Nick);
+                        return nick.Length > 0 ? nick : $"玩家 {p.Id}";
+                    })),
                 heroesText = meta is null || meta.Players.Count == 0
                     ? "—"
                     : string.Join(" · ", meta.Players.Select(p => p.HeroName))

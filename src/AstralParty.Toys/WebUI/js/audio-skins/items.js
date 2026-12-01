@@ -152,10 +152,15 @@
 
       // Pagination bar
       if (totalPages > 1) {
+        const pageOptions = Array.from({ length: totalPages }, (_, index) => {
+          const page = index + 1;
+          return `<option value="${page}" ${page === this.currentPage ? 'selected' : ''}>第 ${page} 页</option>`;
+        }).join('');
         html += `
-          <div class="audio-pagination-bar" style="grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 16px; margin: 24px 0;">
+          <div class="audio-pagination-bar" style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; margin: 24px 0;">
             <button class="secondary-btn" id="audioPagePrev" ${this.currentPage <= 1 ? 'disabled' : ''}>‹ 上一页</button>
             <span style="color: var(--cs-secondary); font-size: 13px;">第 ${this.currentPage} / ${totalPages} 页 (共 ${total} 条)</span>
+            <select class="v2-select" id="audioPageSelect" style="min-width: 90px; height: 32px;" aria-label="选择页码">${pageOptions}</select>
             <button class="secondary-btn" id="audioPageNext" ${this.currentPage >= totalPages ? 'disabled' : ''}>下一页 ›</button>
           </div>
         `;
@@ -178,6 +183,15 @@
       $('audioPageNext')?.addEventListener('click', () => {
         if (this.currentPage < totalPages) {
           this.currentPage++;
+          this.renderList();
+          container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+
+      $('audioPageSelect')?.addEventListener('change', event => {
+        const target = parseInt(event.target.value, 10);
+        if (Number.isFinite(target) && target >= 1 && target <= totalPages && target !== this.currentPage) {
+          this.currentPage = target;
           this.renderList();
           container.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }

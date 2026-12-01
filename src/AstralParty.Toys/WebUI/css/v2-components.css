@@ -311,6 +311,10 @@ html body .workshop-page .workshop-notice { padding-inline: 0; color: var(--gp-t
 html body .workshop-page :is(.secondary-btn, .primary-btn) { height: 34px; min-height: 34px; padding: 0 14px; border-radius: 8px; box-shadow: none; font-size: 14px; font-weight: 500; transform: none; animation: none; }
 html body .workshop-page .secondary-btn { border: 1px solid var(--v2-border-strong); background: none; color: var(--gp-text-sub); }
 html body .workshop-page .secondary-btn:hover:not(:disabled) { background: var(--v2-hover); color: var(--v2-text); }
+html body .workshop-page .workshop-page-num { min-width: 34px; padding: 0 10px; font-size: 13px; }
+html body .workshop-page .workshop-page-num.is-active { border-color: var(--gp-pink); background: var(--gp-pink); color: #fff; }
+html body .workshop-page .workshop-page-num.is-active:hover:not(:disabled) { background: var(--gp-pink-hover); color: #fff; }
+html body .workshop-page .workshop-page-select { height: 34px; min-height: 34px; min-width: 88px; }
 html body .workshop-page .primary-btn { border: 0; background: var(--gp-pink); color: #fff; }
 html body .workshop-page .primary-btn:hover:not(:disabled) { background: var(--gp-pink-hover); }
 html body #workshopGrid :is(.primary-btn, .secondary-btn) { border: 1px solid var(--v2-border-strong); background: none; color: var(--gp-text-sub); }

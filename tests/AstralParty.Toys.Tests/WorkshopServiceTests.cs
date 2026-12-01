@@ -235,6 +235,9 @@ public sealed class WorkshopServiceTests
     public async Task GetWindowsModVersionsAsync_FollowsServerPaginationAndSkipsAndroidOnlyMods()
     {
         using var harness = new Harness();
+        harness.Handler.StatusFor = uri => uri.AbsolutePath == "/api/mod-catalog"
+            ? HttpStatusCode.NotFound
+            : HttpStatusCode.OK;
         harness.Handler.PayloadFor = uri => Encoding.UTF8.GetBytes(uri.Query.Contains("page=1&", StringComparison.Ordinal)
             ? """{"total":3,"pageSize":2,"items":[{"id":"NativeSpeedMod","latestVersion":"1.1.0","platforms":["windows"]},{"id":"PhoneOnly","latestVersion":"3.0.0","platforms":["android"]}]}"""
             : """{"total":3,"pageSize":2,"items":[{"id":"SharedMod","latestVersion":"2.1.0"}]}""");
@@ -244,8 +247,174 @@ public sealed class WorkshopServiceTests
         Assert.Equal("1.1.0", versions["nativespeedmod"]);
         Assert.Equal("2.1.0", versions["SharedMod"]);
         Assert.False(versions.ContainsKey("PhoneOnly"));
+        var pagedRequests = harness.Handler.Requests.Where(r => r.Contains("/api/mods?", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, pagedRequests.Count);
+        Assert.Contains("page=2&pageSize=60", pagedRequests[1]);
+    }
+
+    [Fact]
+    public async Task GetWindowsModVersionsAsync_UsesCatalogSnapshotInOneRequestWhenAvailable()
+    {
+        using var harness = new Harness();
+        harness.Handler.Payload = Encoding.UTF8.GetBytes("""
+        {
+          "apiVersion": 2,
+          "generatedAt": "2026-12-01T00:00:00Z",
+          "total": 3,
+          "tags": [],
+          "items": [
+            { "id": "NativeSpeedMod", "latestVersion": "1.1.0", "platforms": ["windows"], "locales": {} },
+            { "id": "PhoneOnly", "latestVersion": "3.0.0", "platforms": ["android"], "locales": {} },
+            { "id": "SharedMod", "latestVersion": "2.1.0", "platforms": [], "locales": {} }
+          ]
+        }
+        """);
+
+        var versions = await harness.Service.GetWindowsModVersionsAsync(Forge, "zh-Hans");
+
+        Assert.Equal("1.1.0", versions["nativespeedmod"]);
+        Assert.Equal("2.1.0", versions["SharedMod"]);
+        Assert.False(versions.ContainsKey("PhoneOnly"));
+        Assert.Equal(Forge + "/api/mod-catalog", Assert.Single(harness.Handler.Requests));
+    }
+
+    [Fact]
+    public async Task GetCatalogListAsync_CachesSnapshotRevalidatesWithETagAndQueriesLocally()
+    {
+        using var harness = new Harness();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
+        harness.Service.Clock = clock;
+
+        harness.Handler.ResponseFor = request =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/api/mod-catalog")
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+            if (request.Headers.IfNoneMatch.Any(tag => tag.Tag == "\"v1-etag\""))
+            {
+                var notModified = new HttpResponseMessage(HttpStatusCode.NotModified);
+                notModified.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { MaxAge = TimeSpan.FromSeconds(60) };
+                return notModified;
+            }
+
+            var ok = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes("""
+                {
+                  "apiVersion": 2,
+                  "generatedAt": "2026-12-01T10:00:00Z",
+                  "total": 3,
+                  "tags": ["UI", "界面"],
+                  "items": [
+                    {
+                      "id": "Alpha",
+                      "name": "手牌查看",
+                      "summary": "查看对手手牌",
+                      "author": "alice",
+                      "tags": ["UI", "界面"],
+                      "latestVersion": "1.0.0",
+                      "updatedAt": "2026-11-20T00:00:00Z",
+                      "downloads": 5,
+                      "featured": false,
+                      "locales": {
+                        "zh-Hans": { "name": "手牌查看", "summary": "查看对手手牌", "description": "详情包含关键字 peek" },
+                        "en": { "name": "Hand Viewer", "summary": "View hands", "description": "secret keyword" }
+                      }
+                    },
+                    {
+                      "id": "Beta",
+                      "name": "精选模组",
+                      "summary": "简介",
+                      "author": "bob",
+                      "tags": ["界面"],
+                      "latestVersion": "2.0.0",
+                      "updatedAt": "2026-11-10T00:00:00Z",
+                      "downloads": 1,
+                      "featured": true,
+                      "locales": {
+                        "zh-Hans": { "name": "精选模组", "summary": "简介", "description": "" },
+                        "en": { "name": "Featured Mod", "summary": "Short", "description": "" }
+                      }
+                    },
+                    {
+                      "id": "Gamma",
+                      "name": "热门模组",
+                      "summary": "下载最多",
+                      "author": "carol",
+                      "tags": ["UI"],
+                      "latestVersion": "1.5.0",
+                      "updatedAt": "2026-11-25T00:00:00Z",
+                      "downloads": 100,
+                      "featured": false,
+                      "locales": {
+                        "zh-Hans": { "name": "热门模组", "summary": "下载最多", "description": "" },
+                        "en": { "name": "Hot Mod", "summary": "Most downloaded", "description": "" }
+                      }
+                    }
+                  ]
+                }
+                """))
+            };
+            ok.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"v1-etag\"");
+            ok.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { MaxAge = TimeSpan.FromSeconds(60) };
+            return ok;
+        };
+
+        // 首次加载触发一次快照请求
+        var first = await harness.Service.GetCatalogListAsync(Forge, "zh-Hans", null, null, "updated", 1, 24);
+        Assert.Equal(["Beta", "Gamma", "Alpha"], first.Items.Select(x => x.Id));
+        Assert.Equal(["UI", "界面"], first.Tags);
+
+        // 缓存有效期内（60s 内）翻页、搜索（含 description）、按标签、切换排序、切换语言全部 0 网络请求
+        clock.Advance(TimeSpan.FromSeconds(30));
+        var byDesc = await harness.Service.GetCatalogListAsync(Forge, "zh-Hans", "peek", null, "updated", 1, 24);
+        Assert.Equal("Alpha", Assert.Single(byDesc.Items).Id);
+
+        var byLangAndTag = await harness.Service.GetCatalogListAsync(Forge, "en", "keyword", "ui", "name", 1, 24);
+        Assert.Equal("Hand Viewer", Assert.Single(byLangAndTag.Items).Name);
+
+        var byDownloadsPaged = await harness.Service.GetCatalogListAsync(Forge, "zh-Hans", null, null, "downloads", 2, 2);
+        Assert.Equal(3, byDownloadsPaged.Total);
+        Assert.Equal("Beta", Assert.Single(byDownloadsPaged.Items).Id);
+        Assert.Single(harness.Handler.Requests);
+
+        // 强制刷新带 If-None-Match 收到 304 后继续复用快照
+        var refreshed = await harness.Service.GetCatalogListAsync(
+            Forge, "zh-Hans", null, null, "updated", 1, 24, forceRefresh: true);
+        Assert.Equal(3, refreshed.Total);
         Assert.Equal(2, harness.Handler.Requests.Count);
-        Assert.Contains("page=2&pageSize=60", harness.Handler.Requests[1]);
+        Assert.Equal("\"v1-etag\"", harness.Handler.IfNoneMatches[1]);
+
+        // 超过 TTL 后自动重新校验
+        clock.Advance(TimeSpan.FromSeconds(61));
+        await harness.Service.GetCatalogListAsync(Forge, "zh-Hans", null, null, "updated", 1, 24);
+        Assert.Equal(3, harness.Handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task GetCatalogListAsync_FallsBackToPagedEndpointWhenSnapshotIsUnavailable()
+    {
+        using var harness = new Harness();
+        harness.Handler.StatusFor = uri => uri.AbsolutePath == "/api/mod-catalog"
+            ? HttpStatusCode.NotFound
+            : HttpStatusCode.OK;
+        harness.Handler.Payload = Encoding.UTF8.GetBytes("""
+        {
+          "apiVersion": 1,
+          "total": 1,
+          "page": 1,
+          "pageSize": 24,
+          "tags": ["UI"],
+          "items": [{ "id": "FallbackMod", "name": "回退模组", "latestVersion": "1.0.0" }]
+        }
+        """);
+
+        var list = await harness.Service.GetCatalogListAsync(Forge, "zh-Hans", "fallback", "UI", "updated", 1, 24);
+
+        Assert.Equal("FallbackMod", Assert.Single(list.Items).Id);
+        Assert.Equal(2, harness.Handler.Requests.Count);
+        Assert.Equal(Forge + "/api/mod-catalog", harness.Handler.Requests[0]);
+        Assert.StartsWith(Forge + "/api/mods?", harness.Handler.Requests[1]);
     }
 
     [Fact]
@@ -762,8 +931,11 @@ public sealed class WorkshopServiceTests
         public List<string> Voters { get; } = [];
         public List<string> Methods { get; } = [];
         public List<string> Bodies { get; } = [];
+        public List<string> IfNoneMatches { get; } = [];
         public byte[] Payload { get; set; } = [];
         public Func<Uri, byte[]>? PayloadFor { get; set; }
+        public Func<Uri, HttpStatusCode>? StatusFor { get; set; }
+        public Func<HttpRequestMessage, HttpResponseMessage>? ResponseFor { get; set; }
         /// <summary>贴纸图片请求（<c>/stickers/…</c>）的返回；目录/计数 JSON 仍用 <see cref="Payload"/>。</summary>
         public byte[] ImagePayload { get; set; } = [];
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
@@ -780,16 +952,23 @@ public sealed class WorkshopServiceTests
             Voters.Add(request.Headers.TryGetValues("x-forge-voter", out var voters)
                 ? string.Join(" ", voters)
                 : "");
+            IfNoneMatches.Add(request.Headers.IfNoneMatch.Count > 0
+                ? string.Join(", ", request.Headers.IfNoneMatch.Select(tag => tag.ToString()))
+                : "");
             Bodies.Add(request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
 
+            if (ResponseFor is not null)
+                return ResponseFor(request);
+
+            var status = StatusFor?.Invoke(request.RequestUri!) ?? Status;
             var path = request.RequestUri!.AbsolutePath;
             var body = path.StartsWith("/stickers/", StringComparison.OrdinalIgnoreCase) && ImagePayload.Length > 0
                 ? ImagePayload
                 : PayloadFor?.Invoke(request.RequestUri!) ?? Payload;
 
-            var response = new HttpResponseMessage(Status);
-            if (Status == HttpStatusCode.OK)
+            var response = new HttpResponseMessage(status);
+            if (status == HttpStatusCode.OK)
             {
                 response.Content = new ByteArrayContent(body);
                 if (ContentLength is { } length) response.Content.Headers.ContentLength = length;
@@ -797,6 +976,13 @@ public sealed class WorkshopServiceTests
 
             return response;
         }
+    }
+
+    private sealed class FakeClock(DateTimeOffset initial) : TimeProvider
+    {
+        private DateTimeOffset _now = initial;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan delta) => _now += delta;
     }
 
     private sealed class InlineProgress<T>(Action<T> callback) : IProgress<T>

@@ -170,9 +170,21 @@ public sealed partial class WorkshopService
 
     private static HttpClient CreateApiClient(HttpMessageHandler? handler = null)
     {
-        var client = handler is null
-            ? new HttpClient { Timeout = Timeout.InfiniteTimeSpan }
-            : new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        HttpClient client;
+        if (handler is null)
+        {
+            var sockets = new SocketsHttpHandler
+            {
+                AutomaticDecompression = DecompressionMethods.All,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+            };
+            client = new HttpClient(sockets) { Timeout = Timeout.InfiniteTimeSpan };
+        }
+        else
+        {
+            client = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        }
+
         ApplyUserAgent(client);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         return client;

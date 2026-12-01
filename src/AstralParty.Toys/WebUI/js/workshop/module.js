@@ -518,13 +518,38 @@
   // 翻页条的节点在 view-workshop.html 里是静态的；这里保留一份同样的结构，
   // 万一被清空（旧代码 onShow / 刷新按钮会清）就重建，避免翻页静默失效。
   const PAGER_MARKUP = `<button class="secondary-btn" id="workshopPrevBtn" data-i18n="workshop.prev_page">上一页</button>
+    <div id="workshopPageNumbers" class="workshop-page-numbers" role="group"></div>
+    <button class="secondary-btn" id="workshopNextBtn" data-i18n="workshop.next_page">下一页</button>
     <span id="workshopPageInfo"></span>
-    <button class="secondary-btn" id="workshopNextBtn" data-i18n="workshop.next_page">下一页</button>`;
+    <label class="workshop-page-jump">
+      <span data-i18n="workshop.jump_to_page">跳至</span>
+      <select id="workshopPageSelect" class="workshop-select workshop-page-select" data-i18n-title="workshop.page_select_label" aria-label="选择页码"></select>
+    </label>`;
+
+  function buildPageNumbers(current, total) {
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, index) => index + 1);
+    }
+    const items = [1];
+    if (current > 3) items.push('...');
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    for (let i = start; i <= end; i += 1) items.push(i);
+    if (current < total - 2) items.push('...');
+    items.push(total);
+    return items;
+  }
 
   function renderPager() {
     const pager = $('workshopPager');
     if (!pager) return;
-    if (!$('workshopPageInfo') || !$('workshopPrevBtn') || !$('workshopNextBtn')) {
+    if (
+      !$('workshopPageInfo') ||
+      !$('workshopPrevBtn') ||
+      !$('workshopNextBtn') ||
+      !$('workshopPageNumbers') ||
+      !$('workshopPageSelect')
+    ) {
       pager.innerHTML = PAGER_MARKUP;
       window.i18n?.applyDOM(pager);
     }
@@ -538,6 +563,34 @@
     const next = $('workshopNextBtn');
     if (prev) prev.disabled = state.page <= 1;
     if (next) next.disabled = state.page >= state.pages;
+
+    const numbers = $('workshopPageNumbers');
+    if (numbers) {
+      numbers.innerHTML = buildPageNumbers(state.page, state.pages)
+        .map(entry => {
+          if (entry === '...') {
+            return '<span class="workshop-page-ellipsis" aria-hidden="true">…</span>';
+          }
+          const active = entry === state.page;
+          return `<button type="button" class="secondary-btn workshop-page-num${
+            active ? ' is-active' : ''
+          }" data-page="${entry}"${active ? ' aria-current="page"' : ''}>${entry}</button>`;
+        })
+        .join('');
+    }
+
+    const select = $('workshopPageSelect');
+    if (select) {
+      const label = t('workshop.page_select_label');
+      select.setAttribute('aria-label', label);
+      select.title = label;
+      const options = [];
+      for (let i = 1; i <= state.pages; i += 1) {
+        options.push(`<option value="${i}">${esc(t('workshop.page_option', { page: i }))}</option>`);
+      }
+      select.innerHTML = options.join('');
+      select.value = String(state.page);
+    }
   }
 
   function syncTagOptions() {
@@ -648,13 +701,17 @@
     load(1);
   }
 
-  function load(page) {
+  function load(page, options) {
     if (state.loading) {
       state.pendingPage = Math.max(1, page || 1);
       return;
     }
     state.loading = true;
     state.page = Math.max(1, page || 1);
+    if (options?.scrollTop) {
+      const scroller = document.querySelector('#workshopView .workshop-scroll');
+      if (scroller) scroller.scrollTop = 0;
+    }
     hideNotice();
     syncCatalogControls();
     renderGrid();
@@ -678,7 +735,8 @@
       query: state.query,
       tag: state.tag,
       sort: state.sort,
-      page: state.page
+      page: state.page,
+      refresh: !!options?.refresh
     });
   }
 
@@ -1409,7 +1467,7 @@
         state.loading = false;
         // 只先藏起来，不要清 DOM：翻页按钮和页码要留着给 renderPager 更新
         $('workshopPager')?.classList.add('hidden');
-        load(1);
+        load(1, { refresh: true });
       });
 
       $('workshopCatalogModsBtn')?.addEventListener('click', () => setCatalog('mods'));
@@ -1495,9 +1553,25 @@
       // 监听挂在容器上：renderPager 重建按钮后点击依然有效
       $('workshopPager')?.addEventListener('click', event => {
         if (event.target.closest('#workshopPrevBtn')) {
-          if (state.page > 1) load(state.page - 1);
+          if (state.page > 1) load(state.page - 1, { scrollTop: true });
         } else if (event.target.closest('#workshopNextBtn')) {
-          if (state.page < state.pages) load(state.page + 1);
+          if (state.page < state.pages) load(state.page + 1, { scrollTop: true });
+        } else {
+          const pageBtn = event.target.closest('[data-page]');
+          if (!pageBtn) return;
+          const target = parseInt(pageBtn.getAttribute('data-page'), 10);
+          if (Number.isFinite(target) && target >= 1 && target <= state.pages && target !== state.page) {
+            load(target, { scrollTop: true });
+          }
+        }
+      });
+
+      $('workshopPager')?.addEventListener('change', event => {
+        const select = event.target.closest('#workshopPageSelect');
+        if (!select) return;
+        const target = parseInt(select.value, 10);
+        if (Number.isFinite(target) && target >= 1 && target <= state.pages && target !== state.page) {
+          load(target, { scrollTop: true });
         }
       });
 

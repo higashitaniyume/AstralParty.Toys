@@ -424,6 +424,11 @@ public sealed partial class ReplayLibraryService
             if (!File.Exists(path)) return false;
             var loaded = JsonSerializer.Deserialize<ReplayMeta>(File.ReadAllText(path), StoreJson);
             if (loaded is null || loaded.SchemaVersion != CurrentSchemaVersion) return false;
+            foreach (var player in loaded.Players)
+                player.Nick = Services.Common.NickSanitizer.Clean(player.Nick);
+            loaded.WinnerName = Services.Common.NickSanitizer.Clean(loaded.WinnerName);
+            if (loaded.WinnerName.Length == 0 && loaded.WinnerId > 0)
+                loaded.WinnerName = loaded.Players.FirstOrDefault(x => x.Id == loaded.WinnerId)?.Nick ?? "";
             meta = loaded;
             return true;
         }
@@ -489,7 +494,7 @@ public sealed partial class ReplayLibraryService
             meta.Players.Add(new ReplayPlayerBrief
             {
                 Id = ReflectionValue.Long(player, "Id"),
-                Nick = ReflectionValue.Text(player, "Nick"),
+                Nick = Services.Common.NickSanitizer.Clean(ReflectionValue.Text(player, "Nick")),
                 HeroId = heroId,
                 HeroName = _config?.Character(heroId) ?? $"角色 {heroId}"
             });

@@ -377,4 +377,22 @@ public sealed class ReplayAnalysisTests
         Assert.StartsWith("获胜方 ", scReport.WinnerText);
         Assert.Equal("存活至结算", scReport.Players[0].FinalStatus);
     }
+
+    [Fact]
+    public void Analyze_StripsUbbTagsFromPlayerNamesAndFallsBackToIdWhenEmpty()
+    {
+        using var sandbox = new TestSandbox("ap-replay-ubb");
+        var options = new ReplayFixtureOptions
+        {
+            Nicks = ["[b][color=#9B5CFF]炫彩玩家[/color][/b]", "[GG]保留方括号", "[color=#9B5CFF", "四号"]
+        };
+        var replayPath = sandbox.WriteFile("ubb.replay", ReplayFixture.Create(options));
+
+        var report = new ReplayAnalyzer(TestPaths.AppDirectory).Analyze(replayPath);
+
+        Assert.Equal(["炫彩玩家", "[GG]保留方括号", options.PlayerIds[2].ToString(), "四号"],
+            report.Players.Select(p => p.Nickname));
+        Assert.DoesNotContain(report.Events, e => e.PlayerName.Contains("[color=", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Events, e => e.Description.Contains("[color=", StringComparison.Ordinal));
+    }
 }

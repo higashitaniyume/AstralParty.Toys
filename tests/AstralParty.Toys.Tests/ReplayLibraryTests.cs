@@ -277,6 +277,40 @@ public sealed class ReplayLibraryTests
         Assert.False(File.Exists(Path.Combine(harness.Service.IndexDirectory, LibraryHarness.OldestId + ".json")), "删除后 sidecar 没有清理");
     }
 
+    [Fact]
+    public void Snapshot_StripsUbbTagsFromPlayerNicksAndLegacySidecars()
+    {
+        using var harness = new LibraryHarness("ap-library-ubb");
+        var replayId = "1800000000000099";
+        var bytes = ReplayFixture.Create(new ReplayFixtureOptions
+        {
+            ReplayId = replayId,
+            Nicks = ["[color=#9B5CFF]炫彩玩家[/color]", "[b][GG]普通方括号[/b]", "[color=#9B5CFF", "正常名"]
+        });
+        var dir = Path.Combine(harness.GameDirectory, replayId);
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, replayId);
+        File.WriteAllBytes(path, bytes);
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 4, 1, 8, 0, 0, DateTimeKind.Utc));
+
+        var first = harness.Service.Snapshot().Entries.Single(e => e.ReplayId == replayId);
+        Assert.Equal(["炫彩玩家", "[GG]普通方括号", "", "正常名"], first.Meta!.Players.Select(p => p.Nick));
+        Assert.Equal("炫彩玩家", first.Meta.WinnerName);
+
+        // 归档后把旧版带有未清洗 UBB 的 sidecar 写回去，验证读取 sidecar 时同样剔除。
+        Assert.True(harness.Service.Archive([replayId]).Ok);
+        var sidecarPath = Path.Combine(harness.Service.IndexDirectory, replayId + ".json");
+        var sidecarJson = File.ReadAllText(sidecarPath)
+            .Replace("\"炫彩玩家\"", "\"[color=#9B5CFF]炫彩玩家[/color]\"")
+            .Replace("\"normal\"", "\"normal\"");
+        File.WriteAllText(sidecarPath, sidecarJson);
+
+        var reloaded = new ReplayLibraryService(TestPaths.AppDirectory, harness.GameDirectory, harness.ProfileDirectory);
+        var cached = reloaded.Snapshot().Entries.Single(e => e.ReplayId == replayId);
+        Assert.Equal(["炫彩玩家", "[GG]普通方括号", "", "正常名"], cached.Meta!.Players.Select(p => p.Nick));
+        Assert.Equal("炫彩玩家", cached.Meta.WinnerName);
+    }
+
     /// <summary>沙箱化的回放库环境：3 局合成回放 + 独立的库目录与配置目录。</summary>
     private sealed class LibraryHarness : IDisposable
     {

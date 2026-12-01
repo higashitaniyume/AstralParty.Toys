@@ -76,15 +76,20 @@ public sealed class WorkshopWebUiTests
         var html = Read("index.html");
         Assert.Contains("id=\"workshopPager\"", html);
         Assert.Contains("id=\"workshopPrevBtn\"", html);
+        Assert.Contains("id=\"workshopPageNumbers\"", html);
         Assert.Contains("id=\"workshopPageInfo\"", html);
+        Assert.Contains("id=\"workshopPageSelect\"", html);
         Assert.Contains("id=\"workshopNextBtn\"", html);
 
         var js = Read("js/workshop/module.js");
         Assert.DoesNotContain("pager.innerHTML = ''", js);
         Assert.DoesNotContain("pager.innerHTML=''", js);
-        // 自愈模板 + 容器委托：节点真被清掉时 renderPager 能重建，点击还生效。
+        // 自愈模板 + 容器委托：节点真被清掉时 renderPager 能重建，点击与选页还生效。
         Assert.Contains("PAGER_MARKUP", js);
         Assert.Contains("workshopPager')?.addEventListener('click'", js);
+        Assert.Contains("workshopPager')?.addEventListener('change'", js);
+        Assert.Contains("workshopPageNumbers", js);
+        Assert.Contains("workshopPageSelect", js);
     }
 
     [Fact]
