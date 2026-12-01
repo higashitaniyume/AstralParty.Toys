@@ -2,12 +2,13 @@
 
 欢迎您使用 **AstralParty.Toys**（吉星派对工具箱）与 **CesiumLoader** 模组加载器，衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
-## [Unreleased]
+## [v2.6.0] - 2026-12-01
 
 ### 新增与改进
 
 - 使用 React 重写前端界面。
-- 「存储与清理」升级为可视化存储管理：新增交互式占用环形饼状图（支持切换「全部 / 工具目录 / 游戏缓存」与悬停扇区高亮放大），覆盖游戏旧缓存及工具全部数据目录（WebView2 缓存目录、文档数据目录、多开实例外壳目录及旧版残留等）；自动识别多开目录的 NTFS 硬链接与目录联接并区分实际占用与表观大小，清理外壳时仅解除链接、不影响游戏本体；支持勾选指定目录清理并查看风险分级与快捷打开目录。
+- 「存储与清理」升级为可视化存储管理：新增交互式占用环形饼状图（支持切换「全部 / 工具目录 / ModLoader / 游戏缓存」与悬停扇区高亮放大），覆盖游戏旧缓存、当前游戏目录 `AstralParty_ModLoader`（含模组、皮肤、音效方案与 `audio-cache` / `logs` / `dumps` 等可清理缓存）及工具全部数据目录（WebView2 缓存目录、文档数据目录、多开实例外壳目录及旧版残留等）；自动识别多开目录的 NTFS 硬链接与目录联接并区分实际占用与表观大小，清理外壳时仅解除链接、不影响游戏本体；支持勾选指定目录清理并查看风险分级与快捷打开目录，并在扫描计算文件夹大小时提供扫描进度条、环形光环、骨架占位与数值滚动等动态反馈。
+- 自定义音效原版音频提取与批量替换：直接从游戏本地 `WwiseSoundBankAsset` 资源构建索引并在试听/导出时按需无损转换至 `audio-cache`，无需外部转码工具；新增「批量替换…」功能，支持按文件名匹配音效条目并在预览确认后一键替换多条音效。
 - 资源模组更换为 `AstralParty.Toys.AssetEngine` 引擎，工作区位于 `AstralParty_ModLoader/prism`，兼容既有 RML 格式 ZIP 与 AstralPack 资源包，并在游戏热更后自动刷新干净的 catalog 备份。
 - 市场优先使用目录快照加速浏览与筛选并新增页码选择器；回放列表与详情中的玩家昵称自动清除富文本标签。
 - 日志系统支持按模块分级控制与更完整的操作记录。
