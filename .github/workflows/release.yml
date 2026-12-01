@@ -238,7 +238,8 @@ jobs:
         shell: pwsh
         run: |
           [xml]$project = Get-Content $env:PROJECT -Raw
-          $productVersion = [string]$project.Project.PropertyGroup.Version
+          $versionNode = $project.SelectSingleNode('/Project/PropertyGroup/Version')
+          $productVersion = if ($versionNode) { $versionNode.InnerText.Trim() } else { '' }
           ./installer/Build-Installer.ps1 -PublishDirectory publish -OutputPath "artifacts/${{ steps.metadata.outputs.base_name }}.exe" -ProductVersion $productVersion -CompilerPath $env:INNO_COMPILER
 
       - name: Package release asset

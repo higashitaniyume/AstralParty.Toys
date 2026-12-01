@@ -79,6 +79,19 @@ public sealed class ReleaseWorkflowTests
         Assert.Equal(clientKeys.OrderBy(k => k), workflowKeys.OrderBy(k => k));
     }
 
+    [Fact]
+    public void Release_AndInstallerScript_ExtractSingleVersionSafely()
+    {
+        var workflow = ReadWorkflow();
+        var installerScript = File.ReadAllText(Path.GetFullPath(Path.Combine(
+            TestPaths.AppSourceDirectory, "..", "..", "installer", "Build-Installer.ps1")));
+
+        Assert.DoesNotContain("PropertyGroup.Version", workflow);
+        Assert.DoesNotContain("PropertyGroup.Version", installerScript);
+        Assert.Contains("SelectSingleNode('/Project/PropertyGroup/Version')", workflow);
+        Assert.Contains("SelectSingleNode('/Project/PropertyGroup/Version')", installerScript);
+    }
+
     private static string ReadWorkflow() => File.ReadAllText(Path.GetFullPath(Path.Combine(
         TestPaths.AppSourceDirectory, "..", "..", ".github", "workflows", "release.yml")));
 }

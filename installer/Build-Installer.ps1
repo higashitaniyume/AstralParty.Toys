@@ -11,7 +11,8 @@ $publishRoot = (Resolve-Path -LiteralPath $PublishDirectory).Path
 if (-not (Test-Path -LiteralPath (Join-Path $publishRoot 'AstralParty.Toys.exe'))) { throw 'Publish directory must contain AstralParty.Toys.exe.' }
 if (-not $ProductVersion) {
     [xml]$project = Get-Content -LiteralPath (Join-Path $repoRoot 'src/AstralParty.Toys/AstralParty.Toys.csproj') -Raw
-    $ProductVersion = [string]$project.Project.PropertyGroup.Version
+    $versionNode = $project.SelectSingleNode('/Project/PropertyGroup/Version')
+    $ProductVersion = if ($versionNode) { $versionNode.InnerText.Trim() } else { '' }
 }
 if ($ProductVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Installer version must have three numeric parts.' }
 $outputFullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
