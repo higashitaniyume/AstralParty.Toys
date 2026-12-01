@@ -434,7 +434,7 @@ public sealed class AssetEngine
             var errors = diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
             var warnings = diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
 
-            session.Report(EngineStage.Completed, 100, "应用完成", $"重定向 {totalRedirects} 处", canPause: false, canCancel: false);
+            session.Report(EngineStage.Completed, 100, "应用完成", $"重定向 {totalRedirects} 处", phase: "done", canPause: false, canCancel: false);
             return new EngineApplyResult
             {
                 CatalogVersion = layout.CatalogVersion,

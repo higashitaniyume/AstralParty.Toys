@@ -97,16 +97,7 @@ public sealed partial class ResourceModManager
 
             var bridgedProgress = progress is null
                 ? null
-                : new Progress<EngineProgress>(p => progress.Report(new ResourceModProgress
-                {
-                    Phase = p.Phase,
-                    Percent = p.Percent,
-                    Task = p.Task,
-                    Detail = p.Detail,
-                    Paused = p.Paused,
-                    CanPause = p.CanPause,
-                    CanCancel = p.CanCancel
-                }));
+                : new SyncEngineProgress(progress);
 
             _pauseGate.Reset();
             var session = new EngineSession(
@@ -139,12 +130,14 @@ public sealed partial class ResourceModManager
 
             var messages = result.Diagnostics
                 .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+                .OrderBy(d => d.Severity == DiagnosticSeverity.Error ? 0 : 1)
                 .Select(d => $"[{(d.Severity == DiagnosticSeverity.Error ? "E" : "W")}] {d.Message}")
-                .ToList();
+                .Take(50)
+                .ToArray();
 
             if (redirects == 0)
             {
-                var detail = messages.Count > 0
+                var detail = messages.Length > 0
                     ? "\n" + string.Join("\n", messages.TakeLast(6))
                     : "\n没有匹配到任何可替换的游戏资源。";
                 throw new InvalidOperationException("没有任何资源替换写入 catalog，资源模组未生效。" + detail);
@@ -158,7 +151,7 @@ public sealed partial class ResourceModManager
                 Bundles = enabled.Count,
                 Errors = result.Errors,
                 Warnings = result.Warnings,
-                Messages = messages.TakeLast(8).ToArray(),
+                Messages = messages,
                 Signature = ComputeSignature(store, enabled)
             };
             SaveManifest(store, manifest);
@@ -170,7 +163,7 @@ public sealed partial class ResourceModManager
                 Bundles = enabled.Count,
                 Errors = result.Errors,
                 Warnings = result.Warnings,
-                Messages = messages.TakeLast(8).ToArray()
+                Messages = messages
             };
         }
     }
@@ -419,6 +412,20 @@ public sealed partial class ResourceModManager
             Paused = false,
             CanPause = canPause,
             CanCancel = canCancel
+        });
+    }
+
+    private sealed class SyncEngineProgress(IProgress<ResourceModProgress> inner) : IProgress<EngineProgress>
+    {
+        public void Report(EngineProgress p) => inner.Report(new ResourceModProgress
+        {
+            Phase = p.Phase,
+            Percent = p.Percent,
+            Task = p.Task,
+            Detail = p.Detail,
+            Paused = p.Paused,
+            CanPause = p.CanPause,
+            CanCancel = p.CanCancel
         });
     }
 

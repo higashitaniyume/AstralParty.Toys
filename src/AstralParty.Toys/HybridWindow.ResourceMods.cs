@@ -8,6 +8,7 @@ namespace AstralParty.Toys;
 public partial class HybridWindow
 {
     private int _resourceModStatusRequest;
+    private int _resourceModOpSeq;
     private bool _resourceModBusy;
     private CancellationTokenSource? _resourceModCts;
     private bool _resourceModPaused;
@@ -16,16 +17,22 @@ public partial class HybridWindow
 
     private void PostResourceModProgressFinished()
     {
+        Interlocked.Increment(ref _resourceModOpSeq);
         Post(new { type = "resourceModsProgress", payload = new { phase = "done", percent = 100, task = "已结束", paused = false, canPause = false, canCancel = false } });
         PostResourceModOperation(false, "");
     }
 
-    private void PostResourceModOperation(bool active, string title, string detail = "", bool canCancel = false, int? percent = null) =>
+    private void PostResourceModOperation(bool active, string title, string detail = "", bool canCancel = false, int? percent = null)
+    {
+        if (!active)
+            Interlocked.Increment(ref _resourceModOpSeq);
         Post(new { type = "resourceModsOperation", payload = new { active, title, detail, percent, canCancel } });
+    }
 
-    private IProgress<ResourceModProgress> CreateResourceModProgress(string title) =>
+    private IProgress<ResourceModProgress> CreateResourceModProgress(string title, int opSeq) =>
         new Progress<ResourceModProgress>(value =>
         {
+            if (opSeq != Volatile.Read(ref _resourceModOpSeq)) return;
             Post(new { type = "resourceModsProgress", payload = value });
             Post(new
             {
@@ -102,7 +109,8 @@ public partial class HybridWindow
         _resourceModBusy = true;
         _resourceModPaused = false;
         _resourceModCts = new CancellationTokenSource();
-        var progress = CreateResourceModProgress("正在导入资源模组");
+        var opSeq = Interlocked.Increment(ref _resourceModOpSeq);
+        var progress = CreateResourceModProgress("正在导入资源模组", opSeq);
         PostResourceModOperation(true, "正在导入资源模组", Path.GetFileName(dialog.FileName), canCancel: true);
         try
         {
@@ -159,7 +167,8 @@ public partial class HybridWindow
         _resourceModBusy = true;
         _resourceModPaused = false;
         _resourceModCts = new CancellationTokenSource();
-        var progress = CreateResourceModProgress("正在应用资源模组");
+        var opSeq = Interlocked.Increment(ref _resourceModOpSeq);
+        var progress = CreateResourceModProgress("正在应用资源模组", opSeq);
         PostResourceModOperation(true, "正在应用资源模组", "准备 catalog 备份", canCancel: true);
         try
         {
@@ -226,8 +235,9 @@ public partial class HybridWindow
         _resourceModBusy = true;
         _resourceModPaused = false;
         _resourceModCts = new CancellationTokenSource();
+        var opSeq = Interlocked.Increment(ref _resourceModOpSeq);
         var title = enabled ? "正在启用资源模组" : "正在停用资源模组";
-        var progress = CreateResourceModProgress(title);
+        var progress = CreateResourceModProgress(title, opSeq);
         PostResourceModOperation(true, title, name, canCancel: true);
         try
         {
@@ -249,7 +259,7 @@ public partial class HybridWindow
             _resourceModCts.Dispose();
             _resourceModCts = null;
             _resourceModManager.SetPaused(false);
-            PostResourceModOperation(false, "");
+            PostResourceModProgressFinished();
             await PushResourceModStatusAsync();
         }
     }
@@ -265,7 +275,8 @@ public partial class HybridWindow
         _resourceModBusy = true;
         _resourceModPaused = false;
         _resourceModCts = new CancellationTokenSource();
-        var progress = CreateResourceModProgress("正在删除资源模组");
+        var opSeq = Interlocked.Increment(ref _resourceModOpSeq);
+        var progress = CreateResourceModProgress("正在删除资源模组", opSeq);
         PostResourceModOperation(true, "正在删除资源模组", name, canCancel: true);
         try
         {
@@ -287,7 +298,7 @@ public partial class HybridWindow
             _resourceModCts.Dispose();
             _resourceModCts = null;
             _resourceModManager.SetPaused(false);
-            PostResourceModOperation(false, "");
+            PostResourceModProgressFinished();
             await PushResourceModStatusAsync();
         }
     }

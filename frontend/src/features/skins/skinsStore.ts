@@ -116,6 +116,7 @@ export interface ResourceModsStatusPayload {
   catalogVersion?: string;
   catalogError?: string;
   appliedVersion?: string;
+  appliedAt?: string;
   appliedRedirects?: number;
   appliedErrors?: number;
   appliedWarnings?: number;
@@ -1179,7 +1180,11 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
       logs.push(String(p.detail));
       if (logs.length > 200) logs.shift();
     }
-    set({ resourceProgress: p, resourceLogs: logs });
+    const isTerminal = p?.phase === 'done' || p?.phase === 'cancelled';
+    const nextOp = isTerminal && st.resourceOp?.active
+      ? { ...st.resourceOp, active: false }
+      : st.resourceOp;
+    set({ resourceProgress: p, resourceLogs: logs, resourceOp: nextOp });
   },
 
   receiveResourcePaused: (paused) => {

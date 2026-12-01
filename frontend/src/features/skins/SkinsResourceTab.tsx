@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { useTargetGuard } from '@/hooks/useTargetGuard';
@@ -37,12 +37,28 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
   const setRmlNoticeOpen = useSkinsStore((s) => s.setRmlNoticeOpen);
 
   const logElRef = useRef<HTMLTextAreaElement>(null);
+  const resultsElRef = useRef<HTMLDetailsElement>(null);
+  const lastSeenAppliedAtRef = useRef<string | undefined>(undefined);
+  const [resultsOpen, setResultsOpen] = useState(false);
 
   useEffect(() => {
     if (logElRef.current) {
       logElRef.current.scrollTop = logElRef.current.scrollHeight;
     }
   }, [logs.length]);
+
+  const appliedAtKey = status?.appliedAt ? String(status.appliedAt) : '';
+  const hasIssues = Boolean(
+    status && ((status.appliedErrors ?? 0) > 0 || (status.appliedWarnings ?? 0) > 0),
+  );
+  useEffect(() => {
+    if (appliedAtKey && appliedAtKey !== lastSeenAppliedAtRef.current) {
+      lastSeenAppliedAtRef.current = appliedAtKey;
+      if (hasIssues) {
+        setResultsOpen(true);
+      }
+    }
+  }, [appliedAtKey, hasIssues]);
 
   if (isUnsupported('resourceMods')) {
     return (
@@ -195,9 +211,27 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
               `资源目录 ${s.catalogVersion || '—'} · ${s.appliedVersion ? `已应用 ${s.appliedRedirects ?? 0} 条` : '尚未应用'}`
             )}{' '}
             {(s.appliedErrors ?? 0) > 0 ? (
-              <span className="v2-badge warn">{s.appliedErrors} 条未生效</span>
+              <button
+                type="button"
+                className="v2-badge warn v2-badge-btn"
+                onClick={() => {
+                  setResultsOpen(true);
+                  resultsElRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }}
+              >
+                {s.appliedErrors} 条未生效
+              </button>
             ) : (s.appliedWarnings ?? 0) > 0 ? (
-              <span className="v2-badge warn">{s.appliedWarnings} 条警告</span>
+              <button
+                type="button"
+                className="v2-badge warn v2-badge-btn"
+                onClick={() => {
+                  setResultsOpen(true);
+                  resultsElRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }}
+              >
+                {s.appliedWarnings} 条警告
+              </button>
             ) : null}
           </span>
         </div>
@@ -280,6 +314,26 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
         )}
       </div>
 
+      {msgs.length ? (
+        <details
+          ref={resultsElRef}
+          className="v2-card"
+          open={resultsOpen}
+          onToggle={(e) => setResultsOpen(e.currentTarget.open)}
+        >
+          <summary>
+            <div className="t">
+              <b>应用结果</b>
+              <small>
+                {s.appliedErrors || 0} 条未生效 / {s.appliedWarnings || 0} 条警告
+              </small>
+            </div>
+            <ChevronDownIcon />
+          </summary>
+          <pre className="v2-log">{msgs.join('\n')}</pre>
+        </details>
+      ) : null}
+
       {busy || hasLog ? (
         <div className="v2-card" style={{ padding: '14px 18px' }}>
           <div
@@ -312,21 +366,6 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
             value={logValue}
           />
         </div>
-      ) : null}
-
-      {msgs.length ? (
-        <details className="v2-card">
-          <summary>
-            <div className="t">
-              <b>应用结果</b>
-              <small>
-                {s.appliedErrors || 0} 条未生效 / {s.appliedWarnings || 0} 条警告
-              </small>
-            </div>
-            <ChevronDownIcon />
-          </summary>
-          <pre className="v2-log">{msgs.join('\n')}</pre>
-        </details>
       ) : null}
 
       <details className="v2-card">

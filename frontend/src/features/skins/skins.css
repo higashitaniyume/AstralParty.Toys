@@ -1843,6 +1843,23 @@
   border-color: var(--v2-border-strong);
 }
 
+.v2-badge-btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color var(--ui-motion-fast) ease, filter var(--ui-motion-fast) ease;
+}
+
+.v2-badge-btn:hover {
+  border-color: currentColor;
+  filter: brightness(1.08);
+}
+
+.v2-badge-btn:focus-visible {
+  outline: 2px solid var(--gp-pink);
+  outline-offset: 2px;
+}
+
 html body.v2-has-bg :is(
   .v2-scheme,
   .v2-tcard,
