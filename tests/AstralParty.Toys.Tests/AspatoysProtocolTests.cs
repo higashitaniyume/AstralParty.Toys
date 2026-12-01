@@ -147,26 +147,6 @@ public sealed class AspatoysProtocolTests
         Assert.DoesNotContain("Registry.CurrentUser", protocol);
     }
 
-    [Fact]
-    public void WebUi_OpensExternalModDetailFromProtocolMessage()
-    {
-        using var stream = EmbeddedWebStore.Open("js/core/dispatcher.js");
-        Assert.NotNull(stream);
-        var core = new StreamReader(stream!).ReadToEnd();
-        Assert.Contains("case 'workshopOpenMod':", core);
-        Assert.Contains("openExternalMod", core);
-
-        using var workshopStream = EmbeddedWebStore.Open("js/workshop/module.js");
-        Assert.NotNull(workshopStream);
-        var workshop = new StreamReader(workshopStream!).ReadToEnd();
-        Assert.Contains("openExternalMod", workshop);
-        Assert.Contains("openExternalModNow", workshop);
-        Assert.Contains("state.externalMod", workshop);
-        Assert.Contains("openExternalResource", workshop);
-        Assert.Contains("openExternalResourceNow", workshop);
-        Assert.Contains("state.externalResource", workshop);
-    }
-
     [Theory]
     [InlineData("aspatoys://install-resource?id=sakura_cards", "sakura_cards", null)]
     [InlineData("aspatoys://install-resource?id=sakura_cards&version=1.2.0", "sakura_cards", "1.2.0")]

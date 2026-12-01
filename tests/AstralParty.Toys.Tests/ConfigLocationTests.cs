@@ -255,53 +255,6 @@ public sealed class ConfigLocationTests
             ReplayLibraryService.DefaultLibraryRoot());
     }
 
-    // ============================== 换根 ==============================
-
-    [Fact]
-    public void SettingsPage_ExposesDataFolderAndLogsControls()
-    {
-        var html = Web("view-settings.html");
-        var classic = Web("js/settings.js");
-        var v2 = Web("js/v2/settings.js");
-
-        // 设置页：数据文件夹 + 日志两块
-        Assert.Contains("id=\"libraryRootInput\"", html);
-        Assert.Contains("data-i18n=\"settings.data_root\"", html);
-        Assert.Contains("id=\"openLogsFolderBtn\"", html);
-        Assert.Contains("id=\"logLevelSelect\"", html);
-        Assert.Contains("id=\"logsPathHint\"", html);
-
-        // 页面发出的消息，宿主都要接
-        Assert.Contains("type: 'openDataRoot'", classic);
-        Assert.Contains("type: 'openLogsFolder'", classic);
-        Assert.Contains("type: 'setLoggingLevel'", classic);
-        Assert.Contains("type: 'openDataRoot'", v2);
-        Assert.Contains("type: 'openLogsFolder'", v2);
-        Assert.Contains("type: 'setLoggingLevel'", v2);
-    }
-
-    [Fact]
-    public void EveryNewSettingsTranslationKey_ExistsInAllFourLanguages()
-    {
-        var dictionaries = new[] { "zh-Hans", "zh-Hant", "en", "ja" }
-            .Select(lang => Web($"js/i18n/dict-{lang}.js"))
-            .ToArray();
-
-        foreach (var key in new[]
-                 {
-                     "settings.group_data", "settings.data_root", "settings.data_root_note",
-                     "settings.data_root_hint", "settings.group_logs", "settings.logs_note",
-                     "settings.log_level", "settings.log_level_desc", "settings.open_logs"
-                 })
-        {
-            foreach (var dictionary in dictionaries)
-            {
-                Assert.True(dictionary.Contains($"'{key}'", StringComparison.Ordinal),
-                    $"翻译键 {key} 在某个语言里缺失");
-            }
-        }
-    }
-
     [Fact]
     public void DataRootMover_MovesEverythingIntoEmptyTarget()
     {
@@ -371,35 +324,6 @@ public sealed class ConfigLocationTests
     }
 
     [Fact]
-    public void WebUi_SidebarVisibilityControls_CoverHomeToDevicesAndHideHubByDefault()
-    {
-        var indexHtml = Web("index.html");
-        var layoutCss = Web("css/v2-layout.css");
-        var shellJs = Web("js/v2/shell.js");
-        var settingsJs = Web("js/v2/settings.js");
-        var dispatcherJs = Web("js/core/dispatcher.js");
-
-        Assert.Contains("data-page=\"account\"", indexHtml);
-        Assert.DoesNotContain("data-page=\"account\" hidden", indexHtml);
-        Assert.Contains("data-page=\"hub\" hidden", indexHtml);
-        Assert.Contains(".nav-crumb-btn[hidden] { display: none !important; }", layoutCss);
-
-        Assert.Contains("account", AppConfigSection.ManageableSidebarPages);
-        Assert.DoesNotContain("account", AppConfigSection.DefaultHiddenSidebarPages);
-        foreach (var page in AppConfigSection.ManageableSidebarPages)
-        {
-            Assert.Contains($"page: '{page}'", shellJs);
-        }
-
-        Assert.Contains("SIDEBAR_DEFAULT_HIDDEN = ['hub']", shellJs);
-        Assert.Contains("type: 'setSidebarHiddenPages'", shellJs);
-        Assert.Contains("V2Sidebar?.syncFromSettings", dispatcherJs);
-        Assert.Contains("<fieldset class=\"v2-sidebar-fieldset\">", settingsJs);
-        Assert.Contains("<legend class=\"v2-sr-only\">", settingsJs);
-        Assert.Contains("data-v2g-sidebar-page=", settingsJs);
-    }
-
-    [Fact]
     public void HybridWindow_MinHeight_FitsAllSidebarButtons()
     {
         var xaml = File.ReadAllText(Path.Combine(TestPaths.AppSourceDirectory, "HybridWindow.xaml"));
@@ -417,14 +341,5 @@ public sealed class ConfigLocationTests
 
         Assert.True(minHeight >= required, $"MinHeight ({minHeight}) 应不小于全部侧栏按钮所需最小高度 ({required})");
         Assert.True(height >= minHeight, $"初始高度 Height ({height}) 应不小于 MinHeight ({minHeight})");
-    }
-
-    /// <summary>读内嵌的 WebUI 文件（页面与脚本都在程序集里）。</summary>
-    private static string Web(string path)
-    {
-        using var stream = EmbeddedWebStore.Open(path);
-        Assert.NotNull(stream);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
     }
 }

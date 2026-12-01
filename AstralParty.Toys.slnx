@@ -4,6 +4,183 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
+  <Folder Name="/frontend/">
+    <File Path="frontend/index.html" />
+    <File Path="frontend/package.json" />
+    <File Path="frontend/pnpm-lock.yaml" />
+    <File Path="frontend/pnpm-workspace.yaml" />
+    <File Path="frontend/tsconfig.app.json" />
+    <File Path="frontend/tsconfig.json" />
+    <File Path="frontend/tsconfig.node.json" />
+    <File Path="frontend/vite.config.ts" />
+    <File Path="frontend/vitest.config.ts" />
+  </Folder>
+  <Folder Name="/frontend/public/images/">
+    <File Path="frontend/public/images/Anni2nd.png" />
+    <File Path="frontend/public/images/astral-party-logo.png" />
+    <File Path="frontend/public/images/astralparty-game-icon.png" />
+    <File Path="frontend/public/images/UT_AccountHeadShot_70902.ico" />
+    <File Path="frontend/public/images/UT_AccountHeadShot_70902.webp" />
+    <File Path="frontend/public/images/UT_Hero_LevelUp_104_Max.png" />
+  </Folder>
+  <Folder Name="/frontend/public/images/credits/">
+    <File Path="frontend/public/images/credits/aperfish.webp" />
+    <File Path="frontend/public/images/credits/fengmiao.webp" />
+    <File Path="frontend/public/images/credits/glyceryl6.webp" />
+    <File Path="frontend/public/images/credits/gujimy.webp" />
+    <File Path="frontend/public/images/credits/higashitaniyume.webp" />
+    <File Path="frontend/public/images/credits/jhuli5254.webp" />
+    <File Path="frontend/public/images/credits/sean.webp" />
+    <File Path="frontend/public/images/credits/tenkinmori.webp" />
+    <File Path="frontend/public/images/credits/zhizhi.webp" />
+  </Folder>
+  <Folder Name="/frontend/src/">
+    <File Path="frontend/src/App.tsx" />
+    <File Path="frontend/src/main.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/bridge/">
+    <File Path="frontend/src/bridge/host.ts" />
+    <File Path="frontend/src/bridge/mockHost.ts" />
+    <File Path="frontend/src/bridge/protocol.ts" />
+    <File Path="frontend/src/bridge/virtualUrl.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/features/account/">
+    <File Path="frontend/src/features/account/account.css" />
+    <File Path="frontend/src/features/account/AccountPage.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/features/credits/">
+    <File Path="frontend/src/features/credits/credits.css" />
+    <File Path="frontend/src/features/credits/CreditsPanel.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/features/devices/">
+    <File Path="frontend/src/features/devices/DeviceFilesTab.tsx" />
+    <File Path="frontend/src/features/devices/devices.css" />
+    <File Path="frontend/src/features/devices/devicesIcons.tsx" />
+    <File Path="frontend/src/features/devices/DevicesModals.tsx" />
+    <File Path="frontend/src/features/devices/DevicesPage.tsx" />
+    <File Path="frontend/src/features/devices/devicesStore.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/features/home/">
+    <File Path="frontend/src/features/home/home.css" />
+    <File Path="frontend/src/features/home/HomePage.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/features/hub/">
+    <File Path="frontend/src/features/hub/hub.css" />
+    <File Path="frontend/src/features/hub/HubDialogs.tsx" />
+    <File Path="frontend/src/features/hub/HubGlobalRoomBar.tsx" />
+    <File Path="frontend/src/features/hub/hubHelpers.tsx" />
+    <File Path="frontend/src/features/hub/HubPage.tsx" />
+    <File Path="frontend/src/features/hub/HubProfileView.tsx" />
+    <File Path="frontend/src/features/hub/hubStore.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/features/mods/">
+    <File Path="frontend/src/features/mods/ModProfilesCard.tsx" />
+    <File Path="frontend/src/features/mods/mods.css" />
+    <File Path="frontend/src/features/mods/ModsModals.tsx" />
+    <File Path="frontend/src/features/mods/ModsPage.tsx" />
+    <File Path="frontend/src/features/mods/modsStore.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/features/profiles/">
+    <File Path="frontend/src/features/profiles/profiles.css" />
+    <File Path="frontend/src/features/profiles/ProfilesPage.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/features/replays/">
+    <File Path="frontend/src/features/replays/ReplayGlobalModals.tsx" />
+    <File Path="frontend/src/features/replays/replayHelpers.tsx" />
+    <File Path="frontend/src/features/replays/replays.css" />
+    <File Path="frontend/src/features/replays/ReplaysPage.tsx" />
+    <File Path="frontend/src/features/replays/ReplaysPerformanceTab.tsx" />
+    <File Path="frontend/src/features/replays/ReplaysPlayersTab.tsx" />
+    <File Path="frontend/src/features/replays/ReplaysRelicsTab.tsx" />
+    <File Path="frontend/src/features/replays/ReplaysShopsTab.tsx" />
+    <File Path="frontend/src/features/replays/replaysStore.ts" />
+    <File Path="frontend/src/features/replays/ReplaysSummaryTab.tsx" />
+    <File Path="frontend/src/features/replays/ReplaysTechnicalTab.tsx" />
+    <File Path="frontend/src/features/replays/ReplaysTimelineTab.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/features/settings/">
+    <File Path="frontend/src/features/settings/settings.css" />
+    <File Path="frontend/src/features/settings/SettingsLogsTab.tsx" />
+    <File Path="frontend/src/features/settings/SettingsPage.tsx" />
+    <File Path="frontend/src/features/settings/SettingsStorageTab.tsx" />
+    <File Path="frontend/src/features/settings/settingsStore.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/features/shell/">
+    <File Path="frontend/src/features/shell/AppShell.tsx" />
+    <File Path="frontend/src/features/shell/ChangelogModal.tsx" />
+    <File Path="frontend/src/features/shell/Sidebar.tsx" />
+    <File Path="frontend/src/features/shell/TitleBar.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/features/skins/">
+    <File Path="frontend/src/features/skins/BackgroundEffectSync.tsx" />
+    <File Path="frontend/src/features/skins/skins.css" />
+    <File Path="frontend/src/features/skins/SkinsAudioTab.tsx" />
+    <File Path="frontend/src/features/skins/SkinsBackgroundTab.tsx" />
+    <File Path="frontend/src/features/skins/SkinsCardsTab.tsx" />
+    <File Path="frontend/src/features/skins/SkinsCharactersTab.tsx" />
+    <File Path="frontend/src/features/skins/SkinsFontsTab.tsx" />
+    <File Path="frontend/src/features/skins/SkinsGlobalModals.tsx" />
+    <File Path="frontend/src/features/skins/skinsHelpers.tsx" />
+    <File Path="frontend/src/features/skins/SkinsHomeBgTab.tsx" />
+    <File Path="frontend/src/features/skins/SkinsPage.tsx" />
+    <File Path="frontend/src/features/skins/SkinsResourceTab.tsx" />
+    <File Path="frontend/src/features/skins/SkinsSkinChanceTab.tsx" />
+    <File Path="frontend/src/features/skins/skinsStore.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/features/speedhack/">
+    <File Path="frontend/src/features/speedhack/speedhack.css" />
+    <File Path="frontend/src/features/speedhack/SpeedhackPage.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/features/wiki/">
+    <File Path="frontend/src/features/wiki/wiki.css" />
+    <File Path="frontend/src/features/wiki/WikiPage.tsx" />
+  </Folder>
+  <Folder Name="/frontend/src/features/workshop/">
+    <File Path="frontend/src/features/workshop/StickerBar.tsx" />
+    <File Path="frontend/src/features/workshop/workshop.css" />
+    <File Path="frontend/src/features/workshop/WorkshopDetailPage.tsx" />
+    <File Path="frontend/src/features/workshop/WorkshopGlobalModals.tsx" />
+    <File Path="frontend/src/features/workshop/workshopHelpers.ts" />
+    <File Path="frontend/src/features/workshop/WorkshopPage.tsx" />
+    <File Path="frontend/src/features/workshop/workshopStore.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/hooks/">
+    <File Path="frontend/src/hooks/useMotion.ts" />
+    <File Path="frontend/src/hooks/useTargetGuard.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/i18n/">
+    <File Path="frontend/src/i18n/context.tsx" />
+    <File Path="frontend/src/i18n/engine.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/i18n/catalogs/">
+    <File Path="frontend/src/i18n/catalogs/dicts.json" />
+    <File Path="frontend/src/i18n/catalogs/sources.json" />
+    <File Path="frontend/src/i18n/catalogs/templates.json" />
+  </Folder>
+  <Folder Name="/frontend/src/stores/">
+    <File Path="frontend/src/stores/appStore.ts" />
+    <File Path="frontend/src/stores/hostRouter.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/styles/">
+    <File Path="frontend/src/styles/base.css" />
+    <File Path="frontend/src/styles/shell.css" />
+    <File Path="frontend/src/styles/tokens.css" />
+  </Folder>
+  <Folder Name="/frontend/src/test/">
+    <File Path="frontend/src/test/core.test.tsx" />
+    <File Path="frontend/src/test/pages.test.tsx" />
+    <File Path="frontend/src/test/setup.ts" />
+  </Folder>
+  <Folder Name="/frontend/src/ui/">
+    <File Path="frontend/src/ui/ConfirmDeleteDialog.tsx" />
+    <File Path="frontend/src/ui/ContextMenu.tsx" />
+    <File Path="frontend/src/ui/Dialog.tsx" />
+    <File Path="frontend/src/ui/GamePicker.tsx" />
+    <File Path="frontend/src/ui/icons.tsx" />
+    <File Path="frontend/src/ui/MarkdownView.tsx" />
+    <File Path="frontend/src/ui/TargetGuardNotice.tsx" />
+    <File Path="frontend/src/ui/ToastHost.tsx" />
+  </Folder>
   <Project Path="src/AstralParty.Toys/AstralParty.Toys.csproj">
     <Platform Solution="*|x86" Project="x86" />
     <Platform Solution="Release|x64" Project="x64" />

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="./images/UT_AccountHeadShot_70902.ico" />
+    <title>AstralParty.Toys · 吉星派对工具箱</title>
+    <script>
+      try {
+        var light = localStorage.getItem('v2Theme') === 'light';
+        if (light) {
+          document.documentElement.dataset.theme = 'light';
+          var m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.content = 'light';
+        }
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
