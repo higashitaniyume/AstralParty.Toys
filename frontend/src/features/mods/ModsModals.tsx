@@ -1,0 +1,977 @@
+import { useEffect, useState } from 'react';
+import { post } from '@/bridge/host';
+import { useI18n } from '@/i18n/context';
+import { useAppStore } from '@/stores/appStore';
+import { Dialog } from '@/ui/Dialog';
+import { CloseIcon, RefreshIcon } from '@/ui/icons';
+import { type ModConfigField, useModsStore } from './modsStore';
+
+const UNITY_KEY_BY_CODE: Record<string, string> = {
+  Backquote: 'BackQuote',
+  Minus: 'Minus',
+  Equal: 'Equals',
+  Backspace: 'Backspace',
+  Tab: 'Tab',
+  CapsLock: 'CapsLock',
+  Space: 'Space',
+  Enter: 'Return',
+  NumpadEnter: 'KeypadEnter',
+  Escape: 'Escape',
+  Delete: 'Delete',
+  Insert: 'Insert',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  PrintScreen: 'Print',
+  ScrollLock: 'ScrollLock',
+  Pause: 'Pause',
+  ArrowUp: 'UpArrow',
+  ArrowDown: 'DownArrow',
+  ArrowLeft: 'LeftArrow',
+  ArrowRight: 'RightArrow',
+  ShiftLeft: 'LeftShift',
+  ShiftRight: 'RightShift',
+  ControlLeft: 'LeftControl',
+  ControlRight: 'RightControl',
+  AltLeft: 'LeftAlt',
+  AltRight: 'RightAlt',
+  MetaLeft: 'LeftWindows',
+  MetaRight: 'RightWindows',
+  BracketLeft: 'LeftBracket',
+  BracketRight: 'RightBracket',
+  Backslash: 'Backslash',
+  Semicolon: 'Semicolon',
+  Quote: 'Quote',
+  Comma: 'Comma',
+  Period: 'Period',
+  Slash: 'Slash',
+  NumpadAdd: 'KeypadPlus',
+  NumpadSubtract: 'KeypadMinus',
+  NumpadMultiply: 'KeypadMultiply',
+  NumpadDivide: 'KeypadDivide',
+  NumpadDecimal: 'KeypadPeriod',
+  NumLock: 'Numlock',
+  ContextMenu: 'Menu',
+};
+
+const UNITY_KEY_BY_MOUSE_BUTTON: Record<number, string> = {
+  0: 'Mouse0',
+  1: 'Mouse2',
+  2: 'Mouse1',
+  3: 'Mouse3',
+  4: 'Mouse4',
+};
+
+function unityKeyNameFromCode(code: string): string {
+  if (!code) return '';
+  if (UNITY_KEY_BY_CODE[code]) return UNITY_KEY_BY_CODE[code];
+  let m = /^Key([A-Z])$/.exec(code);
+  if (m?.[1]) return m[1];
+  m = /^Digit([0-9])$/.exec(code);
+  if (m?.[1]) return `Alpha${m[1]}`;
+  m = /^F([1-9]|1[0-2])$/.exec(code);
+  if (m) return code;
+  m = /^Numpad([0-9])$/.exec(code);
+  if (m?.[1]) return `Keypad${m[1]}`;
+  return '';
+}
+
+const BOOT_OVERLAY_DEFAULTS: Record<string, unknown> = {
+  enabled: true,
+  waitForClick: false,
+  autoEnterHoldSeconds: 0.24,
+  backgroundOpacity: 0.95,
+  backgroundColor: '#FBB8D9',
+  bannerColor: '#F5A8CF',
+  progressColor: '#F2579E',
+  accentColor: '#F0478F',
+  timelineRows: 9,
+  rowSpacing: 78,
+  bannerHeight: 96,
+  exitFadeSeconds: 0.32,
+  progressLerpSpeed: 2.5,
+  enterText: '进入游戏',
+  quitText: '退出',
+  enterKeys: 'Enter,Space',
+  mascotEnabled: true,
+  mascotMode: 'random',
+  mascotKey: '',
+  mascotHeightPx: 172,
+  mascotFlip: true,
+  mascotSpeed: 1,
+  mascotLoadTimeoutMs: 3000,
+  mascotMaxAttempts: 3,
+  mascotAvoidRecentCount: 10,
+  mascotFadeSeconds: 0.25,
+};
+
+function fmtWhen(iso?: string): string {
+  const t = Date.parse(iso ?? '');
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function ModsModals() {
+  const { ts } = useI18n();
+  const showToast = useAppStore((s) => s.showToast);
+  const modStatus = useAppStore((s) => s.modStatus);
+  const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
+
+  const loaderConfigModal = useModsStore((s) => s.loaderConfigModal);
+  const modConfigModal = useModsStore((s) => s.modConfigModal);
+  const rollbackVersionsModal = useModsStore((s) => s.rollbackVersionsModal);
+  const packageImportOpen = useModsStore((s) => s.packageImportOpen);
+  const packagePickedPath = useModsStore((s) => s.packagePickedPath);
+  const packageImportPending = useModsStore((s) => s.packageImportPending);
+  const packageImportResult = useModsStore((s) => s.packageImportResult);
+  const downgradeConfirmPackages = useModsStore((s) => s.downgradeConfirmPackages);
+
+  const setLoaderConfigModal = useModsStore((s) => s.setLoaderConfigModal);
+  const setModConfigModal = useModsStore((s) => s.setModConfigModal);
+  const setRollbackVersionsModal = useModsStore((s) => s.setRollbackVersionsModal);
+  const closePackageImport = useModsStore((s) => s.closePackageImport);
+  const setPackageImportPending = useModsStore((s) => s.setPackageImportPending);
+  const setDowngradeConfirmPackages = useModsStore((s) => s.setDowngradeConfirmPackages);
+
+  // Local editable form state for Loader Config + Boot Overlay
+  const [cfgState, setCfgState] = useState<Record<string, unknown>>({});
+  const [bootState, setBootState] = useState<Record<string, unknown>>({});
+
+  useEffect(() => {
+    if (!loaderConfigModal) return;
+    setCfgState({ ...loaderConfigModal.config });
+    setBootState({ ...BOOT_OVERLAY_DEFAULTS, ...loaderConfigModal.bootOverlay });
+  }, [loaderConfigModal]);
+
+  // Local editable fields state for Mod Config + key capture index
+  const [modFields, setModFields] = useState<ModConfigField[]>([]);
+  const [capturingIdx, setCapturingIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!modConfigModal) {
+      setCapturingIdx(null);
+      return;
+    }
+    setModFields(modConfigModal.fields.map((f) => ({ ...f })));
+    setCapturingIdx(null);
+  }, [modConfigModal]);
+
+  useEffect(() => {
+    if (capturingIdx === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (e.key === 'Escape' || e.code === 'Escape') {
+        setCapturingIdx(null);
+        showToast(ts('取消'));
+        return;
+      }
+      const name = unityKeyNameFromCode(e.code);
+      if (!name) {
+        showToast(ts('这个键不支持，请换一个'));
+        return;
+      }
+      setModFields((prev) =>
+        prev.map((f, i) => (i === capturingIdx ? { ...f, stringValue: name } : f)),
+      );
+      setCapturingIdx(null);
+      showToast(`已设为 ${name}`);
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const name = UNITY_KEY_BY_MOUSE_BUTTON[e.button];
+      if (!name) {
+        showToast(ts('这个鼠标键不支持，请换一个'));
+        return;
+      }
+      setModFields((prev) =>
+        prev.map((f, i) => (i === capturingIdx ? { ...f, stringValue: name } : f)),
+      );
+      setCapturingIdx(null);
+      showToast(`已设为 ${name}`);
+    };
+
+    const swallow = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('mousedown', onMouseDown, true);
+    document.addEventListener('mouseup', swallow, true);
+    document.addEventListener('auxclick', swallow, true);
+    document.addEventListener('click', swallow, true);
+    document.addEventListener('contextmenu', swallow, true);
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('mousedown', onMouseDown, true);
+      document.removeEventListener('mouseup', swallow, true);
+      document.removeEventListener('auxclick', swallow, true);
+      document.removeEventListener('click', swallow, true);
+      document.removeEventListener('contextmenu', swallow, true);
+    };
+  }, [capturingIdx, showToast, ts]);
+
+  // Package import local state
+  const [pkgPath, setPkgPath] = useState('');
+  const [pkgOverwrite, setPkgOverwrite] = useState(false);
+  const [pkgDowngrade, setPkgDowngrade] = useState(false);
+  const [pkgValidation, setPkgValidation] = useState('');
+
+  useEffect(() => {
+    if (packagePickedPath) {
+      setPkgPath(packagePickedPath);
+      setPkgValidation(ts('文件已选择，确认上方安装说明后点击「确认并导入」。'));
+    }
+  }, [packagePickedPath, ts]);
+
+  useEffect(() => {
+    if (packageImportOpen) {
+      setPkgPath('');
+      setPkgOverwrite(false);
+      setPkgDowngrade(false);
+      setPkgValidation('');
+    }
+  }, [packageImportOpen]);
+
+  const handleSaveLoaderConfig = () => {
+    const speed = Number(cfgState.speedhackBaseSpeed ?? 1);
+    if (!(speed >= 1 && speed <= 100)) {
+      showToast(ts('启动时基础倍速必须在 1.0 ~ 100 之间（1.0 = 正常速度，不支持减速）'));
+      return;
+    }
+    const wd = Number(cfgState.nativeWatchdogTimeoutSec ?? 30);
+    if (!(wd >= 1 && wd <= 3600)) {
+      showToast(ts('卡死判定时间必须在 1 ~ 3600 秒之间'));
+      return;
+    }
+    const dbg = Number(cfgState.debugWaitTimeoutSec ?? 30);
+    if (!(dbg >= 1 && dbg <= 3600)) {
+      showToast(ts('等待调试器超时必须在 1 ~ 3600 秒之间'));
+      return;
+    }
+    const updTimeout = Number(cfgState.updateCheckTimeoutSec ?? 8);
+    if (!(updTimeout >= 2 && updTimeout <= 60)) {
+      showToast(ts('更新检查请求超时必须在 2 ~ 60 秒之间'));
+      return;
+    }
+
+    const bootRanges: Array<[string, string, number, number]> = [
+      ['autoEnterHoldSeconds', '自动进入前的停留时间', 0, 5],
+      ['backgroundOpacity', '背景不透明度', 0, 1],
+      ['timelineRows', '时间轴行数', 3, 14],
+      ['rowSpacing', '时间轴行距', 40, 160],
+      ['bannerHeight', '底部横幅高度', 40, 240],
+      ['mascotHeightPx', '角色显示高度', 64, 640],
+      ['mascotSpeed', '走路播放速度', 0.25, 2],
+      ['mascotLoadTimeoutMs', '候选动画加载超时', 500, 10000],
+      ['mascotMaxAttempts', '最大尝试次数', 1, 6],
+      ['mascotAvoidRecentCount', '避重角色数', 0, 50],
+      ['mascotFadeSeconds', '角色淡入时长', 0, 2],
+    ];
+    for (const [k, label, min, max] of bootRanges) {
+      const v = Number(bootState[k]);
+      if (!(v >= min && v <= max)) {
+        showToast(`${label}必须在 ${min} ~ ${max} 之间`);
+        return;
+      }
+    }
+    for (const [k, label] of [
+      ['backgroundColor', '背景色'],
+      ['bannerColor', '底部横幅底色'],
+      ['progressColor', '进度条填充色'],
+      ['accentColor', '强调色'],
+    ] as const) {
+      const v = String(bootState[k] ?? '').trim();
+      if (v && !/^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v)) {
+        showToast(`${label}必须是 #RRGGBB 或 #RRGGBBAA`);
+        return;
+      }
+    }
+
+    const rawMode = String(bootState.mascotMode ?? 'random').trim().toLowerCase();
+    const outConfig = {
+      ...cfgState,
+      speedhackBaseSpeed: speed,
+      nativeWatchdogTimeoutSec: wd,
+      debugWaitTimeoutSec: dbg,
+      updateCheckTimeoutSec: updTimeout || 8,
+      updateCheckMirror: String(cfgState.updateCheckMirror || 'auto'),
+      profileWindowTitle: cfgState.profileWindowTitle === true || cfgState.profileWindowTitle === 'true',
+    };
+    const outBoot = {
+      ...bootState,
+      timelineRows: Math.round(Number(bootState.timelineRows)),
+      mascotMode: rawMode === 'fixed' || rawMode === 'off' ? rawMode : 'random',
+      mascotLoadTimeoutMs: Math.round(Number(bootState.mascotLoadTimeoutMs)),
+      mascotMaxAttempts: Math.round(Number(bootState.mascotMaxAttempts)),
+      mascotAvoidRecentCount: Math.round(Number(bootState.mascotAvoidRecentCount)),
+    };
+
+    post({ type: 'modSaveLoaderConfig', config: outConfig, bootOverlay: outBoot });
+    setLoaderConfigModal(null);
+  };
+
+  const renderCfgBool = (
+    state: Record<string, unknown>,
+    setter: (fn: (prev: Record<string, unknown>) => Record<string, unknown>) => void,
+    key: string,
+    label: string,
+  ) => (
+    <label key={key} className="cfg-row cfg-check">
+      <input
+        type="checkbox"
+        checked={Boolean(state[key])}
+        onChange={(e) => setter((prev) => ({ ...prev, [key]: e.target.checked }))}
+      />
+      <span>{label}</span>
+    </label>
+  );
+
+  const renderCfgInput = (
+    state: Record<string, unknown>,
+    setter: (fn: (prev: Record<string, unknown>) => Record<string, unknown>) => void,
+    key: string,
+    label: string,
+    kind: 'text' | 'number' | 'readonly',
+    attrs?: { min?: number; max?: number; step?: number },
+  ) => (
+    <label key={key} className="cfg-row">
+      <span className="cfg-label">{label}</span>
+      <input
+        type={kind === 'number' ? 'number' : 'text'}
+        readOnly={kind === 'readonly'}
+        min={attrs?.min}
+        max={attrs?.max}
+        step={attrs?.step}
+        value={String(state[key] ?? '')}
+        onChange={(e) =>
+          setter((prev) => ({
+            ...prev,
+            [key]: kind === 'number' ? e.target.value : e.target.value,
+          }))
+        }
+      />
+    </label>
+  );
+
+  const dismissDowngrade = (allow: boolean) => {
+    setDowngradeConfirmPackages(null);
+    post({ type: 'modImportConfirmAnswer', allow });
+  };
+
+  return (
+    <>
+      {/* 1. Loader Settings & Boot Overlay Modal */}
+      <Dialog
+        open={Boolean(loaderConfigModal)}
+        onClose={() => setLoaderConfigModal(null)}
+        closedby="any"
+        size="wide"
+        label={ts('加载器设置')}
+      >
+        <div className="v2-modal-head">
+          <b>{ts('加载器设置')}</b>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            onClick={() => setLoaderConfigModal(null)}
+            aria-label={ts('关闭')}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="cfg-form">
+          {renderCfgBool(cfgState, setCfgState, 'enabled', ts('启用加载器'))}
+          {renderCfgInput(
+            cfgState,
+            setCfgState,
+            'speedhackBaseSpeed',
+            ts('启动时基础倍速（1.0 = 正常；2.0 = 全程 2 倍速；也可留 1.0 由游戏内热键变速。不支持减速，最小 1.0）'),
+            'number',
+            { min: 1, max: 100, step: 0.1 },
+          )}
+          {renderCfgBool(
+            cfgState,
+            setCfgState,
+            'speedControlEnabled',
+            ts('允许游戏内热键变速（Delete 在 1.0x 与刚才的倍率之间切换，Alt+= / Alt+- 调倍率）'),
+          )}
+          {renderCfgBool(cfgState, setCfgState, 'consoleEnabled', ts('显示控制台窗口（模组日志）'))}
+          {renderCfgBool(cfgState, setCfgState, 'consoleTopmost', ts('控制台窗口置顶'))}
+          {renderCfgBool(
+            cfgState,
+            setCfgState,
+            'debugShell',
+            ts('控制台命令输入（CesiumLoader Debug Shell，输入 help 查看命令）'),
+          )}
+          {renderCfgBool(cfgState, setCfgState, 'forwardActivityLog', ts('把模组日志转发到控制台'))}
+          {renderCfgBool(
+            cfgState,
+            setCfgState,
+            'updateCheckEnabled',
+            ts('每次启动游戏时自动检查加载器更新（发现新版本会在游戏内提示；关掉就不联网检查）'),
+          )}
+          {renderCfgBool(
+            cfgState,
+            setCfgState,
+            'steamBypassEnabled',
+            ts('不装 Steam 也能启动游戏（首页「启动方式」把这一套三个开关一起开 / 关）'),
+          )}
+          {renderCfgBool(
+            cfgState,
+            setCfgState,
+            'tapTapBypassEnabled',
+            ts('TapTap 自杀门绕过（首页「启动方式」绕过 TapTap 启动，TapTap 版专用）'),
+          )}
+
+          <details className="cfg-advanced" open>
+            <summary>{ts('加载界面（加载动画 · 外观）')}</summary>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
+              <div className="cfg-section">{ts('加载界面（全屏加载遮罩 · boot-overlay.json）')}</div>
+              {renderCfgBool(
+                bootState,
+                setBootState,
+                'enabled',
+                ts('显示加载界面（关闭后不覆盖画面，模组照常加载；排障也可用环境变量 CESIUM_BOOT_OVERLAY=0）'),
+              )}
+              {renderCfgBool(
+                bootState,
+                setBootState,
+                'waitForClick',
+                ts('加载完成后等待点击「进入游戏」（关闭 = 自动进入游戏）'),
+              )}
+              {renderCfgInput(
+                bootState,
+                setBootState,
+                'autoEnterHoldSeconds',
+                ts('自动进入前在完成画面停留的秒数（仅关闭「等待点击」时生效，0 ~ 5）'),
+                'number',
+                { min: 0, max: 5, step: 0.05 },
+              )}
+              {renderCfgInput(
+                bootState,
+                setBootState,
+                'backgroundOpacity',
+                ts('背景不透明度 0 ~ 1（只影响背景色块，不影响文字与时间轴；0 = 完全透出游戏画面）'),
+                'number',
+                { min: 0, max: 1, step: 0.05 },
+              )}
+              {renderCfgInput(bootState, setBootState, 'backgroundColor', ts('背景色（#RRGGBB；透明度以上面的「背景不透明度」为准）'), 'text')}
+              {renderCfgInput(bootState, setBootState, 'bannerColor', ts('底部横幅底色（#RRGGBB）'), 'text')}
+              {renderCfgInput(bootState, setBootState, 'progressColor', ts('进度条填充色（#RRGGBB）'), 'text')}
+              {renderCfgInput(bootState, setBootState, 'accentColor', ts('时间轴与边框强调色（#RRGGBB）'), 'text')}
+              {renderCfgInput(bootState, setBootState, 'timelineRows', ts('时间轴同时显示的行数（3 ~ 14）'), 'number', { min: 3, max: 14, step: 1 })}
+              {renderCfgInput(bootState, setBootState, 'rowSpacing', ts('时间轴行距（像素，40 ~ 160）'), 'number', { min: 40, max: 160, step: 1 })}
+              {renderCfgInput(bootState, setBootState, 'bannerHeight', ts('底部横幅高度（像素，40 ~ 240；重启游戏生效）'), 'number', { min: 40, max: 240, step: 1 })}
+              {renderCfgInput(bootState, setBootState, 'enterText', ts('「进入游戏」按钮文案'), 'text')}
+              {renderCfgInput(bootState, setBootState, 'quitText', ts('「退出」按钮文案'), 'text')}
+              {renderCfgInput(bootState, setBootState, 'enterKeys', ts('确认进入的快捷键（逗号分隔：Enter / KeypadEnter / Space）'), 'text')}
+              {renderCfgBool(bootState, setBootState, 'mascotEnabled', ts('显示进度条上的角色走路动画'))}
+              {renderCfgInput(bootState, setBootState, 'mascotMode', ts('角色抽取：random = 每次启动从所有角色皮肤随机一个；fixed = 固定下面的动画键；off = 不显示'), 'text')}
+              {renderCfgInput(bootState, setBootState, 'mascotKey', ts('fixed 模式使用的动画键（如 Hero107_04_Walk_PC，留空 = 官方默认角色）'), 'text')}
+              {renderCfgInput(bootState, setBootState, 'mascotHeightPx', ts('角色显示高度（像素，64 ~ 640）'), 'number', { min: 64, max: 640, step: 1 })}
+              {renderCfgBool(bootState, setBootState, 'mascotFlip', ts('水平镜像（原生走路精灵默认朝左，勾选后朝右行进）'))}
+              {renderCfgInput(bootState, setBootState, 'mascotSpeed', ts('走路播放速度倍率（0.25 ~ 2）'), 'number', { min: 0.25, max: 2, step: 0.05 })}
+              {renderCfgInput(bootState, setBootState, 'mascotLoadTimeoutMs', ts('单个候选动画加载超时（毫秒，500 ~ 10000）'), 'number', { min: 500, max: 10000, step: 100 })}
+              {renderCfgInput(bootState, setBootState, 'mascotMaxAttempts', ts('最多尝试几个候选（1 ~ 6；全部失败回退官方默认角色）'), 'number', { min: 1, max: 6, step: 1 })}
+              {renderCfgInput(bootState, setBootState, 'mascotAvoidRecentCount', ts('避开最近抽到过的角色数（0 ~ 50；0 = 不避重）'), 'number', { min: 0, max: 50, step: 1 })}
+              {renderCfgInput(bootState, setBootState, 'mascotFadeSeconds', ts('角色淡入时长（秒，0 ~ 2）'), 'number', { min: 0, max: 2, step: 0.05 })}
+              <label className="cfg-row">
+                <span className="cfg-label">{ts('配置文件路径')}</span>
+                <input
+                  type="text"
+                  readOnly
+                  value={loaderConfigModal?.bootOverlayPath || ts('（尚未生成，首次启动游戏时创建）')}
+                />
+              </label>
+            </div>
+          </details>
+
+          <details className="cfg-advanced">
+            <summary>{ts('高级选项（排查 · 转储与看门狗 · Steam 绕过细节 · 引导 · 超时）')}</summary>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
+              <div className="cfg-section">{ts('排查 · 崩溃转储与卡死看门狗 —— 平时保持默认，遇到崩溃 / 卡死再打开')}</div>
+              {renderCfgBool(cfgState, setCfgState, 'crashDumpEnabled', ts('崩溃转储（加载器目录 crash\\ 下生成 <会话>.dmp + 同名 .txt，可用 Visual Studio 打开看线程栈）'))}
+              {renderCfgBool(cfgState, setCfgState, 'crashDumpFullMemory', ts('转储包含完整内存 —— 文件可达数 GB、写出时游戏停顿更久，只在需要看托管堆 / 局部变量时开'))}
+              {renderCfgBool(cfgState, setCfgState, 'nativeWatchdogEnabled', ts('卡死看门狗（主线程长时间不响应时自动写 crash\\hang-<会话>.dmp；平时有轻微开销）'))}
+              {renderCfgInput(cfgState, setCfgState, 'nativeWatchdogTimeoutSec', ts('卡死判定时间（秒，1 ~ 3600，建议 20 ~ 60）'), 'number', { min: 1, max: 3600 })}
+              {renderCfgInput(cfgState, setCfgState, 'logLevel', ts('日志级别（inherit = 跟随环境变量 / Debug / Info / Warn / Error / Fatal；Debug 会写出大量每帧日志）'), 'text')}
+              {renderCfgBool(cfgState, setCfgState, 'debugWaitForDebugger', ts('启动时等待调试器接入（开发用：没接调试器会一直等到超时，普通玩家保持关闭）'))}
+              {renderCfgInput(cfgState, setCfgState, 'debugWaitTimeoutSec', ts('等待调试器超时（秒，1 ~ 3600）'), 'number', { min: 1, max: 3600 })}
+
+              <div className="cfg-section">{ts('原生通道（回合置前 / 自定义音效与 BGM，关掉只影响用到它们的 mod）')}</div>
+              {renderCfgBool(cfgState, setCfgState, 'windowControlEnabled', ts('窗口置前文件通道'))}
+              {renderCfgBool(cfgState, setCfgState, 'audioControlEnabled', ts('原生音频控制通道（UDP + 加载器 audio 目录）'))}
+
+              <div className="cfg-section">{ts('Steam 绕过细节 —— 要从 Steam 启动并使用真大厅，这三个开关必须全部关闭')}</div>
+              {renderCfgBool(cfgState, setCfgState, 'steamBypassRestartCheck', ts('附加保险：忽略 Steam 的“请从 Steam 启动”重启请求'))}
+              {renderCfgBool(cfgState, setCfgState, 'steamBypassMatchmaking', ts('修复点“创建 / 加入房间”没反应（大厅匹配改为直接返回空结果）'))}
+              {renderCfgBool(cfgState, setCfgState, 'steamBypassLobbyQuery', ts('修复退房 / 被踢时报错（房间列表查询返回空列表）'))}
+              {renderCfgBool(cfgState, setCfgState, 'steamBypassLobbyHasValue', ts('阶段3 兜底（实测已作废、hook 从未命中；保持开启即可）'))}
+              {renderCfgInput(cfgState, setCfgState, 'steamBypassTaskCtorMode', ts('Task 构造方式（auto / direct / invoke，一般保持 auto）'), 'text')}
+              {renderCfgBool(cfgState, setCfgState, 'steamBypassLobbyMethods', ts('方案B 备用安全网 —— 实测开启会导致游戏启动崩溃（0xC0000005），请保持关闭'))}
+
+              <div className="cfg-section">{ts('TapTap 绕过细节')}</div>
+              {renderCfgBool(cfgState, setCfgState, 'tapTapBypassRestartCheck', ts('附加保险：忽略 TapTap 重启请求（TapSDK_RestartAppIfNecessary 恒返回 0）'))}
+              {renderCfgBool(cfgState, setCfgState, 'tapTapBypassLogin', ts('TapTap 登录 stub（预留开关）'))}
+
+              <div className="cfg-section">{ts('引导与超时（一般不用改）')}</div>
+              {renderCfgBool(cfgState, setCfgState, 'useManagedBootstrap', ts('使用托管引导（实验性，一般保持关闭）'))}
+              {renderCfgInput(cfgState, setCfgState, 'gameAssemblyTimeoutSec', ts('等待 GameAssembly.dll 秒数'), 'number', { min: 1, max: 600 })}
+              {renderCfgInput(cfgState, setCfgState, 'domainTimeoutSec', ts('等待托管域初始化秒数'), 'number', { min: 1, max: 600 })}
+              {renderCfgInput(cfgState, setCfgState, 'hybridclrTimeoutSec', ts('等待 HybridCLR 热更秒数'), 'number', { min: 1, max: 600 })}
+              {renderCfgInput(cfgState, setCfgState, 'bootstrapAssembly', ts('托管引导程序集'), 'text')}
+              {renderCfgInput(cfgState, setCfgState, 'bootstrapType', ts('引导类型'), 'text')}
+              {renderCfgInput(cfgState, setCfgState, 'bootstrapMethod', ts('引导方法'), 'text')}
+              {renderCfgInput(cfgState, setCfgState, 'sdkVersion', ts('SDK 版本（只读，随包更新）'), 'readonly')}
+            </div>
+          </details>
+
+          <div className="cfg-hint">
+            {ts('加载界面外观与不透明度保存后立即生效，其余（横幅高度、行距等布局）重启游戏生效；日常只需要改「启用加载器」或「启动时基础倍速」。')}
+          </div>
+        </div>
+        <div className="v2-modal-foot">
+          <span className="v2-top-spacer" />
+          <button type="button" className="v2-btn ghost" onClick={() => setLoaderConfigModal(null)}>
+            {ts('取消')}
+          </button>
+          <button type="button" className="v2-btn primary" onClick={handleSaveLoaderConfig}>
+            {ts('保存设置')}
+          </button>
+        </div>
+      </Dialog>
+
+      {/* 2. Mod Config Fields Modal */}
+      <Dialog
+        open={Boolean(modConfigModal)}
+        onClose={() => setModConfigModal(null)}
+        closedby={capturingIdx !== null ? 'none' : 'any'}
+        size="wide"
+        label={modConfigModal ? `配置 · ${modConfigModal.fileName}` : ts('模组配置')}
+      >
+        <div className="v2-modal-head">
+          <b>{modConfigModal ? `配置 · ${modConfigModal.fileName}` : ts('模组配置')}</b>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            onClick={() => setModConfigModal(null)}
+            aria-label={ts('关闭')}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="cfg-form">
+          <div className="cfg-hint">
+            配置保存在{' '}
+            <b>mods\{modConfigModal?.fileName.replace(/\.dll$/i, '')}\config.json</b>
+            （与 mod 的 dll 同目录，由 mod 的 SdkConfig 读写；重启游戏后生效）。勾选框 = 开关，数字框 = 数值，文本框 = 文字；
+            <b>按键按钮</b> = 点一下再按要绑的键（键盘任意键或鼠标左/右/中键、侧键，Esc 取消）。
+          </div>
+
+          {modFields.length === 0 ? (
+            <div className="cfg-hint">
+              还没有配置文件（mods\{modConfigModal?.fileName.replace(/\.dll$/i, '')}\config.json）。保存后将创建。
+            </div>
+          ) : (
+            modFields.map((f, idx) => {
+              const labelNode = (suffix = '') =>
+                f.comment ? (
+                  <span className="cfg-label">
+                    <span className="cfg-comment">{f.comment}</span>
+                    <span className="cfg-field-key">
+                      （{f.name}
+                      {suffix}）
+                    </span>
+                  </span>
+                ) : (
+                  <span className="cfg-label">
+                    {f.name}
+                    {suffix}
+                  </span>
+                );
+
+              if (f.kind === 'bool') {
+                return (
+                  <label key={f.name} className={`cfg-row cfg-check${f.comment ? ' cfg-described' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(f.boolValue)}
+                      onChange={(e) =>
+                        setModFields((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, boolValue: e.target.checked } : item,
+                          ),
+                        )
+                      }
+                    />
+                    {labelNode()}
+                  </label>
+                );
+              }
+              if (f.kind === 'number') {
+                return (
+                  <label key={f.name} className={`cfg-row${f.comment ? ' cfg-described' : ''}`}>
+                    {labelNode()}
+                    <input
+                      type="number"
+                      step="any"
+                      value={String(f.numberValue ?? 0)}
+                      onChange={(e) =>
+                        setModFields((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, numberValue: Number(e.target.value) } : item,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                );
+              }
+              if (f.kind === 'key') {
+                const isCapturing = capturingIdx === idx;
+                return (
+                  <div key={f.name} className={`cfg-row cfg-key${f.comment ? ' cfg-described' : ''}`}>
+                    {labelNode()}
+                    <button
+                      type="button"
+                      className={`key-btn${isCapturing ? ' capturing' : ''}`}
+                      title={ts('点一下，再按下要绑的键（支持鼠标左/右/中键与侧键；Esc 取消）')}
+                      onClick={() => setCapturingIdx(isCapturing ? null : idx)}
+                    >
+                      {isCapturing
+                        ? ts('按下按键…（Esc 取消）')
+                        : f.stringValue || ts('未设置（用 mod 默认）')}
+                    </button>
+                    <button
+                      type="button"
+                      className="key-clear"
+                      title={ts('清空（让 mod 用它自己的默认键）')}
+                      onClick={() =>
+                        setModFields((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, stringValue: '' } : item)),
+                        )
+                      }
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <label key={f.name} className={`cfg-row${f.comment ? ' cfg-described' : ''}`}>
+                  {labelNode(f.kind === 'other' ? ' · JSON' : '')}
+                  <input
+                    type="text"
+                    value={f.stringValue ?? ''}
+                    onChange={(e) =>
+                      setModFields((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, stringValue: e.target.value } : item,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+              );
+            })
+          )}
+        </div>
+        <div className="v2-modal-foot">
+          <button
+            type="button"
+            className="v2-btn line"
+            title={ts('高级：用系统默认编辑器直接改 JSON')}
+            onClick={() => {
+              const fn = modConfigModal?.fileName;
+              setModConfigModal(null);
+              if (fn) post({ type: 'modOpenConfigRaw', fileName: fn });
+            }}
+          >
+            {ts('高级编辑…')}
+          </button>
+          <span className="v2-top-spacer" />
+          <button type="button" className="v2-btn ghost" onClick={() => setModConfigModal(null)}>
+            {ts('取消')}
+          </button>
+          <button
+            type="button"
+            className="v2-btn primary"
+            onClick={() => {
+              if (!modConfigModal) return;
+              const out = modFields.map((f) => {
+                if (f.kind === 'bool') return { name: f.name, kind: 'bool', boolValue: Boolean(f.boolValue) };
+                if (f.kind === 'number') return { name: f.name, kind: 'number', numberValue: Number(f.numberValue) };
+                if (f.kind === 'key') return { name: f.name, kind: 'string', stringValue: f.stringValue ?? '' };
+                if (f.kind === 'other') return { name: f.name, kind: 'other', stringValue: f.stringValue ?? '' };
+                return { name: f.name, kind: 'string', stringValue: f.stringValue ?? '' };
+              });
+              post({ type: 'modSaveConfigFields', fileName: modConfigModal.fileName, fields: out });
+              setModConfigModal(null);
+            }}
+          >
+            {ts('保存配置')}
+          </button>
+        </div>
+      </Dialog>
+
+      {/* 3. Rollback Versions Modal */}
+      <Dialog
+        open={Boolean(rollbackVersionsModal)}
+        onClose={() => setRollbackVersionsModal(null)}
+        closedby="any"
+        size="narrow"
+        label={ts('回滚加载器版本')}
+      >
+        <div className="v2-modal-head">
+          <b>{ts('回滚加载器版本')}</b>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            onClick={() => setRollbackVersionsModal(null)}
+            aria-label={ts('关闭')}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+        <div style={{ padding: '8px 0 4px' }}>
+          {(rollbackVersionsModal ?? []).length ? (
+            rollbackVersionsModal!.map((v) => {
+              const can = v.packageAvailable && !v.current;
+              return (
+                <div key={v.version} className="v2-row">
+                  <span className="k">
+                    v{v.version}{' '}
+                    {v.current ? (
+                      <span className="v2-tag blue">{ts('当前')}</span>
+                    ) : !v.packageAvailable ? (
+                      <span className="v2-tag" title={ts('安装历史里只留下了加载器 DLL，没有完整发布包')}>
+                        {ts('缺少发布包')}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="v v2-muted">{fmtWhen(v.timeUtc)}</span>
+                  <button
+                    type="button"
+                    className="v2-btn line"
+                    disabled={!can}
+                    title={
+                      v.current
+                        ? ts('当前已经是这个版本')
+                        : v.packageAvailable
+                          ? ts('用安装历史里的发布包整包回滚')
+                          : ts('没有完整发布包，无法整包回滚')
+                    }
+                    onClick={() => {
+                      setRollbackVersionsModal(null);
+                      openConfirmDelete({
+                        title: `回滚到 v${v.version}？`,
+                        lines: [
+                          ts('用安装历史里的发布包重新安装加载器、SDK 与内置模组'),
+                          ts('你的模组配置和停用状态会保留'),
+                          modStatus?.status?.gameRunning
+                            ? ts('游戏正在运行：写入后要重启游戏才生效')
+                            : ts('重启游戏后生效'),
+                        ],
+                        okLabel: ts('回滚'),
+                        onConfirm: () => post({ type: 'modRollbackApply', version: v.version }),
+                      });
+                    }}
+                  >
+                    {ts('回滚')}
+                  </button>
+                </div>
+              );
+            })
+          ) : (
+            <div className="v2-empty">{ts('安装历史里没有可回滚的版本。')}</div>
+          )}
+        </div>
+        <p className="v2-muted" style={{ margin: 0, padding: '0 18px 12px', fontSize: 12, lineHeight: 1.6 }}>
+          {ts('回滚会用当时那份发布包重新安装加载器、SDK 与内置模组，保留你的模组配置和停用状态。安装历史按「最近 20 次 / 30 天」保留。')}
+        </p>
+        <div className="v2-modal-foot">
+          <span className="v2-top-spacer" />
+          <button
+            type="button"
+            className="v2-btn ghost"
+            onClick={() => setRollbackVersionsModal(null)}
+          >
+            {ts('关闭')}
+          </button>
+        </div>
+      </Dialog>
+
+      {/* 4. Package Import Modal */}
+      <Dialog
+        open={packageImportOpen}
+        onClose={closePackageImport}
+        closedby={packageImportPending ? 'none' : 'any'}
+        size="narrow"
+        label={ts('导入发布包')}
+      >
+        <div className="v2-modal-head">
+          <b>{ts('导入发布包')}</b>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            disabled={packageImportPending}
+            onClick={closePackageImport}
+            aria-label={ts('关闭')}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="cfg-form">
+          <p className="cfg-hint" style={{ margin: 0 }}>
+            {ts('加载器发布 ZIP 将一起安装加载器、SDK、bootstrap 和包内模组，保留已有加载器配置。仅使用可信的官方发布文件，重启游戏后生效。')}
+          </p>
+          <label className="cfg-row">
+            <span className="cfg-label">{ts('发布包完整路径')}</span>
+            <input
+              type="text"
+              readOnly={packageImportPending}
+              placeholder={ts('选择发布包或粘贴完整路径')}
+              autoComplete="off"
+              value={pkgPath}
+              onChange={(e) => setPkgPath(e.target.value)}
+            />
+          </label>
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="v2-btn line"
+              disabled={packageImportPending}
+              onClick={() => post({ type: 'modPickPackageFile' })}
+            >
+              {ts('选择文件…')}
+            </button>
+          </div>
+          <p className="cfg-hint" style={{ margin: 0 }}>
+            {ts('选择文件后，点击「确认并导入」才会安装。SDK 工具包或单独 SDK DLL 仅更新 SDK。')}
+          </p>
+          <label className="util-check-row">
+            <input
+              type="checkbox"
+              checked={pkgOverwrite}
+              onChange={(e) => setPkgOverwrite(e.target.checked)}
+            />
+            {ts('允许覆盖不属于本工具的 version.dll')}
+          </label>
+          <label className="util-check-row">
+            <input
+              type="checkbox"
+              checked={pkgDowngrade}
+              onChange={(e) => setPkgDowngrade(e.target.checked)}
+            />
+            {ts('允许安装较旧版本（降级）')}
+          </label>
+          <div className="cfg-hint" role="status" aria-live="polite">
+            {packageImportResult?.message || pkgValidation}
+          </div>
+        </div>
+        <div className="v2-modal-foot">
+          <span className="v2-top-spacer" />
+          <button
+            type="button"
+            className="v2-btn ghost"
+            disabled={packageImportPending}
+            onClick={closePackageImport}
+          >
+            {packageImportResult ? ts('关闭') : ts('取消')}
+          </button>
+          <button
+            type="button"
+            className="v2-btn primary"
+            disabled={packageImportPending}
+            onClick={() => {
+              const clean = pkgPath.trim().replace(/^"|"$/g, '');
+              if (!clean) {
+                setPkgValidation(ts('请选择发布包或粘贴完整路径。'));
+                return;
+              }
+              setPkgValidation(ts('正在校验并安装发布包…'));
+              setPackageImportPending(true);
+              post({
+                type: 'modImportPackage',
+                path: clean,
+                overwriteDll: pkgOverwrite,
+                allowDowngrade: pkgDowngrade,
+              });
+            }}
+          >
+            {packageImportPending
+              ? ts('导入中…')
+              : packageImportResult
+                ? packageImportResult.success
+                  ? ts('再次导入')
+                  : ts('重试导入')
+                : ts('确认并导入')}
+          </button>
+        </div>
+      </Dialog>
+
+      {/* 5. Downgrade Confirm Modal */}
+      <Dialog
+        open={Boolean(downgradeConfirmPackages)}
+        onClose={() => dismissDowngrade(false)}
+        closedby="closerequest"
+        size="narrow"
+        label={ts('检测到版本降级')}
+      >
+        <div className="v2-modal-head">
+          <b>{ts('检测到版本降级')}</b>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            onClick={() => dismissDowngrade(false)}
+            aria-label={ts('关闭')}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="cfg-form">
+          <p className="cfg-hint" style={{ margin: 0 }}>
+            {ts('下面这些模组，包里的版本比游戏目录里已装的更旧：')}
+          </p>
+          <ul className="cfg-list">
+            {(downgradeConfirmPackages ?? []).map((pkg, idx) => (
+              <li key={idx}>
+                <b>{pkg.name}</b>
+                <ul className="cfg-list">
+                  {pkg.mods.map((mod, mIdx) => (
+                    <li key={mIdx}>
+                      <b>{mod.name}</b>：已装 <code>v{mod.from}</code> → 包内 <code>v{mod.to}</code>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          <p className="cfg-hint" style={{ margin: 0 }}>
+            继续导入会用包里的旧版本覆盖现有文件。玩家改过的 <code>config.json</code> 与「已禁用」状态仍会保留，
+            被替换掉的旧文件会移入回收站（回收站不可用时保留原文件）。如果只是想升级，请改用更新的模组包。
+          </p>
+        </div>
+        <div className="v2-modal-foot">
+          <span className="v2-top-spacer" />
+          <button type="button" className="v2-btn ghost" onClick={() => dismissDowngrade(false)}>
+            {ts('取消')}
+          </button>
+          <button type="button" className="v2-btn danger-fill" onClick={() => dismissDowngrade(true)}>
+            <RefreshIcon style={{ width: 14, height: 14 }} />
+            {ts('仍然导入')}
+          </button>
+        </div>
+      </Dialog>
+    </>
+  );
+}

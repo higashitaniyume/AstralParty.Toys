@@ -529,34 +529,6 @@ public sealed class MyAccountTests : IDisposable
     }
 
     [Fact]
-    public void RecentMatchUiReusesDownloadWorkflowAndOnlyOffersValidReplayIds()
-    {
-        var account = Web("js/account.js");
-        Assert.Contains("id=\"accountRecentPanel\"", Web("index.html"));
-        Assert.Contains("const tabs = ['accountCharacters', 'accountFriends', 'accountRecent']", account);
-        Assert.Contains("m.canDownload === true && /^\\d{1,32}$/.test(m.replayId)", account);
-        Assert.Contains("openDownloadDialog({ replayId: id, cdn: 'CnProd', autoStart: true })", account);
-        Assert.Contains("p.uid !== state.uid || !active()", account);
-        Assert.Contains("p.requestId !== state.requestId", account);
-        Assert.Single(Regex.Matches(account, "type: 'myAccountRecentRefresh'").Cast<Match>());
-        Assert.Contains("Date.now() - state.matchesAttempt < 3000", account);
-        Assert.Contains("<strong data-account-map=", account);
-        Assert.Contains("m.mapName || t(m.mapLoading ? 'account.mapLoading' : 'account.unknownMap')", account);
-        Assert.Contains("match.mapImage = p.mapImage", account);
-        Assert.Contains("account-map-thumb", account);
-        Assert.Contains("account-detail-avatar", account);
-        Assert.Contains("accountStatsFreshness", account);
-        Assert.Contains("account.achievements", account);
-        Assert.Contains("data-account-detail", account);
-        Assert.Contains("type: 'myAccountMatchDetail'", account);
-        Assert.Contains("message.type === 'myAccountStats'", account);
-        var download = Web("js/replay/download.js");
-        Assert.Contains("openDownloadDialog(preset = {})", download);
-        Assert.Contains("preset.autoStart === true) this.startDownload()", download);
-        Assert.Contains("this.cdnOptions().some(item => item.value === preset.cdn)", download);
-    }
-
-    [Fact]
     public void IndexedMapIdReadsOnlyMatchingIndexWithoutImportingReplay()
     {
         var service = new AstralParty.Toys.Services.Replay.ReplayLibraryService(AppContext.BaseDirectory, profileDirectory: _scratch);
@@ -572,128 +544,11 @@ public sealed class MyAccountTests : IDisposable
     }
 
     [Fact]
-    public void AccountNavigationIsAlwaysVisibleWithoutAnInterfaceToggle()
-    {
-        // 「我的账号」已并入「组队大厅」子页面，不再保留独立的「我的账号」导航开关；组队大厅入口由设置中的侧边栏管理控制且默认隐藏
-        Assert.Contains("class=\"nav-crumb-btn\" data-page=\"hub\" hidden>", Web("index.html"));
-        Assert.DoesNotContain("data-page=\"account\" hidden", Web("index.html"));
-        Assert.Contains("showPage?.('account')", Web("js/hub/module.js"));
-        var router = Web("js/core/router.js");
-        Assert.DoesNotContain("showMyAccount", router);
-        Assert.DoesNotContain("AccountNavigation", router);
-        Assert.Contains("window.MyAccountModule?.onShow()", router);
-        Assert.Contains("window.MyAccountModule?.onHide()", router);
-        var settings = Web("js/v2/settings.js");
-        Assert.DoesNotContain("v2gMyAccount", settings);
-        Assert.DoesNotContain("account.showNavigation", settings);
-        foreach (var lang in new[] { "zh-Hans", "zh-Hant", "en", "ja" })
-            Assert.DoesNotContain("account.showNavigation", Web($"js/i18n/dict-{lang}.js"));
-    }
-
-    [Fact]
     public void CredentialInstallationTargetsPublishedMarketDetail()
     {
         var marketId = typeof(HybridWindow).GetProperty("CredentialModMarketId",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
         Assert.NotNull(marketId);
         Assert.Equal("AccountCredentialMod", marketId.GetValue(null));
-        var account = Web("js/account.js");
-        Assert.Contains("el('accountInstallBtn').onclick = () => post({ type: 'myAccountInstallMod' })", account);
-        Assert.Contains("else if (action === 'install') post({ type: 'myAccountInstallMod' })", account);
-        Assert.Contains("if (p.id) window.WorkshopModule?.openExternalMod({ id: p.id })", account);
-        Assert.Contains("openDetail(pending.id, pending.version ? 'versions' : 'details', 'mod')", Web("js/workshop/module.js"));
-    }
-
-    [Fact]
-    public void FriendsRefreshOnlyThroughManualButtonWithoutAutomaticCountdown()
-    {
-        var account = Web("js/account.js");
-        Assert.Contains("el('accountRefreshBtn').onclick = () => post({ type: 'myAccountRefresh' })", account);
-        Assert.Single(Regex.Matches(account, "type: 'myAccountRefresh'").Cast<Match>());
-        Assert.Contains("Date.now() - Date.parse(state.capturedAt) < 3000", account);
-        Assert.DoesNotContain("< 10000", account);
-        Assert.DoesNotContain("nextRefreshAt", account);
-        Assert.DoesNotContain("account.next", account);
-        Assert.Contains("data-i18n=\"account.manual\"", Web("index.html"));
-        Assert.Contains("'account.refresh': '刷新'", Web("js/i18n/dict-zh-Hans.js"));
-        foreach (var lang in new[] { "zh-Hans", "zh-Hant", "en", "ja" })
-        {
-            var dictionary = Web($"js/i18n/dict-{lang}.js");
-            Assert.Contains("'account.manual':", dictionary);
-            Assert.DoesNotContain("'account.auto':", dictionary);
-            Assert.DoesNotContain("'account.next':", dictionary);
-        }
-    }
-
-    private static string Web(string path)
-    {
-        using var stream = EmbeddedWebStore.Open(path);
-        Assert.NotNull(stream);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    }
-
-    [Fact]
-    public void PageAssetsNavigationAndLifecycleAreEmbedded()
-    {
-        string index = Web("index.html");
-        Assert.Contains("data-page=\"account\"", index);
-        Assert.DoesNotContain("data-page=\"account\" hidden", index);
-        Assert.Contains("data-page=\"hub\" hidden", index);
-        Assert.Contains("M182-200q-51 0-79-35.5T82-322l42-300", index);
-        Assert.DoesNotContain("id=\"accountBackHubBtn\"", index);
-        Assert.Contains("id=\"hubView\"", index);
-        Assert.Contains("id=\"accountView\"", index);
-        Assert.Contains("id=\"accountStats\"", index);
-        Assert.Contains("js/account.js", index);
-        Assert.Contains("css/account.css", index);
-        var router = Web("js/core/router.js");
-        Assert.Contains("MyAccountModule?.onHide()", router);
-        Assert.DoesNotContain("pageName === 'account' ? 'hub'", router);
-        Assert.Contains("myAccountLeave", Web("js/account.js"));
-        Assert.DoesNotContain("connectRequestBase64", Web("js/account.js"));
-        Assert.DoesNotContain("fetch(", Web("js/account.js"));
-        Assert.DoesNotContain("account.scope", index);
-        Assert.DoesNotContain("account.snapshot", index);
-        Assert.Contains("p.requestId !== state.requestId", Web("js/account.js"));
-        Assert.Contains("width: 100%; max-width: none", Web("css/account.css"));
-        Assert.Contains(".account-friends { display: grid;", Web("css/account.css"));
-        Assert.Contains("openModal(t('account.privacy')", Web("js/account.js"));
-        Assert.Contains("workshop-consent-warn", Web("js/account.js"));
-        Assert.Contains("workshop-consent-url account-consent-path", Web("js/account.js"));
-        Assert.Contains("credentialRoot", Web("js/account.js"));
-        Assert.Contains("id=\"accountDeleteBtn\"", index);
-        Assert.Contains("id=\"accountTutorialBtn\"", index);
-        Assert.Contains("openModal(t('account.tutorial')", Web("js/account.js"));
-        Assert.Contains("'account.installStatus'", Web("js/account.js"));
-        Assert.Contains("'account.enableStatus'", Web("js/account.js"));
-        Assert.Contains("if (refresh) post({ type: 'myAccountDiscover' })", Web("js/account.js"));
-        Assert.Contains("type: 'myAccountDeleteRequest'", Web("js/account.js"));
-        Assert.Contains("type: 'myAccountDelete', token: p.token", Web("js/account.js"));
-        Assert.Contains("el('accountDeleteCancelBtn').focus()", Web("js/account.js"));
-    }
-
-    [Fact]
-    public void AccountButtonsHaveVisibleBoundariesAndInteractionStates()
-    {
-        var css = Web("css/account.css");
-        Assert.Contains(".account-page .v2-btn {", css);
-        Assert.Contains("border: 1px solid color-mix(in srgb, var(--v2-text) 40%, transparent)", css);
-        Assert.Contains(".account-page .v2-btn:hover:not(:disabled)", css);
-        Assert.Contains(".account-page .v2-btn:active:not(:disabled)", css);
-        Assert.Contains(".account-page .v2-btn:disabled", css);
-        Assert.Contains(".account-tabs button[aria-selected=\"true\"]", css);
-        Assert.Contains(".account-stat-grid {", css);
-        Assert.Contains(".account-detail-table {", css);
-    }
-
-    [Fact]
-    public void AllAccountTranslationsHaveFourNonemptyVersions()
-    {
-        var dictionaries = new[] { "zh-Hans", "zh-Hant", "en", "ja" }.Select(lang => Web($"js/i18n/dict-{lang}.js")).ToArray();
-        var keys = Regex.Matches(dictionaries[0], "'((?:account\\.|nav.account)[^']*)'\\s*:").Select(m => m.Groups[1].Value).ToArray();
-        Assert.True(keys.Length >= 50);
-        foreach (var key in keys)
-            foreach (var dict in dictionaries) Assert.Matches("'" + Regex.Escape(key) + "'\\s*:\\s*'[^']+'", dict);
     }
 }

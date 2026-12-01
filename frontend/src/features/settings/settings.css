@@ -1,0 +1,479 @@
+/* 设置页侧栏布局、边栏定制、日志与卸载样式 */
+
+.v2-settings-layout {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.v2-settings-side {
+  width: 150px;
+  flex: none;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border);
+  border-radius: 10px;
+}
+
+.v2-side-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--gp-text-muted);
+  font-size: 14px;
+  text-align: left;
+}
+
+.v2-side-tab svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.v2-side-tab:hover {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+
+.v2-side-tab.on {
+  background: var(--v2-pink-soft);
+  color: var(--gp-pink);
+  font-weight: 600;
+}
+
+.v2-side-tab.danger {
+  color: #f43f5e;
+  margin-top: 6px;
+  border-top: 1px solid var(--v2-border);
+  border-radius: 0 0 8px 8px;
+}
+
+.v2-side-tab.danger.on {
+  background: rgba(244, 63, 94, 0.12);
+}
+
+.v2-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gp-pink);
+  flex: none;
+  margin-left: auto;
+}
+
+.v2-settings-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-settings-main .v2-card {
+  margin-bottom: 0;
+}
+
+/* 左侧边栏按钮定制网格 */
+.v2-sidebar-hint {
+  margin: 0;
+  padding: 0 18px 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.v2-sidebar-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.v2-sidebar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  padding: 4px 18px 18px;
+}
+
+.v2-sidebar-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-block-size: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--v2-panel-2);
+  border: 1px solid var(--v2-border);
+  cursor: pointer;
+}
+
+.v2-sidebar-check:hover {
+  border-color: var(--v2-border-strong);
+}
+
+.v2-sidebar-check:has(> .v2-sidebar-checkbox:checked) {
+  border-color: rgba(255, 23, 118, 0.38);
+}
+
+.v2-sidebar-checkbox {
+  accent-color: var(--gp-pink);
+  inline-size: 1.15em;
+  aspect-ratio: 1;
+  margin: 2px 0 0;
+  cursor: pointer;
+  flex: none;
+}
+
+.v2-sidebar-check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.v2-sidebar-check-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--v2-text);
+  font-size: 14px;
+}
+
+.v2-sidebar-check-text small {
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+/* 表单数字输入 */
+.v2-num {
+  width: 72px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--gp-bg);
+  border: 1px solid var(--v2-border-strong);
+  color: var(--v2-text);
+  font-size: 14px;
+}
+
+.v2-num:focus {
+  border-color: var(--gp-pink);
+}
+
+.v2-field {
+  margin-bottom: 14px;
+}
+
+.v2-field label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+
+.v2-field small {
+  display: block;
+  color: var(--gp-text-muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.v2-field input,
+.v2-field textarea {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--gp-bg);
+  border: 1px solid var(--v2-border-strong);
+  color: var(--v2-text);
+}
+
+.v2-field input:focus,
+.v2-field textarea:focus {
+  border-color: var(--gp-pink);
+}
+
+.v2-err {
+  color: #f43f5e;
+  font-size: 13px;
+  margin: 0;
+  min-height: 18px;
+}
+
+/* 运行日志 */
+.v2-livelog {
+  margin: 0 18px 14px;
+  padding: 8px 12px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--v2-well);
+  font: 12px / 1.6 var(--v2-mono);
+  color: var(--gp-text-sub);
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.v2-livelog-line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.v2-livelog-line .t {
+  flex: none;
+  color: var(--gp-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-livelog-line .lv {
+  flex: none;
+  width: 44px;
+  color: var(--gp-text-muted);
+}
+
+.v2-livelog-line .a {
+  flex: none;
+  color: var(--gp-blue);
+}
+
+.v2-livelog-line.lv-trace .lv {
+  color: var(--gp-text-muted);
+  opacity: 0.78;
+}
+
+.v2-livelog-line.lv-debug .lv {
+  color: #38bdf8;
+}
+
+.v2-livelog-line.lv-warn .lv {
+  color: var(--gp-gold);
+}
+
+.v2-livelog-line.lv-error .lv,
+.v2-livelog-line.lv-error .m {
+  color: #f43f5e;
+}
+
+.v2-livelog-line.lv-critical .lv,
+.v2-livelog-line.lv-critical .m {
+  color: #fb7185;
+  font-weight: 600;
+}
+
+.v2-livelog-empty {
+  color: var(--gp-text-muted);
+}
+
+.v2-log-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.v2-log-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--v2-border-strong);
+  background: var(--v2-panel-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.v2-log-chip input {
+  accent-color: var(--gp-pink);
+  cursor: pointer;
+}
+
+.v2-log-chip.on {
+  border-color: var(--gp-pink);
+  background: var(--v2-pink-soft);
+  color: var(--v2-text);
+}
+
+.v2-log-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.v2-log-modules {
+  margin: 8px 18px 14px;
+  border: 1px solid var(--v2-border);
+  border-radius: 8px;
+  background: var(--v2-panel-2);
+}
+
+.v2-log-modules summary {
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.v2-log-module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px 14px;
+  padding: 4px 14px 14px;
+}
+
+.v2-log-module-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.v2-log-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 0 18px 10px;
+}
+
+/* 进度条与卸载选项 */
+.v2-modp {
+  display: grid;
+  gap: 8px;
+  padding: 12px 18px;
+}
+
+.v2-modp-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.v2-modp-head .msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-modp-head .pct {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--gp-text-muted);
+}
+
+.v2-modp-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--v2-well);
+  overflow: hidden;
+}
+
+.v2-modp-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gp-pink), #ff5aa2);
+  transition: width 0.18s ease;
+}
+
+.v2-un-opts {
+  padding: 8px 18px 16px;
+  font-size: 13px;
+}
+
+.v2-un-title {
+  display: block;
+  margin: 10px 0 4px;
+  font-size: 13px;
+  color: var(--v2-text);
+}
+
+.v2-un-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  border-radius: 8px;
+  background: var(--v2-panel-2);
+  cursor: pointer;
+}
+
+.v2-un-opt input {
+  accent-color: var(--gp-pink);
+  margin-top: 3px;
+}
+
+.v2-un-path {
+  font-family: var(--v2-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 版本详情弹窗 */
+.version-info-hero {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--v2-border);
+}
+
+.version-info-number {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--v2-text);
+}
+
+.version-info-sub {
+  color: var(--gp-text-muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.version-info-rows {
+  margin: 0;
+}
+
+.version-info-row {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--v2-border);
+  font-size: 13px;
+}
+
+.version-info-row dt {
+  width: 120px;
+  flex: none;
+  color: var(--gp-text-muted);
+}
+
+.version-info-row dd {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  color: var(--v2-text);
+  overflow-wrap: anywhere;
+}
+
+.version-info-note {
+  color: var(--gp-text-muted);
+  font-size: 12px;
+  margin: 12px 0 0;
+}

@@ -1,0 +1,157 @@
+/* Design Tokens extracted from AstralParty.Toys v2 theme (dark default + light override) */
+
+:root {
+  color-scheme: dark;
+
+  /* Core Brand & Game Palette */
+  --gp-bg: #121420;
+  --gp-bg-subtle: #1a1d2e;
+  --gp-bg-panel: rgba(22, 27, 46, 0.95);
+  --gp-bg-card: rgba(28, 35, 60, 0.85);
+  --gp-bg-hover: rgba(45, 55, 92, 0.9);
+
+  --gp-border: rgba(255, 255, 255, 0.15);
+  --gp-border-highlight: rgba(255, 255, 255, 0.35);
+  --gp-border-gold: rgba(250, 204, 21, 0.6);
+  --gp-border-pink: rgba(255, 23, 118, 0.6);
+
+  --gp-pink: #ff1776;
+  --gp-pink-hover: #e11d48;
+  --gp-gold: #facc15;
+  --gp-gold-dark: #b45309;
+  --gp-blue: #38bdf8;
+  --gp-purple: #a855f7;
+  --gp-green: #a3e635;
+
+  --gp-text-main: #ffffff;
+  --gp-text-sub: #cbd5e1;
+  --gp-text-muted: #94a3b8;
+  --gp-text-dark: #0f172a;
+
+  --gp-radius-sm: 8px;
+  --gp-radius-md: 14px;
+  --gp-radius-lg: 20px;
+  --gp-radius-full: 9999px;
+
+  --gp-shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --gp-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --gp-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
+  --gp-shadow-pink: 0 0 22px rgba(255, 23, 118, 0.38);
+
+  /* Compatibility Aliases */
+  --primary: var(--gp-pink);
+  --primary-hover: var(--gp-pink-hover);
+  --primary-light: rgba(255, 23, 118, 0.15);
+  --primary-glow: var(--gp-shadow-pink);
+  --text-main: var(--gp-text-main);
+  --text-secondary: var(--gp-text-sub);
+  --text-muted: var(--gp-text-muted);
+  --panel-bg: var(--gp-bg-panel);
+  --panel-card: var(--gp-bg-card);
+  --panel-border: var(--gp-border);
+  --panel-border-glow: var(--gp-border-pink);
+  --accent-cyan: var(--gp-blue);
+  --accent-gold: var(--gp-gold);
+  --accent-green: var(--gp-green);
+  --accent-red: #f43f5e;
+
+  /* Shell & Component Surface Tokens */
+  --v2-top: 44px;
+  --v2-side: 64px;
+  --v2-panel-solid: #1a1d2e;
+  --v2-panel-2-solid: #20243a;
+  --v2-panel: var(--v2-panel-solid);
+  --v2-panel-2: var(--v2-panel-2-solid);
+  --v2-text: #ffffff;
+  --v2-text-soft: #f3f5fa;
+  --v2-nav: #161927;
+  --v2-float: #23273d;
+  --v2-row-hover: #1d2133;
+  --v2-switch-off: #3a3f55;
+  --v2-well: #0d0f18;
+  --v2-check-a: #1f2336;
+  --v2-check-b: #1a1d2e;
+  --v2-win-hover: rgba(255, 255, 255, 0.08);
+  --v2-panel-rgb: 26, 29, 46;
+  --v2-panel-2-rgb: 32, 36, 58;
+  --v2-chrome-rgb: 18, 20, 32;
+  --v2-on-image: #c6cddb;
+  --v2-halo: 0 1px 3px rgba(0, 0, 0, 0.85);
+  --v2-hover: rgba(255, 255, 255, 0.05);
+  --v2-border: rgba(255, 255, 255, 0.08);
+  --v2-border-strong: rgba(255, 255, 255, 0.15);
+  --v2-pink-soft: rgba(255, 23, 118, 0.14);
+  --v2-mono: "Cascadia Mono", Consolas, monospace;
+
+  /* Custom background parameters */
+  --v2-ui: 0.8;
+  --v2-bg-blur: 12px;
+
+  /* Motion Tokens */
+  --motion-fast: 160ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ui-motion-fast: 120ms;
+  --ui-motion-normal: 180ms;
+  --ui-motion-enter: 220ms;
+  --ui-motion-exit: 140ms;
+  --ui-motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --motion-page-out: 100ms;
+  --motion-page-in: 180ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --gp-bg: #f6f5f9;
+  --gp-bg-subtle: #efeef4;
+  --gp-bg-panel: #ffffff;
+  --gp-bg-card: #ffffff;
+  --gp-bg-hover: #ecebf2;
+
+  --gp-border: rgba(31, 34, 51, 0.14);
+  --gp-border-highlight: rgba(31, 34, 51, 0.3);
+  --gp-border-gold: rgba(161, 98, 7, 0.5);
+  --gp-border-pink: rgba(214, 0, 95, 0.5);
+
+  --gp-pink: #d6005f;
+  --gp-pink-hover: #b8004f;
+  --gp-gold: #92590a;
+  --gp-gold-dark: #78450a;
+  --gp-blue: #0369a1;
+  --gp-purple: #7e22ce;
+  --gp-green: #3f6b0c;
+
+  --gp-text-main: #1f2233;
+  --gp-text-sub: #3c4052;
+  --gp-text-muted: #6b7084;
+
+  --gp-shadow-sm: 0 2px 8px rgba(31, 34, 51, 0.08);
+  --gp-shadow-md: 0 6px 18px rgba(31, 34, 51, 0.12);
+  --gp-shadow-lg: 0 12px 32px rgba(31, 34, 51, 0.16);
+  --gp-shadow-pink: 0 0 16px rgba(214, 0, 95, 0.2);
+
+  --primary-light: rgba(214, 0, 95, 0.1);
+
+  --v2-panel-solid: #ffffff;
+  --v2-panel-2-solid: #f1f0f6;
+  --v2-text: #1f2233;
+  --v2-text-soft: #2a2d3e;
+  --v2-nav: #efeef4;
+  --v2-float: #ffffff;
+  --v2-row-hover: #faf9fc;
+  --v2-switch-off: #c5c6d2;
+  --v2-well: #ecebf2;
+  --v2-check-a: #e6e5ec;
+  --v2-check-b: #f6f5f9;
+  --v2-hover: rgba(31, 34, 51, 0.06);
+  --v2-win-hover: rgba(31, 34, 51, 0.08);
+  --v2-border: rgba(31, 34, 51, 0.12);
+  --v2-border-strong: rgba(31, 34, 51, 0.24);
+  --v2-pink-soft: rgba(214, 0, 95, 0.1);
+  --v2-panel-rgb: 255, 255, 255;
+  --v2-panel-2-rgb: 241, 240, 246;
+  --v2-chrome-rgb: 246, 245, 249;
+  --v2-on-image: #3c4052;
+  --v2-halo: 0 0 4px rgba(255, 255, 255, 0.95), 0 0 2px rgba(255, 255, 255, 0.95);
+}
