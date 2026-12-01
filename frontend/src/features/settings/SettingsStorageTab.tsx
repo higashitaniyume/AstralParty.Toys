@@ -1,9 +1,34 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { Cell, Pie, PieChart, ResponsiveContainer, Sector, Tooltip, type PieSectorShapeProps } from 'recharts';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { Dialog } from '@/ui/Dialog';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import { CloseIcon, FolderIcon, InfoIcon, RefreshIcon, TrashIcon } from '@/ui/icons';
-import { useSettingsStore } from './settingsStore';
+import { type ToysStorageItem, useSettingsStore } from './settingsStore';
+
+type StorageScope = 'all' | 'toys' | 'game';
+
+interface ChartSlice {
+  id: string;
+  name: string;
+  value: number;
+  color: string;
+  selected?: boolean;
+  protectedItem?: boolean;
+  groupLabel: string;
+}
+
+const SLICE_PALETTE = [
+  '#f43f7e', // 莓红
+  '#38bdf8', // 天蓝
+  '#f5b942', // 琥珀金
+  '#a855f7', // 紫
+  '#4ade80', // 翠绿
+  '#fb923c', // 橙
+  '#2dd4bf', // 青绿
+  '#818cf8', // 靛蓝
+];
 
 function fmtBytes(bytes = 0): string {
   const n = Number(bytes) || 0;
@@ -24,6 +49,11 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
   const cleanupLoading = useSettingsStore((s) => s.cleanupLoading);
   const cleanupSelected = useSettingsStore((s) => s.cleanupSelected);
   const cleanupRecycle = useSettingsStore((s) => s.cleanupRecycle);
+
+  const toysStorage = useSettingsStore((s) => s.toysStorage);
+  const toysStorageLoading = useSettingsStore((s) => s.toysStorageLoading);
+  const toysSelected = useSettingsStore((s) => s.toysSelected);
+
   const migration = useSettingsStore((s) => s.migration);
   const migrationLoading = useSettingsStore((s) => s.migrationLoading);
   const migrationBusy = useSettingsStore((s) => s.migrationBusy);
@@ -34,10 +64,15 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
   const requestStorageStatus = useSettingsStore((s) => s.requestStorageStatus);
   const setCleanupSelected = useSettingsStore((s) => s.setCleanupSelected);
   const setCleanupRecycle = useSettingsStore((s) => s.setCleanupRecycle);
+  const setToysSelected = useSettingsStore((s) => s.setToysSelected);
+  const selectSafeStorageDefaults = useSettingsStore((s) => s.selectSafeStorageDefaults);
+  const clearAllStorageSelection = useSettingsStore((s) => s.clearAllStorageSelection);
   const setMigrationPicked = useSettingsStore((s) => s.setMigrationPicked);
   const setMigrationBusy = useSettingsStore((s) => s.setMigrationBusy);
   const clearMigrationResult = useSettingsStore((s) => s.clearMigrationResult);
 
+  const [scope, setScope] = useState<StorageScope>('all');
+  const [hoveredSliceId, setHoveredSliceId] = useState<string | null>(null);
   const [confirmCleanupOpen, setConfirmCleanupOpen] = useState(false);
   const [confirmRestoreOpen, setConfirmRestoreOpen] = useState(false);
   const [cancellingMig, setCancellingMig] = useState(false);
@@ -45,27 +80,547 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
   const titleId = useId();
 
   useEffect(() => {
-    if (!migration && !migrationLoading) {
+    setHoveredSliceId(null);
+  }, [scope]);
+
+  useEffect(() => {
+    if ((!migration && !migrationLoading) || (!toysStorage && !toysStorageLoading)) {
       requestStorageStatus();
     }
-  }, [migration, migrationLoading, requestStorageStatus]);
+  }, [migration, migrationLoading, toysStorage, toysStorageLoading, requestStorageStatus]);
+
+  useEffect(() => {
+    if (!migrationBusy) {
+      setCancellingMig(false);
+    }
+  }, [migrationBusy]);
 
   const cleanupItems = cleanup?.items ?? [];
-  const selectedCleanup = cleanupItems.filter((it) => it.safeToClean && cleanupSelected[it.id]);
-  const selectedBytes = selectedCleanup.reduce((sum, it) => sum + (Number(it.bytes) || 0), 0);
-  const selectedFiles = selectedCleanup.reduce((sum, it) => sum + (Number(it.fileCount) || 0), 0);
+  const toysItems = toysStorage?.items ?? [];
+
+  const localToysItems = useMemo(
+    () => toysItems.filter((it) => it.group === 'local' || it.id === 'toys_temp_extract'),
+    [toysItems],
+  );
+  const docsToysItems = useMemo(
+    () => toysItems.filter((it) => it.group === 'documents'),
+    [toysItems],
+  );
+  const legacyToysItems = useMemo(
+    () => toysItems.filter((it) => it.group === 'legacy' && it.id !== 'toys_temp_extract'),
+    [toysItems],
+  );
+
+  const selectedGame = useMemo(
+    () => cleanupItems.filter((it) => it.safeToClean && cleanupSelected[it.id]),
+    [cleanupItems, cleanupSelected],
+  );
+  const selectedToys = useMemo(
+    () => toysItems.filter((it) => it.safeToClean && it.exists && toysSelected[it.id]),
+    [toysItems, toysSelected],
+  );
+
+  const selectedGameBytes = selectedGame.reduce((sum, it) => sum + (Number(it.bytes) || 0), 0);
+  const selectedGameFiles = selectedGame.reduce((sum, it) => sum + (Number(it.fileCount) || 0), 0);
+  const selectedToysBytes = selectedToys.reduce((sum, it) => sum + (Number(it.bytes) || 0), 0);
+  const selectedToysFiles = selectedToys.reduce((sum, it) => sum + (Number(it.fileCount) || 0), 0);
+
+  const totalSelectedCount = selectedGame.length + selectedToys.length;
+  const totalSelectedBytes = selectedGameBytes + selectedToysBytes;
+  const totalSelectedFiles = selectedGameFiles + selectedToysFiles;
+
+  const hasCautionSelected = selectedToys.some(
+    (it) => it.risk === 'caution' || it.risk === 'warning',
+  );
+  const hasDirectOnlySelected = selectedToys.some((it) => it.directDeleteOnly);
+  const hasInstancesSelected = selectedToys.some((it) => it.id === 'toys_instances');
+
+  const scanningAny = cleanupLoading || toysStorageLoading || migrationLoading;
+
+  // 汇总饼状图切片数据（仅统计实际磁盘占用 > 0 的条目）
+  const { chartSlices, chartTotalBytes } = useMemo(() => {
+    const raw: Array<Omit<ChartSlice, 'color'>> = [];
+
+    if (scope === 'all' || scope === 'game') {
+      for (const it of cleanupItems) {
+        const b = Number(it.bytes) || 0;
+        if (b <= 0) continue;
+        raw.push({
+          id: `game:${it.id}`,
+          name: it.title,
+          value: b,
+          selected: Boolean(it.safeToClean && cleanupSelected[it.id]),
+          protectedItem: !it.safeToClean,
+          groupLabel: ts('游戏缓存'),
+        });
+      }
+      const activeBundles = Number(cleanup?.gameAddressablesBundlesBytes) || 0;
+      if (scope === 'game' && activeBundles > 0) {
+        raw.push({
+          id: 'game:active_bundles',
+          name: ts('游戏目录当前热更资源'),
+          value: activeBundles,
+          selected: false,
+          protectedItem: true,
+          groupLabel: ts('受保护'),
+        });
+      }
+    }
+
+    if (scope === 'all' || scope === 'toys') {
+      for (const it of toysItems) {
+        const b = Number(it.bytes) || 0;
+        if (b <= 0) continue;
+        raw.push({
+          id: `toys:${it.id}`,
+          name: it.title,
+          value: b,
+          selected: Boolean(it.safeToClean && toysSelected[it.id]),
+          protectedItem: it.risk === 'protected' || !it.safeToClean,
+          groupLabel:
+            it.group === 'local'
+              ? ts('本地目录')
+              : it.group === 'legacy'
+                ? ts('旧版残留')
+                : ts('文档目录'),
+        });
+      }
+    }
+
+    raw.sort((a, b) => b.value - a.value);
+    const total = raw.reduce((sum, item) => sum + item.value, 0);
+
+    let grouped = raw;
+    if (raw.length > 7) {
+      const top = raw.slice(0, 6);
+      const rest = raw.slice(6);
+      const restBytes = rest.reduce((sum, item) => sum + item.value, 0);
+      if (restBytes > 0) {
+        grouped = [
+          ...top,
+          {
+            id: 'other_rest',
+            name: `${ts('其他目录汇总')}（${rest.length} ${ts('项')}）`,
+            value: restBytes,
+            selected: rest.some((r) => r.selected),
+            protectedItem: false,
+            groupLabel: ts('其他'),
+          },
+        ];
+      }
+    }
+
+    const withColors: ChartSlice[] = grouped.map((item, idx) => ({
+      ...item,
+      color: item.protectedItem
+        ? '#64748b'
+        : (SLICE_PALETTE[idx % SLICE_PALETTE.length] ?? '#f43f7e'),
+    }));
+
+    return { chartSlices: withColors, chartTotalBytes: total };
+  }, [cleanup?.gameAddressablesBundlesBytes, cleanupItems, cleanupSelected, scope, toysItems, toysSelected, ts]);
+
+  const activeSlice = hoveredSliceId
+    ? chartSlices.find((s) => s.id === hoveredSliceId) ?? null
+    : null;
+  const activeSlicePercent =
+    activeSlice && chartTotalBytes > 0
+      ? `${((activeSlice.value / chartTotalBytes) * 100).toFixed(1)}%`
+      : null;
+
+  const renderSliceShape = (props: PieSectorShapeProps) => {
+    const slice = chartSlices[props.index];
+    const sliceId = slice?.id;
+    const isHovered =
+      props.isActive || (hoveredSliceId !== null && hoveredSliceId === sliceId);
+    const isDimmed = hoveredSliceId !== null && !isHovered;
+    const cx = Number(props.cx) || 104;
+    const cy = Number(props.cy) || 104;
+
+    return (
+      <Sector
+        cx={props.cx}
+        cy={props.cy}
+        innerRadius={props.innerRadius}
+        outerRadius={props.outerRadius}
+        startAngle={props.startAngle}
+        endAngle={props.endAngle}
+        fill={props.fill}
+        stroke="var(--v2-panel)"
+        strokeWidth={isHovered ? 2.5 : 2}
+        cornerRadius={isHovered ? 4 : 2}
+        fillOpacity={isHovered ? 1 : isDimmed ? 0.38 : (props.fillOpacity ?? 0.85)}
+        style={{
+          transformBox: 'view-box',
+          transformOrigin: `${cx}px ${cy}px`,
+          transform: isHovered ? 'scale(1.09)' : 'scale(1)',
+          transition:
+            'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), fill-opacity 160ms ease, filter 160ms ease',
+          filter: isHovered ? 'drop-shadow(0 4px 10px rgba(0, 0, 0, 0.32))' : 'none',
+          cursor: 'pointer',
+        }}
+      />
+    );
+  };
 
   const pct = Math.max(0, Math.min(100, Number(migrationProgress?.percent) || 0));
   const nonCancellable = ['switching', 'cleaning', 'rolling_back', 'done'].includes(
     String(migrationProgress?.stage ?? ''),
   );
 
+  const renderRiskBadge = (it: ToysStorageItem) => {
+    if (it.isHardLinked) {
+      return <span className="v2-badge storage-badge-link">{ts('硬链接 / 联接')}</span>;
+    }
+    switch (it.risk) {
+      case 'safe':
+        return <span className="v2-badge storage-badge-safe">{ts('安全缓存')}</span>;
+      case 'caution':
+        return <span className="v2-badge warn">{ts('请确认保留')}</span>;
+      case 'warning':
+        return <span className="v2-badge storage-badge-danger">{ts('影响回滚/配置')}</span>;
+      case 'protected':
+        return <span className="v2-badge off">{ts('受保护')}</span>;
+      default:
+        return null;
+    }
+  };
+
+  const renderToysRow = (it: ToysStorageItem) => {
+    const checked = Boolean(it.safeToClean && it.exists && toysSelected[it.id]);
+    const disabled = !it.safeToClean || !it.exists || migrationBusy;
+    const sizeText = it.isHardLinked
+      ? `${ts('实际占用')} ${fmtBytes(it.bytes)}（${ts('表观')} ${fmtBytes(it.apparentBytes)}）`
+      : fmtBytes(it.bytes);
+    const meta = [
+      sizeText,
+      `${it.fileCount || 0} ${ts('个文件')}`,
+      it.junctionCount ? `${it.junctionCount} ${ts('个目录联接')}` : '',
+      it.latestWriteTime ? `${ts('最后写入')} ${it.latestWriteTime}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    return (
+      <div key={it.id} className="v2-row storage-item-row">
+        <span className="k storage-item-key">
+          <label
+            className="storage-item-check"
+            style={{ cursor: disabled ? 'not-allowed' : 'pointer' }}
+          >
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={disabled}
+              onChange={(e) => setToysSelected(it.id, e.target.checked)}
+            />
+            <span>{it.title}</span>
+          </label>
+          <div className="storage-item-badges">{renderRiskBadge(it)}</div>
+        </span>
+        <span className="v storage-item-body">
+          <div className="storage-item-meta">
+            <b>{meta}</b>
+          </div>
+          {it.description ? <div className="v2-muted storage-item-desc">{it.description}</div> : null}
+          {it.notice ? (
+            <div className="storage-item-notice">
+              <InfoIcon />
+              <span>{it.notice}</span>
+            </div>
+          ) : null}
+          {it.blockedReason ? <div className="storage-item-warn">{it.blockedReason}</div> : null}
+          {it.path ? <div className="mono storage-item-path">{it.path}</div> : null}
+        </span>
+        <button
+          type="button"
+          className="v2-btn ghost"
+          disabled={!it.path || (!it.exists && !it.isHardLinked && it.risk !== 'protected')}
+          onClick={() => post({ type: 'toysStorageOpenPath', path: it.path })}
+        >
+          {ts('打开')}
+        </button>
+      </div>
+    );
+  };
+
   return (
     <>
-      {/* Cleanup Card */}
+      {/* 存储空间占用饼状图总览卡片 */}
       <div className="v2-card">
         <div className="v2-card-title">
-          <span>{ts('C 盘旧缓存一键清理（推荐）')}</span>
+          <span>{ts('存储空间分析与清理')}</span>
+          <div className="storage-head-actions">
+            <SegmentedControl<StorageScope>
+              ariaLabel={ts('占用分析范围')}
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: 'all', label: ts('全部') },
+                { value: 'toys', label: ts('工具目录') },
+                { value: 'game', label: ts('游戏缓存') },
+              ]}
+            />
+            <button
+              type="button"
+              className="v2-btn ghost"
+              disabled={scanningAny || migrationBusy}
+              onClick={requestStorageStatus}
+            >
+              <RefreshIcon />
+              {ts(scanningAny ? '扫描中…' : '重新扫描')}
+            </button>
+          </div>
+        </div>
+
+        <div className="storage-overview">
+          <div className="storage-pie-box" aria-label={ts('存储空间占用饼状图')}>
+            {chartSlices.length > 0 && chartTotalBytes > 0 ? (
+              <>
+                <div className="storage-pie-center" aria-hidden="true">
+                  {activeSlice ? (
+                    <>
+                      <span className="storage-pie-center-label" title={activeSlice.name}>
+                        {activeSlice.name}
+                      </span>
+                      <strong className="storage-pie-center-val">{fmtBytes(activeSlice.value)}</strong>
+                      {activeSlicePercent ? (
+                        <span className="storage-pie-center-sel">{activeSlicePercent}</span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <span className="storage-pie-center-label">{ts('实际占用')}</span>
+                      <strong className="storage-pie-center-val">{fmtBytes(chartTotalBytes)}</strong>
+                      {totalSelectedBytes > 0 ? (
+                        <span className="storage-pie-center-sel">
+                          {ts('已选')} {fmtBytes(totalSelectedBytes)}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+                <ResponsiveContainer width="100%" height={208}>
+                  <PieChart>
+                    <Pie
+                      data={chartSlices}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={54}
+                      outerRadius={80}
+                      paddingAngle={2}
+                      stroke="var(--v2-panel)"
+                      strokeWidth={2}
+                      shape={renderSliceShape}
+                      onMouseEnter={(_, idx) => setHoveredSliceId(chartSlices[idx]?.id ?? null)}
+                      onMouseLeave={() => setHoveredSliceId(null)}
+                      isAnimationActive={false}
+                    >
+                      {chartSlices.map((entry) => (
+                        <Cell
+                          key={entry.id}
+                          fill={entry.color}
+                          fillOpacity={entry.selected ? 1 : entry.protectedItem ? 0.55 : 0.84}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(val, name) => [
+                        fmtBytes(Number(Array.isArray(val) ? val[0] : val) || 0),
+                        String(name ?? ''),
+                      ]}
+                      wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }}
+                      contentStyle={{
+                        background: 'var(--v2-float)',
+                        border: '1px solid var(--v2-border-strong)',
+                        borderRadius: '8px',
+                        boxShadow: 'var(--ui-float-shadow)',
+                        color: 'var(--v2-text)',
+                        fontSize: '12px',
+                      }}
+                      itemStyle={{ color: 'var(--v2-text)' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </>
+            ) : (
+              <div className="storage-pie-empty">
+                <span>{ts(scanningAny ? '正在统计各目录占用…' : '当前范围内暂无磁盘占用')}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="storage-legend-col">
+            <div className="storage-summary-pills">
+              <div className="storage-stat-pill">
+                <span className="k">{ts('工具数据总计')}</span>
+                <b>{fmtBytes(toysStorage?.totalBytes ?? 0)}</b>
+              </div>
+              <div className="storage-stat-pill">
+                <span className="k">{ts('游戏旧缓存可释放')}</span>
+                <b>{fmtBytes(cleanup?.totalReclaimableBytes ?? 0)}</b>
+              </div>
+              <div className="storage-stat-pill is-highlight">
+                <span className="k">{ts('当前已勾选释放')}</span>
+                <b>{fmtBytes(totalSelectedBytes)}</b>
+              </div>
+            </div>
+
+            {chartSlices.length > 0 ? (
+              <ul className="storage-legend-list">
+                {chartSlices.map((slice) => {
+                  const percentText =
+                    chartTotalBytes > 0
+                      ? `${((slice.value / chartTotalBytes) * 100).toFixed(1)}%`
+                      : '0%';
+                  const isActive = hoveredSliceId === slice.id;
+                  const isDimmed = hoveredSliceId !== null && !isActive;
+                  return (
+                    <li
+                      key={slice.id}
+                      className={`storage-legend-item${isActive ? ' is-active' : ''}${isDimmed ? ' is-dimmed' : ''}`}
+                      onMouseEnter={() => setHoveredSliceId(slice.id)}
+                      onMouseLeave={() =>
+                        setHoveredSliceId((cur) => (cur === slice.id ? null : cur))
+                      }
+                    >
+                      <span className="storage-legend-dot" style={{ background: slice.color }} />
+                      <span className="storage-legend-name" title={slice.name}>
+                        {slice.name}
+                      </span>
+                      {slice.selected ? (
+                        <span className="v2-badge pink">{ts('已选')}</span>
+                      ) : null}
+                      <span className="storage-legend-val">
+                        {fmtBytes(slice.value)} · {percentText}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+
+            <div className="storage-root-links">
+              {toysStorage?.dataRoot ? (
+                <button
+                  type="button"
+                  className="v2-btn ghost"
+                  onClick={() => post({ type: 'toysStorageOpenPath', path: toysStorage.dataRoot })}
+                >
+                  <FolderIcon />
+                  {ts('打开文档数据目录')}
+                </button>
+              ) : null}
+              {toysStorage?.localRoot ? (
+                <button
+                  type="button"
+                  className="v2-btn ghost"
+                  onClick={() => post({ type: 'toysStorageOpenPath', path: toysStorage.localRoot })}
+                >
+                  <FolderIcon />
+                  {ts('打开 LocalAppData 目录')}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        {/* 统一清理操作栏 */}
+        <div className="v2-row storage-action-bar">
+          <div className="storage-action-left">
+            <button
+              type="button"
+              className="v2-btn line"
+              disabled={migrationBusy}
+              onClick={selectSafeStorageDefaults}
+            >
+              {ts('勾选推荐安全缓存')}
+            </button>
+            <button
+              type="button"
+              className="v2-btn ghost"
+              disabled={migrationBusy || totalSelectedCount === 0}
+              onClick={clearAllStorageSelection}
+            >
+              {ts('清空勾选')}
+            </button>
+            <label className="storage-recycle-opt">
+              <input
+                type="checkbox"
+                checked={cleanupRecycle}
+                disabled={migrationBusy}
+                onChange={(e) => setCleanupRecycle(e.target.checked)}
+              />
+              <span>
+                {ts('放入回收站（WebView2 缓存与多开硬链接外壳固定直接清理）')}
+              </span>
+            </label>
+          </div>
+          <button
+            type="button"
+            className="v2-btn primary"
+            disabled={
+              totalSelectedCount === 0 ||
+              migrationBusy ||
+              Boolean(selectedGame.length > 0 && cleanup?.gameRunning) ||
+              Boolean(hasInstancesSelected && toysStorage?.gameRunning)
+            }
+            onClick={() => setConfirmCleanupOpen(true)}
+          >
+            <TrashIcon />
+            {ts('清理已选项')}
+            {totalSelectedCount > 0 ? `（${totalSelectedCount} ${ts('项')} · ${fmtBytes(totalSelectedBytes)}）` : ''}
+          </button>
+        </div>
+      </div>
+
+      {/* 工具本地运行目录（WebView2、多开实例、LocalLegacy） */}
+      <div className="v2-card" style={{ marginTop: '14px' }}>
+        <div className="v2-card-title">
+          <span>{ts('工具本地运行目录（LocalAppData & 临时文件）')}</span>
+          <span className="v2-muted mono" style={{ fontSize: '12px', fontWeight: 400 }}>
+            {toysStorage?.localRoot || ''}
+          </span>
+        </div>
+        {!toysStorage ? (
+          <div className="v2-row">
+            <span className="v v2-muted">{ts('正在扫描 WebView2 与多开实例目录…')}</span>
+          </div>
+        ) : (
+          <>
+            {localToysItems.map(renderToysRow)}
+            {legacyToysItems.map(renderToysRow)}
+          </>
+        )}
+      </div>
+
+      {/* 工具文档数据目录（cache / logs / replays / backgrounds / install-history / tools / mobile / speedhack / state） */}
+      <div className="v2-card" style={{ marginTop: '14px' }}>
+        <div className="v2-card-title">
+          <span>{ts('工具文档数据目录（AstralParty.Toys）')}</span>
+          <span className="v2-muted mono" style={{ fontSize: '12px', fontWeight: 400 }}>
+            {toysStorage?.dataRoot || ''}
+          </span>
+        </div>
+        {!toysStorage ? (
+          <div className="v2-row">
+            <span className="v v2-muted">{ts('正在扫描文档数据各子目录…')}</span>
+          </div>
+        ) : docsToysItems.length ? (
+          docsToysItems.map(renderToysRow)
+        ) : (
+          <div className="v2-row">
+            <span className="v v2-muted">{ts('未发现文档数据子目录。')}</span>
+          </div>
+        )}
+      </div>
+
+      {/* 游戏 C 盘旧缓存一键清理 */}
+      <div className="v2-card" style={{ marginTop: '14px' }}>
+        <div className="v2-card-title">
+          <span>{ts('游戏 C 盘旧版本缓存清理')}</span>
           <button
             type="button"
             className="v2-btn ghost"
@@ -222,33 +777,6 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               <div className="v2-notice" style={{ margin: '10px 18px' }}>
                 <InfoIcon />
                 <span>{ts('检测到游戏正在运行，请先完全退出游戏后再执行清理。')}</span>
-              </div>
-            ) : null}
-
-            {cleanupItems.some((i) => i.safeToClean) ? (
-              <div className="v2-row">
-                <span className="k">{ts('删除方式')}</span>
-                <span className="v v2-muted">
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={cleanupRecycle}
-                      disabled={migrationBusy}
-                      onChange={(e) => setCleanupRecycle(e.target.checked)}
-                    />
-                    <span>{ts('放入回收站（勾选后不会立即释放 C 盘空间）')}</span>
-                  </label>
-                </span>
-                <button
-                  type="button"
-                  className="v2-btn primary"
-                  disabled={!selectedCleanup.length || cleanup.gameRunning || migrationBusy}
-                  onClick={() => setConfirmCleanupOpen(true)}
-                >
-                  <TrashIcon />
-                  {ts('一键清理已选项')}
-                  {selectedCleanup.length ? `（${ts('释放')} ${fmtBytes(selectedBytes)}）` : ''}
-                </button>
               </div>
             ) : null}
           </>
@@ -440,7 +968,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
         labelledBy={titleId}
       >
         <div className="v2-modal-head">
-          <h1 id={titleId}>{ts('确认清理旧版本缓存？')}</h1>
+          <h1 id={titleId}>{ts('确认清理所选存储数据？')}</h1>
           <button
             type="button"
             className="v2-icon-btn"
@@ -453,21 +981,42 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
         <div className="v2-modal-body" style={{ fontSize: '13px', lineHeight: 1.7 }}>
           <p className="v2-muted" style={{ marginTop: 0 }}>
             {ts(
-              cleanupRecycle
-                ? '本次将移入回收站以下旧版残留，不会影响当前版本资源、存档、BnSdk、回放与多开档案：'
-                : '本次将永久删除以下旧版残留，不会影响当前版本资源、存档、BnSdk、回放与多开档案：',
+              cleanupRecycle && !hasDirectOnlySelected
+                ? '本次将把以下选中的目录/文件移入回收站，不会影响游戏主程序与当前受保护配置：'
+                : '本次将清理以下选中项目，清理过程中可随时点击「取消」中止后续删除：',
             )}
           </p>
           <ul className="v2-confirm-lines">
-            {selectedCleanup.map((it) => (
-              <li key={it.id}>
+            {selectedGame.map((it) => (
+              <li key={`g-${it.id}`}>
+                <b>{it.title}</b>（{fmtBytes(it.bytes)} · {it.fileCount || 0} {ts('个文件')}）
+              </li>
+            ))}
+            {selectedToys.map((it) => (
+              <li key={`t-${it.id}`}>
                 <b>{it.title}</b>（{fmtBytes(it.bytes)} · {it.fileCount || 0} {ts('个文件')}）
               </li>
             ))}
           </ul>
+          {hasInstancesSelected ? (
+            <div className="v2-notice" style={{ marginTop: '10px', marginBottom: 0 }}>
+              <InfoIcon />
+              <span>
+                {ts('多开实例目录采用 NTFS 硬链接与目录联接：清理仅移除外壳入口本身，绝不会删除或损坏主游戏目录的文件。')}
+              </span>
+            </div>
+          ) : null}
+          {hasCautionSelected ? (
+            <div className="v2-notice warn" style={{ marginTop: '10px', marginBottom: 0 }}>
+              <InfoIcon />
+              <span>
+                {ts('已勾选含回放、壁纸、安装历史或变速配置的个人数据项，删除后无法由工具自动恢复（除非移入回收站），请再次确认。')}
+              </span>
+            </div>
+          ) : null}
           <div style={{ marginTop: '10px' }}>
             <b>{ts('预计释放：')}</b>
-            {fmtBytes(selectedBytes)}（{selectedFiles} {ts('个文件')}）
+            {fmtBytes(totalSelectedBytes)}（{totalSelectedFiles} {ts('个文件')}）
           </div>
         </div>
         <div className="v2-modal-foot">
@@ -480,10 +1029,12 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
             className="v2-btn primary"
             onClick={() => {
               setConfirmCleanupOpen(false);
-              setMigrationBusy(true, { message: '正在清理旧缓存…', percent: 0 });
+              setCancellingMig(false);
+              setMigrationBusy(true, { stage: 'deleting', message: '正在准备清理…', percent: 0 });
               post({
-                type: 'gameDataCleanupRun',
-                itemIds: selectedCleanup.map((i) => i.id),
+                type: 'storageCleanupRun',
+                gameItemIds: selectedGame.map((i) => i.id),
+                toysItemIds: selectedToys.map((i) => i.id),
                 toRecycleBin: cleanupRecycle,
               });
             }}
@@ -659,7 +1210,15 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
         label={ts('操作结果')}
       >
         <div className="v2-modal-head">
-          <h1>{ts(migrationDone?.ok ? '操作完成' : '操作未完成')}</h1>
+          <h1>
+            {ts(
+              migrationDone?.cancelled
+                ? '已取消清理'
+                : migrationDone?.ok
+                  ? '操作完成'
+                  : '操作未完成',
+            )}
+          </h1>
           <button
             type="button"
             className="v2-icon-btn"

@@ -12,6 +12,7 @@ import {
   CloseIcon,
   CopyIcon,
   FolderIcon,
+  HeartIcon,
   InfoIcon,
   NavDevicesIcon,
   NavSettingsIcon,
@@ -27,7 +28,7 @@ import { useSettingsStore } from './settingsStore';
 import './settings.css';
 
 const TABS: ReadonlyArray<{ id: string; label: string; icon: ReactNode; danger?: boolean }> = [
-  { id: 'credits', label: '感谢', icon: <InfoIcon /> },
+  { id: 'credits', label: '感谢', icon: <HeartIcon /> },
   { id: 'ui', label: '界面', icon: <NavSettingsIcon /> },
   { id: 'game', label: '游戏目录', icon: <FolderIcon /> },
   { id: 'storage', label: '存储与清理', icon: <TrashIcon /> },
@@ -158,7 +159,7 @@ export function SettingsPage() {
     hiddenSidebarPages.length === 1 && hiddenSidebarPages[0] === 'hub';
 
   return (
-    <div id="v2Settings" className="v2-page">
+    <div id="v2Settings" className="v2-page v2-page-wide">
       <div className="v2-head">
         <h1>{ts('设置')}</h1>
       </div>

@@ -1551,6 +1551,7 @@ html[data-theme="light"] .dv-corner-toast.is-bad .dv-ico { color: #dc2626; }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: 8px;
 }
 
 .dv-env-link {

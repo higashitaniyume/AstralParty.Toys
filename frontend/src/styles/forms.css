@@ -157,6 +157,7 @@
 }
 
 .v2-textarea,
+.v2-code,
 .v2-field textarea,
 .v2-modal-body textarea,
 .cfg-form textarea {
@@ -165,6 +166,25 @@
   padding: 9px 12px;
   line-height: 1.55;
   resize: vertical;
+}
+
+.v2-code {
+  width: 100%;
+  min-height: 220px;
+  padding: 12px 14px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-input-bg);
+  border: 1px solid var(--ui-input-border);
+  color: var(--v2-text);
+  font-family: var(--v2-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.v2-code:focus-visible {
+  border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring);
+  outline: none;
 }
 
 .cfg-row :is(input[type="text"], input[type="number"]) {

@@ -139,6 +139,12 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     ],
   },
   {
+    id: 'sponsors',
+    title: '捐款与赞助',
+    subtitle: '感谢慷慨支持项目与市场持续维护的赞助者',
+    members: [PEOPLE.fengmiao('感谢枫喵对项目的慷慨捐款与大力支持咪～爱你咪~')],
+  },
+  {
     id: 'windows',
     title: 'AstralParty.Toys · Windows',
     subtitle: '主要开发者',

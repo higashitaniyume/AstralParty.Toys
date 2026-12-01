@@ -36,7 +36,8 @@ public sealed record GameDataCleanupResult(
     long FreedBytes,
     int DeletedFiles,
     string? Warning = null,
-    GameDataCleanupStatus? Status = null);
+    GameDataCleanupStatus? Status = null,
+    bool Cancelled = false);
 
 /// <summary>
 /// 识别并清理 C 盘 LocalLow 中的旧版 Unity Addressables 废弃缓存与旧版 catalog，
@@ -251,8 +252,10 @@ public static class GameDataCleanupService
         string? localLowRoot = null,
         Func<bool>? isGameRunning = null,
         TimeSpan? orphanMinAge = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<GameDataMigrationProgress>? progress = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var initial = Inspect(gameDirectory, localLowRoot, isGameRunning, orphanMinAge);
         if (!initial.Available)
         {
@@ -270,6 +273,9 @@ public static class GameDataCleanupService
             return new GameDataCleanupResult(false, "没有可清理的已选安全项目。", 0, 0, Status: initial);
         }
 
+        var totalBytes = targets.Sum(i => Math.Max(0, i.Bytes));
+        var totalFiles = targets.Sum(i => Math.Max(0, i.FileCount));
+
         return await Task.Run(() =>
         {
             if (GameDataMigrationService.SafeCheckRunning(gameDirectory, isGameRunning))
@@ -280,79 +286,157 @@ public static class GameDataCleanupService
 
             long freedBytes = 0;
             var deletedFiles = 0;
+            long progressBytes = 0;
+            var progressFiles = 0;
             var errors = new List<string>();
+            var cancelled = false;
 
-            foreach (var item in targets)
+            void ReportProgress(string msg)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                if (progress is null) return;
+                var percent = totalBytes > 0
+                    ? (int)Math.Clamp(progressBytes * 100 / totalBytes, 0, 99)
+                    : totalFiles > 0
+                        ? (int)Math.Clamp(progressFiles * 100L / totalFiles, 0, 99)
+                        : 0;
+                progress.Report(new GameDataMigrationProgress(
+                    Stage: "deleting",
+                    Message: msg,
+                    CopiedBytes: Math.Min(progressBytes, totalBytes),
+                    TotalBytes: totalBytes,
+                    CopiedFiles: Math.Min(progressFiles, Math.Max(totalFiles, progressFiles)),
+                    TotalFiles: Math.Max(totalFiles, progressFiles),
+                    Percent: percent));
+            }
 
-                if (string.Equals(item.Id, ItemLegacyCatalogs, StringComparison.OrdinalIgnoreCase))
-                {
-                    foreach (var filePath in item.Paths)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        if (!File.Exists(filePath)) continue;
-                        long len = 0;
-                        try { len = new FileInfo(filePath).Length; } catch { }
+            ReportProgress("正在准备清理旧版本缓存…");
 
-                        if (DeleteFileSafe(filePath, toRecycleBin, out var fileErr))
-                        {
-                            freedBytes += len;
-                            deletedFiles++;
-                        }
-                        else if (!string.IsNullOrEmpty(fileErr))
-                        {
-                            errors.Add($"{Path.GetFileName(filePath)}: {fileErr}");
-                        }
-                    }
-                    continue;
-                }
-
-                // 目录类清理（AssetBundles / 孤儿版本子目录）：只算本项内实得释放量
-                var (beforeBytes, beforeFiles, _, _) = GameDataMigrationService.ScanDirectoriesStats(item.Paths);
-                var hadAnyFailure = false;
-
-                foreach (var dirPath in item.Paths)
+            try
+            {
+                foreach (var item in targets)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (!Directory.Exists(dirPath)) continue;
 
-                    if (GameDataMigrationService.IsDirectoryReparsePoint(dirPath))
+                    if (string.Equals(item.Id, ItemLegacyCatalogs, StringComparison.OrdinalIgnoreCase))
                     {
-                        errors.Add($"安全拦截：跳过目录联接 {dirPath}");
-                        hadAnyFailure = true;
+                        foreach (var filePath in item.Paths)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (!File.Exists(filePath)) continue;
+                            long len = 0;
+                            try { len = new FileInfo(filePath).Length; } catch { }
+
+                            if (DeleteFileSafe(filePath, toRecycleBin, out var fileErr))
+                            {
+                                freedBytes += len;
+                                deletedFiles++;
+                                progressBytes += len;
+                                progressFiles++;
+                                ReportProgress($"正在清理：{item.Title}");
+                            }
+                            else if (!string.IsNullOrEmpty(fileErr))
+                            {
+                                errors.Add($"{Path.GetFileName(filePath)}: {fileErr}");
+                            }
+                        }
                         continue;
                     }
 
-                    if (!DeleteDirectorySafe(dirPath, toRecycleBin, out var dirErr))
+                    // 目录类清理（AssetBundles / 孤儿版本子目录）：只算本项内实得释放量
+                    var (beforeBytes, beforeFiles, _, _) = GameDataMigrationService.ScanDirectoriesStats(item.Paths);
+                    var hadAnyFailure = false;
+
+                    try
                     {
-                        hadAnyFailure = true;
-                        if (!string.IsNullOrEmpty(dirErr))
-                            errors.Add($"{Path.GetFileName(dirPath)}: {dirErr}");
-                        continue;
+                        foreach (var dirPath in item.Paths)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (!Directory.Exists(dirPath)) continue;
+
+                            if (GameDataMigrationService.IsDirectoryReparsePoint(dirPath))
+                            {
+                                errors.Add($"安全拦截：跳过目录联接 {dirPath}");
+                                hadAnyFailure = true;
+                                continue;
+                            }
+
+                            var dirOk = DeleteDirectoryCancellable(
+                                dirPath,
+                                toRecycleBin,
+                                cancellationToken,
+                                (fileLen, fileCnt) =>
+                                {
+                                    progressBytes += fileLen;
+                                    progressFiles += fileCnt;
+                                    ReportProgress($"正在清理：{item.Title}");
+                                },
+                                errors);
+
+                            if (!dirOk)
+                            {
+                                hadAnyFailure = true;
+                                continue;
+                            }
+
+                            if (string.Equals(item.Id, ItemGameOrphanBundles, StringComparison.OrdinalIgnoreCase))
+                            {
+                                TryDeleteEmptyParent(dirPath);
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        var (afterCancelBytes, afterCancelFiles, _, _) = GameDataMigrationService.ScanDirectoriesStats(item.Paths);
+                        freedBytes += Math.Max(0, beforeBytes - afterCancelBytes);
+                        deletedFiles += Math.Max(0, beforeFiles - afterCancelFiles);
+                        throw;
                     }
 
-                    if (string.Equals(item.Id, ItemGameOrphanBundles, StringComparison.OrdinalIgnoreCase))
+                    if (!hadAnyFailure)
                     {
-                        TryDeleteEmptyParent(dirPath);
+                        freedBytes += beforeBytes;
+                        deletedFiles += beforeFiles;
+                    }
+                    else
+                    {
+                        var (afterBytes, afterFiles, _, _) = GameDataMigrationService.ScanDirectoriesStats(item.Paths);
+                        freedBytes += Math.Max(0, beforeBytes - afterBytes);
+                        deletedFiles += Math.Max(0, beforeFiles - afterFiles);
                     }
                 }
-
-                if (!hadAnyFailure)
-                {
-                    freedBytes += beforeBytes;
-                    deletedFiles += beforeFiles;
-                }
-                else
-                {
-                    var (afterBytes, afterFiles, _, _) = GameDataMigrationService.ScanDirectoriesStats(item.Paths);
-                    freedBytes += Math.Max(0, beforeBytes - afterBytes);
-                    deletedFiles += Math.Max(0, beforeFiles - afterFiles);
-                }
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
             }
 
             var finalStatus = Inspect(gameDirectory, localLowRoot, isGameRunning, orphanMinAge);
             var warning = errors.Count > 0 ? string.Join("；", errors.Take(3)) : null;
+
+            if (cancelled)
+            {
+                var cancelMsg = deletedFiles > 0 || freedBytes > 0
+                    ? $"已取消清理，取消前已处理 {deletedFiles} 个文件（释放 {GameDataMigrationService.FormatBytes(freedBytes)}）。"
+                    : "已取消清理，未删除任何文件。";
+                return new GameDataCleanupResult(
+                    Ok: false,
+                    Message: cancelMsg,
+                    FreedBytes: freedBytes,
+                    DeletedFiles: deletedFiles,
+                    Warning: warning,
+                    Status: finalStatus,
+                    Cancelled: true);
+            }
+
+            progress?.Report(new GameDataMigrationProgress(
+                Stage: "deleting",
+                Message: "旧版本缓存清理完成",
+                CopiedBytes: totalBytes,
+                TotalBytes: totalBytes,
+                CopiedFiles: Math.Max(totalFiles, deletedFiles),
+                TotalFiles: Math.Max(totalFiles, deletedFiles),
+                Percent: 100));
+
             var modeText = toRecycleBin ? "已移入回收站" : "已清理完成";
             var msg = freedBytes > 0 || deletedFiles > 0
                 ? $"{modeText}，共处理 {deletedFiles} 个文件（释放 {GameDataMigrationService.FormatBytes(freedBytes)}）。"
@@ -364,7 +448,8 @@ public static class GameDataCleanupService
                 FreedBytes: freedBytes,
                 DeletedFiles: deletedFiles,
                 Warning: warning,
-                Status: finalStatus);
+                Status: finalStatus,
+                Cancelled: false);
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -610,31 +695,176 @@ public static class GameDataCleanupService
         }
     }
 
-    private static bool DeleteDirectorySafe(string dirPath, bool toRecycleBin, out string error)
+    private static bool DeleteDirectoryCancellable(
+        string dirPath,
+        bool toRecycleBin,
+        CancellationToken ct,
+        Action<long, int> onFileDeleted,
+        List<string> errors)
     {
-        error = "";
         if (!Directory.Exists(dirPath)) return true;
         if (GameDataMigrationService.IsDirectoryReparsePoint(dirPath))
         {
-            error = "拒绝删除目录联接。";
+            errors.Add($"安全拦截：跳过目录联接 {dirPath}");
             return false;
         }
 
         if (toRecycleBin)
         {
-            var outcome = RecycleBinHelper.Delete(dirPath, out error);
-            return outcome != DeleteOutcome.Failed;
+            var hadError = false;
+            try
+            {
+                foreach (var entry in Directory.EnumerateFileSystemEntries(dirPath))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (Directory.Exists(entry))
+                    {
+                        if (GameDataMigrationService.IsDirectoryReparsePoint(entry))
+                        {
+                            errors.Add($"安全拦截：跳过目录联接 {entry}");
+                            hadError = true;
+                            continue;
+                        }
+                        var (b, f, _, _) = GameDataMigrationService.ScanDirectoriesStats(new[] { entry });
+                        var outcome = RecycleBinHelper.Delete(entry, out var recErr);
+                        if (outcome == DeleteOutcome.Failed)
+                        {
+                            hadError = true;
+                            if (!string.IsNullOrEmpty(recErr)) errors.Add($"{Path.GetFileName(entry)}: {recErr}");
+                        }
+                        else
+                        {
+                            onFileDeleted(b, f);
+                        }
+                    }
+                    else if (File.Exists(entry))
+                    {
+                        long len = 0;
+                        try { len = new FileInfo(entry).Length; } catch { }
+                        var (recycled, recErr) = RecycleBinHelper.TryRecycleFile(entry);
+                        if (recycled)
+                        {
+                            onFileDeleted(len, 1);
+                        }
+                        else
+                        {
+                            hadError = true;
+                            if (!string.IsNullOrEmpty(recErr)) errors.Add($"{Path.GetFileName(entry)}: {recErr}");
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                hadError = true;
+                errors.Add($"{Path.GetFileName(dirPath)}: {ex.Message}");
+            }
+
+            if (!hadError)
+            {
+                try
+                {
+                    if (Directory.Exists(dirPath) && !Directory.EnumerateFileSystemEntries(dirPath).Any())
+                        Directory.Delete(dirPath, recursive: false);
+                }
+                catch { }
+            }
+            return !hadError;
         }
 
-        try
+        var failed = false;
+        DeleteTreeCancellable(dirPath, ct, onFileDeleted, errors, ref failed, deleteRoot: true);
+        return !failed;
+    }
+
+    private static void DeleteTreeCancellable(
+        string dirPath,
+        CancellationToken ct,
+        Action<long, int> onFileDeleted,
+        List<string> errors,
+        ref bool failed,
+        bool deleteRoot)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!Directory.Exists(dirPath)) return;
+        if (GameDataMigrationService.IsDirectoryReparsePoint(dirPath))
         {
-            Directory.Delete(dirPath, recursive: true);
-            return true;
+            errors.Add($"安全拦截：跳过目录联接 {dirPath}");
+            failed = true;
+            return;
         }
+
+        string[] subDirs;
+        try { subDirs = Directory.GetDirectories(dirPath); }
         catch (Exception ex)
         {
-            error = ex.Message;
-            return false;
+            failed = true;
+            errors.Add($"{Path.GetFileName(dirPath)}: {ex.Message}");
+            return;
+        }
+
+        foreach (var sub in subDirs)
+        {
+            ct.ThrowIfCancellationRequested();
+            DeleteTreeCancellable(sub, ct, onFileDeleted, errors, ref failed, deleteRoot: true);
+        }
+
+        string[] files;
+        try { files = Directory.GetFiles(dirPath); }
+        catch (Exception ex)
+        {
+            failed = true;
+            errors.Add($"{Path.GetFileName(dirPath)}: {ex.Message}");
+            return;
+        }
+
+        foreach (var file in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            long len = 0;
+            try { len = new FileInfo(file).Length; } catch { }
+            try
+            {
+                File.Delete(file);
+                onFileDeleted(len, 1);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                try
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                    File.Delete(file);
+                    onFileDeleted(len, 1);
+                }
+                catch (Exception ex2)
+                {
+                    failed = true;
+                    errors.Add($"{Path.GetFileName(file)}: {ex2.Message}");
+                }
+            }
+            catch (Exception ex)
+            {
+                failed = true;
+                errors.Add($"{Path.GetFileName(file)}: {ex.Message}");
+            }
+        }
+
+        if (deleteRoot)
+        {
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(dirPath).Any())
+                    Directory.Delete(dirPath, recursive: false);
+            }
+            catch (Exception ex)
+            {
+                failed = true;
+                errors.Add($"{Path.GetFileName(dirPath)}: {ex.Message}");
+            }
         }
     }
 

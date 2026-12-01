@@ -1,5 +1,11 @@
 /* 设置页侧栏布局、边栏定制、日志与卸载样式 */
 
+#v2Settings {
+  max-width: none;
+  margin: 0;
+  padding: 18px 20px 36px;
+}
+
 .v2-settings-layout {
   display: flex;
   gap: 18px;
@@ -68,6 +74,20 @@
   background: var(--gp-pink);
   flex: none;
   margin-left: auto;
+}
+
+.v2-side-label {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--gp-text-muted);
+}
+
+.v2-side-tab + .v2-side-label {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--v2-border);
 }
 
 .v2-settings-main {
@@ -447,4 +467,325 @@
   color: var(--gp-text-muted);
   font-size: 12px;
   margin: 12px 0 0;
+}
+
+/* 存储占用分析与清理 */
+.storage-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.storage-overview {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 18px;
+  flex-wrap: wrap;
+}
+
+.storage-pie-box {
+  position: relative;
+  width: 208px;
+  height: 208px;
+  flex: none;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.storage-pie-center {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+  padding: 0 24px;
+}
+
+.storage-pie-box .recharts-responsive-container {
+  position: relative;
+  z-index: 2;
+}
+
+.storage-pie-box .recharts-tooltip-wrapper {
+  z-index: 30 !important;
+  pointer-events: none;
+}
+
+.storage-pie-center-label {
+  font-size: 11px;
+  color: var(--gp-text-muted);
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.storage-pie-center-val {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--v2-text);
+  line-height: 1.25;
+}
+
+.storage-pie-center-sel {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gp-pink);
+}
+
+.storage-pie-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px dashed var(--v2-border);
+  color: var(--gp-text-muted);
+  font-size: 12px;
+  text-align: center;
+  padding: 16px;
+}
+
+.storage-legend-col {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.storage-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.storage-stat-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--v2-panel-2);
+  border: 1px solid var(--v2-border);
+  min-width: 120px;
+}
+
+.storage-stat-pill .k {
+  font-size: 11px;
+  color: var(--gp-text-muted);
+}
+
+.storage-stat-pill b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--v2-text);
+}
+
+.storage-stat-pill.is-highlight {
+  border-color: var(--gp-border-pink);
+  background: var(--v2-pink-soft);
+}
+
+.storage-stat-pill.is-highlight b {
+  color: var(--gp-pink);
+}
+
+.storage-legend-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.storage-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  margin: 0 -8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.storage-legend-item:hover,
+.storage-legend-item.is-active {
+  background: var(--v2-hover);
+  border-color: var(--v2-border-strong);
+}
+
+.storage-legend-item.is-active .storage-legend-name {
+  font-weight: 600;
+}
+
+.storage-legend-item.is-dimmed {
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .storage-pie-box .recharts-sector {
+    transition: none !important;
+  }
+}
+
+.storage-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.storage-legend-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--v2-text);
+}
+
+.storage-legend-val {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gp-text-muted);
+}
+
+.storage-root-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.storage-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.storage-action-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+}
+
+.storage-recycle-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--gp-text-muted);
+  cursor: pointer;
+}
+
+.storage-item-row {
+  align-items: flex-start;
+}
+
+.storage-item-key {
+  padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.storage-item-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.storage-item-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 22px;
+}
+
+.storage-item-body {
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.storage-item-meta {
+  font-size: 13px;
+  color: var(--v2-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-item-desc {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.storage-item-notice {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 3px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: var(--gp-blue);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.storage-item-notice svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+}
+
+.storage-item-warn {
+  color: var(--gp-gold);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.storage-item-path {
+  font-size: 11px;
+  color: var(--gp-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.storage-badge-safe {
+  background: rgba(74, 222, 128, 0.14);
+  color: var(--gp-green);
+}
+
+.storage-badge-link {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--gp-blue);
+}
+
+.storage-badge-danger {
+  background: rgba(244, 63, 94, 0.15);
+  color: #f43f5e;
+}
+
+:root[data-theme="light"] .storage-item-notice {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.25);
 }

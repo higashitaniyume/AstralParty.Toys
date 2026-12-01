@@ -7,6 +7,7 @@ import { useDevicesStore, EXPERIMENTAL_NOTICE_STORAGE_KEY } from '@/features/dev
 import { useHubStore } from '@/features/hub/hubStore';
 import { useSkinsStore } from '@/features/skins/skinsStore';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
+import { useSettingsStore } from '@/features/settings/settingsStore';
 import { useAppStore } from '@/stores/appStore';
 import { MarkdownView } from '@/ui/MarkdownView';
 
@@ -333,5 +334,143 @@ describe('Full React WebUI page coverage & store flows', () => {
       dispatchHostMessage({ type: 'workshopConsentRequired', payload: { version: 3 } });
     });
     expect(screen.getByRole('button', { name: '我已知晓并自愿承担风险' })).toBeEnabled();
+  });
+
+  it('portals Workshop StickerBar picker to document.body, blocks row click propagation, and closes on Escape', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      catalog: 'mods',
+      viewMode: 'list',
+      items: [
+        { id: 'mod-1', name: 'Sample Mod', latestVersion: '1.0.0', downloads: 10 },
+      ],
+      total: 1,
+      stickerCatalogReady: true,
+      stickerCatalogItems: [
+        {
+          stickerId: 'stk-happy',
+          groupId: 'pack-1',
+          groupName: 'Pack 1',
+          imageUrl: 'https://workshop.aspatoys.hiynet.localhost/s.webp',
+          kind: 'static',
+        },
+      ],
+    });
+    useAppStore.setState({ currentPage: 'workshop' });
+    render(<App />);
+
+    const trigger = document.querySelector('.forge-sticker-trigger') as HTMLButtonElement | null;
+    expect(trigger).toBeInTheDocument();
+
+    fireEvent.click(trigger!);
+    const picker = document.querySelector('.forge-sticker-picker') as HTMLElement | null;
+    expect(picker).toBeInTheDocument();
+    expect(picker?.parentElement).toBe(document.body);
+    expect(document.querySelector('.workshop-stickers .forge-sticker-picker')).toBeNull();
+
+    const searchInput = picker?.querySelector('.forge-sticker-search') as HTMLInputElement | null;
+    expect(searchInput).toBeInTheDocument();
+    fireEvent.click(searchInput!);
+    expect(useAppStore.getState().currentPage).toBe('workshop');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.querySelector('.forge-sticker-picker')).toBeNull();
+  });
+
+  it('renders SettingsStorageTab pie chart, hardlink notice, and dispatches cancel during cleanup', () => {
+    useSettingsStore.setState({
+      cleanupLoading: false,
+      toysStorageLoading: false,
+      migrationLoading: false,
+      migrationBusy: false,
+      migrationProgress: null,
+      migrationDone: null,
+      cleanupSelected: { legacy_catalogs: true },
+      toysSelected: { toys_webview2: true },
+      cleanup: {
+        available: true,
+        totalReclaimableBytes: 4096,
+        cacheRedirectedToGameDir: true,
+        items: [
+          {
+            id: 'legacy_catalogs',
+            title: '旧版本资源索引文件 (catalog_*)',
+            bytes: 4096,
+            fileCount: 2,
+            safeToClean: true,
+            defaultSelected: true,
+          },
+        ],
+      },
+      toysStorage: {
+        available: true,
+        dataRoot: 'D:/Docs/AstralParty.Toys',
+        localRoot: 'C:/Users/Test/AppData/Local/AstralParty.Toys',
+        totalBytes: 20480,
+        reclaimableBytes: 12288,
+        gameRunning: false,
+        items: [
+          {
+            id: 'toys_webview2',
+            group: 'local',
+            title: 'WebView2 网页与脚本缓存',
+            path: 'C:/Users/Test/AppData/Local/AstralParty.Toys/WebView2',
+            bytes: 12288,
+            apparentBytes: 12288,
+            fileCount: 15,
+            exists: true,
+            safeToClean: true,
+            defaultSelected: true,
+            risk: 'safe',
+            directDeleteOnly: true,
+          },
+          {
+            id: 'toys_instances',
+            group: 'local',
+            title: '多开实例外壳目录 (instances)',
+            path: 'C:/Users/Test/AppData/Local/AstralParty.Toys/instances',
+            bytes: 0,
+            apparentBytes: 512000,
+            fileCount: 5,
+            exists: true,
+            safeToClean: true,
+            defaultSelected: false,
+            risk: 'safe',
+            isHardLinked: true,
+            hardLinkFileCount: 5,
+            hardLinkBytes: 512000,
+            junctionCount: 2,
+            notice: '检测到 5 个硬链接文件（与游戏主目录共享磁盘扇区）及 2 个目录联接',
+            directDeleteOnly: true,
+          },
+        ],
+      },
+      migration: { available: false, error: '未设置游戏目录' },
+    });
+
+    useAppStore.setState({ currentPage: 'settings' });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('tab', { name: '存储与清理' }));
+    expect(document.querySelector('.storage-pie-box')).toBeInTheDocument();
+    expect(screen.getByText(/检测到 5 个硬链接文件/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /清理已选项/ }));
+    expect(screen.getByRole('heading', { name: '确认清理所选存储数据？' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '立即清理' }));
+    expect(posted).toContainEqual({
+      type: 'storageCleanupRun',
+      gameItemIds: ['legacy_catalogs'],
+      toysItemIds: ['toys_webview2'],
+      toRecycleBin: false,
+    });
+
+    const cancelBtn = screen.getByRole('button', { name: '取消' });
+    expect(cancelBtn).toBeEnabled();
+    fireEvent.click(cancelBtn);
+    expect(posted).toContainEqual({ type: 'gameDataMigrationCancel' });
   });
 });

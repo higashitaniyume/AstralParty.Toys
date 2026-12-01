@@ -430,6 +430,7 @@ export type HostMessage =
   | { type: 'gameDataMigrationDone'; payload: Record<string, unknown> }
   | { type: 'gameDataCleanupStatus'; payload: Record<string, unknown> }
   | { type: 'gameDataCleanupDone'; payload: Record<string, unknown> }
+  | { type: 'toysStorageStatus'; payload: Record<string, unknown> }
   | { type: 'devices'; payload: Record<string, unknown> }
   | { type: 'deviceActive'; payload: Record<string, unknown> }
   | { type: 'deviceEnvReport'; payload: Record<string, unknown> }
@@ -710,6 +711,9 @@ export type ClientMessage =
   | { type: 'gameDataMigrationOpenTarget' }
   | { type: 'gameDataCleanupStatus' }
   | { type: 'gameDataCleanupRun'; itemIds: string[]; toRecycleBin: boolean }
+  | { type: 'toysStorageStatus' }
+  | { type: 'toysStorageOpenPath'; path: string }
+  | { type: 'storageCleanupRun'; gameItemIds: string[]; toysItemIds: string[]; toRecycleBin: boolean }
   | { type: 'gameDataOpenGameBundles' }
   | { type: 'devicesGet' }
   | { type: 'devicesRefresh' }

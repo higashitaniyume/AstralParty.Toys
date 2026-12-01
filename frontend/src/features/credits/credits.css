@@ -121,6 +121,7 @@
 .v2-credit-handle {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 12px;

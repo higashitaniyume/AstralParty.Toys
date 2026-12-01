@@ -20,6 +20,7 @@ import {
   FolderInput,
   Gamepad2,
   Gem,
+  Heart,
   Home,
   Image as LucideImage,
   Info,
@@ -255,4 +256,8 @@ export function FontDownloadIcon({ size = 16, strokeWidth = 1.8, ...props }: Ico
 
 export function WallpaperIcon({ size = 16, strokeWidth = 1.8, ...props }: IconProps) {
   return <LucideImage size={size} strokeWidth={strokeWidth} aria-hidden="true" {...props} />;
+}
+
+export function HeartIcon({ size = 16, strokeWidth = 1.8, ...props }: IconProps) {
+  return <Heart size={size} strokeWidth={strokeWidth} aria-hidden="true" {...props} />;
 }

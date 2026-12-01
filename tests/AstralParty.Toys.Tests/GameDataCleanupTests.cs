@@ -270,4 +270,38 @@ public sealed class GameDataCleanupTests
         Assert.False(File.Exists(profileBundle));
         Assert.True(File.Exists(profileSave));
     }
+
+    [Fact]
+    public async Task Clean_WhenCancelledMidway_StopsAndReportsPartialProgress()
+    {
+        using var h = new Harness("ap-clean-cancel");
+        h.WriteSettingsJson("3.3.0", redirectToGameDir: true);
+        File.WriteAllText(Path.Combine(h.LocalAddressables, "catalog_3.3.0.json"), BuildCatalogJsonWithHashes());
+
+        var files = Enumerable.Range(0, 8)
+            .Select(i => h.WriteBytes(Path.Combine(h.LocalAddressables, "AssetBundles", $"b{i}", "v1", "__data"), new byte[1024]))
+            .ToList();
+
+        using var cts = new CancellationTokenSource();
+        var progress = new Progress<GameDataMigrationProgress>(p =>
+        {
+            if (p.CopiedFiles >= 1 && !cts.IsCancellationRequested)
+                cts.Cancel();
+        });
+
+        var result = await GameDataCleanupService.CleanAsync(
+            h.GameDirectory,
+            new[] { GameDataCleanupService.ItemLegacyBundles },
+            toRecycleBin: false,
+            localLowRoot: h.LocalLow,
+            isGameRunning: () => false,
+            orphanMinAge: TimeSpan.Zero,
+            cancellationToken: cts.Token,
+            progress: progress);
+
+        Assert.True(result.Cancelled);
+        Assert.False(result.Ok);
+        Assert.True(result.DeletedFiles >= 1);
+        Assert.Contains(files, File.Exists);
+    }
 }

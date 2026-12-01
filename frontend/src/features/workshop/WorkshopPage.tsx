@@ -468,7 +468,7 @@ export function WorkshopPage() {
                       <img src={item.coverUrl} alt="" loading="lazy" />
                     ) : (
                       <span className="workshop-cover-fallback">
-                        {String(item.name || item.id).slice(0, 2)}
+                        {String(item.name || item.id).trim().slice(0, 2)}
                       </span>
                     )}
                   </div>
@@ -540,7 +540,7 @@ export function WorkshopPage() {
                       <img src={item.coverUrl} alt="" loading="lazy" />
                     ) : (
                       <span className="workshop-cover-fallback">
-                        {String(item.name || item.id).slice(0, 2)}
+                        {String(item.name || item.id).trim().slice(0, 2)}
                       </span>
                     )}
                     {item.featured ? <span className="workshop-featured">{t('workshop.featured')}</span> : null}

@@ -181,6 +181,7 @@
 
 .hub-region-switch {
   display: inline-flex;
+  gap: 3px;
   padding: 3px;
   border-radius: 10px;
   background: var(--v2-panel);

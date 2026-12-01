@@ -1,13 +1,14 @@
 /* Mods page & config modals */
 
 .v2-mods-head {
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--v2-border);
-  border-radius: 10px;
-  background: rgba(var(--v2-panel-rgb), 0.72);
+  border-radius: var(--ui-radius-md);
+  background: rgba(var(--v2-panel-rgb), 0.78);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   flex-wrap: wrap;
+  gap: 8px 10px;
 }
 
 .v2-card-title {
@@ -179,9 +180,9 @@
 .v2-mod-tools {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 8px 10px;
   flex-wrap: wrap;
-  padding: 6px 18px 10px;
+  padding: 8px 18px 10px;
   border-top: 1px solid var(--v2-border);
 }
 

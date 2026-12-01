@@ -176,7 +176,7 @@ export function WorkshopDetailPage() {
                 <img src={detail.coverUrl} alt="" />
               ) : (
                 <span className="workshop-cover-fallback">
-                  {String(detail.name || detail.id).slice(0, 2)}
+                  {String(detail.name || detail.id).trim().slice(0, 2)}
                 </span>
               )}
             </div>

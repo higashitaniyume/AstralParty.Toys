@@ -598,6 +598,9 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'gameDataCleanupStatus':
         useSettingsStore.getState().setCleanupStatus(msg.payload as never);
         break;
+      case 'toysStorageStatus':
+        useSettingsStore.getState().setToysStorageStatus(msg.payload as never);
+        break;
       case 'gameDataCleanupDone':
         useSettingsStore.getState().setCleanupDone(msg.payload as never);
         break;

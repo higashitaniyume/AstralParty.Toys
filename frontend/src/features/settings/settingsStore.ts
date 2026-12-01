@@ -28,6 +28,40 @@ export interface CleanupStatus {
   items?: CleanupItem[];
 }
 
+export interface ToysStorageItem {
+  id: string;
+  group: 'local' | 'documents' | 'legacy' | string;
+  title: string;
+  description?: string;
+  path: string;
+  bytes: number;
+  apparentBytes?: number;
+  fileCount: number;
+  exists: boolean;
+  safeToClean: boolean;
+  defaultSelected: boolean;
+  risk: 'safe' | 'caution' | 'warning' | 'protected' | string;
+  blockedReason?: string | null;
+  latestWriteTime?: string | null;
+  isHardLinked?: boolean;
+  hardLinkFileCount?: number;
+  hardLinkBytes?: number;
+  junctionCount?: number;
+  notice?: string | null;
+  directDeleteOnly?: boolean;
+}
+
+export interface ToysStorageStatus {
+  available: boolean;
+  error?: string | null;
+  dataRoot: string;
+  localRoot: string;
+  totalBytes: number;
+  reclaimableBytes: number;
+  gameRunning: boolean;
+  items: ToysStorageItem[];
+}
+
 export interface MigrationDrive {
   label: string;
   root: string;
@@ -109,12 +143,16 @@ interface SettingsStoreState {
   cleanupSelected: Record<string, boolean>;
   cleanupRecycle: boolean;
 
+  toysStorage: ToysStorageStatus | null;
+  toysStorageLoading: boolean;
+  toysSelected: Record<string, boolean>;
+
   migration: MigrationStatus | null;
   migrationLoading: boolean;
   migrationBusy: boolean;
   migrationPicked: MigrationPickedPreview | null;
   migrationProgress: MigrationProgress | null;
-  migrationDone: { ok: boolean; message?: string; warning?: string } | null;
+  migrationDone: { ok: boolean; cancelled?: boolean; message?: string; warning?: string } | null;
 
   uninstallState:
     | { kind: 'closed' }
@@ -131,7 +169,19 @@ interface SettingsStoreState {
   setCleanupStatus: (status: CleanupStatus | null) => void;
   setCleanupSelected: (id: string, checked: boolean) => void;
   setCleanupRecycle: (recycle: boolean) => void;
-  setCleanupDone: (payload: { ok?: boolean; message?: string; warning?: string; status?: CleanupStatus }) => void;
+  setCleanupDone: (payload: {
+    ok?: boolean;
+    cancelled?: boolean;
+    message?: string;
+    warning?: string;
+    status?: CleanupStatus;
+    toysStatus?: ToysStorageStatus;
+  }) => void;
+
+  setToysStorageStatus: (status: ToysStorageStatus | null) => void;
+  setToysSelected: (id: string, checked: boolean) => void;
+  selectSafeStorageDefaults: () => void;
+  clearAllStorageSelection: () => void;
 
   setMigrationStatus: (status: MigrationStatus | null) => void;
   setMigrationPicked: (preview: MigrationPickedPreview | null) => void;
@@ -154,6 +204,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   cleanupLoading: false,
   cleanupSelected: {},
   cleanupRecycle: false,
+
+  toysStorage: null,
+  toysStorageLoading: false,
+  toysSelected: {},
 
   migration: null,
   migrationLoading: false,
@@ -191,8 +245,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   markLogsAsked: () => set({ logsAsked: true }),
 
   requestStorageStatus: () => {
-    set({ migrationLoading: true, cleanupLoading: true });
+    set({ migrationLoading: true, cleanupLoading: true, toysStorageLoading: true });
     post({ type: 'gameDataCleanupStatus' });
+    post({ type: 'toysStorageStatus' });
     post({ type: 'gameDataMigrationStatus' });
   },
 
@@ -222,16 +277,57 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     } else {
       post({ type: 'gameDataCleanupStatus' });
     }
+    if (payload.toysStatus) {
+      get().setToysStorageStatus(payload.toysStatus);
+    } else {
+      post({ type: 'toysStorageStatus' });
+    }
     set({
       migrationBusy: false,
       migrationProgress: null,
       migrationDone: {
         ok: Boolean(payload.ok),
+        cancelled: Boolean(payload.cancelled),
         message: payload.message,
         warning: payload.warning,
       },
     });
   },
+
+  setToysStorageStatus: (toysStorage) =>
+    set((state) => {
+      const nextSel: Record<string, boolean> = {};
+      for (const item of toysStorage?.items ?? []) {
+        if (!item.safeToClean || !item.exists) continue;
+        nextSel[item.id] =
+          state.toysSelected[item.id] !== undefined
+            ? Boolean(state.toysSelected[item.id])
+            : Boolean(item.defaultSelected);
+      }
+      return { toysStorage, toysStorageLoading: false, toysSelected: nextSel };
+    }),
+
+  setToysSelected: (id, checked) =>
+    set((state) => ({
+      toysSelected: { ...state.toysSelected, [id]: checked },
+    })),
+
+  selectSafeStorageDefaults: () =>
+    set((state) => {
+      const nextCleanup: Record<string, boolean> = {};
+      for (const item of state.cleanup?.items ?? []) {
+        if (item.safeToClean) nextCleanup[item.id] = Boolean(item.defaultSelected ?? true);
+      }
+      const nextToys: Record<string, boolean> = {};
+      for (const item of state.toysStorage?.items ?? []) {
+        if (item.safeToClean && item.exists) {
+          nextToys[item.id] = item.risk === 'safe' && (item.defaultSelected || item.id === 'toys_webview2' || item.id === 'toys_local_legacy' || item.id === 'toys_temp_extract');
+        }
+      }
+      return { cleanupSelected: nextCleanup, toysSelected: nextToys };
+    }),
+
+  clearAllStorageSelection: () => set({ cleanupSelected: {}, toysSelected: {} }),
 
   setMigrationStatus: (migration) => set({ migration, migrationLoading: false }),
   setMigrationPicked: (migrationPicked) => set({ migrationPicked }),

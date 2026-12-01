@@ -335,15 +335,15 @@ export function ReplaysPage() {
 
               <div className="v2-row">
                 <span className="k">{ts('回放库')}</span>
-                <span className="v">
+                <span className="v v2-replay-lib-summary">
                   {library.libraryAvailable ? (
-                    <>
+                    <span>
                       {fmtNum(library.libraryCount)} {ts('局')} · {library.librarySizeText || ''}
-                    </>
+                    </span>
                   ) : (
                     <span style={{ color: 'var(--gp-gold)' }}>{ts('回放库目录不可用')}</span>
-                  )}{' '}
-                  <span className="v2-muted">
+                  )}
+                  <span className="v2-tag">
                     {library.autoMaintain
                       ? `自动托管：游戏内保留 ${library.keepInGame || cap} 局`
                       : ts('自动托管未开启')}
