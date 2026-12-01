@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Copy, Minus, Square, X } from 'lucide-react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore, type ContextMenuItem } from '@/stores/appStore';
@@ -256,9 +257,7 @@ export function TitleBar() {
           aria-label={ts('最小化')}
           onClick={() => post({ type: 'windowMinimize' })}
         >
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M0 5h10" />
-          </svg>
+          <Minus size={13} strokeWidth={1.7} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -268,14 +267,9 @@ export function TitleBar() {
           onClick={() => post({ type: 'windowToggleMaximize' })}
         >
           {maximized ? (
-            <svg viewBox="0 0 10 10" aria-hidden="true">
-              <path d="M2.5 2.5V0.5h7v7h-2" />
-              <rect x="0.5" y="2.5" width="7" height="7" />
-            </svg>
+            <Copy size={11} strokeWidth={1.7} aria-hidden="true" />
           ) : (
-            <svg viewBox="0 0 10 10" aria-hidden="true">
-              <rect x="0.5" y="0.5" width="9" height="9" />
-            </svg>
+            <Square size={11} strokeWidth={1.7} aria-hidden="true" />
           )}
         </button>
         <button
@@ -285,9 +279,7 @@ export function TitleBar() {
           aria-label={ts('关闭')}
           onClick={() => post({ type: 'windowClose' })}
         >
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M0 0l10 10M10 0L0 10" />
-          </svg>
+          <X size={13} strokeWidth={1.7} aria-hidden="true" />
         </button>
       </div>
     </header>

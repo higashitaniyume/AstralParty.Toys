@@ -13,17 +13,18 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "dompurify": "^3.2.6",
     "highlight.js": "^11.11.1",
-    "marked": "^15.0.12",
+    "lucide-react": "^1.84.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
     "zustand": "^5.0.5"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
-    "@types/dompurify": "^3.0.5",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",

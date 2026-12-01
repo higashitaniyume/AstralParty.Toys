@@ -7,6 +7,7 @@ import { useHubStore } from '@/features/hub/hubStore';
 import { useSkinsStore } from '@/features/skins/skinsStore';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { useAppStore } from '@/stores/appStore';
+import { MarkdownView } from '@/ui/MarkdownView';
 
 describe('Full React WebUI page coverage & store flows', () => {
   const posted: ClientMessage[] = [];
@@ -211,5 +212,24 @@ describe('Full React WebUI page coverage & store flows', () => {
     const iframe = document.querySelector('iframe.wiki-iframe') as HTMLIFrameElement | null;
     expect(iframe).toBeInTheDocument();
     expect(iframe?.src).toContain('wiki.biligame.com/starengine');
+  });
+
+  it('renders MarkdownView with react-markdown GFM and delegates external links', () => {
+    render(
+      <MarkdownView markdown={'# 标题\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n[链接](https://example.com)'} />,
+    );
+    expect(screen.getByRole('heading', { name: '标题' })).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    act(() => {
+      screen.getByRole('link', { name: '链接' }).click();
+    });
+    expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://example.com' });
+  });
+
+  it('renders WorkshopPage skeleton cards while loading', () => {
+    useWorkshopStore.setState({ consent: 'granted', loaded: false, loading: true, items: [] });
+    useAppStore.setState({ currentPage: 'workshop' });
+    render(<App />);
+    expect(document.querySelectorAll('.v2-skel-card').length).toBeGreaterThan(0);
   });
 });

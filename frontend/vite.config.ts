@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks: {
             react: ['react', 'react-dom', 'zustand'],
-            markdown: ['marked', 'dompurify', 'highlight.js'],
+            markdown: ['react-markdown', 'remark-gfm', 'rehype-highlight'],
           },
         },
       },

@@ -45,7 +45,7 @@ body.v2-has-bg .app-shell {
   background: transparent;
 }
 
-body.v2-has-bg :is(.page-container, .page-view) {
+body.v2-has-bg :is(.page-container, .page-view, .workshop-page, .profiles-page, .account-page, .hub-page, .dv-page) {
   background: transparent;
 }
 
@@ -64,7 +64,7 @@ body.v2-has-bg :is(.v2-page, .profiles-page, .workshop-page) {
   text-shadow: var(--v2-halo);
 }
 
-body.v2-has-bg :is(.v2-card, .v2-scheme, .v2-tcard, .v2-slot, .v2-seg, .v2-btn, .v2-icon-btn, .v2-replay, .v2-notice, input, textarea, select) {
+body.v2-has-bg :is(.v2-card, .v2-scheme, .v2-tcard, .v2-slot, .v2-seg, .v2-btn, .v2-icon-btn, .v2-replay, .v2-notice, input, textarea, select, .workshop-card, .workshop-row, .workshop-detail-section) {
   text-shadow: none;
 }
 
@@ -338,13 +338,10 @@ body.v2-has-bg :is(.v2-card, .v2-scheme, .v2-tcard, .v2-slot, .v2-seg, .v2-btn, 
 .v2-theme-btn svg {
   width: 20px;
   height: 20px;
-  fill: currentColor;
+  fill: none;
+  stroke: currentColor;
   flex: none;
   transition: translate var(--ui-motion-normal) var(--ui-motion-ease);
-}
-
-.v2-theme-btn svg {
-  fill: none;
 }
 
 .nav-crumb-btn:hover,
@@ -737,6 +734,152 @@ body.v2-has-bg :is(.v2-card, .v2-scheme, .v2-tcard, .v2-slot, .v2-seg, .v2-btn, 
 
 .v2-switch input:disabled + span {
   opacity: 0.5;
+}
+
+/* Search Boxes, Breadcrumbs & Skeleton Shimmer */
+.v2-search {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border);
+  color: var(--gp-text-muted);
+  transition: border-color var(--ui-motion-fast) ease;
+}
+
+.v2-search:focus-within {
+  border-color: var(--gp-pink);
+}
+
+.v2-search svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.v2-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: var(--v2-text);
+  font-size: 14px;
+}
+
+.v2-search input::placeholder {
+  color: var(--gp-text-muted);
+}
+
+.v2-crumb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--gp-text-muted);
+  min-width: 0;
+}
+
+.v2-crumb button {
+  color: var(--gp-text-muted);
+  font-weight: 700;
+  font-size: 22px;
+  padding: 0;
+}
+
+.v2-crumb button:hover {
+  color: var(--v2-text);
+}
+
+.v2-crumb svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.v2-crumb .cur {
+  color: var(--v2-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes v2-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.v2-skel {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 25%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.06) 75%
+  );
+  background-size: 200% 100%;
+  border-radius: 8px;
+  animation: v2-shimmer 1.4s infinite linear;
+}
+
+:root[data-theme="light"] .v2-skel {
+  background: linear-gradient(
+    90deg,
+    rgba(31, 34, 51, 0.06) 25%,
+    rgba(31, 34, 51, 0.14) 50%,
+    rgba(31, 34, 51, 0.06) 75%
+  );
+  background-size: 200% 100%;
+}
+
+body.reduce-motion .v2-skel {
+  animation: none;
+}
+
+.v2-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--v2-border);
+}
+
+.v2-skel-block {
+  min-height: 14px;
+}
+
+.v2-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.v2-skel-card {
+  border: 1px solid var(--v2-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--v2-panel);
+}
+
+.v2-skel-thumb {
+  min-height: 110px;
+  border-radius: 0;
+}
+
+.v2-skel-body {
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
 }
 
 /* Notices & Segmented Controls & Tabs */
