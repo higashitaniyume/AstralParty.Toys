@@ -189,7 +189,7 @@ public partial class HybridWindow
                     payload = new
                     {
                         status,
-                        builtInMods = ModManager.EmbeddedBuiltInModIdList,
+                        builtInMods = ModManager.BuiltInModIds,
                         mirrorType = _libraryService.Settings.GitHubMirrorType,
                         customMirrorUrl = _libraryService.Settings.CustomGitHubMirrorUrl
                     }
@@ -197,10 +197,13 @@ public partial class HybridWindow
             if (request == _modStatusRequest)
                 PostAppVersion(status);   // 关于页的「已安装加载器」跟着安装 / 更新 / 停用一起刷新
             if (request == _modStatusRequest)
-                _ = PushModProfilesAsync();   // 方案列表的"已修改 / 缺少 N 个"跟着模组状态一起变
+                PushGameSpeedSync(status);
+            if (request == _modStatusRequest)
+                ObserveTask(PushModProfilesAsync(), _modLogger, "刷新模组方案");   // 方案列表的"已修改 / 缺少 N 个"跟着模组状态一起变
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "读取模组状态失败：{Message}", ex.Message);
             if (request == _modStatusRequest)
                 Post(new { type = "error", message = $"读取模组状态失败：{ex.Message}" });
         }
@@ -253,7 +256,7 @@ public partial class HybridWindow
         }
     }
 
-    private void HandleModInstall(bool overwriteDll, bool includeSample, bool allowDowngrade)
+    private void HandleModInstall(bool overwriteDll, bool allowDowngrade)
     {
         if (_modInstallRunning)
         {
@@ -261,22 +264,26 @@ public partial class HybridWindow
             return;
         }
         _modInstallRunning = true;
-        _ = InstallModLoaderAsync(overwriteDll, includeSample, allowDowngrade);
+        ObserveTask(InstallModLoaderAsync(overwriteDll, allowDowngrade), _modLogger, "安装加载器", notifyUser: true);
     }
 
     private bool _modInstallRunning;
 
-    /// <summary>安装内置加载器：写文件放到后台线程，进度经 <see cref="LoaderProgressReporter"/> 实时回给界面。</summary>
-    private async Task InstallModLoaderAsync(bool overwriteDll, bool includeSample, bool allowDowngrade)
+    /// <summary>安装内置加载器：解压内嵌的发布包放到后台线程，进度经 <see cref="LoaderProgressReporter"/> 实时回给界面。</summary>
+    private async Task InstallModLoaderAsync(bool overwriteDll, bool allowDowngrade)
     {
         try
         {
             var directory = RequireModGameDirectory();
             var reporter = LoaderProgressReporter();
-            await Task.Run(() => _modManager.Install(directory, overwriteDll, includeSample, allowDowngrade, reporter))
+            var result = await Task.Run(() => _modManager.Install(directory, overwriteDll, allowDowngrade, reporter))
                 .ConfigureAwait(true);
-            Post(new { type = "toast", message = ModManager.DescribeInstalled() });
-            _ = PostSteamBypassSyncAsync();   // 刚装/更新完，首页的启动方式单选框跟上新配置
+            var message = ModManager.DescribeInstalled();
+            // 发布包里的 README.txt / CHANGELOG.md 这类通用名文件撞上玩家自己的文件时会被保留，得说一声
+            if (result.HasSkippedFiles)
+                message += $"；游戏目录里原有的 {string.Join("、", result.SkippedFiles)} 已保留，未覆盖。";
+            Post(new { type = "toast", message = message });
+            ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");   // 刚装/更新完，首页的启动方式单选框跟上新配置
         }
         catch (Exception ex)
         {
@@ -287,7 +294,7 @@ public partial class HybridWindow
         finally
         {
             _modInstallRunning = false;
-            _ = PushModStatusAsync();
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
         }
     }
 
@@ -318,7 +325,7 @@ public partial class HybridWindow
             return;
         }
         _modRollbackRunning = true;
-        _ = RollbackModLoaderAsync(version);
+        ObserveTask(RollbackModLoaderAsync(version), _modLogger, "回滚加载器", notifyUser: true);
     }
 
     private async Task RollbackModLoaderAsync(string version)
@@ -422,7 +429,8 @@ public partial class HybridWindow
     /// <summary>等待界面回答「是否降级导入」的模组包路径；空 = 没有待确认的导入。</summary>
     private List<string> _pendingModImportPaths = new();
 
-    private void HandleModImport(string path) => _ = PrepareModImportAsync(new[] { path });
+    private void HandleModImport(string path) =>
+        ObserveTask(PrepareModImportAsync(new[] { path }), _modLogger, "准备导入模组", notifyUser: true);
 
     /// <summary>
     /// 导入模组：单个 DLL 直接复制进 mods\{ModId}\；ZIP 模组包按包内结构解压安装
@@ -502,7 +510,7 @@ public partial class HybridWindow
         var paths = _pendingModImportPaths;
         _pendingModImportPaths = new List<string>();
         if (!allow || paths.Count == 0) return;
-        _ = ImportModFilesAsync(paths, allowDowngrade: true);
+        ObserveTask(ImportModFilesAsync(paths, allowDowngrade: true), _modLogger, "导入模组", notifyUser: true);
     }
 
     private async Task ImportModFilesAsync(IReadOnlyList<string> paths, bool allowDowngrade)
@@ -537,10 +545,15 @@ public partial class HybridWindow
             foreach (var failure in outcome.Failures)
                 Post(new { type = "toast", message = $"导入失败：{failure}" });
         }
+        catch (Exception ex)
+        {
+            _modLogger.LogError(ex, "导入模组文件异常：{Message}", ex.Message);
+            Post(new { type = "error", message = $"导入模组失败：{ex.Message}" });
+        }
         finally
         {
             _modImportRunning = false;
-            _ = PushModStatusAsync();
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
         }
     }
 
@@ -654,15 +667,23 @@ public partial class HybridWindow
 
     private async void HandleModPickImport()
     {
-        var dialog = new OpenFileDialog
+        try
         {
-            Title = "选择要导入的模组（DLL 或 ZIP 模组包）",
-            Filter = "模组包 (*.zip)|*.zip|模组 DLL (*.dll)|*.dll|所有文件|*.*",
-            CheckFileExists = true,
-            Multiselect = true
-        };
-        if (dialog.ShowDialog(this) != true || dialog.FileNames.Length == 0) return;
-        await PrepareModImportAsync(dialog.FileNames);
+            var dialog = new OpenFileDialog
+            {
+                Title = "选择要导入的模组（DLL 或 ZIP 模组包）",
+                Filter = "模组包 (*.zip)|*.zip|模组 DLL (*.dll)|*.dll|所有文件|*.*",
+                CheckFileExists = true,
+                Multiselect = true
+            };
+            if (dialog.ShowDialog(this) != true || dialog.FileNames.Length == 0) return;
+            await PrepareModImportAsync(dialog.FileNames);
+        }
+        catch (Exception ex)
+        {
+            _modLogger.LogError(ex, "选择并导入模组异常：{Message}", ex.Message);
+            Post(new { type = "error", message = $"导入模组失败：{ex.Message}" });
+        }
     }
 
     private void HandleModDelete(string fileName)
@@ -690,6 +711,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "切换 mod 状态失败：{FileName}, enabled={Enabled}", fileName, enabled);
             Post(new { type = "toast", message = $"切换 mod 状态失败：{ex.Message}" });
         }
         _ = PushModStatusAsync();
@@ -706,12 +728,14 @@ public partial class HybridWindow
         {
             var (ok, failed) = _modManager.ToggleMods(RequireModGameDirectory(), fileNames, enabled);
             var verb = enabled ? "启用" : "禁用";
+            _modLogger.LogInformation("批量{Verb}模组：ok={Ok}, failed={Failed}", verb, ok, failed.Length);
             Post(new { type = "toast", message = failed.Length == 0
                 ? $"已{verb} {ok} 个模组（重启游戏后生效）"
                 : $"已{verb} {ok} 个模组，{failed.Length} 个失败：{string.Join("、", failed)}" });
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "批量切换 mod 状态失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"批量切换 mod 状态失败：{ex.Message}" });
         }
         _ = PushModStatusAsync();
@@ -727,12 +751,14 @@ public partial class HybridWindow
         try
         {
             var (ok, failed) = _modManager.DeleteMods(RequireModGameDirectory(), fileNames);
+            _modLogger.LogInformation("批量删除模组：ok={Ok}, failed={Failed}", ok, failed.Length);
             Post(new { type = "toast", message = failed.Length == 0
                 ? $"已删除 {ok} 个模组"
                 : $"已删除 {ok} 个模组，{failed.Length} 个失败：{string.Join("、", failed)}" });
         }
         catch (Exception ex)
         {
+            _modLogger.LogError(ex, "批量删除 mod 失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"批量删除 mod 失败：{ex.Message}" });
         }
         _ = PushModStatusAsync();
@@ -796,16 +822,30 @@ public partial class HybridWindow
             _ = PushModStatusAsync();
 
             if (!userInitiated) AnnounceLoaderUpdateIfNewer(info);
+
+            var installedForChangelog = _modManager.GetStatus().InstalledVersion;
+            if (!string.IsNullOrEmpty(installedForChangelog)
+                && !string.IsNullOrEmpty(info.Version)
+                && Services.App.AppUpdateService.IsNewerVersion(installedForChangelog, info.Version))
+            {
+                _ = AnnounceUpdateAvailableChangelogAsync(
+                    trigger: "loader-update-available",
+                    defaultTab: "loader",
+                    userInitiated: userInitiated,
+                    loaderPrevVersion: installedForChangelog,
+                    loaderTargetVersion: info.Version);
+            }
         }
         catch (Exception ex)
         {
             if (userInitiated)
             {
+                _modLogger.LogWarning(ex, "检查加载器更新失败：{Message}", ex.Message);
                 Post(new { type = "modUpdateCheck", payload = new { error = ex.Message } });
             }
             else
             {
-                Debug.WriteLine($"启动时自动检查加载器更新失败: {ex.Message}");
+                _modLogger.LogDebug(ex, "启动时自动检查加载器更新失败：{Message}", ex.Message);
             }
         }
         finally
@@ -843,7 +883,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"AnnounceLoaderUpdateIfNewer failed: {ex.Message}");
+            _modLogger.LogDebug(ex, "AnnounceLoaderUpdateIfNewer 失败：{Message}", ex.Message);
         }
     }
 
@@ -852,27 +892,35 @@ public partial class HybridWindow
     private async Task HandleModDownloadUpdateAsync(bool overwriteDll, bool allowDowngrade, string? mirrorType = null, string? customMirrorUrl = null)
     {
         if (_modUpdateRunning || _loaderRecoveryBusy || _modPackageImportRunning)
-            throw new InvalidOperationException("加载器操作正在进行，请稍候。");
+        {
+            Post(new { type = "error", message = "加载器操作正在进行，请稍候。" });
+            return;
+        }
         _modUpdateRunning = true;
         var reporter = LoaderProgressReporter();
         Post(new { type = "toast", message = "正在下载最新 CesiumLoader 并安装…" });
         try
         {
             var directory = RequireModGameDirectory();
+            var previousInstalledVersion = _modManager.GetStatus().InstalledVersion;
             var settings = _libraryService.Settings;
             var mirror = !string.IsNullOrEmpty(mirrorType) ? mirrorType : settings.GitHubMirrorType;
             var custom = customMirrorUrl ?? settings.CustomGitHubMirrorUrl;
             reporter("download", -1, "正在连接 GitHub 下载 CesiumLoader…");
             var bytes = await _modManager.DownloadLatestPackageAsync(mirror, custom, cancellationToken: default, progress: reporter).ConfigureAwait(true);
             var manifest = ModManager.ParsePackageManifest(bytes);
+            var extractedChangelog = ModManager.ExtractChangelogFromPackage(bytes);
             var installReporter = reporter;
             await Task.Run(() => _modManager.InstallPackage(directory, bytes, overwriteDll, allowDowngrade, installReporter))
                 .ConfigureAwait(true);
 
             var versionText = string.IsNullOrEmpty(manifest?.Version) ? "" : $"（{manifest.Version}）";
+            _modLogger.LogInformation("从 GitHub 更新加载器完成：version={Version}, gameDir={GameDir}",
+                manifest?.Version ?? "(未知)", directory);
             Post(new { type = "toast", message = $"加载器已更新{versionText}。" + (SpeedhackManager.IsGameRunning() ? "游戏正在运行，重启游戏后生效。" : "") });
-            _ = PushModStatusAsync();
-            _ = PostSteamBypassSyncAsync();   // 刚更新完，首页的启动方式单选框跟上新配置
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
+            ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");   // 刚更新完，首页的启动方式单选框跟上新配置
+            ObserveTask(AnnounceLoaderUpdatedChangelogAsync(previousInstalledVersion, manifest?.Version, extractedChangelog), _modLogger, "推送加载器更新日志");
         }
         catch (Exception ex)
         {
@@ -883,7 +931,7 @@ public partial class HybridWindow
         finally
         {
             _modUpdateRunning = false;
-            _ = PushModStatusAsync();
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
         }
     }
 
@@ -895,13 +943,18 @@ public partial class HybridWindow
             var directory = _modManager.GetStatus().GameDirectory;
             if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
             {
-                Post(new { type = "skinsProfiles", payload = new { installed = false, activeSkin = "default", profiles = Array.Empty<SkinProfile>() } });
+                Post(new { type = "skinsProfiles", payload = new { installed = false, activeSkin = "default", profiles = Array.Empty<SkinProfile>(), defaultPack = (object?)null } });
                 return;
             }
 
             var profiles = _skinManager.GetProfiles(directory);
             var activeSkin = _skinManager.GetActiveSkin(directory);
-            Post(new { type = "skinsProfiles", payload = new { installed = true, activeSkin, profiles } });
+            // 上次从 GitHub 下载的是哪个版本的默认包（没下载过就是 null，界面据此显示「还没有下载」）
+            var pack = DefaultSkinPack.ReadRecord(_libraryService.DataRoot);
+            object? defaultPack = pack is null
+                ? null
+                : new { version = pack.Version, tag = pack.Tag, downloadedAt = pack.DownloadedAt };
+            Post(new { type = "skinsProfiles", payload = new { installed = true, activeSkin, profiles, defaultPack } });
         }
         catch (Exception ex)
         {
@@ -924,12 +977,14 @@ public partial class HybridWindow
             if (dialog.ShowDialog(this) == true)
             {
                 var importedName = _skinManager.ImportSkinZip(directory, dialog.FileName);
+                _skinsLogger.LogInformation("导入卡面皮肤压缩包：{Name} <- {Path}", importedName, dialog.FileName);
                 Post(new { type = "toast", message = $"成功导入皮肤方案: {importedName}" });
                 PushSkinProfiles();
             }
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "导入卡面皮肤压缩包失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"导入皮肤失败: {ex.Message}" });
         }
     }
@@ -952,11 +1007,13 @@ public partial class HybridWindow
             }
 
             var created = _skinManager.DuplicateProfile(directory, source, newName, displayName ?? newName, author ?? "", desc ?? "");
+            _skinsLogger.LogInformation("复制新建卡面皮肤方案：{Source} -> {Created}", source, created);
             Post(new { type = "toast", message = $"已创建新皮肤方案: {created}" });
             PushSkinProfiles();
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "新建卡面皮肤方案失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"新建方案失败: {ex.Message}" });
         }
     }
@@ -991,65 +1048,139 @@ public partial class HybridWindow
                 }
             }
             _skinManager.ExportSkinZip(directory, name, path);
+            _skinsLogger.LogInformation("导出卡面皮肤方案：{Name} -> {Path}", name, path);
             Post(new { type = "toast", message = "皮肤方案已导出为 ZIP，可通过导入 ZIP 使用。" });
         }
-        catch (Exception ex) { Post(new { type = "toast", message = "导出失败：" + ex.Message }); }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "导出卡面皮肤方案失败：{Message}", ex.Message);
+            Post(new { type = "toast", message = "导出失败：" + ex.Message });
+        }
     }
     private bool _skinDownloadRunning;
+    private CancellationTokenSource? _skinDownloadCancel;
+
+    /// <summary>把「本地已装的默认包版本 + GitHub 最新版本」发给界面，由界面决定要不要下载。
+    /// 只读操作：不改游戏目录，也不下载包体。版本查不到时照旧给出 latest 别名候选（界面会如实说明）。</summary>
+    private async Task PushDefaultSkinPackPlanAsync()
+    {
+        string dataRoot;
+        try
+        {
+            _ = RequireModGameDirectory();
+            dataRoot = _libraryService.DataRoot;
+        }
+        catch (Exception ex)
+        {
+            // 没有游戏目录就没什么可下载的：直接报错，不弹「版本」弹窗（那里的文案会误导）
+            Post(new { type = "error", message = ex.Message });
+            return;
+        }
+
+        var settings = _libraryService.Settings;
+        var plan = await DefaultSkinPack
+            .PlanAsync(settings.GitHubMirrorType, settings.CustomGitHubMirrorUrl, dataRoot)
+            .ConfigureAwait(true);
+        Post(new { type = "skinsDefaultPackPlan", payload = BuildDefaultSkinPackPlanPayload(plan) });
+    }
+
+    private object BuildDefaultSkinPackPlanPayload(DefaultSkinPack.Plan plan) => new
+    {
+        local = plan.Local is null ? null : new { version = plan.Local.Version, tag = plan.Local.Tag, downloadedAt = plan.Local.DownloadedAt },
+        latest = string.IsNullOrEmpty(plan.LatestVersion) ? null : new { version = plan.LatestVersion, tag = plan.LatestTag },
+        error = plan.Error,
+        running = _skinDownloadRunning
+    };
+
+    /// <summary>下载最新默认皮肤包并安装成 <c>skins\default</c>。
+    ///
+    /// 地址按「Release 里的 version.json → tag 拼版本化资产 → 同 tag 稳定名 → latest 别名」的顺序尝试，
+    /// 每条都先走设置里的 GitHub 镜像、失败回退直连；下载完先做内容预检，再交给
+    /// <see cref="SkinManager.ImportSkinZip"/> 落地，并记下这次装的是哪个版本。
+    /// 整个过程中游戏目录只在「下载 + 预检都通过」之后才被写入，所以取消 / 失败都不会留下半个包。</summary>
     private async Task DownloadDefaultSkinsAsync(bool overwrite)
     {
         if (_skinDownloadRunning) return;
         string? temporary = null;
+        CancellationTokenSource? cancel = null;
         try
         {
             var directory = RequireModGameDirectory();
             var defaultDirectory = Path.Combine(_skinManager.GetSkinsDirectory(directory), "default");
             if (Directory.Exists(defaultDirectory) && Directory.EnumerateFiles(defaultDirectory).Any()
                 && !overwrite) { Post(new { type = "skinsDownloadConfirm" }); return; }
+
+            var settings = _libraryService.Settings;
+            var dataRoot = _libraryService.DataRoot;
+
             _skinDownloadRunning = true;
-            Post(new { type = "skinsDownloadState", payload = new { running = true } });
+            cancel = new CancellationTokenSource();
+            _skinDownloadCancel = cancel;
+            PostSkinDownloadState(phase: "check", percent: -1, version: "", running: true);
+
+            var plan = await DefaultSkinPack
+                .PlanAsync(settings.GitHubMirrorType, settings.CustomGitHubMirrorUrl, dataRoot, cancellationToken: cancel.Token)
+                .ConfigureAwait(true);
+            var version = plan.LatestVersion;
+            PostSkinDownloadState(phase: "download", percent: -1, version, running: true);
+
             temporary = Path.Combine(Path.GetTempPath(), "cesium-default-skins-" + Guid.NewGuid().ToString("N") + ".zip");
-            using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-            using var response = await client.GetAsync("https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/cesium-default-skins.zip", System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-                throw new InvalidOperationException("最新 Release 尚未提供默认皮肤包，请先发布包含 cesium-default-skins.zip 的版本。");
-            response.EnsureSuccessStatusCode();
-            using (var input = await response.Content.ReadAsStreamAsync())
-            using (var output = File.Create(temporary))
-            {
-                var buffer = new byte[81920]; long total = 0; int count;
-                while ((count = await input.ReadAsync(buffer)) > 0)
-                {
-                    total += count;
-                    if (total > 256L * 1024 * 1024) throw new InvalidOperationException("默认皮肤包超过 256 MB");
-                    await output.WriteAsync(buffer.AsMemory(0, count));
-                }
-            }
-            // 下载完整后再导入，只允许 default 下的图片和元数据。
-            using (var archive = System.IO.Compression.ZipFile.OpenRead(temporary))
-            {
-                var entries = archive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToArray();
-                if (!entries.Any(e => Path.GetExtension(e.Name).Equals(".png", StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException("默认包中没有卡面图片");
-                foreach (var entry in entries)
-                {
-                    var relative = entry.FullName.Replace('\\', '/');
-                    if (!relative.StartsWith("AstralParty_ModLoader/skins/default/", StringComparison.Ordinal)
-                        || entry.Length > 32L * 1024 * 1024) throw new InvalidOperationException("默认包内容不符合预期");
-                }
-                if (entries.Sum(e => e.Length) > 512L * 1024 * 1024) throw new InvalidOperationException("默认包解压体积过大");
-            }
+            var result = await DefaultSkinPack.DownloadAsync(
+                plan,
+                temporary,
+                settings.GitHubMirrorType,
+                settings.CustomGitHubMirrorUrl,
+                percent => PostSkinDownloadState(phase: "download", percent, version, running: true),
+                cancellationToken: cancel.Token).ConfigureAwait(true);
+
+            DefaultSkinPack.ValidateZip(temporary);
             _skinManager.ImportSkinZip(directory, temporary);
+            if (!DefaultSkinPack.TryWriteRecord(dataRoot, new DefaultSkinPack.Record
+                {
+                    Version = version,
+                    Tag = plan.LatestTag,
+                    Url = result.Url,
+                    Sha256 = result.Sha256,
+                    DownloadedAt = DateTimeOffset.UtcNow.ToString("O")
+                }))
+                ToysLog.Warn("skins", "默认包已安装，但版本记录写入失败（下次仍会显示为未下载）。");
+
             PushSkinProfiles();
-            Post(new { type = "toast", message = "默认皮肤包已下载并安装，可选择 default 方案使用。" });
+            _skinsLogger.LogInformation("默认卡面皮肤包下载并安装完成：version={Version}", string.IsNullOrEmpty(version) ? "(latest)" : version);
+            Post(new
+            {
+                type = "toast",
+                message = string.IsNullOrEmpty(version)
+                    ? "默认皮肤包已下载并安装，可选择 default 方案使用。"
+                    : $"默认皮肤包 {version} 已下载并安装，可选择 default 方案使用。"
+            });
         }
-        catch (Exception ex) { Post(new { type = "toast", message = "下载默认包失败：" + ex.Message }); }
+        catch (OperationCanceledException)
+        {
+            _skinsLogger.LogInformation("已取消下载默认卡面皮肤包");
+            Post(new { type = "toast", message = "已取消下载默认包。" });
+        }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "下载默认卡面皮肤包失败：{Message}", ex.Message);
+            Post(new { type = "toast", message = "下载默认包失败：" + ex.Message });
+        }
         finally
         {
             _skinDownloadRunning = false;
-            Post(new { type = "skinsDownloadState", payload = new { running = false } });
-            if (temporary != null && File.Exists(temporary)) File.Delete(temporary);
+            _skinDownloadCancel = null;
+            cancel?.Dispose();
+            PostSkinDownloadState(phase: "idle", percent: -1, version: "", running: false);
+            if (temporary != null && File.Exists(temporary))
+            {
+                try { File.Delete(temporary); } catch { /* 临时文件删不掉不影响结果 */ }
+            }
         }
     }
+
+    /// <summary>下载进度只回报纯数据，界面自己拼「正在下载默认包… 42%」，避免把中文和百分比焊死在宿主里。</summary>
+    private void PostSkinDownloadState(string phase, int percent, string version, bool running) =>
+        Post(new { type = "skinsDownloadState", payload = new { phase, percent, version, running } });
     private (string Token, string Directory, string Skin, string File, System.Windows.Media.Imaging.BitmapSource Image)? _pendingSkinCrop;
     private void HandleSaveSkinCrop(JsonElement root)
     {
@@ -1061,13 +1192,18 @@ public partial class HybridWindow
             var x = root.GetProperty("x").GetInt32(); var y = root.GetProperty("y").GetInt32(); var size = root.GetProperty("size").GetInt32();
             var image = SkinCropImage.RenderSquare(pending.Image, new System.Windows.Int32Rect(x, y, size, size));
             var updated = _skinManager.SaveCroppedCard(pending.Directory, pending.Skin, pending.File, image);
+            _skinsLogger.LogInformation("保存裁剪卡面：skin={Skin}, file={File}", pending.Skin, pending.File);
             _pendingSkinCrop = null;
             Post(new { type = "skinsCropSaved", payload = new { token, success = true } });
             Post(new { type = "skinsCardUpdated", payload = new { skinName = pending.Skin, card = updated } });
             PushSkinProfiles();
             Post(new { type = "toast", message = "裁剪卡面已保存，重启游戏后生效。" });
         }
-        catch (Exception ex) { Post(new { type = "skinsCropSaved", payload = new { token, success = false, error = ex.Message } }); }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "保存裁剪卡面失败：{Message}", ex.Message);
+            Post(new { type = "skinsCropSaved", payload = new { token, success = false, error = ex.Message } });
+        }
     }
     private void HandlePickAndReplaceCard(JsonElement root)
     {
@@ -1119,6 +1255,7 @@ public partial class HybridWindow
 
             var directory = RequireModGameDirectory();
             var updated = _skinManager.RevertCardImage(directory, skinName, fileName);
+            _skinsLogger.LogInformation("还原卡面为默认：skin={Skin}, file={FileName}", skinName, fileName);
             Post(new { type = "toast", message = $"已还原卡面为默认：{updated.CardName} ({fileName})" });
             Post(new { type = "skinsCardUpdated", payload = new { skinName, card = updated } });
             PushSkinProfiles();

@@ -78,10 +78,11 @@ public sealed class ModRollbackTests
     {
         using var harness = new ModProfileHarness("ap-rollback-conflict");
         harness.AddMod("ModD", enabled: true, config: "{\"d\": 1}");
+        var configPath = harness.ModConfigPath("ModD");
+        File.WriteAllText(configPath, "{\"d\": 1}");   // 玩家配置在 configs 下, 方案会捕获这份原文
         harness.Service.Capture("P", "", includeConfigs: true, includeLoader: false);
         harness.Service.Apply("P");
 
-        var configPath = harness.ModConfigPath("ModD");
         File.WriteAllText(configPath, "{\"d\": 2}");   // 操作之后又被外部改过
 
         var blocked = harness.Service.Journal.Rollback(FirstId(harness, "modProfileApply"), force: false);
@@ -283,6 +284,82 @@ public sealed class ModRollbackTests
 
         Assert.True(rollback.Ok, string.Join(" / ", rollback.Failed));
         Assert.Equal("P2", harness.Manager.ReadLoaderConfig(harness.GameDirectory).Profile);
+    }
+
+    [Fact]
+    public void Rollback_RestoresTrackedConfigAndDeletesCreatedImage()
+    {
+        using var harness = new ModProfileHarness("ap-rollback-extra-files");
+        var skinDir = Path.Combine(harness.ModsRoot, "SkinChanceMod", "skins", "100101001_test");
+        Directory.CreateDirectory(skinDir);
+        var config = Path.Combine(skinDir, "config.json");
+        var image = Path.Combine(skinDir, "toys-1.png");
+        const string original = "{\n  \"itemId\": 100101001,\n  \"stages\": []\n}\n";
+        File.WriteAllText(config, original);
+
+        var journal = harness.Service.Journal;
+        using (var op = journal.Begin("skinChanceEdit", "战损立绘测试", harness.GameDirectory,
+                   includeMods: false, includeLoader: false, includeProfiles: false))
+        {
+            op.TrackFile(config);
+            File.WriteAllText(config, "{\"itemId\":100101001,\"stages\":[{\"hpPercent\":50}]}");
+            File.WriteAllBytes(image, [1, 2, 3, 4]);
+            op.TrackCreatedFile(image);
+            op.Commit();
+        }
+
+        var entry = journal.ListEntries().First(e => e.Kind == "skinChanceEdit");
+        var rollback = journal.Rollback(entry.Id, force: false);
+
+        Assert.True(rollback.Ok, string.Join(" / ", rollback.Failed));
+        Assert.Equal(original, File.ReadAllText(config));
+        Assert.False(File.Exists(image), "回滚要删掉这次新生成的贴图");
+    }
+
+    [Fact]
+    public void Rollback_RequiresForceWhenCreatedImageChangedAfterwards()
+    {
+        using var harness = new ModProfileHarness("ap-rollback-created-conflict");
+        var skinDir = Path.Combine(harness.ModsRoot, "SkinChanceMod", "skins", "100101001_test");
+        Directory.CreateDirectory(skinDir);
+        var config = Path.Combine(skinDir, "config.json");
+        var image = Path.Combine(skinDir, "toys-1.png");
+        File.WriteAllText(config, "{\"stages\":[]}");
+
+        var journal = harness.Service.Journal;
+        using (var op = journal.Begin("skinChanceEdit", "战损立绘测试", harness.GameDirectory,
+                   includeMods: false, includeLoader: false, includeProfiles: false))
+        {
+            op.TrackFile(config);
+            File.WriteAllText(config, "{\"stages\":[{\"image\":\"toys-1.png\"}]}");
+            File.WriteAllBytes(image, [1, 2, 3, 4]);
+            op.TrackCreatedFile(image);
+            op.Commit();
+        }
+
+        File.WriteAllBytes(image, [9, 9]);   // 操作之后被外部改过
+        var entry = journal.ListEntries().First(e => e.Kind == "skinChanceEdit");
+        var blocked = journal.Rollback(entry.Id, force: false);
+        Assert.False(blocked.Ok);
+        Assert.True(blocked.NeedsForce);
+        Assert.True(File.Exists(image));
+
+        var forced = journal.Rollback(entry.Id, force: true);
+        Assert.True(forced.Ok, string.Join(" / ", forced.Failed));
+        Assert.False(File.Exists(image));
+        Assert.Equal("{\"stages\":[]}", File.ReadAllText(config));
+    }
+
+    [Fact]
+    public void TrackFile_RejectsPathsOutsideGameDirectory()
+    {
+        using var harness = new ModProfileHarness("ap-rollback-outside");
+        var journal = harness.Service.Journal;
+        using var op = journal.Begin("skinChanceEdit", "越界测试", harness.GameDirectory,
+            includeMods: false, includeLoader: false, includeProfiles: false);
+        var outside = Path.Combine(Path.GetDirectoryName(harness.GameDirectory)!, "outside.json");
+        File.WriteAllText(outside, "{}");
+        Assert.Throws<InvalidOperationException>(() => op.TrackFile(outside));
     }
 
     [Fact]

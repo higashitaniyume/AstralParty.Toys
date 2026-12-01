@@ -77,15 +77,14 @@ public sealed partial class ModManager
         => name.Length > 3 && name.EndsWith("Key", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>按表单字段保存 mod 配置(序列化回 JSON; 类型由字段 Kind 决定)。
-    /// 落盘位置与 mod 自己读的完全一致: <c>mods\{ModId}\config.json</c>(DLL 旁边)。
+    /// 落盘唯一位置：模组目录里的 <c>config.json</c>（启用 → <c>mods\{ModId}</c>，
+    /// 停用 → <c>disabled_mods\{ModId}</c>），与加载器 SDK 读取的位置完全一致。
     /// <c>_comments</c> 不来自表单，保存时从原文件原样带回并放在末尾；<c>other</c> 字段按 JSON 解析，
     /// 不会把嵌套对象/数组写成字符串。</summary>
     public void SaveModConfigFields(string gameDirectory, string fileName, List<ModConfigField> fields)
     {
         if (string.IsNullOrWhiteSpace(gameDirectory) || string.IsNullOrWhiteSpace(fileName))
             throw new ArgumentException("游戏目录或 mod 文件名无效。");
-        var path = ModConfigWritePath(gameDirectory, fileName);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
         JsonNode? comments = null;
         var existing = ReadModConfig(gameDirectory, fileName);
@@ -135,7 +134,7 @@ public sealed partial class ModManager
         if (comments != null) root[ModConfigComments.Key] = comments;
 
         var json = root.ToJsonString(ModConfigWriteOptions);
-        WriteAllBytesProtected(path, System.Text.Encoding.UTF8.GetBytes(json));
+        WriteModConfigBytes(gameDirectory, fileName, System.Text.Encoding.UTF8.GetBytes(json));
     }
 
     private static readonly JsonSerializerOptions ModConfigWriteOptions = new()
@@ -182,13 +181,17 @@ public sealed partial class ModManager
     }
 
     /// <summary>
-    /// mod 配置文件名(与 mod 的 DLL 同目录)。SDK 的 <c>ModConfig</c> 就是按
-    /// <c>modDirectory\config.json</c> 落盘的, 所以这里必须同名同目录 —— 否则 mod 读的
+    /// 模组配置文件名(与 mod 的 DLL 同目录)。SDK 的 <c>ModConfig</c> 就是按
+    /// <c>modDirectory\config.json</c> 落盘/读取的, 所以这里必须同名同目录 —— 否则 mod 读的
     /// 和 Toys 写的是两个文件, 界面上改了配置游戏里根本不生效。
     /// </summary>
     private const string ModConfigFileName = "config.json";
 
-    /// <summary>mod 配置的落盘位置(mods\{ModId}\config.json; 不要求已存在)。</summary>
+    /// <summary>
+    /// mod 玩家配置的落盘位置：模组目录里的 <c>config.json</c>（启用 → <c>mods\{ModId}</c>，
+    /// 停用 → <c>disabled_mods\{ModId}</c>）。与加载器 SDK 的 <c>ModConfig.ResolvePath</c> 一致；
+    /// 旧版集中放的 <c>configs\{ModId}.json</c> 已在 4.0.0 废弃，不再读写。
+    /// </summary>
     private static string ModConfigWritePath(string gameDirectory, string fileName)
     {
         var modsDir = ModsRoot(gameDirectory);
@@ -197,28 +200,51 @@ public sealed partial class ModManager
         return Path.Combine(root, folder, ModConfigFileName);
     }
 
-    /// <summary>旧版集中存放位置(AstralParty_ModLoader\configs\{modName}.json); 仅用于读取兼容。</summary>
-    private static string LegacyModConfigPath(string gameDirectory, string fileName)
+    /// <summary>
+    /// 模组目录里那份 <c>config.json</c>（4.0.0 起这也是唯一位置）。
+    /// 模组没装（新布局的文件夹不存在）时返回 null，回滚日志据此判断"当时有没有这份文件"；
+    /// 停用的模组返回 <c>disabled_mods</c> 那份，不把它搬回 <c>mods</c>。
+    /// </summary>
+    public string? ModPackagedConfigPathFor(string gameDirectory, string fileName)
     {
-        return Path.Combine(gameDirectory, LoaderFolderName, "configs",
-            Path.GetFileNameWithoutExtension(fileName) + ".json");
+        if (string.IsNullOrWhiteSpace(gameDirectory) || string.IsNullOrWhiteSpace(fileName)) return null;
+        var modsDir = ModsRoot(gameDirectory);
+        var (_, directoryName, root) = ResolveModPath(modsDir, fileName);
+        if (directoryName is null) return null;   // 旧式平铺布局没有模组目录
+        var directory = Path.Combine(root, directoryName);
+        return Directory.Exists(directory) ? Path.Combine(directory, ModConfigFileName) : null;
     }
 
     /// <summary>
-    /// mod 配置文件路径(现行约定 <c>mods\{ModId}\config.json</c>, 与 mod 的 DLL 同目录)。
-    /// 只有旧版 <c>configs\{modName}.json</c> 存在时返回旧路径(读取兼容; 一旦保存或"高级编辑"
-    /// 就会迁到新位置); 两处都不存在则返回 null。
+    /// 写 mod 配置：只写模组目录里的 <c>config.json</c>（唯一位置）。返回该路径。
+    /// </summary>
+    public string WriteModConfigBytes(string gameDirectory, string fileName, byte[] bytes)
+    {
+        if (string.IsNullOrWhiteSpace(gameDirectory) || string.IsNullOrWhiteSpace(fileName))
+            throw new ArgumentException("游戏目录或 mod 文件名无效。");
+
+        var path = ModConfigWritePath(gameDirectory, fileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        WriteAllBytesProtected(path, bytes);
+        return path;
+    }
+
+    /// <summary>写 mod 配置（文本; <paramref name="bom"/> 为 true 时带 UTF-8 BOM）。返回落盘路径。</summary>
+    public string WriteModConfigText(string gameDirectory, string fileName, string text, bool bom)
+        => WriteModConfigBytes(gameDirectory, fileName, new System.Text.UTF8Encoding(bom).GetBytes(text));
+
+    /// <summary>
+    /// mod 配置文件路径（<c>mods\{ModId}\config.json</c>；停用模组取它当前所在的目录）。
+    /// 文件不存在则返回 null。
     /// </summary>
     public string? ModConfigPath(string gameDirectory, string fileName)
     {
         if (string.IsNullOrWhiteSpace(gameDirectory) || string.IsNullOrWhiteSpace(fileName)) return null;
         var path = ModConfigWritePath(gameDirectory, fileName);
-        if (File.Exists(path)) return path;
-        var legacy = LegacyModConfigPath(gameDirectory, fileName);
-        return File.Exists(legacy) ? legacy : null;
+        return File.Exists(path) ? path : null;
     }
 
-    /// <summary>读取 mod 配置内容(mods\{ModId}\config.json; 尚未迁移的旧配置也能读到); 不存在返回空串。</summary>
+    /// <summary>读取 mod 配置内容（模组目录里的 config.json）；不存在返回空串。</summary>
     public string ReadModConfig(string gameDirectory, string fileName)
     {
         var path = ModConfigPath(gameDirectory, fileName);
@@ -228,8 +254,7 @@ public sealed partial class ModManager
 
     /// <summary>
     /// 确保 mod 配置文件存在并返回其路径（不打开资源管理器，纯文件逻辑，方便测试）：
-    /// 不存在则创建一份带注释的空配置；若只有旧版 <c>configs\{modName}.json</c>，
-    /// 先把它复制到 <c>mods\{ModId}\config.json</c>（否则用户改的是一份 mod 根本不会读的文件）。
+    /// 不存在则创建一份带注释的空配置。
     /// </summary>
     public string EnsureModConfig(string gameDirectory, string fileName)
     {
@@ -240,17 +265,7 @@ public sealed partial class ModManager
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
         if (!File.Exists(path))
-        {
-            var legacy = LegacyModConfigPath(gameDirectory, fileName);
-            var migrated = false;
-            if (File.Exists(legacy))
-            {
-                try { File.Copy(legacy, path); migrated = true; }
-                catch { migrated = false; }
-            }
-            if (!migrated)
-                File.WriteAllText(path, "{\n  // 配置说明见对应 mod 文档; 公开字段(public field)才会被读取\n}\n");
-        }
+            File.WriteAllText(path, "{\n  // 配置说明见对应 mod 文档; 公开字段(public field)才会被读取\n}\n");
 
         return path;
     }
@@ -342,18 +357,17 @@ public sealed partial class ModManager
         if (string.IsNullOrWhiteSpace(gameDirectory))
             throw new ArgumentException("游戏目录无效。");
 
-        var path = ModConfigPath(gameDirectory, "FontMod.dll")
-                   ?? ModConfigWritePath(gameDirectory, "FontMod.dll");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // 写模组目录里的 config.json（4.0.0 起唯一位置）; 文本从现有那份带过来,
+        // 保证注释、空行与 1 / 1.0 这类写法不被重新序列化改掉。
+        var readPath = ModConfigPath(gameDirectory, "FontMod.dll");
 
-        var text = File.Exists(path) ? File.ReadAllText(path) : "";
+        var text = readPath is not null && File.Exists(readPath) ? File.ReadAllText(readPath) : "";
         if (string.IsNullOrWhiteSpace(text))
             text = "{\n  \"enabled\": true,\n  \"fontFamily\": \"\",\n  \"applyToAllFonts\": true\n}\n";
 
         text = SetJsonString(text, "fontFamily", fontFamily ?? "");
         text = SetJsonBool(text, "applyToAllFonts", applyToAllFonts);
-        WriteAllBytesProtected(path, new System.Text.UTF8Encoding(false).GetBytes(text));
-        return path;
+        return WriteModConfigBytes(gameDirectory, "FontMod.dll", new System.Text.UTF8Encoding(false).GetBytes(text));
     }
 
     /// <summary>把 JSON 文本里某个字符串字段换成新值（找不到就追加），其余内容逐字保留。</summary>

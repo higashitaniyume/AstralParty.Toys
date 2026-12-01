@@ -33,12 +33,17 @@ public sealed class ReleaseWorkflowTests
     }
 
     [Fact]
-    public void Release_UsesLatestLoaderWithoutBundledSkins()
+    public void Release_EmbedsTheWholeLatestLoaderPackage()
     {
         var workflow = ReadWorkflow();
         Assert.Contains("releases/latest/download/cesium-loader.zip", workflow);
         Assert.DoesNotContain("cesium-default-skins.zip", workflow);
-        Assert.Contains("if ((Test-Path $packagedChangelog) -and", workflow);
+        // 整包内嵌：拷进 Resources\ModLoader\cesium-loader.zip，并按包内清单校验
+        Assert.Contains("Resources/ModLoader", workflow);
+        Assert.Contains("cesium-loader.json", workflow);
+        // 不再逐文件同步，也不再单独同步加载器版本号 / 更新日志（都在运行时从包里读）
+        Assert.DoesNotContain("loader-changelog.md", workflow);
+        Assert.DoesNotContain("BuiltInMods.props", workflow);
     }
 
     [Fact]
@@ -72,6 +77,19 @@ public sealed class ReleaseWorkflowTests
 
         Assert.NotEmpty(workflowKeys);
         Assert.Equal(clientKeys.OrderBy(k => k), workflowKeys.OrderBy(k => k));
+    }
+
+    [Fact]
+    public void Release_AndInstallerScript_ExtractSingleVersionSafely()
+    {
+        var workflow = ReadWorkflow();
+        var installerScript = File.ReadAllText(Path.GetFullPath(Path.Combine(
+            TestPaths.AppSourceDirectory, "..", "..", "installer", "Build-Installer.ps1")));
+
+        Assert.DoesNotContain("PropertyGroup.Version", workflow);
+        Assert.DoesNotContain("PropertyGroup.Version", installerScript);
+        Assert.Contains("SelectSingleNode('/Project/PropertyGroup/Version')", workflow);
+        Assert.Contains("SelectSingleNode('/Project/PropertyGroup/Version')", installerScript);
     }
 
     private static string ReadWorkflow() => File.ReadAllText(Path.GetFullPath(Path.Combine(

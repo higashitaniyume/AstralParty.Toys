@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="BuiltInMods.props" />
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -10,22 +9,29 @@
     <AssemblyName>AstralParty.Toys</AssemblyName>
     <RootNamespace>AstralParty.Toys</RootNamespace>
     <StartupObject>AstralParty.Toys.App</StartupObject>
-    <!-- v2.3.3，程序与安装器数字版本为 2.3.3。 -->
-    <Version>2.4.0</Version>
-    <AssemblyVersion>2.4.0.0</AssemblyVersion>
-    <FileVersion>2.4.0.0</FileVersion>
+    <!-- v2.5.5，程序与安装器数字版本为 2.5.5。 -->
+    <Version>2.5.5</Version>
+    <AssemblyVersion>2.5.5.0</AssemblyVersion>
+    <FileVersion>2.5.5.0</FileVersion>
     <ApplicationIcon>WebUI\images\UT_AccountHeadShot_70902.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ResourceModEngine\ResourceModEngine.csproj" />
+    <ProjectReference Include="..\AstralParty.Toys.AssetEngine\AstralParty.Toys.AssetEngine.csproj" />
+    <ProjectReference Include="..\AstralParty.Toys.Mobile\AstralParty.Toys.Mobile.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="AssetsTools.NET" Version="3.0.5" />
     <PackageReference Include="AssetsTools.NET.Addressables" Version="3.0.2" />
     <PackageReference Include="AssetsTools.NET.Texture" Version="3.0.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.14" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="Serilog" Version="4.3.1" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageReference Include="Ww2Ogg.Core" Version="1.0.0" />
   </ItemGroup>
 
@@ -33,24 +39,30 @@
     <EmbeddedResource Include="Resources\SpeedhackTools\version.dll;Resources\SpeedhackTools\speedhack_config.json">
       <LogicalName>AstralParty.Toys.SpeedhackTools.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
-    <!-- 内置加载器组件: 加载器/SDK/内置 mod 的 sidecar 都以「内嵌资源」编译进程序集。
-         更新方式: 用 CesiumLoader 仓库的 tools\package-modloader.ps1 打包后, 把包内
-         version.dll / sdk\CesiumLoader.SDK.dll / mods\{ModId}\* 覆盖到 Resources\ModLoader\,
-         loader-version.json 写包内 cesium-loader.json 的 version。CI 也会在打 tag 时自动同步
+    <!-- 内置加载器组件 = **整个 CesiumLoader 发布包**（cesium-loader.zip），一个内嵌资源搞定。
+         「安装 / 重新安装内置版本」与「导入发布包」走同一条代码路径：先按包内 cesium-loader.json
+         校验哈希，再按包内布局解压（version.dll / SDK / bootstrap / mods（含 sidecar、data、sounds、pdb）
+         / doorstop 模板 / NOTICE、LICENSE、README、CHANGELOG）。
+         包内版本号、SDK 版本、内置 mod 清单与加载器更新日志都由 ModManager 直接从包里读，所以
+         不存在第二份需要同步的清单。
+         更新方式：用 CesiumLoader 仓库的 tools\package-modloader.ps1 产出 cesium-loader.zip，
+         拷成 Resources\ModLoader\cesium-loader.zip；CI 打 tag 时会自动换成最新 Release 的包
          (.github/workflows/release.yml 的 "Fetch latest CesiumLoader package")。 -->
-    <!-- 加载器/SDK/配置模板/版本与日志: 固定文件, 显式列出。 -->
-    <EmbeddedResource Include="Resources\ModLoader\version.dll;Resources\ModLoader\doorstop_config.json;Resources\ModLoader\CesiumLoader.SDK.dll;Resources\ModLoader\loader-version.json;Resources\ModLoader\loader-changelog.md">
-      <LogicalName>AstralParty.Toys.ModLoader.%(Filename)%(Extension)</LogicalName>
+    <EmbeddedResource Include="Resources\ModLoader\cesium-loader.zip">
+      <LogicalName>AstralParty.Toys.ModLoader.cesium-loader.zip</LogicalName>
     </EmbeddedResource>
-    <!-- 内置资源仅来自 BuiltInMods.props 中的公开分发清单。 -->
     <EmbeddedResource Include="Resources\Skins\character-image-sizes.json" LogicalName="AstralParty.Toys.CharacterImageSizes.json" />
     <EmbeddedResource Include="Resources\AudioCatalog.json" LogicalName="AstralParty.Toys.AudioCatalog.json" />
-    <EmbeddedResource Include="@(BuiltInMod->'Resources\ModLoader\%(Identity).dll');@(BuiltInMod->'Resources\ModLoader\%(Identity).json')">
-      <LogicalName>AstralParty.Toys.ModLoader.%(Filename)%(Extension)</LogicalName>
+    <!-- 移动端载荷（给手机装加载器时投放到游戏的 CesiumLoader/ 目录）：引导 + SDK + Mobile API + 内置模组。
+          与桌面那包同一条路：内嵌的就这一个 zip，版本从包内 loader.json 读，不在代码里写死；
+          CI 打 tag 时按安卓仓库最新 Release 的 version.json → packages.loaderManaged 拉取并覆盖本文件。 -->
+    <EmbeddedResource Include="Resources\ModLoader\cesium-loader-mobile-managed.zip">
+      <LogicalName>AstralParty.Toys.ModLoader.cesium-loader-mobile-managed.zip</LogicalName>
     </EmbeddedResource>
-    <!-- 模组数据包（语言翻译等）：资源名 data.{ModId}.{文件名}，安装时写到 mods\{ModId}\data\。 -->
-    <EmbeddedResource Include="Resources\ModLoader\data\LanguageUnlockMod\*">
-      <LogicalName>AstralParty.Toys.ModLoader.data.LanguageUnlockMod.%(Filename)%(Extension)</LogicalName>
+    <!-- 第三方模组「自定义主页背景」（TenkinMori，MIT）：不进加载器内置清单（发布流程会从 CesiumLoader 发布包同步那份清单），
+         由「自定义 → 主页背景」第一次设置时装进游戏。说明见 Resources\ThirdPartyMods\HomeBackgroundMod\README.md。 -->
+    <EmbeddedResource Include="Resources\ThirdPartyMods\HomeBackgroundMod\*" Exclude="Resources\ThirdPartyMods\HomeBackgroundMod\README.md;Resources\ThirdPartyMods\HomeBackgroundMod\*.patch">
+      <LogicalName>AstralParty.Toys.ThirdParty.HomeBackgroundMod.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <Content Include="Protocol\*.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -63,11 +75,8 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <!-- 前端页面内嵌进 exe：发布目录不再带 WebUI 文件夹，运行时由 EmbeddedWebStore 直接提供。
-         LogicalName 保留原始相对路径（默认命名会把 css/base.css 压成 css.base.css，无法还原）。
-         开发时若 exe 同目录存在 WebUI\index.html，则优先走磁盘映射，改完刷新即可见效。 -->
-    <EmbeddedResource Include="WebUI\**\*">
-      <LogicalName>AstralParty.Toys.WebUI/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+         由下方 BuildFrontendWebUi + RefreshWebUiEmbeddedResources 目标在生成前自动构建并注入，
+         确保新增的 Vite hash 文件在同一次 build/publish 中被正确打包且不重复。 -->
     <EmbeddedResource Include="PackedAssets\**\*.webp;PackedAssets\**\*.png" />
     <!-- 仓库根的 CHANGELOG.md 编译进程序集，供「关于 → 更新日志」在程序内展示（宿主读它回推给前端）。 -->
     <EmbeddedResource Include="..\..\CHANGELOG.md">
@@ -79,5 +88,61 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AstralParty.Toys.Tests" />
   </ItemGroup>
+
+  <!-- 生成前自动构建 pnpm React 前端（支持 Visual Studio / Rider F5、dotnet build、dotnet publish；可通过 -p:SkipWebUiBuild=true 跳过） -->
+  <PropertyGroup>
+    <FrontendDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\frontend'))</FrontendDir>
+    <SkipWebUiBuild Condition="'$(SkipWebUiBuild)' == ''">false</SkipWebUiBuild>
+    <FrontendEmbedStampFile>$(MSBuildProjectDirectory)\obj\frontend-webui-$(Configuration).stamp</FrontendEmbedStampFile>
+    <FrontendDebugStampFile>$(MSBuildProjectDirectory)\obj\frontend-webui-debug-$(Configuration)-$(Platform).stamp</FrontendDebugStampFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrontendInput Include="$(FrontendDir)\index.html;$(FrontendDir)\package.json;$(FrontendDir)\pnpm-lock.yaml;$(FrontendDir)\tsconfig*.json;$(FrontendDir)\vite.config.ts;$(FrontendDir)\src\**\*;$(FrontendDir)\public\**\*" />
+  </ItemGroup>
+
+  <Target Name="BuildFrontendWebUi"
+          BeforeTargets="BeforeBuild;AssignTargetPaths"
+          Inputs="@(FrontendInput)"
+          Outputs="$(FrontendEmbedStampFile);$(MSBuildProjectDirectory)\WebUI\index.html"
+          Condition="'$(SkipWebUiBuild)' != 'true' And Exists('$(FrontendDir)\package.json')">
+    <Message Importance="High" Text="Building WebUI frontend with pnpm..." />
+    <Exec Condition="!Exists('$(FrontendDir)\node_modules')"
+          Command="pnpm install --frozen-lockfile"
+          WorkingDirectory="$(FrontendDir)" />
+    <Exec Command="pnpm build" WorkingDirectory="$(FrontendDir)" />
+    <Touch Files="$(FrontendEmbedStampFile)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="RefreshWebUiEmbeddedResources"
+          DependsOnTargets="BuildFrontendWebUi"
+          BeforeTargets="BeforeBuild;AssignTargetPaths;PrepareForBuild;BeforeResGen">
+    <ItemGroup>
+      <_BuiltWebUiFile Include="WebUI\**\*" />
+      <EmbeddedResource Include="@(_BuiltWebUiFile)">
+        <LogicalName>AstralParty.Toys.WebUI/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="BuildFrontendWebUiDebug"
+          DependsOnTargets="BuildFrontendWebUi"
+          BeforeTargets="BeforeBuild"
+          Inputs="@(FrontendInput);$(FrontendEmbedStampFile)"
+          Outputs="$(FrontendDebugStampFile);$(TargetDir)WebUI\index.html"
+          Condition="'$(Configuration)' == 'Debug' And '$(SkipWebUiBuild)' != 'true' And Exists('$(FrontendDir)\package.json')">
+    <PropertyGroup>
+      <_DebugWebUiDir>$([System.IO.Path]::GetFullPath('$(TargetDir)WebUI'))</_DebugWebUiDir>
+    </PropertyGroup>
+    <Message Importance="High" Text="Building Debug WebUI frontend to $(_DebugWebUiDir)..." />
+    <Exec Command="pnpm build:debug"
+          WorkingDirectory="$(FrontendDir)"
+          EnvironmentVariables="WEBUI_OUTDIR=$(_DebugWebUiDir)" />
+    <Touch Files="$(FrontendDebugStampFile)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="CleanFrontendWebUiStamps" AfterTargets="Clean">
+    <Delete Files="$(FrontendEmbedStampFile);$(FrontendDebugStampFile)" />
+  </Target>
 </Project>
 

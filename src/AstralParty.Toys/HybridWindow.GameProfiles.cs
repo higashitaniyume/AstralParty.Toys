@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
+using AstralParty.Toys.Mobile.Models;
 using AstralParty.Toys.Services;
 
 namespace AstralParty.Toys;
@@ -22,6 +23,7 @@ public partial class HybridWindow
         _modManager.SaveStoredGameDirectory(dir);
         _speedhackManager.SaveStoredGameDirectory(dir);
         _ = PushResourceModStatusAsync();
+        SyncHubBridgeEndpoints();
     }
 
     private int _gameProfilesRequest;
@@ -39,7 +41,10 @@ public partial class HybridWindow
                 {
                     profiles,
                     activeId = profiles.FirstOrDefault(p => p.Active)?.Id,
-                    drives = GameLibraryService.FixedDriveRoots()
+                    drives = GameLibraryService.FixedDriveRoots(),
+                    // M4：标题栏的统一「当前目标」列表（本机档案 + 移动设备）
+                    targets = BuildUnifiedTargets(profiles),
+                    activeTargetId = ActiveTargetId(profiles),
                 };
             });
             if (request == _gameProfilesRequest)
@@ -47,9 +52,92 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _gameLogger.LogError(ex, "读取游戏位置失败：{Message}", ex.Message);
             if (request == _gameProfilesRequest)
                 Post(new { type = "error", message = $"读取游戏位置失败：{ex.Message}" });
         }
+    }
+
+    /// <summary>
+    /// M4：把「本机游戏档案」和「已发现的移动设备」拉平成同一个列表，供标题栏的目标切换器使用。
+    /// 本机条目的 id 前缀 <c>local:</c>，设备条目 id 就是设备目标 id（<c>ios:&lt;udid&gt;</c> / <c>android:&lt;serial&gt;</c>）。
+    /// 设备离线时**保留条目**（<c>online=false</c>），界面据此提示重连，
+    /// 而不是把条目藏掉让用户以为选中的是本机目录。
+    /// </summary>
+    private object[] BuildUnifiedTargets(IReadOnlyList<GameProfileView> profiles)
+    {
+        var activeMobile = GetActiveTargetKind();
+        var targets = new List<object>();
+        foreach (var profile in profiles)
+        {
+            targets.Add(new
+            {
+                id = "local:" + profile.Id,
+                kind = "local",
+                label = profile.Label,
+                subtitle = profile.Directory,
+                editionLabel = profile.EditionLabel,
+                active = activeMobile is null && profile.Active,
+                online = profile.DirectoryExists,
+                valid = profile.Valid,
+            });
+        }
+
+        try
+        {
+            foreach (var device in MobileDevices.GetTargets())
+            {
+                targets.Add(new
+                {
+                    id = device.Id,
+                    kind = "mobile",
+                    label = device.Label,
+                    subtitle = $"{device.Kind} · {device.Serial}" +
+                               (string.IsNullOrEmpty(device.AppId) ? "" : " · " + device.AppId),
+                    editionLabel = device.Kind == "ios" ? "iOS" : "Android",
+                    active = activeMobile is not null &&
+                             string.Equals(activeMobile.TargetId, device.Id, StringComparison.OrdinalIgnoreCase),
+                    online = device.Online,
+                    valid = true,
+                });
+            }
+        }
+        catch
+        {
+            // 移动设备存储读取失败时仍保留本机档案目标
+        }
+
+        return targets.ToArray();
+    }
+
+    /// <summary>当前目标是不是设备；是设备就返回它，否则 <c>null</c>。</summary>
+    private ActiveTargetState? GetActiveTargetKind()
+    {
+        try
+        {
+            var active = MobileDevices.GetActive();
+            if (!string.Equals(active.Kind, "mobile", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(active.TargetId))
+                return null;
+
+            return MobileDevices.GetTargets().Any(t =>
+                string.Equals(t.Id, active.TargetId, StringComparison.OrdinalIgnoreCase))
+                ? active
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private string ActiveTargetId(IReadOnlyList<GameProfileView> profiles)
+    {
+        var activeMobile = GetActiveTargetKind();
+        if (activeMobile is not null)
+            return activeMobile.TargetId;
+        var local = profiles.FirstOrDefault(p => p.Active);
+        return local is null ? "" : "local:" + local.Id;
     }
 
     /// <summary>给文件夹对话框准备安全的起始目录。
@@ -150,11 +238,13 @@ public partial class HybridWindow
                 return;
             }
             var view = _gameLibrary.AddDirectory(folder, activate: true);
+            try { MobileDevices.SetActiveLocal(view.Id); } catch { }
             SyncActiveGameToManagers();
             Post(new { type = "toast", message = $"已添加并切换到：{view.Label}" });
             _ = PushGameProfilesAsync();
             _ = PushModStatusAsync();
             _ = PushSpeedhackStatusAsync();
+            PostTargetChanged();
         }
         catch (Exception ex)
         {
@@ -170,25 +260,36 @@ public partial class HybridWindow
             return;
         }
         var view = _gameLibrary.AddDirectory(directory, activate);
-        if (activate) SyncActiveGameToManagers();
+        if (activate)
+        {
+            try { MobileDevices.SetActiveLocal(view.Id); } catch { }
+            SyncActiveGameToManagers();
+        }
         Post(new { type = "toast", message = activate ? $"已添加并切换到：{view.Label}" : $"已添加：{view.Label}" });
         _ = PushGameProfilesAsync();
-        if (activate) { _ = PushModStatusAsync(); _ = PushSpeedhackStatusAsync(); }
+        if (activate)
+        {
+            _ = PushModStatusAsync();
+            _ = PushSpeedhackStatusAsync();
+            PostTargetChanged();
+        }
     }
 
     private void HandleGameProfileSetActive(string id)
     {
+        try { MobileDevices.SetActiveLocal(id); } catch { }
         _gameLibrary.SetActive(id);
         SyncActiveGameToManagers();
         _ = PushGameProfilesAsync();
         _ = PushModStatusAsync();
         _ = PushSpeedhackStatusAsync();
+        PostTargetChanged();
     }
 
     private void HandleGameProfileOpen(string id)
     {
-        var directory = _gameLibrary.GetDirectory(id);
-        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        var directory = SpeedhackManager.NormalizeDirectoryPath(_gameLibrary.GetDirectory(id));
+        if (directory.Length == 0 || !Directory.Exists(directory))
         {
             Post(new { type = "toast", message = "这个目录已经不在了。" });
             return;
@@ -270,6 +371,9 @@ public partial class HybridWindow
     /// </summary>
     private void HandleLaunchGame(string mode, string? accountProfile = null, bool separateInstance = false)
     {
+        _modLogger.LogInformation("启动游戏：mode={Mode}, profile={Profile}, separateInstance={Separate}",
+            mode, string.IsNullOrWhiteSpace(accountProfile) ? "(默认)" : accountProfile, separateInstance);
+        PrepareGameSpeedForLaunch();
         if (mode == "taptap")
         {
             if (!separateInstance)
@@ -338,6 +442,8 @@ public partial class HybridWindow
 
             _modManager.SetSteamBypassProfile(directory, steamBypass);
             _modManager.SetTapTapBypassProfile(directory, tapTapBypass);
+            _modLogger.LogInformation("同步启动方式到加载器：mode={Mode}, steamBypass={Steam}, tapTapBypass={TapTap}",
+                mode, steamBypass, tapTapBypass);
 
             var message = mode switch
             {
@@ -351,6 +457,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _modLogger.LogWarning(ex, "同步启动方式到加载器配置失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"已记住这个选择，但同步加载器配置失败：{ex.Message}" });
         }
     }

@@ -52,6 +52,7 @@ public partial class HybridWindow
                 string target = Path.Combine(BackgroundDirectory, file);
                 if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);   // 只读文件 File.Delete 删不掉
                 File.Delete(target);
+                _skinsLogger.LogInformation("删除背景图片：{File}", file);
                 PostBackgroundList();
                 return true;
             default:
@@ -81,6 +82,7 @@ public partial class HybridWindow
         };
         if (dialog.ShowDialog(this) != true) return;
 
+        _skinsLogger.LogInformation("导入软件背景文件：count={Count}", dialog.FileNames.Length);
         Directory.CreateDirectory(BackgroundPendingDirectory);
         foreach (var source in dialog.FileNames)
         {
@@ -90,11 +92,14 @@ public partial class HybridWindow
             {
                 string pending = Guid.NewGuid().ToString("N") + BackgroundNameSeparator + name + extension;
                 CopyBackgroundFile(source, Path.Combine(BackgroundPendingDirectory, pending));
+                _skinsLogger.LogDebug("等待页面提取 WebM 背景首帧：{File}", pending);
                 Post(new { type = "backgroundFrameNeeded", payload = new { file = pending, name } });
             }
             else if (BackgroundImageExtensions.Contains(extension))
             {
-                CopyBackgroundFile(source, UniqueBackgroundPath(name, extension));
+                var dest = UniqueBackgroundPath(name, extension);
+                CopyBackgroundFile(source, dest);
+                _skinsLogger.LogInformation("已导入背景图片：{Dest}", Path.GetFileName(dest));
             }
         }
         PostBackgroundList();
@@ -120,6 +125,7 @@ public partial class HybridWindow
             string name = separator >= 0 ? Path.GetFileNameWithoutExtension(file[(separator + BackgroundNameSeparator.Length)..]) : "背景";
             string target = UniqueBackgroundPath(name, ".png");
             File.WriteAllBytes(target, png);
+            _skinsLogger.LogInformation("已保存 WebM 背景抽帧：{Dest} ({Bytes} B)", Path.GetFileName(target), png.Length);
             Post(new { type = "backgroundFrameSaved", payload = new { file = Path.GetFileName(target) } });
         }
         finally

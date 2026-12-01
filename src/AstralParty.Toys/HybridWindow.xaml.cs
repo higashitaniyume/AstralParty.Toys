@@ -31,12 +31,29 @@ public partial class HybridWindow : Window
 
     private readonly string _assetDirectory;
     private readonly IReadOnlyList<string> _materialDirectories;
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly ILogger _logger;
+    private readonly ILogger _appUpdateLogger;
+    private readonly ILogger _modLogger;
+    private readonly ILogger _workshopLogger;
+    private readonly ILogger _skinsLogger;
+    private readonly ILogger _replayLogger;
+    private readonly ILogger _gameLogger;
+    private readonly ILogger _accountLogger;
+    private readonly ILogger _hubLogger;
+    private readonly ILogger _mobileLogger;
     private readonly HomeDataService _homeDataService;
     private readonly SpeedhackManager _speedhackManager;
     private readonly ModManager _modManager;
     private readonly SkinManager _skinManager;
     private readonly ReplayLibraryService _libraryService;
     private readonly GameLibraryService _gameLibrary;
+    private readonly AppUpdateService _appUpdateService;
+    private readonly WorkshopService _workshopService;
+    private readonly ResourceModManager _resourceModManager;
+    private readonly CharacterSkinManager _characterSkins;
+    private readonly AudioSkinSchemeManager _audioSkins;
+    private readonly CharacterExportQueue _characterExports;
     private ReplayAnalyzer? _analyzer;
     private ReplayReport? _report;
     private CoreWebView2Environment? _webEnvironment;
@@ -44,30 +61,78 @@ public partial class HybridWindow : Window
     private bool _webRootIsEmbedded;
     /// <summary>主界面启动失败的原始原因；打开引导页时显示给用户。</summary>
     private string? _startupFailure;
+    /// <summary>WebView2 运行时环境变量设了却不可用时的说明，启动失败时一并带上。</summary>
+    private string? _startupWarning;
     private readonly Dictionary<string, string> _replayLibrary = new(StringComparer.Ordinal);
     private CancellationTokenSource? _deepScanCts;
     /// <summary>回放下载的取消源：同一时刻只允许一个下载，见 <see cref="HandleReplayDownloadAsync"/>。</summary>
     private CancellationTokenSource? _replayDownloadCts;
 
-    public HybridWindow()
+    public HybridWindow(
+        ILoggerFactory loggerFactory,
+        HomeDataService homeDataService,
+        SpeedhackManager speedhackManager,
+        ModManager modManager,
+        SkinManager skinManager,
+        ReplayLibraryService libraryService,
+        GameLibraryService gameLibrary,
+        AppUpdateService appUpdateService,
+        WorkshopService workshopService,
+        ResourceModManager resourceModManager,
+        CharacterSkinManager characterSkins,
+        AudioSkinSchemeManager audioSkins,
+        CharacterExportQueue characterExports)
     {
         InitializeComponent();
+        _loggerFactory = loggerFactory;
+        _logger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow");
+        _appUpdateLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.AppUpdate");
+        _modLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Modding");
+        _workshopLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Workshop");
+        _skinsLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Skins");
+        _replayLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Replay");
+        _gameLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Game");
+        _accountLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Account");
+        _hubLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Hub");
+        _mobileLogger = loggerFactory.CreateLogger("AstralParty.Toys.HybridWindow.Mobile");
+
         _assetDirectory = Path.Combine(_appDirectory, "Assets");
         _materialDirectories = MaterialSource.DiscoverAll(_appDirectory);
-        _homeDataService = new HomeDataService(_appDirectory);
-        _speedhackManager = new SpeedhackManager(_appDirectory);
-        _modManager = new ModManager(_appDirectory);
-        _skinManager = new SkinManager(_appDirectory);
-        _libraryService = new ReplayLibraryService(_appDirectory);
-        _gameLibrary = new GameLibraryService();
+        _homeDataService = homeDataService;
+        _speedhackManager = speedhackManager;
+        _modManager = modManager;
+        _skinManager = skinManager;
+        _libraryService = libraryService;
+        _gameLibrary = gameLibrary;
+        _appUpdateService = appUpdateService;
+        _workshopService = workshopService;
+        _resourceModManager = resourceModManager;
+        _characterSkins = characterSkins;
+        _audioSkins = audioSkins;
+        _characterExports = characterExports;
         // 界面上的「运行日志」：每次写日志都转发一条给网页（Post 会自己切到 UI 线程）
         Services.ToysLog.Written += OnToysLogWritten;
-        Closed += (_, _) => Services.ToysLog.Written -= OnToysLogWritten;
+        EventHandler onProcessExit = (_, _) => CleanupHubRoomOnExit();
+        AppDomain.CurrentDomain.ProcessExit += onProcessExit;
+        Closing += (_, _) => CleanupHubRoomOnExit();
+        Closed += (_, _) =>
+        {
+            AppDomain.CurrentDomain.ProcessExit -= onProcessExit;
+            Services.ToysLog.Written -= OnToysLogWritten;
+            DisposeHub();
+        };
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        ApplyStartupTheme();
+        try
+        {
+            ApplyStartupTheme();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "应用启动主题失败：{Message}", ex.Message);
+        }
         await InitializeWebViewAsync();
     }
 
@@ -87,7 +152,27 @@ public partial class HybridWindow : Window
             // WebView2 的用户数据目录必须留在本地：里面有锁文件和缓存，不能跟着数据文件夹走。
             var userDataDirectory = ToysPaths.WebView2Directory;
             Directory.CreateDirectory(userDataDirectory);
-            _webEnvironment = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataDirectory);
+
+            // 默认用系统安装的 Evergreen 运行时；设了 WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+            // 就用该目录里的固定版本（便携版）运行时。见 WebView2Runtime。
+            var runtime = WebView2Runtime.ResolveFromEnvironment();
+            if (runtime.Warning is not null)
+            {
+                _startupWarning = runtime.Warning;
+                // WebView2 加载器自己也会读这个变量，而且优先于 CreateAsync 的参数：
+                // 不清掉的话「回退到系统运行时」不会生效，加载器仍会去那个无效目录找。
+                Environment.SetEnvironmentVariable(WebView2Runtime.BrowserExecutableFolderVariable, null);
+                ToysLog.Warn("web", $"{runtime.Warning}（已回退到系统安装的 WebView2 运行时）");
+            }
+            else if (runtime.UsesFixedVersion)
+            {
+                ToysLog.Info("web", $"使用指定目录的 WebView2 运行时：{runtime.BrowserExecutableFolder}");
+            }
+
+            _webEnvironment = await CoreWebView2Environment.CreateAsync(
+                browserExecutableFolder: runtime.BrowserExecutableFolder,
+                userDataFolder: userDataDirectory);
+            ToysLog.Info("web", $"WebView2 运行时版本：{_webEnvironment.BrowserVersionString}");
             await WebView.EnsureCoreWebView2Async(_webEnvironment);
             if (useDiskWebRoot)
             {
@@ -124,6 +209,9 @@ public partial class HybridWindow : Window
             WorkshopService.EnsureCoverDirectory();
             WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
                 "workshop.aspatoys.hiynet.localhost", WorkshopService.CoverDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
+            Directory.CreateDirectory(ToysPaths.HubAvatarCacheDirectory);
+            WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "hubavatars.aspatoys.hiynet.localhost", ToysPaths.HubAvatarCacheDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
             MapBackgroundHost();
             WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
             WebView.CoreWebView2.Settings.IsStatusBarEnabled = false;
@@ -148,9 +236,10 @@ public partial class HybridWindow : Window
         }
         catch (Exception ex)
         {
+            ToysLog.Error("web", "主界面启动失败", ex);
             StartupDetail.Text = $"主界面启动失败：{ex.Message}";
             ClassicButton.Visibility = Visibility.Visible;
-            _startupFailure = ex.Message;
+            _startupFailure = _startupWarning is null ? ex.Message : $"{ex.Message}\n{_startupWarning}";
         }
     }
 
@@ -176,6 +265,9 @@ public partial class HybridWindow : Window
             WorkshopService.EnsureCoverDirectory();
             WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
                 "workshop.aspatoys.hiynet.localhost", WorkshopService.CoverDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
+            Directory.CreateDirectory(ToysPaths.HubAvatarCacheDirectory);
+            WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "hubavatars.aspatoys.hiynet.localhost", ToysPaths.HubAvatarCacheDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
             MapBackgroundHost();
         }
         catch (Exception ex)
@@ -189,11 +281,19 @@ public partial class HybridWindow : Window
         // 可能从后台线程调用（如深度扫描的进度回调）：WebView2 必须在 UI 线程上访问
         if (!Dispatcher.CheckAccess())
         {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
             Dispatcher.BeginInvoke(() => Post(message));
             return;
         }
         if (!_webReady || WebView.CoreWebView2 is null) return;
-        WebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, JsonOptions));
+        try
+        {
+            WebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, JsonOptions));
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            _logger.LogTrace(ex, "窗口关闭期间忽略 WebView 消息发送");
+        }
     }
 
     private void ClassicButton_Click(object sender, RoutedEventArgs e) => OpenClassicWindow();

@@ -1,0 +1,179 @@
+/* Design Tokens — Lightweight Modern Desktop Theme (dark default + light override) */
+
+:root {
+  color-scheme: dark;
+
+  /* Core Brand & Neutral Desktop Palette */
+  --gp-bg: #0f1117;
+  --gp-bg-subtle: #151822;
+  --gp-bg-panel: rgba(23, 26, 36, 0.94);
+  --gp-bg-card: rgba(29, 33, 48, 0.88);
+  --gp-bg-hover: rgba(44, 51, 74, 0.72);
+
+  --gp-border: rgba(255, 255, 255, 0.11);
+  --gp-border-highlight: rgba(255, 255, 255, 0.24);
+  --gp-border-gold: rgba(245, 185, 66, 0.5);
+  --gp-border-pink: rgba(244, 63, 126, 0.52);
+
+  --gp-pink: #f43f7e;
+  --gp-pink-hover: #e12d6d;
+  --gp-gold: #f5b942;
+  --gp-gold-dark: #b45309;
+  --gp-blue: #38bdf8;
+  --gp-purple: #a855f7;
+  --gp-green: #4ade80;
+
+  --gp-text-main: #f3f5fa;
+  --gp-text-sub: #c6cddb;
+  --gp-text-muted: #8b95ab;
+  --gp-text-dark: #0f172a;
+
+  --gp-radius-sm: 8px;
+  --gp-radius-md: 12px;
+  --gp-radius-lg: 16px;
+  --gp-radius-full: 9999px;
+
+  --gp-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --gp-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --gp-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.52);
+  --gp-shadow-pink: 0 4px 16px rgba(244, 63, 126, 0.24);
+
+  /* Compatibility Aliases */
+  --primary: var(--gp-pink);
+  --primary-hover: var(--gp-pink-hover);
+  --primary-light: rgba(244, 63, 126, 0.13);
+  --primary-glow: var(--gp-shadow-pink);
+  --text-main: var(--gp-text-main);
+  --text-secondary: var(--gp-text-sub);
+  --text-muted: var(--gp-text-muted);
+  --panel-bg: var(--gp-bg-panel);
+  --panel-card: var(--gp-bg-card);
+  --panel-border: var(--gp-border);
+  --panel-border-glow: var(--gp-border-pink);
+  --accent-cyan: var(--gp-blue);
+  --accent-gold: var(--gp-gold);
+  --accent-green: var(--gp-green);
+  --accent-red: #f43f5e;
+
+  /* Shell & Component Surface Tokens */
+  --v2-top: 44px;
+  --v2-side: 64px;
+  --v2-panel-solid: #171a24;
+  --v2-panel-2-solid: #1d2130;
+  --v2-panel: var(--v2-panel-solid);
+  --v2-panel-2: var(--v2-panel-2-solid);
+  --v2-text: #f3f5fa;
+  --v2-text-soft: #e2e7f2;
+  --v2-nav: #13161f;
+  --v2-float: #1f2433;
+  --v2-row-hover: #1b2030;
+  --v2-switch-off: #34394d;
+  --v2-well: #10131b;
+  --v2-check-a: #1a1e2c;
+  --v2-check-b: #141723;
+  --v2-win-hover: rgba(255, 255, 255, 0.07);
+  --v2-panel-rgb: 23, 26, 36;
+  --v2-panel-2-rgb: 29, 33, 48;
+  --v2-chrome-rgb: 15, 17, 23;
+  --v2-on-image: #c6cddb;
+  --v2-halo: 0 1px 3px rgba(0, 0, 0, 0.85);
+  --v2-hover: rgba(255, 255, 255, 0.055);
+  --v2-border: rgba(255, 255, 255, 0.08);
+  --v2-border-strong: rgba(255, 255, 255, 0.14);
+  --v2-pink-soft: rgba(244, 63, 126, 0.13);
+  --v2-mono: "Cascadia Mono", Consolas, monospace;
+
+  /* Lightweight Modern Desktop UI Tokens */
+  --ui-pink-ring: rgba(244, 63, 126, 0.28);
+  --ui-danger-ring: rgba(244, 63, 94, 0.26);
+  --ui-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --ui-float-shadow: 0 18px 48px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --ui-input-bg: var(--v2-well);
+  --ui-input-bg-hover: #141824;
+  --ui-input-border: rgba(255, 255, 255, 0.13);
+  --ui-input-border-hover: rgba(255, 255, 255, 0.24);
+  --ui-radius-sm: 8px;
+  --ui-radius-md: 12px;
+  --ui-radius-lg: 16px;
+
+  /* Custom background parameters */
+  --v2-ui: 0.8;
+  --v2-bg-blur: 12px;
+
+  /* Motion Tokens */
+  --motion-fast: 150ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ui-motion-fast: 120ms;
+  --ui-motion-normal: 180ms;
+  --ui-motion-enter: 200ms;
+  --ui-motion-exit: 130ms;
+  --ui-motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --motion-page-out: 90ms;
+  --motion-page-in: 160ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --gp-bg: #f5f6fa;
+  --gp-bg-subtle: #eceef5;
+  --gp-bg-panel: #ffffff;
+  --gp-bg-card: #ffffff;
+  --gp-bg-hover: #eaecf3;
+
+  --gp-border: rgba(15, 23, 42, 0.11);
+  --gp-border-highlight: rgba(15, 23, 42, 0.24);
+  --gp-border-gold: rgba(161, 98, 7, 0.45);
+  --gp-border-pink: rgba(217, 27, 96, 0.45);
+
+  --gp-pink: #d91b60;
+  --gp-pink-hover: #be1453;
+  --gp-gold: #a16207;
+  --gp-gold-dark: #78450a;
+  --gp-blue: #0284c7;
+  --gp-purple: #7e22ce;
+  --gp-green: #15803d;
+
+  --gp-text-main: #111827;
+  --gp-text-sub: #374151;
+  --gp-text-muted: #64748b;
+
+  --gp-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --gp-shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --gp-shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.14);
+  --gp-shadow-pink: 0 4px 14px rgba(217, 27, 96, 0.16);
+
+  --primary-light: rgba(217, 27, 96, 0.09);
+
+  --v2-panel-solid: #ffffff;
+  --v2-panel-2-solid: #f3f4f9;
+  --v2-text: #111827;
+  --v2-text-soft: #1f2937;
+  --v2-nav: #eef0f6;
+  --v2-float: #ffffff;
+  --v2-row-hover: #f8f9fc;
+  --v2-switch-off: #cbd2e1;
+  --v2-well: #f7f8fc;
+  --v2-check-a: #e8ebf3;
+  --v2-check-b: #f5f6fa;
+  --v2-hover: rgba(15, 23, 42, 0.045);
+  --v2-win-hover: rgba(15, 23, 42, 0.065);
+  --v2-border: rgba(15, 23, 42, 0.09);
+  --v2-border-strong: rgba(15, 23, 42, 0.17);
+  --v2-pink-soft: rgba(217, 27, 96, 0.09);
+  --v2-panel-rgb: 255, 255, 255;
+  --v2-panel-2-rgb: 243, 244, 249;
+  --v2-chrome-rgb: 245, 246, 250;
+  --v2-on-image: #374151;
+  --v2-halo: 0 0 4px rgba(255, 255, 255, 0.95), 0 0 2px rgba(255, 255, 255, 0.95);
+
+  --ui-pink-ring: rgba(217, 27, 96, 0.22);
+  --ui-danger-ring: rgba(244, 63, 94, 0.2);
+  --ui-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --ui-float-shadow: 0 16px 40px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --ui-input-bg: #ffffff;
+  --ui-input-bg-hover: #fafbff;
+  --ui-input-border: rgba(15, 23, 42, 0.16);
+  --ui-input-border-hover: rgba(15, 23, 42, 0.28);
+}

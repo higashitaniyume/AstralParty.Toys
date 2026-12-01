@@ -50,12 +50,15 @@ public sealed partial class ReplayLibraryService
     private string? _supportedGameVersion;
     private bool _supportedGameVersionProbed;
     private HttpClient? _httpClient;
+    private readonly ILogger<ReplayLibraryService> _logger;
 
-    public ReplayLibraryService(string appDirectory, string? gameReplayDirectory = null, string? profileDirectory = null)
+    public ReplayLibraryService(string appDirectory, string? gameReplayDirectory = null,
+        string? profileDirectory = null, ILogger<ReplayLibraryService>? logger = null)
     {
         _appDirectory = appDirectory;
         _dataRootOverride = profileDirectory is { Length: > 0 } ? Path.GetFullPath(profileDirectory) : null;
         _gameDirectoryOverride = gameReplayDirectory;
+        _logger = logger ?? ToysLog.CreateLogger<ReplayLibraryService>();
         Settings = LoadSettings();
     }
 
@@ -175,7 +178,7 @@ public sealed partial class ReplayLibraryService
 
     private string GameFile(string replayId) => Path.Combine(GameDirectory, replayId, replayId);
 
-    private string LibraryFile(string replayId) => Path.Combine(LibraryRoot, replayId, replayId);
+    internal string LibraryFile(string replayId) => Path.Combine(LibraryRoot, replayId, replayId);
 
     private string SidecarFile(string replayId) => Path.Combine(IndexDirectory, replayId + ".json");
 
@@ -207,9 +210,11 @@ public sealed partial class ReplayLibraryService
             WorkshopUrl = config.Workshop.Url,
             WorkshopConsentVersion = config.Workshop.ConsentVersion,
             WorkshopConsentAt = config.Workshop.ConsentAtUtc,
+            WorkshopDownloadThreads = config.Workshop.DownloadThreads,
             AutoCheckUpdates = config.Update.AutoCheck,
             AutoDownloadUpdates = config.Update.AutoDownload,
             AutoInstallUpdates = config.Update.AutoInstall,
+            AutoChangelogPopup = config.Update.AutoChangelogPopup,
             GitHubMirrorType = config.Update.GitHubMirrorType,
             CustomGitHubMirrorUrl = config.Update.CustomGitHubMirrorUrl
         });
@@ -222,12 +227,13 @@ public sealed partial class ReplayLibraryService
         settings.Language = AppLanguage.Normalize(settings.Language);
         settings.WorkshopUrl = WorkshopService.NormalizeBaseUrl(settings.WorkshopUrl);
         settings.WorkshopConsentVersion = Math.Max(0, settings.WorkshopConsentVersion);
+        settings.WorkshopDownloadThreads = Math.Clamp(settings.WorkshopDownloadThreads <= 0 ? 8 : settings.WorkshopDownloadThreads, 1, 16);
         settings.GitHubMirrorType = (settings.GitHubMirrorType ?? "").Trim().ToLowerInvariant();
         if (settings.GitHubMirrorType is not (GitHubMirrorHelper.TypeDirect or GitHubMirrorHelper.TypeGhProxy or GitHubMirrorHelper.TypeGhFast or GitHubMirrorHelper.TypeCustom))
         {
             settings.GitHubMirrorType = GitHubMirrorHelper.DefaultMirrorType;
         }
-        settings.CustomGitHubMirrorUrl = (settings.CustomGitHubMirrorUrl ?? "").Trim();
+        settings.CustomGitHubMirrorUrl = GitHubMirrorHelper.NormalizePrefix(settings.CustomGitHubMirrorUrl);
         return settings;
     }
 
@@ -252,9 +258,11 @@ public sealed partial class ReplayLibraryService
             config.Workshop.Url = normalized.WorkshopUrl;
             config.Workshop.ConsentVersion = normalized.WorkshopConsentVersion;
             config.Workshop.ConsentAtUtc = normalized.WorkshopConsentAt;
+            config.Workshop.DownloadThreads = normalized.WorkshopDownloadThreads;
             config.Update.AutoCheck = normalized.AutoCheckUpdates;
             config.Update.AutoDownload = normalized.AutoDownloadUpdates;
             config.Update.AutoInstall = normalized.AutoInstallUpdates;
+            config.Update.AutoChangelogPopup = normalized.AutoChangelogPopup;
             config.Update.GitHubMirrorType = normalized.GitHubMirrorType;
             config.Update.CustomGitHubMirrorUrl = normalized.CustomGitHubMirrorUrl;
         });
@@ -419,6 +427,11 @@ public sealed partial class ReplayLibraryService
             if (!File.Exists(path)) return false;
             var loaded = JsonSerializer.Deserialize<ReplayMeta>(File.ReadAllText(path), StoreJson);
             if (loaded is null || loaded.SchemaVersion != CurrentSchemaVersion) return false;
+            foreach (var player in loaded.Players)
+                player.Nick = Services.Common.NickSanitizer.Clean(player.Nick);
+            loaded.WinnerName = Services.Common.NickSanitizer.Clean(loaded.WinnerName);
+            if (loaded.WinnerName.Length == 0 && loaded.WinnerId > 0)
+                loaded.WinnerName = loaded.Players.FirstOrDefault(x => x.Id == loaded.WinnerId)?.Nick ?? "";
             meta = loaded;
             return true;
         }
@@ -484,7 +497,7 @@ public sealed partial class ReplayLibraryService
             meta.Players.Add(new ReplayPlayerBrief
             {
                 Id = ReflectionValue.Long(player, "Id"),
-                Nick = ReflectionValue.Text(player, "Nick"),
+                Nick = Services.Common.NickSanitizer.Clean(ReflectionValue.Text(player, "Nick")),
                 HeroId = heroId,
                 HeroName = _config?.Character(heroId) ?? $"角色 {heroId}"
             });

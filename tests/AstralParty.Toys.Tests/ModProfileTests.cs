@@ -233,6 +233,7 @@ public sealed class ModProfileTests
 
         var result = service2.Apply("共享");
         Assert.True(result.Ok, result.Message + " || " + string.Join(" | ", result.Failed) + " || " + string.Join(" | ", result.Skipped));
+        // 配置只有模组目录这一处（4.0.0 起）：方案里的原文按新位置写回
         Assert.Equal("{\"a\":1}", File.ReadAllText(Path.Combine(mods2, "config.json")));
         Assert.Equal("共享", service2.Load().Active);
     }

@@ -102,4 +102,20 @@ public sealed class LoaderConfig
     /// 方便同时开多个实例时从任务栏 / Alt+Tab 分辨。默认 true; 只在配置了 profile 时生效,
     /// 关掉只影响标题显示, 目录隔离照常。见加载器 <c>docs\多开-profile.md</c>。</summary>
     public bool ProfileWindowTitle { get; set; } = true;
+
+    // ---- 更新检查(加载器原生层功能, 见加载器 docs\SDK-UpdateCheck.md) ----
+    // 加载器 **每次启动** 都会在后台拉一次版本清单(没有时间冷却); 这里关掉 = 完全不联网查。
+
+    /// <summary>每次启动游戏时自动检查加载器新版本(默认开)。结果写 &lt;加载器目录&gt;\update\state.json,
+    /// 控制台打一行 [update], 游戏内由内置模组「加载器更新提示」弹面板。</summary>
+    public bool UpdateCheckEnabled { get; set; } = true;
+
+    /// <summary>版本清单地址(默认 GitHub Release 的 version.json); 空 = 用加载器内置默认。</summary>
+    public string UpdateCheckUrl { get; set; } = "";
+
+    /// <summary>镜像策略: auto(默认, 直连失败后走 gh-proxy) / off(只直连) / 其它非空值当镜像前缀。</summary>
+    public string UpdateCheckMirror { get; set; } = "auto";
+
+    /// <summary>单条请求超时(秒), 加载器只接受 [2,60]; 越界会被静默回退成默认 8。</summary>
+    public int UpdateCheckTimeoutSec { get; set; } = 8;
 }

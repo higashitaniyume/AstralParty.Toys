@@ -22,7 +22,7 @@ public partial class HybridWindow
         catch (Exception ex)
         {
             // 取版本信息失败不该影响任何功能，界面上就显示"版本未知"
-            Debug.WriteLine($"PostAppVersion failed: {ex.Message}");
+            _appUpdateLogger.LogDebug(ex, "推送版本信息失败：{Message}", ex.Message);
         }
     }
 
@@ -36,7 +36,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"PostAppVersion loader status failed: {ex.Message}");
+            _appUpdateLogger.LogDebug(ex, "读取加载器版本状态失败：{Message}", ex.Message);
         }
         PostAppVersion(status);
     }
@@ -54,7 +54,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"BundledAppChangelog failed: {ex.Message}");
+            ToysLog.Warn("changelog", $"读取内嵌更新日志失败：{ex.Message}");
             return "";
         }
     }
@@ -69,12 +69,14 @@ public partial class HybridWindow
             var settings = _libraryService.Settings;
             markdown = await ModManager.DownloadRepoChangelogAsync(
                 ModManager.AppRepo, settings.GitHubMirrorType, settings.CustomGitHubMirrorUrl).ConfigureAwait(true);
+            _appUpdateLogger.LogDebug("已拉取远端工具箱更新日志（{Length} 字符）", markdown.Length);
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"PostChangelog remote failed, fallback to bundled: {ex.Message}");
+            _appUpdateLogger.LogWarning("拉取远端工具箱更新日志失败，回退内嵌版本：{Message}", ex.Message);
             markdown = BundledAppChangelog();
         }
+        markdown = UpdateChangelogService.NormalizeHeader(markdown, isLoader: false);
         Post(new { type = "changelog", payload = new { markdown } });
     }
 
@@ -82,16 +84,20 @@ public partial class HybridWindow
     /// CesiumLoader 仓库根拉 CHANGELOG.md，拉不到退回内嵌的打包版本。</summary>
     private async Task PostLoaderChangelogAsync(bool fresh)
     {
-        var embedded = ModManager.BundledLoaderChangelog;
+        var embedded = UpdateChangelogService.NormalizeHeader(ModManager.BundledLoaderChangelog, isLoader: true);
         try
         {
             var settings = _libraryService.Settings;
             var text = await ModManager.DownloadRepoChangelogAsync(
                 ModManager.LoaderRepo, settings.GitHubMirrorType, settings.CustomGitHubMirrorUrl).ConfigureAwait(true);
+            text = UpdateChangelogService.NormalizeHeader(text, isLoader: true);
+            _appUpdateLogger.LogDebug("已拉取远端加载器更新日志（{Length} 字符）", text.Length);
             Post(new { type = "loaderChangelog", payload = new { markdown = text, source = "github" } });
         }
         catch (Exception ex)
         {
+            _appUpdateLogger.LogWarning("拉取远端加载器更新日志失败（hasEmbedded={HasEmbedded}）：{Message}",
+                !string.IsNullOrWhiteSpace(embedded), ex.Message);
             // 联网失败：还有内嵌就退回内嵌，否则如实说读不到
             if (!string.IsNullOrWhiteSpace(embedded))
                 Post(new { type = "loaderChangelog", payload = new { markdown = embedded, source = "bundled" } });
@@ -112,13 +118,15 @@ public partial class HybridWindow
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"CopyVersionInfo loader status failed: {ex.Message}");
+                _appUpdateLogger.LogDebug(ex, "复制版本信息时读取加载器状态失败：{Message}", ex.Message);
             }
             Clipboard.SetText(AppInfo.Get(status).DetailText);
+            _appUpdateLogger.LogInformation("已复制版本与环境信息到剪贴板");
             Post(new { type = "toast", message = "版本信息已复制到剪贴板" });
         }
         catch (Exception ex)
         {
+            _appUpdateLogger.LogWarning(ex, "复制版本信息失败：{Message}", ex.Message);
             Post(new { type = "toast", message = $"复制失败：{ex.Message}" });
         }
     }

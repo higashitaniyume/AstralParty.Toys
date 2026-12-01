@@ -39,6 +39,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "导入旧式卡牌皮肤包失败：{Message}", ex.Message);
             Post(new { type = "error", message = "导入旧式卡牌皮肤包失败：" + ex.Message });
         }
     }

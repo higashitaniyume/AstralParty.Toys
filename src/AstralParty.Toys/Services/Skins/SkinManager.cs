@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using AstralParty.Toys.Services.Common;
 
 namespace AstralParty.Toys.Services.Skins;
 
@@ -28,9 +29,11 @@ public sealed partial class SkinManager
     ];
 
     private readonly ConfigCatalog? _catalog;
+    private readonly ILogger<SkinManager> _logger;
 
-    public SkinManager(string appDirectory = "")
+    public SkinManager(string appDirectory = "", ILogger<SkinManager>? logger = null)
     {
+        _logger = logger ?? ToysLog.CreateLogger<SkinManager>();
         if (!string.IsNullOrEmpty(appDirectory))
         {
             try
@@ -43,16 +46,18 @@ public sealed partial class SkinManager
                     _catalog = new ConfigCatalog(protocol, dataDir);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogDebug(ex, "初始化卡牌配表目录失败（跳过目录增强）");
                 // Catalog optional
             }
         }
     }
 
-    public SkinManager(ConfigCatalog catalog)
+    public SkinManager(ConfigCatalog catalog, ILogger<SkinManager>? logger = null)
     {
         _catalog = catalog;
+        _logger = logger ?? ToysLog.CreateLogger<SkinManager>();
     }
 
     public string GetSkinsDirectory(string gameDirectory) =>
@@ -62,12 +67,14 @@ public sealed partial class SkinManager
         Path.Combine(gameDirectory, "AstralParty_ModLoader", "mods", "CardSkinMod", "mod.cfg");
 
     public const string GameDefault = "__game_default__";
+
+    /// <summary>CardSkinMod 的玩家配置（<c>mods\CardSkinMod\config.json</c>；4.0.0 起唯一位置）。</summary>
     public string GetModConfigPath(string gameDirectory) =>
-        Path.Combine(gameDirectory, "AstralParty_ModLoader", "mods", "CardSkinMod", "config.json");
+        ModConfigLocator.Canonical(gameDirectory, "CardSkinMod");
 
     public string GetActiveSkin(string gameDirectory)
     {
-        var path = GetModConfigPath(gameDirectory);
+        var path = ModConfigLocator.ResolveForRead(gameDirectory, "CardSkinMod");
         if (!File.Exists(path)) return "default";
         var config = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(path))!;
         if (config.TryGetValue("Enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False) return GameDefault;
@@ -77,14 +84,16 @@ public sealed partial class SkinManager
     public void SetActiveSkin(string gameDirectory, string skinName)
     {
         if (string.IsNullOrWhiteSpace(skinName)) throw new ArgumentException("皮肤方案名称不能为空");
-        var path = GetModConfigPath(gameDirectory);
-        var config = File.Exists(path)
-            ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(path))!
+        var readPath = ModConfigLocator.ResolveForRead(gameDirectory, "CardSkinMod");
+        var config = File.Exists(readPath)
+            ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(readPath))!
             : new Dictionary<string, JsonElement>();
         config["Enabled"] = JsonSerializer.SerializeToElement(skinName != GameDefault);
         if (skinName != GameDefault) config["ActiveSkin"] = JsonSerializer.SerializeToElement(skinName);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
+        // 写到模组目录那份（CardSkinMod 读的就是它）
+        ModConfigLocator.WriteText(gameDirectory, "CardSkinMod",
+            JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
+        _logger.LogInformation("切换卡面皮肤方案：gameDir={GameDir}, activeSkin={Skin}", gameDirectory, skinName);
     }
     /// <summary>获取指定游戏目录下的所有可用皮肤方案。</summary>
     public List<SkinProfile> GetProfiles(string gameDirectory)
@@ -329,6 +338,7 @@ public sealed partial class SkinManager
         var category = CategorizeCard(baseName);
         var cardName = ResolveCardName(cardId, category, baseName);
         var size = new FileInfo(targetFilePath).Length;
+        _logger.LogInformation("替换卡面贴图：skin={Skin}, card={FileName}, size={Size} B", skinName, fileName, size);
         var previewUrl = GetPreviewUrl(skinName, fileName, targetFilePath);
         var fallbackUrl = GetPreviewUrl("default", fileName, Path.Combine(skinsDir, "default", fileName));
 

@@ -1,0 +1,179 @@
+import { useEffect } from 'react';
+import { post } from '@/bridge/host';
+import { backgroundUrl } from '@/bridge/virtualUrl';
+import { useAppStore } from '@/stores/appStore';
+import { TrashIcon, UploadIcon } from '@/ui/icons';
+import { SkinsFrameHead } from './skinsHelpers';
+import { BG_DEFAULTS, BG_UI_MIN, useSkinsStore } from './skinsStore';
+
+export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => void }) {
+  const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
+
+  const bgFile = useSkinsStore((s) => s.bgFile);
+  const bgBlur = useSkinsStore((s) => s.bgBlur);
+  const bgUi = useSkinsStore((s) => s.bgUi);
+  const bgItems = useSkinsStore((s) => s.bgItems);
+  const bgExtracting = useSkinsStore((s) => s.bgExtracting);
+
+  const setBgFile = useSkinsStore((s) => s.setBgFile);
+  const setBgBlur = useSkinsStore((s) => s.setBgBlur);
+  const setBgUi = useSkinsStore((s) => s.setBgUi);
+  const resetBgSliders = useSkinsStore((s) => s.resetBgSliders);
+  const saveBgToStorage = useSkinsStore((s) => s.saveBgToStorage);
+
+  useEffect(() => {
+    if (bgItems === null) {
+      useSkinsStore.setState({ bgItems: [] });
+      post({ type: 'backgroundList' });
+    }
+  }, [bgItems]);
+
+  const removeItem = (file: string) => {
+    const active = bgFile === file;
+    openConfirmDelete({
+      title: `删除背景「${file}」？`,
+      lines: [
+        '只删除程序保存的这份副本，你的原文件不受影响',
+        '删除后不能从程序里找回，要用可以重新导入',
+        active ? '这是正在使用的背景，删除后恢复默认外观' : '',
+      ].filter(Boolean),
+      onConfirm: () => {
+        if (active) setBgFile(null);
+        post({ type: 'backgroundDelete', file });
+      },
+    });
+  };
+
+  return (
+    <>
+      <SkinsFrameHead
+        showGamePicker={false}
+        onManageGames={onManageGames}
+        action={
+          <button
+            type="button"
+            className="v2-btn primary"
+            onClick={() => post({ type: 'backgroundImport' })}
+          >
+            <UploadIcon />
+            导入图片
+          </button>
+        }
+      />
+
+      <div className="v2-card">
+        <div className="v2-card-title">
+          <span>效果</span>
+          <button
+            type="button"
+            className="v2-btn ghost"
+            disabled={bgBlur === BG_DEFAULTS.blur && bgUi === BG_DEFAULTS.ui}
+            onClick={resetBgSliders}
+          >
+            重置
+          </button>
+        </div>
+        <div className="v2-row v2-bg-slider">
+          <span className="k">模糊度</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={bgBlur}
+            aria-label="模糊度"
+            aria-valuetext={`${bgBlur}%`}
+            disabled={!bgFile}
+            onChange={(e) => setBgBlur(Number(e.target.value))}
+            onPointerUp={saveBgToStorage}
+            onKeyUp={saveBgToStorage}
+          />
+          <span className="v2-bg-val">{bgBlur}</span>
+        </div>
+        <div className="v2-row v2-bg-slider">
+          <span className="k">界面不透明度</span>
+          <input
+            type="range"
+            min={BG_UI_MIN}
+            max={100}
+            step={1}
+            value={bgUi}
+            aria-label="界面不透明度"
+            aria-valuetext={`${bgUi}%`}
+            disabled={!bgFile}
+            onChange={(e) => setBgUi(Number(e.target.value))}
+            onPointerUp={saveBgToStorage}
+            onKeyUp={saveBgToStorage}
+          />
+          <span className="v2-bg-val">{bgUi}</span>
+        </div>
+        <p className="v2-muted" style={{ margin: 0, padding: '10px 18px 12px' }}>
+          只改变这个工具的外观，不影响游戏。支持 PNG、JPG、WebP、BMP；WebM 动图会截取中间一帧存成图片。
+        </p>
+      </div>
+
+      {bgExtracting ? <p className="v2-muted">正在截取 WebM 的画面…</p> : null}
+
+      <div className="v2-grid">
+        <div
+          className={`v2-scheme v2-bg-tile ${bgFile ? '' : 'active'}`}
+          role="button"
+          tabIndex={0}
+          onClick={() => setBgFile(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setBgFile(null);
+            }
+          }}
+        >
+          <div className="thumb v2-bg-none">
+            {bgFile ? null : <span className="v2-badge pink">使用中</span>}无背景
+          </div>
+          <div className="info">
+            <b>默认外观</b>
+          </div>
+        </div>
+
+        {(bgItems || []).map((it) => {
+          const isUsing = bgFile === it.file;
+          return (
+            <div
+              key={it.file}
+              className={`v2-scheme v2-bg-tile ${isUsing ? 'active' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => setBgFile(it.file)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setBgFile(it.file);
+                }
+              }}
+            >
+              <div className="thumb">
+                <img src={backgroundUrl(it.file)} alt="" loading="lazy" />
+                {isUsing ? <span className="v2-badge pink">使用中</span> : null}
+                <button
+                  type="button"
+                  className="v2-icon-btn v2-bg-del"
+                  title="删除"
+                  aria-label={`删除 ${it.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    removeItem(it.file);
+                  }}
+                >
+                  <TrashIcon />
+                </button>
+              </div>
+              <div className="info">
+                <b title={it.name}>{it.name}</b>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}

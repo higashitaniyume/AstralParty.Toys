@@ -55,8 +55,16 @@ public partial class HybridWindow
             FinishAnimationOperation();
             Post(new { type = "skinsAnimationCropSource", payload = new { token, fileName = Path.GetFileName(dialog.FileName), width = image.PixelWidth, height = image.PixelHeight, previewUrl = SkinCropImage.Preview(image), isAnimation = true, outputWidth = 404, outputHeight = 400 } });
         }
-        catch (OperationCanceledException) { Post(new { type = "toast", message = "已取消读取，原卡面保留。" }); }
-        catch (Exception ex) { Post(new { type = "toast", message = "动态卡面导入失败：" + ex.Message }); }
+        catch (OperationCanceledException)
+        {
+            _skinsLogger.LogInformation("已取消读取动态卡面视频");
+            Post(new { type = "toast", message = "已取消读取，原卡面保留。" });
+        }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "动态卡面导入失败：{Message}", ex.Message);
+            Post(new { type = "toast", message = "动态卡面导入失败：" + ex.Message });
+        }
         finally
         {
             if (poster != null && File.Exists(poster)) File.Delete(poster);
@@ -93,8 +101,16 @@ public partial class HybridWindow
             }
             Post(new { type = "toast", message = "动态卡面已裁剪为 404×400。选择该方案并重启游戏后生效，需要新版 CardSkinMod。" });
         }
-        catch (OperationCanceledException) { Post(new { type = "toast", message = "已取消转换，原卡面保留。" }); }
-        catch (Exception ex) { Post(new { type = "toast", message = "动态卡面转换失败：" + ex.Message }); }
+        catch (OperationCanceledException)
+        {
+            _skinsLogger.LogInformation("已取消动态卡面转换：skin={Skin}, file={File}", pending.Skin, pending.File);
+            Post(new { type = "toast", message = "已取消转换，原卡面保留。" });
+        }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "动态卡面转换失败：skin={Skin}, file={File}", pending.Skin, pending.File);
+            Post(new { type = "toast", message = "动态卡面转换失败：" + ex.Message });
+        }
         finally { FinishAnimationOperation(); }
     }
 

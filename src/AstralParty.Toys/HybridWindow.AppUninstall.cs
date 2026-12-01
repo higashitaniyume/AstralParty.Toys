@@ -63,6 +63,8 @@ public partial class HybridWindow
 
         _appUninstallRunning = true;
         var removedLoaders = new List<string>();
+        _appUpdateLogger.LogInformation("开始卸载 AstralParty.Toys（gameCount={Games}, removeSettings={RemoveSettings}）",
+            gameIds.Count, removeSettings);
         try
         {
             var profiles = _gameLibrary.GetProfiles();
@@ -77,6 +79,7 @@ public partial class HybridWindow
                 }
                 catch (Exception ex)
                 {
+                    _appUpdateLogger.LogError(ex, "卸载期间移除游戏目录加载器失败：{GameDir}", profile.Directory);
                     PostAppUninstallResult(false, $"移除 {profile.Directory} 的加载器时失败：{ex.Message}。程序本身没有删除，可以处理后再试一次。", removedLoaders);
                     return;
                 }
@@ -115,12 +118,14 @@ public partial class HybridWindow
                 EmptyOnlyDirectories = emptyOnly
             })) { }
 
+            _appUpdateLogger.LogInformation("卸载脚本已启动，程序即将在 3 秒后退出（removedLoaders={Count}）", removedLoaders.Count);
             PostAppUninstallResult(true, "", removedLoaders);
             await Task.Delay(3000);   // 留时间给用户看完提示，脚本会一直等到程序退出
             Application.Current.Shutdown();
         }
         catch (Exception ex)
         {
+            _appUpdateLogger.LogError(ex, "应用自卸载失败：{Message}", ex.Message);
             PostAppUninstallResult(false, $"卸载没有完成：{ex.Message}。程序本身没有删除。", removedLoaders);
         }
         finally

@@ -1,0 +1,278 @@
+/* Base reset, typography, scrollbars, native top-layer dialogs, and reduced motion */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+:root {
+  accent-color: var(--gp-pink);
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Hiragino Sans GB", sans-serif;
+  color: var(--gp-text-main);
+  background: var(--gp-bg);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--v2-pink-soft);
+  color: var(--v2-text);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+
+button {
+  cursor: pointer;
+  color: inherit;
+  border: none;
+  background: transparent;
+  scale: 1;
+}
+
+:is(button, a[href], [role="button"], summary) {
+  transition:
+    color var(--ui-motion-fast) ease,
+    background-color var(--ui-motion-fast) ease,
+    border-color var(--ui-motion-fast) ease,
+    box-shadow var(--ui-motion-normal) ease,
+    opacity var(--ui-motion-fast) ease,
+    transform var(--ui-motion-normal) var(--ui-motion-ease),
+    scale var(--ui-motion-fast) var(--ui-motion-ease),
+    translate var(--ui-motion-normal) var(--ui-motion-ease);
+}
+
+:is(button, [role="button"], a[href], summary):focus-visible {
+  outline: 2px solid var(--gp-pink);
+  outline-offset: 2px;
+}
+
+/* Pin native select option colors for WebView2 dark & light schemes */
+select option,
+select optgroup {
+  background-color: #171a24;
+  color: #f3f5fa;
+}
+
+:root[data-theme="light"] select option,
+:root[data-theme="light"] select optgroup {
+  background-color: #ffffff;
+  color: #111827;
+}
+
+:is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--gp-pink);
+  transition: accent-color var(--ui-motion-fast) ease, opacity var(--ui-motion-fast) ease;
+}
+
+/* Sleek Desktop Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.34);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.2);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.36);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Native Modal <dialog> top-layer scroll containment & transitions */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(8, 10, 16, 0);
+  transition-property: background-color, backdrop-filter, opacity, display, overlay;
+  transition-duration: var(--ui-motion-normal);
+  transition-timing-function: var(--ui-motion-ease);
+  transition-behavior: allow-discrete;
+}
+
+dialog {
+  opacity: 0;
+  transition-property: opacity, transform, translate, display, overlay;
+  transition-duration: var(--ui-motion-normal);
+  transition-timing-function: var(--ui-motion-ease);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog {
+    transform: scale(0.98);
+    translate: 0 6px;
+  }
+}
+
+dialog[open] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    transform: scale(1);
+    translate: 0 0;
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.98);
+      translate: 0 6px;
+    }
+  }
+}
+
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+  }
+}
+
+dialog[open]::backdrop {
+  background: rgba(8, 10, 16, 0.56);
+  backdrop-filter: blur(6px);
+
+  @starting-style {
+    background: rgba(8, 10, 16, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+:root[data-theme="light"] dialog[open]::backdrop {
+  background: rgba(15, 23, 42, 0.28);
+
+  @starting-style {
+    background: rgba(15, 23, 42, 0);
+  }
+}
+
+/* Native <details> smooth disclosure */
+details > summary {
+  transition: color var(--ui-motion-fast) ease, background-color var(--ui-motion-fast) ease;
+}
+
+@supports (interpolate-size: allow-keywords) {
+  details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      block-size var(--ui-motion-enter) var(--ui-motion-ease),
+      opacity var(--ui-motion-normal) ease,
+      content-visibility var(--ui-motion-enter) allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+/* Root View Transition for theme toggle */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.42s;
+}
+
+/* Reduced Motion (both in-app toggle and OS preference) */
+body.reduce-motion {
+  --ui-motion-fast: 0s;
+  --ui-motion-normal: 0s;
+  --ui-motion-enter: 0s;
+  --ui-motion-exit: 0s;
+  --motion-page-out: 0ms;
+  --motion-page-in: 0ms;
+}
+
+body.reduce-motion *,
+body.reduce-motion *::before,
+body.reduce-motion *::after {
+  animation-delay: 0s !important;
+  animation-duration: 0s !important;
+  transition-delay: 0s !important;
+  transition-duration: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+body.reduce-motion :is(button, [role="button"], .v2-scheme, .v2-tcard, .v2-slot, .v2-choice, .nav-crumb-btn > svg, .v2-theme-btn > svg, .v2-row.link > .chev) {
+  translate: none !important;
+  scale: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    --ui-motion-fast: 0s;
+    --ui-motion-normal: 0s;
+    --ui-motion-enter: 0s;
+    --ui-motion-exit: 0s;
+    --motion-page-out: 0ms;
+    --motion-page-in: 0ms;
+  }
+  *, *::before, *::after {
+    animation-delay: 0s !important;
+    animation-duration: 0s !important;
+    transition-delay: 0s !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  :is(button, [role="button"], .v2-scheme, .v2-tcard, .v2-slot, .v2-choice, .nav-crumb-btn > svg, .v2-theme-btn > svg, .v2-row.link > .chev) {
+    translate: none !important;
+    scale: none !important;
+  }
+}
+
+.v2-sr-only {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+.hidden {
+  display: none !important;
+}

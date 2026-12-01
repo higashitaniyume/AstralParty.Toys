@@ -1,17 +1,72 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
-using ResourceModLoader;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using AstralParty.Toys.AssetEngine.Catalog;
+using AstralParty.Toys.AssetEngine.Engine;
+using AstralParty.Toys.AssetEngine.Layout;
+using AstralParty.Toys.AssetEngine.Planners;
 
 namespace AstralParty.Toys.Services.ResourceMods;
 
 public sealed partial class ResourceModManager
 {
+    public EnginePlanReport Plan(string gameDirectory, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var layout = ResourceModCatalog.TryResolve(gameDirectory)
+                ?? throw new InvalidOperationException("未能识别游戏目录，请先在「模组管理」里选择游戏目录。");
+            MigrateLegacyStoreIfNeeded(layout.Inner);
+
+            var store = layout.Inner.Prism.Root;
+            var manifest = LoadManifest(store);
+            SyncPackageFolders(store, manifest);
+
+            var enabledInputs = manifest.Mods
+                .Where(m => m.Enabled)
+                .Select(m => new ModPackageInput(m.Id, m.Name, Path.Combine(store, PackagesFolderName, m.Id)))
+                .ToList();
+
+            var session = new EngineSession(
+                layout.Inner.Prism.WorkDirectory,
+                pauseGate: _pauseGate,
+                imageDecoder: WpfImageDecoder.Instance,
+                logger: _logger,
+                cancellationToken: cancellationToken);
+
+            return _engine.Plan(layout.Inner, enabledInputs, session);
+        }
+    }
+
+    public AstralPackManifest GeneratePackManifest(string gameDirectory, string modId, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var layout = ResourceModCatalog.TryResolve(gameDirectory)
+                ?? throw new InvalidOperationException("未能识别游戏目录。");
+            MigrateLegacyStoreIfNeeded(layout.Inner);
+
+            var store = layout.Inner.Prism.Root;
+            var manifest = LoadManifest(store);
+            var mod = manifest.Mods.FirstOrDefault(m => string.Equals(m.Id, modId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("找不到该资源模组。");
+
+            var dir = PackageDirectory(store, mod);
+            var session = new EngineSession(
+                layout.Inner.Prism.WorkDirectory,
+                imageDecoder: WpfImageDecoder.Instance,
+                logger: _logger,
+                cancellationToken: cancellationToken);
+
+            return _engine.GenerateManifestForDirectory(layout.Inner, mod.Id, mod.Name, dir, session);
+        }
+    }
+
     public ResourceModApplyResult Apply(string gameDirectory, IProgress<ResourceModProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         lock (_gate)
@@ -26,119 +81,89 @@ public sealed partial class ResourceModManager
             if (SpeedhackManager.IsGameRunning())
                 throw new InvalidOperationException("游戏正在运行，请先退出游戏再应用资源模组。");
 
-            var store = Path.Combine(layout.GameDirectory, StoreFolderName);
+            MigrateLegacyStoreIfNeeded(layout.Inner);
+
+            var store = layout.Inner.Prism.Root;
             var manifest = LoadManifest(store);
             var enabled = manifest.Mods.Where(mod => mod.Enabled).ToList();
             if (enabled.Count == 0)
                 throw new InvalidOperationException("没有已启用的资源模组。");
 
-            // 引擎按目录扫描 mods，不读 installed.json；先让目录与启用状态一致，
-            // 否则已停用但仍留在 packages 里的模组也会被应用。
             SyncPackageFolders(store, manifest);
 
-            var packagesDir = Path.Combine(store, PackagesFolderName);
-            Directory.CreateDirectory(packagesDir);
+            var enabledInputs = enabled
+                .Select(m => new ModPackageInput(m.Id, m.Name, Path.Combine(store, PackagesFolderName, m.Id)))
+                .ToList();
 
-            ReportProgress(progress, "apply", 3, "准备应用", "检查资源目录");
-            var backupDir = Path.Combine(store, BackupFolderName, layout.CatalogVersion);
-            Directory.CreateDirectory(backupDir);
-            var backupJson = Path.Combine(backupDir, "catalog_" + layout.CatalogVersion + ".json");
-            var backupBundle = Path.Combine(backupDir, "catalog.bundle");
-            if (!File.Exists(backupJson)) File.Copy(layout.CatalogJsonPath, backupJson);
-            if (layout.CatalogBundleExists && !File.Exists(backupBundle)) File.Copy(layout.CatalogBundlePath, backupBundle);
-            ReportProgress(progress, "apply", 8, "备份原始 catalog", layout.CatalogVersion);
+            var bridgedProgress = progress is null
+                ? null
+                : new SyncEngineProgress(progress);
 
-            var log = new List<string>();
-            ResourceModLoader.EngineControl.Begin(cancellationToken);
+            _pauseGate.Reset();
+            var session = new EngineSession(
+                layout.Inner.Prism.WorkDirectory,
+                bridgedProgress,
+                _pauseGate,
+                WpfImageDecoder.Instance,
+                _logger,
+                cancellationToken);
+
+            _logger.LogInformation("Prism 引擎开始应用资源模组：gameDir={GameDir}, catalogVersion={Version}",
+                layout.GameDirectory, layout.CatalogVersion);
+
+            EngineApplyResult result;
             try
             {
-                RmlEngine.Apply(layout.GameDirectory, packagesDir, line =>
-                {
-                    lock (log)
-                    {
-                        log.Add(line);
-                        if (log.Count > 200) log.RemoveAt(0);
-                    }
-                    UpdateProgressFromLog(progress, line);
-                });
-            }
-            catch (OperationCanceledException)
-            {
-                RestoreFiles(layout, backupJson, backupBundle);
-                TryDeleteDirectory(Path.Combine(layout.GameDirectory, "_generated"));
-                ReportProgress(progress, "cancelled", 100, "已取消并还原", "", canPause: false, canCancel: false);
-                throw;
-            }
-            catch (Exception ex)
-            {
-                RestoreFiles(layout, backupJson, backupBundle);
-                TryDeleteDirectory(Path.Combine(layout.GameDirectory, "_generated"));
-                var tail = TailLog(log);
-                throw new InvalidOperationException(tail.Length > 0 ? ex.Message + "\n" + tail : ex.Message, ex);
+                result = _engine.Apply(layout.Inner, enabledInputs, session);
             }
             finally
             {
-                ResourceModLoader.EngineControl.End();
+                _pauseGate.Reset();
             }
 
-            var errors = 0;
-            var warnings = 0;
-            var messages = new List<string>();
-            lock (log)
-            {
-                foreach (var line in log)
-                {
-                    if (line.StartsWith("[E]", StringComparison.Ordinal)) errors++;
-                    else if (line.StartsWith("[W]", StringComparison.Ordinal)) warnings++;
-                    if (line.StartsWith("[E]", StringComparison.Ordinal) || line.StartsWith("[W]", StringComparison.Ordinal))
-                        messages.Add(line);
-                }
-            }
+            var redirects = CatalogWorkspace.CountRedirectsUnderPrefixes(
+                layout.CatalogJsonPath,
+                store,
+                layout.Inner.Prism.GeneratedRoot);
+            if (redirects == 0)
+                redirects = result.Redirects;
 
-            var report = RmlEngine.LastReport;
-            errors = Math.Max(errors, report.Errors);
-            warnings = Math.Max(warnings, report.Warnings);
-            foreach (var message in report.Messages)
-                if (!messages.Contains(message)) messages.Add(message);
+            var messages = result.Diagnostics
+                .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+                .OrderBy(d => d.Severity == DiagnosticSeverity.Error ? 0 : 1)
+                .Select(d => $"[{(d.Severity == DiagnosticSeverity.Error ? "E" : "W")}] {d.Message}")
+                .Take(50)
+                .ToArray();
 
-            ReportProgress(progress, "apply", 98, "写入模组清单", "");
-            if (cancellationToken.IsCancellationRequested)
-            {
-                RestoreFiles(layout, backupJson, backupBundle);
-                TryDeleteDirectory(Path.Combine(layout.GameDirectory, "_generated"));
-                throw new OperationCanceledException(cancellationToken);
-            }
-            var redirects = CountStoreRedirects(layout.CatalogJsonPath, store, layout.GameDirectory);
             if (redirects == 0)
             {
-                // 引擎把错误吞在日志里时，catalog 不会被写入；此时不能记为“已应用”。
-                var detail = messages.Count > 0
+                var detail = messages.Length > 0
                     ? "\n" + string.Join("\n", messages.TakeLast(6))
-                    : "\n引擎没有改写任何 bundle 地址。";
+                    : "\n没有匹配到任何可替换的游戏资源。";
                 throw new InvalidOperationException("没有任何资源替换写入 catalog，资源模组未生效。" + detail);
             }
+
             manifest.Applied = new ResourceModAppliedState
             {
                 CatalogVersion = layout.CatalogVersion,
                 AppliedAt = DateTimeOffset.Now,
                 Redirects = redirects,
                 Bundles = enabled.Count,
-                Errors = errors,
-                Warnings = warnings,
-                Messages = messages.TakeLast(8).ToArray(),
+                Errors = result.Errors,
+                Warnings = result.Warnings,
+                Messages = messages,
                 Signature = ComputeSignature(store, enabled)
             };
             SaveManifest(store, manifest);
 
-            ReportProgress(progress, "done", 100, "应用完成", "", canPause: false, canCancel: false);
             return new ResourceModApplyResult
             {
                 CatalogVersion = layout.CatalogVersion,
                 Redirects = redirects,
                 Bundles = enabled.Count,
-                Errors = errors,
-                Warnings = warnings,
-                Messages = messages.TakeLast(8).ToArray()
+                Errors = result.Errors,
+                Warnings = result.Warnings,
+                Messages = messages
             };
         }
     }
@@ -149,19 +174,16 @@ public sealed partial class ResourceModManager
         {
             var layout = ResourceModCatalog.TryResolve(gameDirectory)
                 ?? throw new InvalidOperationException("未能识别游戏目录。");
-            var store = Path.Combine(layout.GameDirectory, StoreFolderName);
+            MigrateLegacyStoreIfNeeded(layout.Inner);
+
+            var store = layout.Inner.Prism.Root;
             var manifest = LoadManifest(store);
             if (manifest.Applied is null)
                 throw new InvalidOperationException("当前没有已应用的资源模组。");
 
             if (string.Equals(manifest.Applied.CatalogVersion, layout.CatalogVersion, StringComparison.OrdinalIgnoreCase))
             {
-                var backupDir = Path.Combine(store, BackupFolderName, layout.CatalogVersion);
-                var backupJson = Path.Combine(backupDir, "catalog_" + layout.CatalogVersion + ".json");
-                var backupBundle = Path.Combine(backupDir, "catalog.bundle");
-                if (!File.Exists(backupJson))
-                    throw new InvalidOperationException("找不到 catalog 备份，无法还原。请让 Steam 校验游戏文件。");
-                RestoreFiles(layout, backupJson, backupBundle);
+                _engine.Restore(layout.Inner);
             }
 
             manifest.Applied = null;
@@ -255,48 +277,6 @@ public sealed partial class ResourceModManager
         Restore(gameDirectory);
     }
 
-    private static void RestoreFiles(ResourceModGameLayout layout, string backupJson, string backupBundle)
-    {
-        if (File.Exists(backupJson))
-        {
-            var temp = layout.CatalogJsonPath + ".toys-restore";
-            File.Copy(backupJson, temp, overwrite: true);
-            _ = ResourceModCatalog.LoadJson(temp);
-            File.Move(temp, layout.CatalogJsonPath, overwrite: true);
-        }
-
-        if (File.Exists(backupBundle) && layout.CatalogBundleExists)
-        {
-            var temp = layout.CatalogBundlePath + ".toys-restore";
-            File.Copy(backupBundle, temp, overwrite: true);
-            _ = ResourceModCatalog.TryLoadBundle(temp)
-                ?? throw new InvalidDataException("catalog.bundle 备份已损坏。");
-            File.Move(temp, layout.CatalogBundlePath, overwrite: true);
-        }
-    }
-
-    private static int CountStoreRedirects(string catalogPath, string store, string gameDirectory)
-    {
-        try
-        {
-            var catalog = ResourceModCatalog.LoadJson(catalogPath);
-            var prefix = store.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            var generated = Path.Combine(gameDirectory, "_generated").TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            var count = 0;
-            foreach (var locations in catalog.Resources.Values)
-                foreach (var location in locations)
-                    if (location.ProviderId == ResourceModCatalog.AssetBundleProviderId
-                        && (location.InternalId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                            || location.InternalId.StartsWith(generated, StringComparison.OrdinalIgnoreCase)))
-                        count++;
-            return count;
-        }
-        catch
-        {
-            return 0;
-        }
-    }
-
     private static string ComputeSignature(string store, IEnumerable<ResourceModPackage> mods)
     {
         var builder = new StringBuilder();
@@ -313,7 +293,6 @@ public sealed partial class ResourceModManager
         return "rm-" + Convert.ToHexString(hash)[..12].ToLowerInvariant();
     }
 
-    /// <summary>让 packages / disabled 两个目录与清单里的启用状态一致，引擎只扫描 packages。</summary>
     private static void SyncPackageFolders(string store, ResourceModManifest manifest)
     {
         foreach (var mod in manifest.Mods)
@@ -351,7 +330,6 @@ public sealed partial class ResourceModManager
         catch (UnauthorizedAccessException) { return (0, 0); }
     }
 
-    /// <summary>旧版本按 UTF-8 解码 GBK 文件名，解压后名字里会留下 U+FFFD；命中时提示玩家重新导入同一 ZIP。</summary>
     private static bool ContainsMojibakeNames(string dir)
     {
         if (!Directory.Exists(dir)) return false;
@@ -371,6 +349,7 @@ public sealed partial class ResourceModManager
         {
             var name = Path.GetFileName(file);
             if (name.EndsWith(".bundle", StringComparison.OrdinalIgnoreCase)
+                || name.Equals(AstralPackManifest.FileName, StringComparison.OrdinalIgnoreCase)
                 || name.Equals("mod.json", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("replace.txt", StringComparison.OrdinalIgnoreCase)
                 || name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
@@ -415,8 +394,6 @@ public sealed partial class ResourceModManager
         try { if (Directory.Exists(path)) Directory.Delete(path, true); } catch { }
     }
 
-    private static readonly Regex ProgressPattern = new(@"^\[(\d+)/(\d+)\]", RegexOptions.Compiled);
-
     private static void ReportProgress(
         IProgress<ResourceModProgress>? progress,
         string phase,
@@ -432,39 +409,50 @@ public sealed partial class ResourceModManager
             Percent = Math.Clamp(percent, 0, 100),
             Task = task,
             Detail = detail,
-            Paused = ResourceModLoader.EngineControl.IsPaused,
+            Paused = false,
             CanPause = canPause,
             CanCancel = canCancel
         });
     }
 
-    private static void UpdateProgressFromLog(IProgress<ResourceModProgress>? progress, string line)
+    private sealed class SyncEngineProgress(IProgress<ResourceModProgress> inner) : IProgress<EngineProgress>
     {
-        var percent = 12;
-        var match = ProgressPattern.Match(line);
-        if (match.Success
-            && int.TryParse(match.Groups[1].Value, out var current)
-            && int.TryParse(match.Groups[2].Value, out var total)
-            && total > 0)
-            percent = 12 + (int)(82.0 * current / total);
-        if (line.Contains("已保存", StringComparison.Ordinal)) percent = 95;
-
-        var task = line.StartsWith("[E]", StringComparison.Ordinal) ? "错误"
-            : line.StartsWith("[W]", StringComparison.Ordinal) ? "警告"
-            : line.Contains("Mod扫描", StringComparison.Ordinal) ? "扫描模组"
-            : "应用资源";
-        ReportProgress(progress, "apply", percent, task, line);
+        public void Report(EngineProgress p) => inner.Report(new ResourceModProgress
+        {
+            Phase = p.Phase,
+            Percent = p.Percent,
+            Task = p.Task,
+            Detail = p.Detail,
+            Paused = p.Paused,
+            CanPause = p.CanPause,
+            CanCancel = p.CanCancel
+        });
     }
 
-    private static string TailLog(List<string> log)
+    /// <summary>纯托管 WPF WIC 图片解码器：输出 RGBA8888 像素，彻底淘汰 PVRTexLib.dll 与 System.Drawing.Common。</summary>
+    private sealed class WpfImageDecoder : IImageDecoder
     {
-        lock (log)
+        public static readonly WpfImageDecoder Instance = new();
+
+        public DecodedImageRgba32 DecodeRgba32(string filePath)
         {
-            var errors = log.Where(line => line.StartsWith("[E]", StringComparison.Ordinal)
-                                           || line.Contains("错误", StringComparison.Ordinal)
-                                           || line.Contains("失败", StringComparison.Ordinal)).TakeLast(6).ToList();
-            if (errors.Count == 0) errors = log.TakeLast(6).ToList();
-            return string.Join("\n", errors);
+            using var stream = File.OpenRead(filePath);
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            var frame = decoder.Frames[0];
+            var converted = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+            int width = converted.PixelWidth;
+            int height = converted.PixelHeight;
+            int stride = width * 4;
+            var pixels = new byte[stride * height];
+            converted.CopyPixels(pixels, stride, 0);
+
+            // BGRA -> RGBA 原地交换红蓝通道
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
+            }
+
+            return new DecodedImageRgba32(width, height, pixels);
         }
     }
 }

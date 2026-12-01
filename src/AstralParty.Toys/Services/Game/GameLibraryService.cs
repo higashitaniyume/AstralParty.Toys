@@ -11,10 +11,12 @@ public sealed class GameLibraryService
 {
     private readonly string? _profileDirectoryOverride;
     private readonly object _gate = new();
+    private readonly ILogger<GameLibraryService> _logger;
 
-    public GameLibraryService(string? profileDirectory = null)
+    public GameLibraryService(string? profileDirectory = null, ILogger<GameLibraryService>? logger = null)
     {
         _profileDirectoryOverride = profileDirectory is { Length: > 0 } ? Path.GetFullPath(profileDirectory) : null;
+        _logger = logger ?? ToysLog.CreateLogger<GameLibraryService>();
     }
 
     /// <summary>数据根目录；没显式指定时跟随 <see cref="ToysPaths.Root"/>。</summary>
@@ -35,8 +37,9 @@ public sealed class GameLibraryService
                 var data = JsonSerializer.Deserialize<GameLibraryData>(File.ReadAllText(StorePath));
                 return Sanitize(data ?? new GameLibraryData());
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogWarning(ex, "读取游戏目录档案失败，使用空档案：{Path}", StorePath);
                 return new GameLibraryData();
             }
         }
@@ -59,8 +62,10 @@ public sealed class GameLibraryService
         var cleaned = new List<GameProfile>();
         foreach (var profile in data.Profiles ?? new List<GameProfile>())
         {
-            if (string.IsNullOrWhiteSpace(profile.Directory)) continue;
-            var key = NormalizePath(profile.Directory);
+            var normalized = SpeedhackManager.NormalizeDirectoryPath(profile.Directory);
+            if (normalized.Length == 0) continue;
+            profile.Directory = normalized;
+            var key = NormalizePath(normalized);
             if (!seen.Add(key)) continue;
             if (string.IsNullOrWhiteSpace(profile.Id)) profile.Id = NewId();
             if (string.IsNullOrWhiteSpace(profile.Edition)) profile.Edition = "custom";
@@ -129,6 +134,7 @@ public sealed class GameLibraryService
     /// <summary>添加一个目录（已存在则返回既有档案）；activate=true 时顺便设为当前。</summary>
     public GameProfileView AddDirectory(string directory, bool activate = true, string? label = null, string? edition = null)
     {
+        directory = SpeedhackManager.NormalizeDirectoryPath(directory);
         var data = Load();
         var key = NormalizePath(directory);
         var existing = data.Profiles.FirstOrDefault(p => NormalizePath(p.Directory) == key);

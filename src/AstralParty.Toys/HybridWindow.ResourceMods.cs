@@ -7,8 +7,8 @@ namespace AstralParty.Toys;
 
 public partial class HybridWindow
 {
-    private readonly ResourceModManager _resourceModManager = new();
     private int _resourceModStatusRequest;
+    private int _resourceModOpSeq;
     private bool _resourceModBusy;
     private CancellationTokenSource? _resourceModCts;
     private bool _resourceModPaused;
@@ -17,16 +17,22 @@ public partial class HybridWindow
 
     private void PostResourceModProgressFinished()
     {
+        Interlocked.Increment(ref _resourceModOpSeq);
         Post(new { type = "resourceModsProgress", payload = new { phase = "done", percent = 100, task = "已结束", paused = false, canPause = false, canCancel = false } });
         PostResourceModOperation(false, "");
     }
 
-    private void PostResourceModOperation(bool active, string title, string detail = "", bool canCancel = false, int? percent = null) =>
+    private void PostResourceModOperation(bool active, string title, string detail = "", bool canCancel = false, int? percent = null)
+    {
+        if (!active)
+            Interlocked.Increment(ref _resourceModOpSeq);
         Post(new { type = "resourceModsOperation", payload = new { active, title, detail, percent, canCancel } });
+    }
 
-    private IProgress<ResourceModProgress> CreateResourceModProgress(string title) =>
+    private IProgress<ResourceModProgress> CreateResourceModProgress(string title, int opSeq) =>
         new Progress<ResourceModProgress>(value =>
         {
+            if (opSeq != Volatile.Read(ref _resourceModOpSeq)) return;
             Post(new { type = "resourceModsProgress", payload = value });
             Post(new
             {
@@ -47,14 +53,14 @@ public partial class HybridWindow
         if (!_resourceModBusy) return;
         var paused = root.TryGetProperty("paused", out var value) && value.GetBoolean();
         _resourceModPaused = paused;
-        ResourceModLoader.EngineControl.SetPaused(paused);
+        _resourceModManager.SetPaused(paused);
         Post(new { type = "resourceModsPaused", paused });
     }
 
     private void HandleResourceModCancel()
     {
         if (!_resourceModBusy) return;
-        ResourceModLoader.EngineControl.SetPaused(false);
+        _resourceModManager.SetPaused(false);
         _resourceModPaused = false;
         Post(new { type = "resourceModsPaused", paused = false });
         _resourceModCts?.Cancel();
@@ -94,7 +100,7 @@ public partial class HybridWindow
 
         var dialog = new OpenFileDialog
         {
-            Title = "导入资源模组（RML 格式 ZIP）",
+            Title = "导入资源模组（Prism / RML 格式 ZIP）",
             Filter = "资源模组包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
             CheckFileExists = true
         };
@@ -103,7 +109,8 @@ public partial class HybridWindow
         _resourceModBusy = true;
         _resourceModPaused = false;
         _resourceModCts = new CancellationTokenSource();
-        var progress = CreateResourceModProgress("正在导入资源模组");
+        var opSeq = Interlocked.Increment(ref _resourceModOpSeq);
+        var progress = CreateResourceModProgress("正在导入资源模组", opSeq);
         PostResourceModOperation(true, "正在导入资源模组", Path.GetFileName(dialog.FileName), canCancel: true);
         try
         {
@@ -117,6 +124,8 @@ public partial class HybridWindow
                     : result.PendingReason ?? "安装完成，等待应用。";
             var unsupported = package.Unsupported.Count > 0 ? $" {package.Unsupported.Count} 项暂不支持。" : "";
             var issues = result.ApplyErrors > 0 ? $" {result.ApplyErrors} 条引擎错误未生效。" : result.ApplyWarnings > 0 ? $" {result.ApplyWarnings} 条警告。" : "";
+            _skinsLogger.LogInformation("导入资源模组完成：{Name}, files={Files}, applied={Applied}, redirects={Redirects}",
+                package.Name, package.FileCount, result.Applied, result.Redirects);
             Post(new
             {
                 type = "toast",
@@ -125,10 +134,12 @@ public partial class HybridWindow
         }
         catch (OperationCanceledException)
         {
+            _skinsLogger.LogInformation("用户取消导入资源模组");
             Post(new { type = "toast", message = "已取消导入，游戏资源已恢复原状。" });
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "导入资源模组失败：{Message}", ex.Message);
             Post(new { type = "toast", message = "导入资源模组失败：" + ex.Message });
         }
         finally
@@ -137,7 +148,7 @@ public partial class HybridWindow
             _resourceModPaused = false;
             _resourceModCts.Dispose();
             _resourceModCts = null;
-            ResourceModLoader.EngineControl.SetPaused(false);
+            _resourceModManager.SetPaused(false);
             PostResourceModProgressFinished();
             await PushResourceModStatusAsync();
         }
@@ -156,7 +167,8 @@ public partial class HybridWindow
         _resourceModBusy = true;
         _resourceModPaused = false;
         _resourceModCts = new CancellationTokenSource();
-        var progress = CreateResourceModProgress("正在应用资源模组");
+        var opSeq = Interlocked.Increment(ref _resourceModOpSeq);
+        var progress = CreateResourceModProgress("正在应用资源模组", opSeq);
         PostResourceModOperation(true, "正在应用资源模组", "准备 catalog 备份", canCancel: true);
         try
         {
@@ -178,7 +190,7 @@ public partial class HybridWindow
             _resourceModPaused = false;
             _resourceModCts.Dispose();
             _resourceModCts = null;
-            ResourceModLoader.EngineControl.SetPaused(false);
+            _resourceModManager.SetPaused(false);
             PostResourceModProgressFinished();
             await PushResourceModStatusAsync();
         }
@@ -195,10 +207,12 @@ public partial class HybridWindow
         try
         {
             await Task.Run(() => _resourceModManager.Restore(directory));
+            _skinsLogger.LogInformation("已还原官方游戏资源：{GameDir}", directory);
             Post(new { type = "toast", message = "已还原官方资源，重启游戏后生效。" });
         }
         catch (Exception ex)
         {
+            _skinsLogger.LogError(ex, "还原官方游戏资源失败：{GameDir}", directory);
             Post(new { type = "toast", message = "恢复失败：" + ex.Message });
         }
         finally
@@ -221,8 +235,9 @@ public partial class HybridWindow
         _resourceModBusy = true;
         _resourceModPaused = false;
         _resourceModCts = new CancellationTokenSource();
+        var opSeq = Interlocked.Increment(ref _resourceModOpSeq);
         var title = enabled ? "正在启用资源模组" : "正在停用资源模组";
-        var progress = CreateResourceModProgress(title);
+        var progress = CreateResourceModProgress(title, opSeq);
         PostResourceModOperation(true, title, name, canCancel: true);
         try
         {
@@ -243,8 +258,8 @@ public partial class HybridWindow
             _resourceModPaused = false;
             _resourceModCts.Dispose();
             _resourceModCts = null;
-            ResourceModLoader.EngineControl.SetPaused(false);
-            PostResourceModOperation(false, "");
+            _resourceModManager.SetPaused(false);
+            PostResourceModProgressFinished();
             await PushResourceModStatusAsync();
         }
     }
@@ -260,7 +275,8 @@ public partial class HybridWindow
         _resourceModBusy = true;
         _resourceModPaused = false;
         _resourceModCts = new CancellationTokenSource();
-        var progress = CreateResourceModProgress("正在删除资源模组");
+        var opSeq = Interlocked.Increment(ref _resourceModOpSeq);
+        var progress = CreateResourceModProgress("正在删除资源模组", opSeq);
         PostResourceModOperation(true, "正在删除资源模组", name, canCancel: true);
         try
         {
@@ -281,8 +297,8 @@ public partial class HybridWindow
             _resourceModPaused = false;
             _resourceModCts.Dispose();
             _resourceModCts = null;
-            ResourceModLoader.EngineControl.SetPaused(false);
-            PostResourceModOperation(false, "");
+            _resourceModManager.SetPaused(false);
+            PostResourceModProgressFinished();
             await PushResourceModStatusAsync();
         }
     }

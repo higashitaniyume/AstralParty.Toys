@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -6,11 +6,18 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AstralParty.Toys.Services.Common;
 
 namespace AstralParty.Toys.Services.Skins;
 
 public sealed partial class AudioSkinSchemeManager
 {
+    private readonly ILogger<AudioSkinSchemeManager> _logger;
+
+    public AudioSkinSchemeManager(ILogger<AudioSkinSchemeManager>? logger = null)
+    {
+        _logger = logger ?? ToysLog.CreateLogger<AudioSkinSchemeManager>();
+    }
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -22,8 +29,9 @@ public sealed partial class AudioSkinSchemeManager
     public static string Root(string gameDirectory) =>
         Path.Combine(gameDirectory, "AstralParty_ModLoader", "audio-schemes");
 
+    /// <summary>AudioSkinMod 的玩家配置（<c>mods\AudioSkinMod\config.json</c>；4.0.0 起唯一位置）。</summary>
     public static string ModConfigPath(string gameDirectory) =>
-        Path.Combine(gameDirectory, "AstralParty_ModLoader", "mods", "AudioSkinMod", "config.json");
+        ModConfigLocator.Canonical(gameDirectory, "AudioSkinMod");
 
     public static string AudioCacheDirectory(string gameDirectory) =>
         Path.Combine(gameDirectory, "AstralParty_ModLoader", "audio-cache");
@@ -94,7 +102,7 @@ public sealed partial class AudioSkinSchemeManager
 
     public string GetActiveSchemeId(string gameDirectory)
     {
-        var cfgPath = ModConfigPath(gameDirectory);
+        var cfgPath = ModConfigLocator.ResolveForRead(gameDirectory, "AudioSkinMod");
         if (File.Exists(cfgPath))
         {
             try
@@ -114,8 +122,8 @@ public sealed partial class AudioSkinSchemeManager
     public void SetActiveScheme(string gameDirectory, string schemeId)
     {
         if (string.IsNullOrWhiteSpace(schemeId)) schemeId = "default";
-        var cfgPath = ModConfigPath(gameDirectory);
-        Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)!);
+        // 配置只有模组目录这一处（4.0.0 起）。
+        var cfgPath = ModConfigLocator.ResolveForRead(gameDirectory, "AudioSkinMod");
 
         JsonObject root;
         if (File.Exists(cfgPath))
@@ -141,7 +149,8 @@ public sealed partial class AudioSkinSchemeManager
         if (!root.ContainsKey("bgmVolume")) root["bgmVolume"] = 1.0;
         if (!root.ContainsKey("voiceVolume")) root["voiceVolume"] = 1.0;
 
-        File.WriteAllText(cfgPath, root.ToJsonString(JsonOptions));
+        ModConfigLocator.WriteText(gameDirectory, "AudioSkinMod", root.ToJsonString(JsonOptions));
+        _logger.LogInformation("切换语音方案：gameDir={GameDir}, schemeId={SchemeId}", gameDirectory, schemeId);
     }
 
     public List<AudioSkinProfile> GetProfiles(string gameDirectory)

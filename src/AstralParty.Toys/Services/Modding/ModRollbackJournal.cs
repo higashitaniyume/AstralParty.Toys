@@ -65,6 +65,29 @@ public sealed class RollbackModSnapshot
 
     public RollbackFileSnapshot? Sidecar { get; set; }
     public RollbackFileSnapshot? Config { get; set; }
+
+    /// <summary>模组目录里的那份 <c>config.json</c>（当前配置双写，回滚要把它一起还原）。</summary>
+    public RollbackFileSnapshot? PackagedConfig { get; set; }
+}
+
+/// <summary>
+/// 模组目录里的任意文件快照（如 <c>mods\{ModId}\skins\**\config.json</c>）。
+/// <see cref="Path"/> 相对游戏目录，统一用 <c>/</c> 分隔，回滚时按原始字节还原。
+/// </summary>
+public sealed class RollbackExtraFile
+{
+    public string Path { get; set; } = "";
+    public RollbackFileSnapshot Snapshot { get; set; } = new() { Existed = false };
+}
+
+/// <summary>
+/// 一次操作里**新生成**的文件（如导入的贴图）。不保存字节，只记哈希：
+/// 回滚时删掉它；如果操作之后文件被外部改过，则按冲突处理，不静默删除。
+/// </summary>
+public sealed class RollbackCreatedFile
+{
+    public string Path { get; set; } = "";
+    public string Sha256 { get; set; } = "";
 }
 
 /// <summary>操作之后的观测值，只用于回滚前的冲突检测（外部改过就不静默覆盖）。</summary>
@@ -73,6 +96,9 @@ public sealed class RollbackModAfter
     public bool DirectoryEnabled { get; set; }
     public string? SidecarSha { get; set; }
     public string? ConfigSha { get; set; }
+
+    /// <summary>模组目录里那份 <c>config.json</c> 的观测值；空 = 旧记录没有这一项，不做冲突检测。</summary>
+    public string? PackagedConfigSha { get; set; }
 }
 
 public sealed class RollbackAfterState
@@ -80,6 +106,9 @@ public sealed class RollbackAfterState
     public string? ProfilesSha { get; set; }
     public string? LoaderConfigSha { get; set; }
     public Dictionary<string, RollbackModAfter> Mods { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>任意文件在操作后的 SHA-256；null = 文件不存在。键与 <see cref="RollbackEntry.ExtraFiles"/> 一致。</summary>
+    public Dictionary<string, string?> ExtraFileShas { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -137,6 +166,13 @@ public sealed class RollbackEntry
     public RollbackFileSnapshot? Profiles { get; set; }
     public RollbackFileSnapshot? LoaderConfig { get; set; }
     public List<RollbackModSnapshot> Mods { get; set; } = new();
+
+    /// <summary>操作前存在的任意文件（按原始字节还原）。</summary>
+    public List<RollbackExtraFile> ExtraFiles { get; set; } = new();
+
+    /// <summary>操作中新生成的文件（回滚时删除）。</summary>
+    public List<RollbackCreatedFile> CreatedFiles { get; set; } = new();
+
     public RollbackAfterState After { get; set; } = new();
 
     /// <summary>非空 = 这条操作按"定向撤销"回滚（方案定义类）。</summary>
@@ -231,7 +267,8 @@ public sealed class ModRollbackJournal
         bool includeMods,
         bool includeLoader,
         bool includeProfiles,
-        bool preserveAccountFields = false)
+        bool preserveAccountFields = false,
+        IReadOnlyCollection<string>? modFileNames = null)
     {
         lock (Gate)
         {
@@ -256,12 +293,15 @@ public sealed class ModRollbackJournal
             {
                 foreach (var mod in _modManager.GetInstalledMods(directory))
                 {
+                    if (modFileNames is not null && !modFileNames.Contains(mod.FileName, StringComparer.OrdinalIgnoreCase))
+                        continue;
                     entry.Mods.Add(new RollbackModSnapshot
                     {
                         Name = mod.Name,
                         DirectoryEnabled = !mod.DisabledFolder,
                         Sidecar = RollbackFileSnapshot.Capture(_modManager.ModSidecarPath(directory, mod.FileName)),
-                        Config = RollbackFileSnapshot.Capture(_modManager.ModConfigWritePathFor(directory, mod.FileName))
+                        Config = RollbackFileSnapshot.Capture(_modManager.ModConfigWritePathFor(directory, mod.FileName)),
+                        PackagedConfig = RollbackFileSnapshot.Capture(_modManager.ModPackagedConfigPathFor(directory, mod.FileName))
                     });
                 }
             }
@@ -364,9 +404,30 @@ public sealed class ModRollbackJournal
                     }
                     if (current.DirectoryEnabled != after.DirectoryEnabled ||
                         !SnapshotMatches(_modManager.ModSidecarPath(directory, current.FileName), after.SidecarSha) ||
-                        !SnapshotMatches(_modManager.ModConfigWritePathFor(directory, current.FileName), after.ConfigSha))
+                        !SnapshotMatches(_modManager.ModConfigWritePathFor(directory, current.FileName), after.ConfigSha) ||
+                        (mod.PackagedConfig is not null &&
+                         !SnapshotMatches(_modManager.ModPackagedConfigPathFor(directory, current.FileName), after.PackagedConfigSha)))
                     {
                         result.Conflicts.Add($"模组「{mod.Name}」的状态或配置在操作之后被改过");
+                    }
+                }
+
+                foreach (var extra in entry.ExtraFiles)
+                {
+                    entry.After.ExtraFileShas.TryGetValue(extra.Path, out var afterSha);
+                    if (!SnapshotMatches(ResolveExtraPath(entry, extra.Path), afterSha))
+                    {
+                        result.Conflicts.Add($"文件「{extra.Path}」在操作之后被改过");
+                    }
+                }
+
+                foreach (var created in entry.CreatedFiles)
+                {
+                    var createdPath = ResolveExtraPath(entry, created.Path);
+                    if (!File.Exists(createdPath)) continue;
+                    if (!string.Equals(Sha256For(createdPath), created.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.Conflicts.Add($"由这次操作生成的文件「{created.Path}」在之后被改过");
                     }
                 }
             }
@@ -467,6 +528,43 @@ public sealed class ModRollbackJournal
                 }
             }
 
+            // 先还原操作前就存在的文件（配置），再删掉这次新生成的贴图：
+            // 反过来会让「配置还指着新图、图先被删」的中间状态出现在失败报告里。
+            foreach (var extra in entry.ExtraFiles)
+            {
+                try
+                {
+                    var extraPath = ResolveExtraPath(entry, extra.Path);
+                    if (RestoreFile(extra.Snapshot, extraPath, $"文件 {extra.Path}", result))
+                        result.Restored.Add($"文件 {extra.Path}");
+                }
+                catch (Exception ex)
+                {
+                    result.Failed.Add($"文件「{extra.Path}」：{ex.Message}");
+                }
+            }
+
+            foreach (var created in entry.CreatedFiles)
+            {
+                try
+                {
+                    var createdPath = ResolveExtraPath(entry, created.Path);
+                    if (File.Exists(createdPath))
+                    {
+                        File.SetAttributes(createdPath, FileAttributes.Normal);
+                        File.Delete(createdPath);
+                    }
+                    if (File.Exists(createdPath))
+                        result.Failed.Add($"新增文件「{created.Path}」没有被删掉");
+                    else
+                        result.Restored.Add($"新增文件 {created.Path}");
+                }
+                catch (Exception ex)
+                {
+                    result.Failed.Add($"新增文件「{created.Path}」：{ex.Message}");
+                }
+            }
+
             // 方案定义类：只撤销这一条，不覆盖整份 profiles.json（否则会删掉之后新建的方案）
             if (entry.ProfileEdit is not null)
                 UndoProfileEdit(entry.ProfileEdit, force, result);
@@ -511,6 +609,41 @@ public sealed class ModRollbackJournal
 
     private bool ProfilesMatchesAfter(RollbackEntry entry)
         => SnapshotMatches(ProfilesPath, entry.After.ProfilesSha);
+
+    /// <summary>把绝对路径转成相对游戏目录、<c>/</c> 分隔的记录键；不在游戏目录内直接拒绝。</summary>
+    internal static string ToExtraPath(RollbackEntry entry, string absolutePath)
+    {
+        var root = Path.GetFullPath(entry.GameDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var full = Path.GetFullPath(absolutePath);
+        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"只能回滚游戏目录内的文件：{absolutePath}");
+        return Path.GetRelativePath(root, full).Replace('\\', '/');
+    }
+
+    /// <summary>把记录键还原成绝对路径，拒绝绝对路径、<c>..</c> 与游戏目录之外的路径。</summary>
+    internal static string ResolveExtraPath(RollbackEntry entry, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+            throw new InvalidOperationException($"回滚记录里的文件路径无效：{relativePath}");
+        var normalized = relativePath.Replace('/', Path.DirectorySeparatorChar);
+        var root = Path.GetFullPath(entry.GameDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var full = Path.GetFullPath(Path.Combine(root, normalized));
+        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"回滚记录里的文件路径越界：{relativePath}");
+        return full;
+    }
+
+    /// <summary>记录里带文件快照时，整体序列化后不能超过单条上限。</summary>
+    internal static void EnsureEntryFits(RollbackEntry entry)
+    {
+        var json = JsonSerializer.Serialize(entry, JsonOptions);
+        if (json.Length > MaxEntryBytes)
+            throw new InvalidOperationException(
+                $"这次操作涉及的文件太多（约 {json.Length / 1024} KB），超过回滚记录上限 " +
+                $"（{MaxEntryBytes / 1024 / 1024} MB），已取消，未改动任何文件。");
+    }
 
     // ============================== 方案定义类：定向撤销 ==============================
 
@@ -833,6 +966,15 @@ public sealed class ModRollbackJournal
             !RestoreFile(snapshot.Config, _modManager.ModConfigWritePathFor(directory, current.FileName), "配置", result))
             return;
 
+        // 模组目录里那份 config.json 也要按原文还原（当前配置双写，两边内容一致）
+        if (snapshot.PackagedConfig is not null)
+        {
+            var packagedPath = _modManager.ModPackagedConfigPathFor(directory, current.FileName);
+            if (packagedPath is not null &&
+                !RestoreFile(snapshot.PackagedConfig, packagedPath, "模组目录配置", result))
+                return;
+        }
+
         result.Restored.Add($"模组「{snapshot.Name}」");
     }
 
@@ -973,6 +1115,63 @@ public sealed class ModRollbackJournal
         /// <summary>方案定义类操作：登记"这一条改了什么"，回滚时只撤销这一条。</summary>
         public void SetProfileEdit(RollbackProfileEdit edit) => _entry.ProfileEdit = edit;
 
+        /// <summary>
+        /// 登记一份**修改前**的任意文件快照（按原始字节还原）。必须在写文件之前调用。
+        /// 用于模组目录里的配置，例如 <c>skins\&lt;皮肤&gt;\config.json</c>。
+        /// </summary>
+        public void TrackFile(string path, long maxBytes = ModRollbackJournal.MaxFileSnapshotBytes)
+        {
+            if (_committed) throw new InvalidOperationException("这次操作已经提交，不能再登记文件。");
+            lock (Gate)
+            {
+                var relative = ModRollbackJournal.ToExtraPath(_entry, path);
+                var snapshot = RollbackFileSnapshot.Capture(path, maxBytes);
+                _entry.ExtraFiles.RemoveAll(item => string.Equals(item.Path, relative, StringComparison.OrdinalIgnoreCase));
+                _entry.ExtraFiles.Add(new RollbackExtraFile { Path = relative, Snapshot = snapshot });
+                try
+                {
+                    ModRollbackJournal.EnsureEntryFits(_entry);
+                }
+                catch
+                {
+                    _entry.ExtraFiles.RemoveAll(item => string.Equals(item.Path, relative, StringComparison.OrdinalIgnoreCase));
+                    throw;
+                }
+                _owner.TryWrite(_entry);
+            }
+        }
+
+        /// <summary>
+        /// 登记一份**本次新生成**的文件（回滚时删除）。必须在文件写成功之后调用；
+        /// 记录当前哈希，操作之后被外部改过时回滚会按冲突处理，不静默删除。
+        /// </summary>
+        public void TrackCreatedFile(string path)
+        {
+            if (_committed) throw new InvalidOperationException("这次操作已经提交，不能再登记文件。");
+            lock (Gate)
+            {
+                if (!File.Exists(path))
+                    throw new FileNotFoundException("要登记的新增文件不存在。", path);
+                var relative = ModRollbackJournal.ToExtraPath(_entry, path);
+                _entry.CreatedFiles.RemoveAll(item => string.Equals(item.Path, relative, StringComparison.OrdinalIgnoreCase));
+                _entry.CreatedFiles.Add(new RollbackCreatedFile
+                {
+                    Path = relative,
+                    Sha256 = ModRollbackJournal.Sha256For(path)
+                });
+                try
+                {
+                    ModRollbackJournal.EnsureEntryFits(_entry);
+                }
+                catch
+                {
+                    _entry.CreatedFiles.RemoveAll(item => string.Equals(item.Path, relative, StringComparison.OrdinalIgnoreCase));
+                    throw;
+                }
+                _owner.TryWrite(_entry);
+            }
+        }
+
         /// <summary>操作成功：记录"操作后"的观测值，供回滚前的冲突检测使用。</summary>
         public void Commit()
         {
@@ -1038,14 +1237,25 @@ public sealed class ModRollbackJournal
                 if (current is null) continue;
                 var sidecar = _modManager.ModSidecarPath(entry.GameDirectory, current.FileName);
                 var config = _modManager.ModConfigWritePathFor(entry.GameDirectory, current.FileName);
+                var packagedConfig = _modManager.ModPackagedConfigPathFor(entry.GameDirectory, current.FileName);
                 after.Mods[name] = new RollbackModAfter
                 {
                     DirectoryEnabled = current.DirectoryEnabled,
                     SidecarSha = !string.IsNullOrWhiteSpace(sidecar) && File.Exists(sidecar) ? Sha256For(sidecar!) : null,
-                    ConfigSha = File.Exists(config) ? Sha256For(config) : null
+                    ConfigSha = File.Exists(config) ? Sha256For(config) : null,
+                    PackagedConfigSha = packagedConfig is not null && File.Exists(packagedConfig)
+                        ? Sha256For(packagedConfig)
+                        : null
                 };
             }
         }
+
+        foreach (var extra in entry.ExtraFiles)
+        {
+            var extraPath = ResolveExtraPath(entry, extra.Path);
+            after.ExtraFileShas[extra.Path] = File.Exists(extraPath) ? Sha256For(extraPath) : null;
+        }
+
         return after;
     }
 }

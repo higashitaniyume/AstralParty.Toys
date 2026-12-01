@@ -7,7 +7,6 @@ namespace AstralParty.Toys;
 
 public partial class HybridWindow
 {
-    private readonly AppUpdateService _appUpdateService = new();
     private CancellationTokenSource? _updateDownloadCts;
     private AppVersionManifest? _latestUpdateManifest;
     private AppAssetPackageInfo? _targetUpdatePackage;
@@ -96,7 +95,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"PostUpdateState failed: {ex.Message}");
+            _appUpdateLogger.LogDebug(ex, "推送更新状态失败：{Message}", ex.Message);
         }
     }
 
@@ -122,6 +121,7 @@ public partial class HybridWindow
         }
 
         PostUpdateState(AppUpdateStatus.Checking);
+        _appUpdateLogger.LogInformation("发起客户端更新检查（manual={Manual}）", userInitiated);
 
         var settings = _libraryService.Settings;
         var mirrorType = settings.GitHubMirrorType;
@@ -136,6 +136,7 @@ public partial class HybridWindow
 
             if (result.Error != null)
             {
+                _appUpdateLogger.LogWarning("客户端更新检查失败：{Error}", result.Error);
                 PostUpdateState(AppUpdateStatus.Error, error: result.Error);
                 if (userInitiated)
                 {
@@ -157,10 +158,17 @@ public partial class HybridWindow
                     Post(new { type = "toast", message = $"发现新版本 v{result.Manifest?.Version}" });
                 }
 
+                ObserveTask(AnnounceUpdateAvailableChangelogAsync(
+                    trigger: "app-update-available",
+                    defaultTab: "app",
+                    userInitiated: userInitiated,
+                    appPrevVersion: AppInfo.Get().Version,
+                    appTargetVersion: result.Manifest?.Version), _appUpdateLogger, "弹出客户端更新日志");
+
                 // 若开启了自动下载，后台静默拉取安装包（不会替用户「改用安装版」）
                 if (settings.AutoDownloadUpdates && _targetUpdatePackage != null)
                 {
-                    _ = StartAppUpdateDownloadAsync();
+                    ObserveTask(StartAppUpdateDownloadAsync(), _appUpdateLogger, "自动下载客户端更新");
                 }
             }
             else
@@ -269,22 +277,27 @@ public partial class HybridWindow
             }
             _downloadedUpdateInstallerPath = downloadedFile;
             _needsRedownload = false;
+            _appUpdateLogger.LogInformation("客户端更新包下载就绪：version={Version}, mode={Mode}, path={Path}",
+                _latestUpdateManifest?.Version, _updatePlan?.Mode, downloadedFile);
             PostUpdateState(AppUpdateStatus.ReadyToInstall, percent: 100);
             Post(new { type = "toast", message = $"新版本 v{_latestUpdateManifest?.Version} 已下载就绪。" });
 
             // 若开启了自动安装：拉起安装器并退出当前 Toys
             if (settings.AutoInstallUpdates)
             {
+                _appUpdateLogger.LogInformation("已启用自动安装，准备应用更新");
                 ApplyAppUpdate(silent: true);
             }
         }
         catch (OperationCanceledException)
         {
+            _appUpdateLogger.LogInformation("已取消客户端更新包下载");
             PostUpdateState(AppUpdateStatus.UpdateAvailable);
             Post(new { type = "toast", message = "已取消下载更新。" });
         }
         catch (Exception ex)
         {
+            _appUpdateLogger.LogError(ex, "下载客户端更新包失败：{Message}", ex.Message);
             PostUpdateState(AppUpdateStatus.Error, error: ex.Message);
             Post(new { type = "toast", message = $"更新包下载失败：{ex.Message}" });
         }
@@ -310,6 +323,8 @@ public partial class HybridWindow
         }
 
         var mode = _updatePlan?.Mode ?? AppUpdateMode.Installer;
+        _appUpdateLogger.LogInformation("开始应用客户端更新：mode={Mode}, version={Version}, file={File}",
+            mode, _latestUpdateManifest?.Version, _downloadedUpdateInstallerPath);
         try
         {
             switch (mode)
@@ -331,6 +346,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _appUpdateLogger.LogError(ex, "应用客户端更新失败（mode={Mode}）：{Message}", mode, ex.Message);
             if (_currentUpdateStatus == AppUpdateStatus.Installing) PostUpdateState(AppUpdateStatus.ReadyToInstall);
             Post(new { type = "toast", message = mode == AppUpdateMode.Installer ? $"启动安装器失败：{ex.Message}" : $"没能开始替换，程序没有改动：{ex.Message}" });
         }
@@ -362,25 +378,29 @@ public partial class HybridWindow
     }
 
     /// <summary>上一次原地更新的结果（脚本在重新打开程序前写下），启动后告诉用户一次。</summary>
-    private void ReportLastSelfUpdate()
+    private SelfUpdateOutcome? ReportLastSelfUpdate()
     {
         var result = AppSelfUpdater.TakeLastResult();
-        if (result == null) return;
+        if (result == null) return null;
         var outcome = result;
         var v = string.IsNullOrEmpty(outcome.Version) ? "新版本" : $"v{outcome.Version}";
         if (outcome.Ok)
         {
+            _appUpdateLogger.LogInformation("上次原地更新成功：{Version}", outcome.Version);
             Post(new { type = "toast", message = $"已更新到 {v}。" });
         }
         else if (outcome.Busy)
         {
+            _appUpdateLogger.LogWarning("上次原地更新未开始（进程未退出）：{Version}", outcome.Version);
             // 程序一直没退出，替换根本没开始，文件没动过
             Post(new { type = "toast", message = $"更新到 {v} 没有开始：程序没有正常关闭，文件没有改动。请关掉程序再试一次。" });
         }
         else
         {
+            _appUpdateLogger.LogError("上次原地更新失败并已还原：{Version}（status={Status}）", outcome.Version, outcome.Status);
             Post(new { type = "toast", message = $"更新到 {v} 没有完成，已还原成原来的版本。可以稍后再试，或者到发布页手动下载。" });
         }
+        return outcome;
     }
 
     /// <summary>
@@ -406,13 +426,14 @@ public partial class HybridWindow
     }
 
     /// <summary>
-    /// 应用启动就绪后延迟触发自动检查。
+    /// 应用启动就绪后检查首次安装/更新完毕弹窗，并延迟触发自动检查。
     /// </summary>
     private void ScheduleStartupUpdateCheck()
     {
-        ReportLastSelfUpdate();
+        var selfUpdateOutcome = ReportLastSelfUpdate();
         ReportInstallerSwitch();
         if (_supersededByInstaller) return;
+        ObserveTask(CheckStartupUpdatedChangelogAsync(selfUpdateOutcome), _appUpdateLogger, "检查启动后更新日志");
         if (!_libraryService.Settings.AutoCheckUpdates) return;
 
         _ = Task.Run(async () =>
@@ -424,7 +445,7 @@ public partial class HybridWindow
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"ScheduleStartupUpdateCheck failed: {ex.Message}");
+                _appUpdateLogger.LogDebug(ex, "启动自动检查客户端更新异常：{Message}", ex.Message);
             }
         });
     }
@@ -452,11 +473,11 @@ public partial class HybridWindow
 
                 // 比 Toys 自身检查（2.5s）再晚一点：两块网络请求别挤在同一瞬间。
                 await Task.Delay(4000).ConfigureAwait(false);
-                await Dispatcher.InvokeAsync(() => { _ = HandleModCheckUpdateAsync(userInitiated: false); });
+                await Dispatcher.InvokeAsync(() => ObserveTask(HandleModCheckUpdateAsync(userInitiated: false), _modLogger, "自动检查加载器更新"));
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"ScheduleStartupLoaderUpdateCheck failed: {ex.Message}");
+                _modLogger.LogDebug(ex, "启动自动检查加载器更新异常：{Message}", ex.Message);
             }
         });
     }

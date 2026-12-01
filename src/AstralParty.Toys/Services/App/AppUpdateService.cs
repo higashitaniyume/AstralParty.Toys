@@ -20,11 +20,13 @@ public sealed class AppUpdateService
         $"https://github.com/{repo}/releases/latest/download/{LatestManifestAsset}";
 
     private readonly HttpClient _httpClient;
+    private readonly ILogger<AppUpdateService> _logger;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    public AppUpdateService(HttpClient? httpClient = null)
+    public AppUpdateService(HttpClient? httpClient = null, ILogger<AppUpdateService>? logger = null)
     {
         _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        _logger = logger ?? ToysLog.CreateLogger<AppUpdateService>();
     }
 
     /// <summary>
@@ -45,6 +47,7 @@ public sealed class AppUpdateService
         currentVersion ??= AppInfo.Get().Version;
         var rawUrl = LatestManifestUrl(repo);
         var fetchUrl = GitHubMirrorHelper.ApplyMirror(rawUrl, mirrorType, customMirrorUrl);
+        _logger.LogDebug("开始检查更新：current={Current}, repo={Repo}, url={Url}", currentVersion, repo, fetchUrl);
 
         try
         {
@@ -54,6 +57,7 @@ public sealed class AppUpdateService
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
+                _logger.LogWarning("检查更新请求失败：HTTP {StatusCode} {Reason}", (int)response.StatusCode, response.ReasonPhrase);
                 return (false, null, null, $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
             }
 
@@ -61,6 +65,7 @@ public sealed class AppUpdateService
             var manifest = JsonSerializer.Deserialize<AppVersionManifest>(json, JsonOptions);
             if (manifest == null || string.IsNullOrWhiteSpace(manifest.Version))
             {
+                _logger.LogWarning("检查更新失败：version.json 未解析出有效版本号");
                 return (false, null, null, "未能从 version.json 中解析到有效的版本信息。");
             }
 
@@ -69,15 +74,19 @@ public sealed class AppUpdateService
 
             // 根据当前运行形态选取最匹配的目标安装包
             var targetPackage = SelectTargetPackage(manifest, env.RuntimeKind);
+            _logger.LogInformation("检查更新完成：current={Current}, latest={Latest}, hasUpdate={HasUpdate}, packageForm={Form}",
+                currentVersion, manifest.Version, hasUpdate, env.PackageForm);
 
             return (hasUpdate, manifest, targetPackage, null);
         }
         catch (OperationCanceledException)
         {
+            _logger.LogDebug("检查更新已取消");
             throw;
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "检查更新异常：{Message}", ex.Message);
             return (false, null, null, ex.Message);
         }
     }
@@ -197,6 +206,7 @@ public sealed class AppUpdateService
 
         var partPath = Path.Combine(tempDir, safeFileName + ".part");
         var finalPath = Path.Combine(tempDir, safeFileName);
+        _logger.LogInformation("开始下载更新包：{FileName}（{Url}）", safeFileName, downloadUrl);
 
         if (File.Exists(partPath)) File.Delete(partPath);
 
@@ -231,12 +241,14 @@ public sealed class AppUpdateService
             if (!string.Equals(actualHash, package.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(partPath);
+                _logger.LogError("更新包 SHA-256 校验失败：期望 {Expected}，实际 {Actual}", package.Sha256, actualHash);
                 throw new InvalidOperationException($"安装包完整性校验失败: 期望 SHA256={package.Sha256}, 实际计算={actualHash}");
             }
         }
 
         if (File.Exists(finalPath)) File.Delete(finalPath);
         File.Move(partPath, finalPath);
+        _logger.LogInformation("更新包下载并校验完成：{Path}（{Bytes} 字节）", finalPath, receivedBytes);
 
         return finalPath;
     }

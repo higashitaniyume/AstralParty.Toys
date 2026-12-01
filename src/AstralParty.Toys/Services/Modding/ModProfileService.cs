@@ -361,8 +361,7 @@ public sealed class ModProfileService
                         }
                         try
                         {
-                            var path = _modManager.ModConfigWritePathFor(GameDirectory, entry.FileName);
-                            WriteConfig(path, mod.Config, mod.ConfigHasBom);
+                            _modManager.WriteModConfigText(GameDirectory, entry.FileName, mod.Config, mod.ConfigHasBom);
                             written++;
                         }
                         catch (Exception ex)
@@ -517,21 +516,6 @@ public sealed class ModProfileService
         }
     }
 
-    private static void WriteConfig(string path, string text, bool bom)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var bytes = Utf8NoBom.GetBytes(text ?? "");
-        if (bom)
-        {
-            var withBom = new byte[bytes.Length + 3];
-            withBom[0] = 0xEF; withBom[1] = 0xBB; withBom[2] = 0xBF;
-            Array.Copy(bytes, 0, withBom, 3, bytes.Length);
-            bytes = withBom;
-        }
-        if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
-        File.WriteAllBytes(path, bytes);
-    }
-
     private ModProfile BuildProfile(string name, bool includeConfigs, bool includeLoader)
     {
         var now = Now();
@@ -582,7 +566,7 @@ public sealed class ModProfileService
         var problem = "";
         if (string.IsNullOrWhiteSpace(GameDirectory) || !Directory.Exists(GameDirectory))
             problem = "还没有选择游戏目录。";
-        else if (!Directory.Exists(Path.Combine(GameDirectory, ModManager.LoaderFolderName)))
+        else if (!ModManager.HasLoaderDirectory(GameDirectory))
             problem = "这个游戏目录里没有加载器。";
         else if (profile.Mods.Count == 0 && !profile.IncludesLoader)
             problem = "方案里没有记录任何内容。";
@@ -640,7 +624,7 @@ public sealed class ModProfileService
             plan.Details.Add(plan.BlockReason);
             return plan;
         }
-        if (!Directory.Exists(Path.Combine(GameDirectory, ModManager.LoaderFolderName)))
+        if (!ModManager.HasLoaderDirectory(GameDirectory))
         {
             plan.Blocked = true;
             plan.BlockReason = "这个游戏目录里没有加载器（AstralParty_ModLoader），先安装加载器再套用方案。";

@@ -59,10 +59,12 @@ public sealed partial class ReplayAnalyzer
             var hp = ReflectionValue.Int(finalHero, "Hp");
             var maxHp = ReflectionValue.Int(finalHero, "MaxHp");
 
+            var cleanNick = Services.Common.NickSanitizer.Clean(ReflectionValue.Text(player, "Nick"));
+
             var summary = new PlayerSummary
             {
                 Id = id,
-                Nickname = ReflectionValue.Text(player, "Nick") is { Length: > 0 } nick ? nick : id.ToString(),
+                Nickname = cleanNick.Length > 0 ? cleanNick : id.ToString(),
                 Slot = ReflectionValue.Int(player, "Slot"),
                 AccountLevel = ReflectionValue.Int(player, "Level"),
                 HeroId = heroId,

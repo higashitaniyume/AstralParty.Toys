@@ -60,6 +60,7 @@ internal sealed class ModProfileHarness : IDisposable
         return dir;
     }
 
+    /// <summary>模组的玩家配置（4.0.0 起唯一位置：模组目录里的 config.json，跟着启停目录走）。</summary>
     public string ModConfigPath(string name, bool enabled = true)
         => Path.Combine(enabled ? ModsRoot : DisabledRoot, name, "config.json");
 

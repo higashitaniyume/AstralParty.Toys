@@ -29,11 +29,89 @@ public sealed class MyAccountTests : IDisposable
     [Theory]
     [InlineData("se-jump-cn-01.feimogames.com", 8800, true)]
     [InlineData("SE-JUMP-CN-01.FEIMOGAMES.COM", 8800, true)]
-    [InlineData("se-jump-cn-01.feimogames.com.attacker.invalid", 8800, false)]
-    [InlineData("127.0.0.1", 8800, false)]
-    [InlineData("localhost", 8800, false)]
-    [InlineData("se-jump-cn-01.feimogames.com", 80, false)]
-    public void OnlyVerifiedEndpointIsAccepted(string host, int port, bool expected) => Assert.Equal(expected, AccountCredentials.IsOfficialEndpoint(host, port));
+    [InlineData("game-int-01.star-engine.com", 8800, true)]
+    [InlineData("attacker.invalid", 8800, true)]
+    [InlineData("127.0.0.1", 8800, true)]
+    [InlineData("localhost", 8800, true)]
+    [InlineData("::1", 8800, true)]
+    [InlineData("game-int-01.star-engine.com", 8801, true)]
+    [InlineData("", 8800, false)]
+    [InlineData(null, 8800, false)]
+    [InlineData("bad host", 8800, false)]
+    [InlineData("host/path", 8800, false)]
+    [InlineData("user@host", 8800, false)]
+    [InlineData("host\n", 8800, false)]
+    [InlineData("game-int-01.star-engine.com", 0, false)]
+    [InlineData("game-int-01.star-engine.com", -1, false)]
+    [InlineData("game-int-01.star-engine.com", 65536, false)]
+    public void OnlySyntacticallyDialableEndpointsAreAccepted(string? host, int port, bool expected) => Assert.Equal(expected, AccountCredentials.ValidEndpoint(host, port));
+
+    [Fact]
+    public void HostLengthIsBounded()
+    {
+        Assert.True(AccountCredentials.ValidEndpoint(new string('a', 255), 8800));
+        Assert.False(AccountCredentials.ValidEndpoint(new string('a', 256), 8800));
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("china", true)]
+    [InlineData("abroad", true)]
+    [InlineData("global", false)]
+    [InlineData("China", false)]
+    [InlineData(null, false)]
+    public void OnlyKnownRegionsAreAccepted(string? region, bool expected) => Assert.Equal(expected, AccountCredentials.ValidRegion(region));
+
+    [Theory]
+    [InlineData("China", true, false, "china")]
+    [InlineData("Abroad", false, true, "abroad")]
+    [InlineData("Steam", false, true, null)]
+    [InlineData("TapTap", false, true, null)]
+    [InlineData("Dev", true, false, null)]
+    [InlineData("China", false, false, null)]
+    [InlineData("Abroad", true, false, null)]
+    public void LoginRegionOnlyAcceptsTheDocumentedAuthOneof(string auth, bool china, bool abroad, string? expected)
+    {
+        var login = new { Auth = auth, China = china ? new { } : null, Abroad = abroad ? new { Sid = "s" } : null, Dev = (object?)null };
+        Assert.Equal(expected, AccountSession.LoginRegion(login));
+        Assert.Null(AccountSession.LoginRegion(null));
+    }
+
+    private static string Jwt(object payload)
+    {
+        var body = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(payload)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + body + ".signature";
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("opaque-session-string")]
+    [InlineData("a.b")]
+    [InlineData("a.b.c.d")]
+    [InlineData("!!!.@@@.###")]
+    public void JwtExpiryIgnoresAnythingThatIsNotAUsableJwt(string? session) => Assert.Null(AccountSession.JwtExpiry(session));
+
+    [Fact]
+    public void JwtExpiryReadsTheExpClaimOnly()
+    {
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1795409072), AccountSession.JwtExpiry(Jwt(new { sub = "u", exp = 1795409072 })));
+        Assert.Null(AccountSession.JwtExpiry(Jwt(new { sub = "u" })));
+        Assert.Null(AccountSession.JwtExpiry(Jwt(new { exp = 0 })));
+        Assert.Null(AccountSession.JwtExpiry(Jwt(new { exp = -1 })));
+        Assert.Null(AccountSession.JwtExpiry(Jwt(new { exp = "soon" })));
+    }
+
+    [Fact]
+    public void TokenExpiryComesFromTheAuthOneofSession()
+    {
+        var abroad = new { Auth = "Abroad", Abroad = new { Sid = Jwt(new { exp = 1795409072 }) }, China = (object?)null, Dev = (object?)null };
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1795409072), AccountSession.TokenExpiry(abroad));
+        // The CN client's opaque session string declares no expiry, so none is reported for it.
+        var china = new { Auth = "China", China = new { Sid = "0b0LAp3sil1lh" }, Abroad = (object?)null, Dev = (object?)null };
+        Assert.Null(AccountSession.TokenExpiry(china));
+        Assert.Null(AccountSession.TokenExpiry(null));
+    }
 
     private string WriteCredential(string uid, object value)
     {
@@ -44,8 +122,22 @@ public sealed class MyAccountTests : IDisposable
         return path;
     }
 
-    private static object Credential(string host = "se-jump-cn-01.feimogames.com", string token = "AQID") =>
-        new { host, port = 8800, clientVersion = "synthetic", connectRequestBase64 = token, protocolVersion1 = 3, protocolVersion2 = 3, protocolVersion3 = 0 };
+    private static object Credential(string host = "se-jump-cn-01.feimogames.com", string token = "AQID", string region = "") =>
+        new { host, port = 8800, clientVersion = "synthetic", connectRequestBase64 = token, protocolVersion1 = 3, protocolVersion2 = 3, protocolVersion3 = 0, region };
+
+    [Fact]
+    public void ReadsInternationalCredentialAndRejectsUnknownRegion()
+    {
+        WriteCredential("100", Credential("game-int-01.star-engine.com", "AQID", "abroad"));
+        WriteCredential("200", Credential("game-int-01.star-engine.com", "AQID", "global"));
+        WriteCredential("300", Credential("game-int-01.star-engine.com", "AQID"));
+        var credential = AccountCredentials.Read(_scratch, "100");
+        Assert.Equal("game-int-01.star-engine.com", credential.Host);
+        Assert.Equal("abroad", credential.Region);
+        // Credentials written by Mod 1.0.0 carry no region and stay readable.
+        Assert.Equal("", AccountCredentials.Read(_scratch, "300").Region);
+        Assert.Equal("invalid_credentials", Assert.Throws<InvalidDataException>(() => AccountCredentials.Read(_scratch, "200")).Message);
+    }
 
     [Fact]
     public void DiscoveryListsMultipleUidsWithoutParsingOrSelectingTheirCredentials()
@@ -61,7 +153,7 @@ public sealed class MyAccountTests : IDisposable
     public void ReadsOnlyExplicitAccountAndNeverLeaksSecretsInValidationErrors()
     {
         WriteCredential("100", Credential());
-        WriteCredential("200", Credential("attacker.invalid", "SECRET_SENTINEL"));
+        WriteCredential("200", Credential("bad host", "SECRET_SENTINEL"));
         Assert.Equal("AQID", AccountCredentials.Read(_scratch, "100").ConnectRequestBase64);
         var error = Assert.Throws<InvalidDataException>(() => AccountCredentials.Read(_scratch, "200"));
         Assert.Equal("invalid_credentials", error.Message);
@@ -437,34 +529,6 @@ public sealed class MyAccountTests : IDisposable
     }
 
     [Fact]
-    public void RecentMatchUiReusesDownloadWorkflowAndOnlyOffersValidReplayIds()
-    {
-        var account = Web("js/account.js");
-        Assert.Contains("id=\"accountRecentPanel\"", Web("index.html"));
-        Assert.Contains("const tabs = ['accountCharacters', 'accountFriends', 'accountRecent']", account);
-        Assert.Contains("m.canDownload === true && /^\\d{1,32}$/.test(m.replayId)", account);
-        Assert.Contains("openDownloadDialog({ replayId: id, cdn: 'CnProd', autoStart: true })", account);
-        Assert.Contains("p.uid !== state.uid || !active()", account);
-        Assert.Contains("p.requestId !== state.requestId", account);
-        Assert.Single(Regex.Matches(account, "type: 'myAccountRecentRefresh'").Cast<Match>());
-        Assert.Contains("Date.now() - state.matchesAttempt < 3000", account);
-        Assert.Contains("<strong data-account-map=", account);
-        Assert.Contains("m.mapName || t(m.mapLoading ? 'account.mapLoading' : 'account.unknownMap')", account);
-        Assert.Contains("match.mapImage = p.mapImage", account);
-        Assert.Contains("account-map-thumb", account);
-        Assert.Contains("account-detail-avatar", account);
-        Assert.Contains("accountStatsFreshness", account);
-        Assert.Contains("account.achievements", account);
-        Assert.Contains("data-account-detail", account);
-        Assert.Contains("type: 'myAccountMatchDetail'", account);
-        Assert.Contains("message.type === 'myAccountStats'", account);
-        var download = Web("js/replay/download.js");
-        Assert.Contains("openDownloadDialog(preset = {})", download);
-        Assert.Contains("preset.autoStart === true) this.startDownload()", download);
-        Assert.Contains("this.cdnOptions().some(item => item.value === preset.cdn)", download);
-    }
-
-    [Fact]
     public void IndexedMapIdReadsOnlyMatchingIndexWithoutImportingReplay()
     {
         var service = new AstralParty.Toys.Services.Replay.ReplayLibraryService(AppContext.BaseDirectory, profileDirectory: _scratch);
@@ -480,119 +544,11 @@ public sealed class MyAccountTests : IDisposable
     }
 
     [Fact]
-    public void AccountNavigationIsAlwaysVisibleWithoutAnInterfaceToggle()
-    {
-        Assert.Contains("class=\"nav-crumb-btn\" data-page=\"account\">", Web("index.html"));
-        Assert.DoesNotContain("data-page=\"account\" hidden", Web("index.html"));
-        var router = Web("js/core/router.js");
-        Assert.DoesNotContain("showMyAccount", router);
-        Assert.DoesNotContain("AccountNavigation", router);
-        Assert.Contains("window.MyAccountModule?.onShow()", router);
-        Assert.Contains("window.MyAccountModule?.onHide()", router);
-        var settings = Web("js/v2/settings.js");
-        Assert.DoesNotContain("v2gMyAccount", settings);
-        Assert.DoesNotContain("account.showNavigation", settings);
-        foreach (var lang in new[] { "zh-Hans", "zh-Hant", "en", "ja" })
-            Assert.DoesNotContain("account.showNavigation", Web($"js/i18n/dict-{lang}.js"));
-    }
-
-    [Fact]
     public void CredentialInstallationTargetsPublishedMarketDetail()
     {
         var marketId = typeof(HybridWindow).GetProperty("CredentialModMarketId",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
         Assert.NotNull(marketId);
         Assert.Equal("AccountCredentialMod", marketId.GetValue(null));
-        var account = Web("js/account.js");
-        Assert.Contains("el('accountInstallBtn').onclick = () => post({ type: 'myAccountInstallMod' })", account);
-        Assert.Contains("else if (action === 'install') post({ type: 'myAccountInstallMod' })", account);
-        Assert.Contains("if (p.id) window.WorkshopModule?.openExternalMod({ id: p.id })", account);
-        Assert.Contains("openDetail(pending.id, pending.version ? 'versions' : 'details')", Web("js/workshop/module.js"));
-    }
-
-    [Fact]
-    public void FriendsRefreshOnlyThroughManualButtonWithoutAutomaticCountdown()
-    {
-        var account = Web("js/account.js");
-        Assert.Contains("el('accountRefreshBtn').onclick = () => post({ type: 'myAccountRefresh' })", account);
-        Assert.Single(Regex.Matches(account, "type: 'myAccountRefresh'").Cast<Match>());
-        Assert.Contains("Date.now() - Date.parse(state.capturedAt) < 3000", account);
-        Assert.DoesNotContain("< 10000", account);
-        Assert.DoesNotContain("nextRefreshAt", account);
-        Assert.DoesNotContain("account.next", account);
-        Assert.Contains("data-i18n=\"account.manual\"", Web("index.html"));
-        Assert.Contains("'account.refresh': '刷新'", Web("js/i18n/dict-zh-Hans.js"));
-        foreach (var lang in new[] { "zh-Hans", "zh-Hant", "en", "ja" })
-        {
-            var dictionary = Web($"js/i18n/dict-{lang}.js");
-            Assert.Contains("'account.manual':", dictionary);
-            Assert.DoesNotContain("'account.auto':", dictionary);
-            Assert.DoesNotContain("'account.next':", dictionary);
-        }
-    }
-
-    private static string Web(string path)
-    {
-        using var stream = EmbeddedWebStore.Open(path);
-        Assert.NotNull(stream);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    }
-
-    [Fact]
-    public void PageAssetsNavigationAndLifecycleAreEmbedded()
-    {
-        string index = Web("index.html");
-        Assert.Contains("data-page=\"account\"", index);
-        Assert.Contains("id=\"accountView\"", index);
-        Assert.Contains("id=\"accountStats\"", index);
-        Assert.Contains("js/account.js", index);
-        Assert.Contains("css/account.css", index);
-        Assert.Contains("MyAccountModule?.onHide()", Web("js/core/router.js"));
-        Assert.Contains("myAccountLeave", Web("js/account.js"));
-        Assert.DoesNotContain("connectRequestBase64", Web("js/account.js"));
-        Assert.DoesNotContain("fetch(", Web("js/account.js"));
-        Assert.DoesNotContain("account.scope", index);
-        Assert.DoesNotContain("account.snapshot", index);
-        Assert.Contains("p.requestId !== state.requestId", Web("js/account.js"));
-        Assert.Contains("width: 100%; max-width: none", Web("css/account.css"));
-        Assert.Contains(".account-friends { display: grid;", Web("css/account.css"));
-        Assert.Contains("openModal(t('account.privacy')", Web("js/account.js"));
-        Assert.Contains("workshop-consent-warn", Web("js/account.js"));
-        Assert.Contains("workshop-consent-url account-consent-path", Web("js/account.js"));
-        Assert.Contains("credentialRoot", Web("js/account.js"));
-        Assert.Contains("id=\"accountDeleteBtn\"", index);
-        Assert.Contains("id=\"accountTutorialBtn\"", index);
-        Assert.Contains("openModal(t('account.tutorial')", Web("js/account.js"));
-        Assert.Contains("'account.installStatus'", Web("js/account.js"));
-        Assert.Contains("'account.enableStatus'", Web("js/account.js"));
-        Assert.Contains("if (refresh) post({ type: 'myAccountDiscover' })", Web("js/account.js"));
-        Assert.Contains("type: 'myAccountDeleteRequest'", Web("js/account.js"));
-        Assert.Contains("type: 'myAccountDelete', token: p.token", Web("js/account.js"));
-        Assert.Contains("el('accountDeleteCancelBtn').focus()", Web("js/account.js"));
-    }
-
-    [Fact]
-    public void AccountButtonsHaveVisibleBoundariesAndInteractionStates()
-    {
-        var css = Web("css/account.css");
-        Assert.Contains(".account-page .v2-btn {", css);
-        Assert.Contains("border: 1px solid color-mix(in srgb, var(--v2-text) 40%, transparent)", css);
-        Assert.Contains(".account-page .v2-btn:hover:not(:disabled)", css);
-        Assert.Contains(".account-page .v2-btn:active:not(:disabled)", css);
-        Assert.Contains(".account-page .v2-btn:disabled", css);
-        Assert.Contains(".account-tabs button[aria-selected=\"true\"]", css);
-        Assert.Contains(".account-stat-grid {", css);
-        Assert.Contains(".account-detail-table {", css);
-    }
-
-    [Fact]
-    public void AllAccountTranslationsHaveFourNonemptyVersions()
-    {
-        var dictionaries = new[] { "zh-Hans", "zh-Hant", "en", "ja" }.Select(lang => Web($"js/i18n/dict-{lang}.js")).ToArray();
-        var keys = Regex.Matches(dictionaries[0], "'((?:account\\.|nav.account)[^']*)'\\s*:").Select(m => m.Groups[1].Value).ToArray();
-        Assert.True(keys.Length >= 50);
-        foreach (var key in keys)
-            foreach (var dict in dictionaries) Assert.Matches("'" + Regex.Escape(key) + "'\\s*:\\s*'[^']+'", dict);
     }
 }

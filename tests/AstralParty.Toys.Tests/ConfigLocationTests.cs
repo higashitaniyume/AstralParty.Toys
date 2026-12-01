@@ -255,53 +255,6 @@ public sealed class ConfigLocationTests
             ReplayLibraryService.DefaultLibraryRoot());
     }
 
-    // ============================== 换根 ==============================
-
-    [Fact]
-    public void SettingsPage_ExposesDataFolderAndLogsControls()
-    {
-        var html = Web("view-settings.html");
-        var classic = Web("js/settings.js");
-        var v2 = Web("js/v2/settings.js");
-
-        // 设置页：数据文件夹 + 日志两块
-        Assert.Contains("id=\"libraryRootInput\"", html);
-        Assert.Contains("data-i18n=\"settings.data_root\"", html);
-        Assert.Contains("id=\"openLogsFolderBtn\"", html);
-        Assert.Contains("id=\"logLevelSelect\"", html);
-        Assert.Contains("id=\"logsPathHint\"", html);
-
-        // 页面发出的消息，宿主都要接
-        Assert.Contains("type: 'openDataRoot'", classic);
-        Assert.Contains("type: 'openLogsFolder'", classic);
-        Assert.Contains("type: 'setLoggingLevel'", classic);
-        Assert.Contains("type: 'openDataRoot'", v2);
-        Assert.Contains("type: 'openLogsFolder'", v2);
-        Assert.Contains("type: 'setLoggingLevel'", v2);
-    }
-
-    [Fact]
-    public void EveryNewSettingsTranslationKey_ExistsInAllFourLanguages()
-    {
-        var dictionaries = new[] { "zh-Hans", "zh-Hant", "en", "ja" }
-            .Select(lang => Web($"js/i18n/dict-{lang}.js"))
-            .ToArray();
-
-        foreach (var key in new[]
-                 {
-                     "settings.group_data", "settings.data_root", "settings.data_root_note",
-                     "settings.data_root_hint", "settings.group_logs", "settings.logs_note",
-                     "settings.log_level", "settings.log_level_desc", "settings.open_logs"
-                 })
-        {
-            foreach (var dictionary in dictionaries)
-            {
-                Assert.True(dictionary.Contains($"'{key}'", StringComparison.Ordinal),
-                    $"翻译键 {key} 在某个语言里缺失");
-            }
-        }
-    }
-
     [Fact]
     public void DataRootMover_MovesEverythingIntoEmptyTarget()
     {
@@ -332,12 +285,61 @@ public sealed class ConfigLocationTests
         Assert.False(result.Ok);
     }
 
-    /// <summary>读内嵌的 WebUI 文件（页面与脚本都在程序集里）。</summary>
-    private static string Web(string path)
+    [Fact]
+    public void ConfigStore_DefaultHiddenSidebarPages_HidesHubByDefault()
     {
-        using var stream = EmbeddedWebStore.Open(path);
-        Assert.NotNull(stream);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        using var sandbox = new TestSandbox("ap-sidebar-default");
+        var path = sandbox.Combine(ToysPaths.ConfigFileName);
+
+        var fresh = new ToysConfigStore(path).Load();
+        Assert.Equal(["hub"], fresh.App.HiddenSidebarPages);
+
+        // 旧版配置文件没有 hiddenSidebarPages 字段时同样默认隐藏组队大厅
+        File.WriteAllText(path, "{\"schemaVersion\":1,\"app\":{\"language\":\"zh-Hans\",\"theme\":\"dark\"}}");
+        var migrated = new ToysConfigStore(path).Load();
+        Assert.Equal(["hub"], migrated.App.HiddenSidebarPages);
+    }
+
+    [Fact]
+    public void ConfigStore_HiddenSidebarPages_PreservesEmptyListAndNormalizesEntries()
+    {
+        using var sandbox = new TestSandbox("ap-sidebar-norm");
+        var path = sandbox.Combine(ToysPaths.ConfigFileName);
+        var store = new ToysConfigStore(path);
+
+        // 显式全选（空隐藏列表）必须持久保留为 []，不能回退到默认 ["hub"]
+        store.Update(cfg => cfg.App.HiddenSidebarPages = []);
+        var allShown = new ToysConfigStore(path).Load();
+        Assert.NotNull(allShown.App.HiddenSidebarPages);
+        Assert.Empty(allShown.App.HiddenSidebarPages);
+
+        // 大小写去重、按侧边栏顺序归整、过滤掉不允许隐藏或未知页面
+        store.Update(cfg => cfg.App.HiddenSidebarPages =
+            ["DEVICES", "settings", "wiki", "home", "hub", "home", "unknown"]);
+        store.Update(cfg => cfg.App.Theme = "light");
+
+        var loaded = new ToysConfigStore(path).Load();
+        Assert.Equal(["home", "hub", "devices"], loaded.App.HiddenSidebarPages);
+        Assert.Equal("light", loaded.App.Theme);
+    }
+
+    [Fact]
+    public void HybridWindow_MinHeight_FitsAllSidebarButtons()
+    {
+        var xaml = File.ReadAllText(Path.Combine(TestPaths.AppSourceDirectory, "HybridWindow.xaml"));
+        var heightMatch = System.Text.RegularExpressions.Regex.Match(xaml, @"\bHeight=""(\d+)""");
+        var minHeightMatch = System.Text.RegularExpressions.Regex.Match(xaml, @"\bMinHeight=""(\d+)""");
+
+        Assert.True(heightMatch.Success);
+        Assert.True(minHeightMatch.Success);
+
+        int height = int.Parse(heightMatch.Groups[1].Value);
+        int minHeight = int.Parse(minHeightMatch.Groups[1].Value);
+
+        int totalButtons = AppConfigSection.ManageableSidebarPages.Count + 2;
+        int required = 44 + 16 + totalButtons * 47 + (totalButtons - 1) * 4;
+
+        Assert.True(minHeight >= required, $"MinHeight ({minHeight}) 应不小于全部侧栏按钮所需最小高度 ({required})");
+        Assert.True(height >= minHeight, $"初始高度 Height ({height}) 应不小于 MinHeight ({minHeight})");
     }
 }

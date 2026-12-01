@@ -1,0 +1,261 @@
+/* 游戏多开（账号 profile）页面样式：对齐原版 profiles.css + v2-components.css 覆盖样式 */
+
+.profiles-page {
+  --v2-pf-gutter: max(28px, calc((100% - 840px) / 2));
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 24px var(--v2-pf-gutter) 40px;
+  color: var(--v2-text-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.profiles-header {
+  margin-bottom: 14px;
+}
+
+.profiles-header h2 {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0 0 4px;
+  color: var(--v2-text);
+}
+
+.profiles-header p {
+  margin: 0;
+  color: var(--gp-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.profiles-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--gp-text-muted);
+  font-size: 13px;
+}
+
+.profiles-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gp-gold);
+  font-size: 12.5px;
+}
+
+.profiles-warn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.profiles-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--v2-border);
+  border-radius: 10px;
+  background: var(--v2-panel);
+  cursor: pointer;
+}
+
+.profiles-option:hover {
+  border-color: var(--v2-border-strong);
+}
+
+.profiles-option.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.profiles-option input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin: 3px 0 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--gp-pink);
+  cursor: inherit;
+}
+
+.profiles-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.profiles-option-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--v2-text);
+}
+
+.profiles-option-hint {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--gp-text-muted);
+}
+
+.profiles-create {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.profiles-input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.profiles-name-hint {
+  margin: 0 0 14px;
+  min-height: 17px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--gp-text-muted);
+}
+
+.profiles-name-hint.is-error {
+  color: #f43f5e;
+}
+
+.profiles-list {
+  display: grid;
+  gap: 10px;
+}
+
+.profiles-empty {
+  padding: 28px;
+  text-align: center;
+  border: 1px solid var(--v2-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--v2-panel);
+  color: var(--gp-text-muted);
+}
+
+.profiles-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 15px 18px;
+  border: 1px solid var(--v2-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--v2-panel);
+  box-shadow: var(--ui-card-shadow);
+}
+
+.profiles-card:hover {
+  border-color: var(--v2-border-strong);
+}
+
+.profiles-card.is-active {
+  border-color: var(--gp-border-pink);
+}
+
+.profiles-card.is-missing {
+  border-style: dashed;
+}
+
+.profiles-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profiles-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--v2-text);
+}
+
+.profiles-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.profiles-tag.active {
+  background: var(--v2-pink-soft);
+  color: var(--gp-pink);
+}
+
+.profiles-tag.warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(250, 204, 21, 0.1);
+  color: var(--gp-gold);
+}
+
+.profiles-path {
+  font-family: var(--v2-mono);
+  font-size: 12px;
+  color: var(--gp-text-muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profiles-row-sub {
+  color: var(--gp-text-muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.profiles-note-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 2px 0;
+  color: var(--gp-text-sub);
+  font-size: 13px;
+  text-align: left;
+}
+
+.profiles-note-line.is-empty {
+  color: var(--gp-text-muted);
+}
+
+.profiles-note-line:hover {
+  color: var(--gp-pink);
+}
+
+.profiles-note-line svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.profiles-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.profiles-card-actions .v2-btn.danger {
+  margin-left: auto;
+}
+
+.profiles-mode-select {
+  height: 34px;
+  font-size: 13px;
+}
+
+.profiles-note {
+  margin-top: 14px;
+  color: var(--gp-text-muted);
+  font-size: 12px;
+}

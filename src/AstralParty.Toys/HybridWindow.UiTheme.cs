@@ -34,9 +34,33 @@ public partial class HybridWindow
 
     private bool HandleUiThemeMessage(string? type, JsonElement root)
     {
+        if (type == "setSidebarHiddenPages")
+        {
+            List<string>? requested = null;
+            if (root.TryGetProperty("hiddenPages", out var pagesEl) && pagesEl.ValueKind == JsonValueKind.Array)
+            {
+                requested = [];
+                foreach (var item in pagesEl.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                        requested.Add(item.GetString() ?? "");
+                }
+            }
+            var normalized = AppConfigSection.NormalizeHiddenSidebarPages(requested);
+            try
+            {
+                AppConfigStore.Update(config => config.App.HiddenSidebarPages = normalized);
+                _logger.LogInformation("更新隐藏侧边栏页面配置：[{Pages}]", string.Join(", ", normalized));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            Post(new { type = "librarySettings", payload = BuildLibrarySettingsPayload() });
+            return true;
+        }
         if (type != "uiThemeChanged") return false;
         bool light = root.TryGetProperty("light", out var value) && value.ValueKind == JsonValueKind.True;
         ApplyWindowBackground(light);
+        _logger.LogInformation("切换界面深浅色主题：{Theme}", light ? "light" : "dark");
         try
         {
             AppConfigStore.Update(config => config.App.Theme = light ? "light" : "dark");

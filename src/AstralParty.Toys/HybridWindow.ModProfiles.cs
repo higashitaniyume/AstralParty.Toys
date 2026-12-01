@@ -54,7 +54,7 @@ public partial class HybridWindow
                 var loaderInstalled = !string.IsNullOrWhiteSpace(directory) &&
                                       File.Exists(_modManager.LoaderConfigPath(directory));
                 var loaderMissing = !string.IsNullOrWhiteSpace(directory) &&
-                                    !Directory.Exists(Path.Combine(directory, ModManager.LoaderFolderName));
+                                    !ModManager.HasLoaderDirectory(directory);
                 return new
                 {
                     gameDirectory = directory,
@@ -215,7 +215,7 @@ public partial class HybridWindow
             return;
         }
         _modProfileRunning = true;
-        _ = ApplyModProfileAsync(name);
+        ObserveTask(ApplyModProfileAsync(name), _modLogger, "套用模组方案", notifyUser: true);
     }
 
     private async Task ApplyModProfileAsync(string name)
@@ -254,28 +254,8 @@ public partial class HybridWindow
         finally
         {
             _modProfileRunning = false;
-            _ = PushModStatusAsync();      // 会顺带回推 modProfiles
-            PushLoaderConfigSync();
-        }
-    }
-
-    /// <summary>套用方案可能改了加载器设置：把变速栏与首页启动方式同步过来。</summary>
-    private void PushLoaderConfigSync()
-    {
-        try
-        {
-            var directory = CreateModProfileService().GameDirectory;
-            if (string.IsNullOrWhiteSpace(directory) || !File.Exists(_modManager.LoaderConfigPath(directory))) return;
-            Post(new
-            {
-                type = "modSpeedhackSync",
-                payload = new { config = _modManager.ReadLoaderConfig(directory) }
-            });
-            _ = PostSteamBypassSyncAsync();
-        }
-        catch
-        {
-            // 没装加载器 / 配置读不到：忽略，界面保持原样
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");      // 会顺带回推 modProfiles
+            ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");
         }
     }
 
@@ -334,7 +314,7 @@ public partial class HybridWindow
         }
 
         _modProfileRunning = true;
-        _ = RollbackModHistoryAsync(id, force);
+        ObserveTask(RollbackModHistoryAsync(id, force), _modLogger, "回滚操作历史", notifyUser: true);
     }
 
     private async Task RollbackModHistoryAsync(string id, bool force)
@@ -378,7 +358,7 @@ public partial class HybridWindow
         {
             _modProfileRunning = false;
             _ = PushModStatusAsync();
-            PushLoaderConfigSync();
+            _ = PostSteamBypassSyncAsync();
         }
     }
 

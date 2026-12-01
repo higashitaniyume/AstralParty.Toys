@@ -494,6 +494,7 @@ public sealed partial class ReplayLibraryService
 
     private void Log(string action, string replayIds, string detail)
     {
+        _logger.LogInformation("回放操作 {Action}：ids={ReplayIds}, detail={Detail}", action, replayIds, detail);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(OperationsLogPath)!);

@@ -1,0 +1,592 @@
+import { useState } from 'react';
+import { post } from '@/bridge/host';
+import type { PageId } from '@/bridge/protocol';
+import { useI18n } from '@/i18n/context';
+import { useAppStore } from '@/stores/appStore';
+import { Dialog } from '@/ui/Dialog';
+import { MarkdownView } from '@/ui/MarkdownView';
+import { ArrowLeftIcon, CloseIcon, RefreshIcon } from '@/ui/icons';
+import { StickerBar } from './StickerBar';
+import {
+  actionForItem,
+  commentUrl,
+  describePermissions,
+  describePlatforms,
+  externalUrl,
+  formatAttributes,
+  formatBytes,
+  formatDate,
+  formatProgressDetail,
+} from './workshopHelpers';
+import { type WorkshopDetailTab, useWorkshopStore } from './workshopStore';
+import './workshop.css';
+
+export function WorkshopDetailPage() {
+  const { t, ts, formatNumber } = useI18n();
+  const librarySettings = useAppStore((s) => s.librarySettings);
+  const navigate = useAppStore((s) => s.navigate);
+  const showToast = useAppStore((s) => s.showToast);
+
+  const detail = useWorkshopStore((s) => s.detail);
+  const detailKind = useWorkshopStore((s) => s.detailKind);
+  const detailId = useWorkshopStore((s) => s.detailId);
+  const detailTab = useWorkshopStore((s) => s.detailTab);
+  const detailError = useWorkshopStore((s) => s.detailError);
+  const baseUrl = useWorkshopStore((s) => s.baseUrl);
+  const consent = useWorkshopStore((s) => s.consent);
+  const installingId = useWorkshopStore((s) => s.installingId);
+  const progress = useWorkshopStore((s) => s.progress);
+  const lastInstalledJump = useWorkshopStore((s) => s.lastInstalledJump);
+
+  const setDetailTab = useWorkshopStore((s) => s.setDetailTab);
+  const openConsentModal = useWorkshopStore((s) => s.openConsentModal);
+  const startInstall = useWorkshopStore((s) => s.startInstall);
+
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+
+  const requestRefresh = () => {
+    if (!detailId) return;
+    post({
+      type: detailKind === 'resource' ? 'workshopResourceDetail' : 'workshopDetail',
+      id: detailId,
+    });
+  };
+
+  const handleInstall = (version?: string) => {
+    if (!detail) return;
+    if (consent !== 'granted') {
+      openConsentModal();
+      return;
+    }
+    if (installingId) {
+      showToast(t('workshop.busy'));
+      return;
+    }
+    startInstall(detail.id, version || detail.latestVersion || '', detailKind, detail.name || detail.id);
+    if (detailKind === 'resource') {
+      post({ type: 'workshopResourceInstall', id: detail.id, version: version || '' });
+    } else {
+      post({ type: 'workshopInstall', id: detail.id, version: version || '' });
+    }
+  };
+
+  const jumpToManage = (jumpPage: string) => {
+    if (jumpPage === 'devices') {
+      navigate('devices');
+      return;
+    }
+    const map: Record<string, PageId> = {
+      skins: 'skins',
+      characterSkins: 'skins',
+      audioSkins: 'skins',
+      resourceMods: 'skins',
+      homeBackground: 'skins',
+    };
+    navigate(map[jumpPage] ?? 'skins');
+  };
+
+  if (detailError) {
+    return (
+      <div className="workshop-page">
+        <header className="workshop-header">
+          <div className="workshop-header-left">
+            <button type="button" className="v2-btn line" onClick={() => navigate('workshop')}>
+              <ArrowLeftIcon style={{ width: 15, height: 15 }} />
+              {ts('返回市场')}
+            </button>
+          </div>
+        </header>
+        <div className="workshop-scroll">
+          <div className="workshop-notice is-error">
+            <p style={{ margin: 0 }}>{detailError}</p>
+            <button type="button" className="v2-btn line" onClick={requestRefresh}>
+              {t('workshop.retry')}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <div className="workshop-page">
+        <header className="workshop-header">
+          <div className="workshop-header-left">
+            <button type="button" className="v2-btn line" onClick={() => navigate('workshop')}>
+              <ArrowLeftIcon style={{ width: 15, height: 15 }} />
+              {ts('返回市场')}
+            </button>
+            <h2>{detailId}</h2>
+          </div>
+        </header>
+        <div className="workshop-scroll">
+          <p className="v2-muted">{ts('正在读取详情…')}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const isRes = detailKind === 'resource';
+  const versions = detail.versions ?? [];
+  const latestVer =
+    versions.find((v) => v.version === detail.latestVersion) ?? versions[0];
+  const act = actionForItem(detail, isRes ? 'resources' : 'mods', t);
+  const isInstallingThis = installingId === detail.id;
+  const commentsLink = commentUrl(baseUrl, detail.id, detailKind, librarySettings?.workshopUrl);
+  const repoUrl = externalUrl(detail.repositoryUrl);
+  const sourceUrl = externalUrl(latestVer?.sourceUrl);
+  const permissions = describePermissions(latestVer?.permissions, t);
+  const platforms = describePlatforms(latestVer?.platforms, t);
+  const attrs = formatAttributes(detail.attributes);
+  const previews = (detail.previews ?? []).filter((p) => p && p.url);
+  const showJump = lastInstalledJump?.id === detail.id && lastInstalledJump.jumpPage;
+
+  const pct =
+    isInstallingThis && progress?.phase === 'download' && typeof progress.percent === 'number'
+      ? progress.percent
+      : null;
+
+  return (
+    <div className="workshop-page">
+      <header className="workshop-header">
+        <div className="workshop-header-left">
+          <button type="button" className="v2-btn line" onClick={() => navigate('workshop')}>
+            <ArrowLeftIcon style={{ width: 15, height: 15 }} />
+            {ts('返回市场')}
+          </button>
+          <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {detail.name || detail.id}
+          </h2>
+        </div>
+        <div className="workshop-header-actions">
+          <button type="button" className="v2-btn line" onClick={requestRefresh}>
+            <RefreshIcon style={{ width: 15, height: 15 }} />
+            {ts('刷新')}
+          </button>
+        </div>
+      </header>
+
+      <div className="workshop-scroll">
+        <div className="workshop-detail-content">
+          {/* Hero */}
+          <div className="workshop-detail-hero">
+            <div className="workshop-detail-cover">
+              {detail.coverUrl ? (
+                <img src={detail.coverUrl} alt="" />
+              ) : (
+                <span className="workshop-cover-fallback">
+                  {String(detail.name || detail.id).trim().slice(0, 2)}
+                </span>
+              )}
+            </div>
+            <div className="workshop-detail-main">
+              <div className="workshop-detail-title">
+                <h3>{detail.name || detail.id}</h3>
+                {detail.featured ? <span className="workshop-mini-badge">{t('workshop.featured')}</span> : null}
+              </div>
+              <p style={{ margin: 0, color: 'var(--gp-text-sub)', fontSize: 13 }}>
+                {detail.summary || t('workshop.no_summary')}
+              </p>
+              {detail.tags?.length ? (
+                <div className="workshop-tags">
+                  {detail.tags.map((tg) => (
+                    <span key={tg}>{tg}</span>
+                  ))}
+                </div>
+              ) : null}
+              <div className="workshop-detail-meta">
+                <span>
+                  {t('workshop.author')} {detail.author || t('workshop.anonymous')}
+                </span>
+                <span>
+                  {t('workshop.latest')} v{detail.latestVersion || '—'}
+                </span>
+                {latestVer ? <span>{formatBytes(latestVer.sizeBytes)}</span> : null}
+                <span>{t('workshop.downloads_short', { count: formatNumber(detail.downloads ?? 0) })}</span>
+                <span>
+                  {t('workshop.updated')} {formatDate(detail.updatedAt)}
+                </span>
+              </div>
+              <div className="workshop-detail-actions">
+                {detail.builtIn ? (
+                  <span className="workshop-chip is-builtin">{t('workshop.builtin')}</span>
+                ) : detail.installedVersion ? (
+                  <span className={`workshop-chip ${detail.enabled === false ? 'is-off' : 'is-installed'}`}>
+                    {detail.enabled === false
+                      ? t('workshop.chip_disabled')
+                      : t('workshop.chip_installed', { version: detail.installedVersion })}
+                  </span>
+                ) : null}
+
+                {isInstallingThis ? (
+                  <button
+                    type="button"
+                    className="v2-btn line"
+                    onClick={() => {
+                      post({ type: 'workshopCancelDownload' });
+                      showToast(t('workshop.cancelling'));
+                    }}
+                  >
+                    {t('workshop.cancel')}
+                  </button>
+                ) : act.disabled ? (
+                  <button type="button" className="v2-btn ghost" disabled>
+                    {act.label}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="v2-btn primary"
+                    onClick={() => handleInstall(detail.latestVersion)}
+                  >
+                    {act.label}
+                  </button>
+                )}
+
+                {showJump ? (
+                  <button
+                    type="button"
+                    className="v2-btn line"
+                    onClick={() => jumpToManage(lastInstalledJump.jumpPage)}
+                  >
+                    {ts('前往管理')}
+                  </button>
+                ) : null}
+
+                {commentsLink ? (
+                  <a
+                    className="v2-btn line"
+                    style={{ textDecoration: 'none' }}
+                    href={commentsLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t('workshop.comments')}
+                  </a>
+                ) : null}
+              </div>
+
+              {!isRes ? <StickerBar modId={detail.id} /> : null}
+
+              {isInstallingThis ? (
+                <div style={{ marginTop: 6 }}>
+                  <div className="wit-bar">
+                    <span style={{ width: pct !== null ? `${pct}%` : '35%' }} />
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--gp-text-muted)', marginTop: 4 }}>
+                    {formatProgressDetail(progress, t)}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Resource Previews */}
+          {previews.length ? (
+            <section className="workshop-preview-gallery" aria-label={t('workshop.preview_gallery')}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ fontSize: 13 }}>{t('workshop.preview_gallery')}</strong>
+                <span className="v2-muted" style={{ fontSize: 12 }}>
+                  {t('workshop.preview_count', { count: previews.length })}
+                </span>
+              </div>
+              <div className="workshop-preview-strip">
+                {previews.map((p, idx) => (
+                  <button
+                    key={p.url}
+                    type="button"
+                    className="workshop-preview-thumb"
+                    onClick={() => setLightboxIdx(idx)}
+                  >
+                    <img src={p.url} alt={p.caption || detail.name || ''} loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Detail Tabs */}
+          <div className="workshop-tabs" role="tablist" aria-label={t('workshop.tablist_label')}>
+            {(
+              [
+                ['details', t('workshop.tab_details')],
+                ['versions', t('workshop.tab_versions', { count: versions.length })],
+                ['readme', t('workshop.tab_readme')],
+                ['license', t('workshop.tab_license')],
+              ] as Array<[WorkshopDetailTab, string]>
+            ).map(([tabId, label]) => (
+              <button
+                key={tabId}
+                type="button"
+                role="tab"
+                aria-selected={detailTab === tabId}
+                className={`workshop-tab${detailTab === tabId ? ' is-active' : ''}`}
+                onClick={() => setDetailTab(tabId)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Details TabPanel */}
+          {detailTab === 'details' ? (
+            <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <dl className="workshop-facts">
+                <div className="workshop-fact">
+                  <dt>{t(isRes ? 'workshop.resource_id' : 'workshop.mod_id')}</dt>
+                  <dd className="is-mono">{detail.id}</dd>
+                </div>
+                {isRes ? (
+                  <div className="workshop-fact">
+                    <dt>{t('workshop.resource_type')}</dt>
+                    <dd>{detail.typeName || detail.type || '—'}</dd>
+                  </div>
+                ) : null}
+                <div className="workshop-fact">
+                  <dt>{t('workshop.author')}</dt>
+                  <dd>{detail.author || t('workshop.anonymous')}</dd>
+                </div>
+                <div className="workshop-fact">
+                  <dt>{t('workshop.latest')}</dt>
+                  <dd className="is-mono">{latestVer ? `v${latestVer.version}` : '—'}</dd>
+                </div>
+                <div className="workshop-fact">
+                  <dt>{t('workshop.package_size')}</dt>
+                  <dd>{latestVer ? formatBytes(latestVer.sizeBytes) : '—'}</dd>
+                </div>
+                <div className="workshop-fact">
+                  <dt>{t('workshop.downloads')}</dt>
+                  <dd>{formatNumber(detail.downloads ?? 0)}</dd>
+                </div>
+                <div className="workshop-fact">
+                  <dt>{t('workshop.created')}</dt>
+                  <dd>{formatDate(detail.createdAt)}</dd>
+                </div>
+                <div className="workshop-fact">
+                  <dt>{t('workshop.updated')}</dt>
+                  <dd>{formatDate(detail.updatedAt)}</dd>
+                </div>
+                <div className="workshop-fact">
+                  <dt>{t('workshop.repository')}</dt>
+                  <dd>
+                    {repoUrl ? (
+                      <a href={repoUrl} target="_blank" rel="noopener noreferrer">
+                        {repoUrl}
+                      </a>
+                    ) : (
+                      t('workshop.not_provided')
+                    )}
+                  </dd>
+                </div>
+                <div className="workshop-fact">
+                  <dt>{t('workshop.license')}</dt>
+                  <dd className={detail.license ? 'is-mono' : undefined}>
+                    {detail.license || t('workshop.license_none')}
+                  </dd>
+                </div>
+                {!isRes && latestVer ? (
+                  <div className="workshop-fact">
+                    <dt>{t('workshop.sdk')}</dt>
+                    <dd>{latestVer.sdkVersion || t('workshop.undeclared')}</dd>
+                  </div>
+                ) : null}
+                {platforms ? (
+                  <div className="workshop-fact">
+                    <dt>{t('workshop.platforms')}</dt>
+                    <dd>{platforms}</dd>
+                  </div>
+                ) : null}
+                {permissions.length ? (
+                  <div className="workshop-fact">
+                    <dt>{t('workshop.permissions')}</dt>
+                    <dd>{permissions.join(' / ')}</dd>
+                  </div>
+                ) : null}
+                <div className="workshop-fact">
+                  <dt>{t('workshop.hosting')}</dt>
+                  <dd>
+                    {latestVer?.hosted
+                      ? t('workshop.hosted_by_market')
+                      : t('workshop.hosted_by_author')}
+                  </dd>
+                </div>
+              </dl>
+
+              {attrs.length ? (
+                <section className="workshop-detail-section">
+                  <h4 style={{ margin: '0 0 8px' }}>{t('workshop.attributes')}</h4>
+                  <div className="workshop-tags">
+                    {attrs.map((a) => (
+                      <span key={a}>{a}</span>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {latestVer ? (
+                <section className="workshop-detail-section">
+                  <h4 style={{ margin: '0 0 8px' }}>{t('workshop.download_address')}</h4>
+                  {latestVer.hosted || !sourceUrl ? (
+                    <span className="v2-muted" style={{ fontSize: 12 }}>
+                      {t('workshop.hosted_by_market_hint')}
+                    </span>
+                  ) : (
+                    <a
+                      href={sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: 12, wordBreak: 'break-all' }}
+                    >
+                      {sourceUrl}
+                    </a>
+                  )}
+                  {latestVer.sha256 ? (
+                    <code className="workshop-sha">SHA-256 {latestVer.sha256}</code>
+                  ) : null}
+                </section>
+              ) : null}
+
+              <section className="workshop-detail-section">
+                <h4 style={{ margin: '0 0 8px' }}>{t('workshop.description')}</h4>
+                <p style={{ margin: 0, whiteSpace: 'pre-line', lineHeight: 1.7 }}>
+                  {detail.description || t('workshop.no_description')}
+                </p>
+              </section>
+            </div>
+          ) : null}
+
+          {/* Versions TabPanel */}
+          {detailTab === 'versions' ? (
+            <div role="tabpanel">
+              {versions.length ? (
+                versions.map((v) => (
+                  <div key={v.version} className="workshop-version-row">
+                    <div className="workshop-version-head">
+                      <strong>v{v.version}</strong>
+                      {v.version === detail.latestVersion ? (
+                        <span className="workshop-mini-badge">{t('workshop.latest')}</span>
+                      ) : null}
+                      <span className="v2-muted" style={{ fontSize: 12 }}>
+                        {formatDate(v.publishedAt)} · {formatBytes(v.sizeBytes)} ·{' '}
+                        {t('workshop.version_downloads', { count: formatNumber(v.downloads ?? 0) })}
+                      </span>
+                      <span className="v2-top-spacer" />
+                      {!detail.builtIn ? (
+                        <button
+                          type="button"
+                          className="v2-btn line"
+                          style={{ height: 30, fontSize: 12 }}
+                          onClick={() => handleInstall(v.version)}
+                        >
+                          {t('workshop.install')}
+                        </button>
+                      ) : null}
+                    </div>
+                    {v.changelog ? (
+                      <div style={{ marginTop: 8 }}>
+                        <MarkdownView markdown={v.changelog} />
+                      </div>
+                    ) : (
+                      <p className="v2-muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
+                        {t('workshop.no_changelog')}
+                      </p>
+                    )}
+                    {v.sha256 ? <code className="workshop-sha">SHA-256 {v.sha256}</code> : null}
+                  </div>
+                ))
+              ) : (
+                <div className="workshop-empty">{t('workshop.no_versions')}</div>
+              )}
+            </div>
+          ) : null}
+
+          {/* Readme TabPanel */}
+          {detailTab === 'readme' ? (
+            <div role="tabpanel" className="workshop-detail-section">
+              {detail.readme ? (
+                <MarkdownView markdown={detail.readme} />
+              ) : (
+                <div className="v2-muted">{t('workshop.no_readme')}</div>
+              )}
+            </div>
+          ) : null}
+
+          {/* License TabPanel */}
+          {detailTab === 'license' ? (
+            <div role="tabpanel" className="workshop-detail-section">
+              <div className="workshop-license-head">
+                <h4>{t('workshop.license')}</h4>
+                <span className="workshop-license-tag">
+                  {detail.license || t('workshop.license_none')}
+                </span>
+              </div>
+              {detail.licenseText || detail.licenseBody ? (
+                <MarkdownView markdown={detail.licenseText || detail.licenseBody || ''} />
+              ) : (
+                <p className="v2-muted" style={{ margin: 0 }}>
+                  {t('workshop.no_license')}
+                </p>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Preview Lightbox */}
+      <Dialog
+        open={lightboxIdx !== null && Boolean(previews[lightboxIdx ?? 0])}
+        onClose={() => setLightboxIdx(null)}
+        closedby="any"
+        size="wide"
+        label={detail.name || detail.id}
+      >
+        <div className="v2-modal-head">
+          <b>{detail.name || detail.id}</b>
+          <button type="button" className="v2-icon-btn" onClick={() => setLightboxIdx(null)}>
+            <CloseIcon />
+          </button>
+        </div>
+        {lightboxIdx !== null && previews[lightboxIdx] ? (
+          <div style={{ padding: 16, display: 'grid', gap: 10 }}>
+            <div style={{ display: 'grid', placeItems: 'center', maxHeight: '70vh', overflow: 'hidden', background: '#080a12', borderRadius: 10 }}>
+              <img
+                src={previews[lightboxIdx]!.url}
+                alt={previews[lightboxIdx]!.caption || ''}
+                style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }}
+              />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="v2-muted" style={{ fontSize: 12 }}>
+                {previews[lightboxIdx]!.caption || previews[lightboxIdx]!.sourcePath || ''}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  className="v2-btn line"
+                  disabled={previews.length <= 1}
+                  onClick={() =>
+                    setLightboxIdx((lightboxIdx - 1 + previews.length) % previews.length)
+                  }
+                >
+                  ‹
+                </button>
+                <span style={{ fontSize: 12 }}>
+                  {lightboxIdx + 1} / {previews.length}
+                </span>
+                <button
+                  type="button"
+                  className="v2-btn line"
+                  disabled={previews.length <= 1}
+                  onClick={() => setLightboxIdx((lightboxIdx + 1) % previews.length)}
+                >
+                  ›
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+    </div>
+  );
+}

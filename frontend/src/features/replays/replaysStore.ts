@@ -1,0 +1,380 @@
+import { create } from 'zustand';
+
+export type ReplayDetailTab =
+  | 'summary'
+  | 'performance'
+  | 'players'
+  | 'timeline'
+  | 'relics'
+  | 'shops'
+  | 'technical';
+
+export type ReplayTechPane = 'stats' | 'proto';
+export type ReplayCdnOption = 'CnProd' | 'CnDev' | 'JpProd' | 'JpDev';
+
+export interface ReplayLibraryEntry {
+  token: string;
+  replayId: string;
+  inGame?: boolean;
+  inLibrary?: boolean;
+  healthy?: boolean;
+  error?: string;
+  sizeText?: string;
+  sizeBytes?: number;
+  modifiedText?: string;
+  sortTime?: number;
+  finishText?: string;
+  durationText?: string;
+  mapName?: string;
+  mapId?: number;
+  roundCount?: number;
+  frameCount?: number;
+  gameVersion?: string;
+  canUpgrade?: boolean;
+  isCurrentVersion?: boolean;
+  isNewerVersion?: boolean;
+  winnerText?: string;
+  playersText?: string;
+  heroesText?: string;
+}
+
+export interface ReplayLibraryPayload {
+  directory?: string;
+  available?: boolean;
+  libraryRoot?: string | null;
+  libraryAvailable?: boolean;
+  upgradeTargetVersion?: string;
+  libraryCount?: number;
+  librarySizeText?: string;
+  gameCount?: number;
+  capacity?: number;
+  keepInGame?: number;
+  autoMaintain?: boolean;
+  gameFull?: boolean;
+  gameOverKeep?: boolean;
+  gameRunning?: boolean;
+  sameFolder?: boolean;
+  warnings?: string[];
+  entries?: ReplayLibraryEntry[];
+}
+
+export interface ReplayRelicItem {
+  relicId?: number;
+  id?: number;
+  name?: string;
+  relicName?: string;
+  quality?: string;
+  image?: string;
+  frameIndex?: number;
+  round?: number;
+  playerName?: string;
+  heroName?: string;
+  source?: string;
+  kind?: string;
+  refreshText?: string;
+  optionsText?: string;
+  options?: ReplayRelicItem[];
+}
+
+export interface ReplayPlayer {
+  id: string | number;
+  nickname: string;
+  heroName: string;
+  accountLevel?: number;
+  avatar?: string;
+  finalStatus?: string;
+  finalBossKill?: boolean;
+  hpText?: string;
+  gold?: number;
+  transferGold?: number;
+  attack?: number;
+  defense?: number;
+  damage?: number;
+  injured?: number;
+  healing?: number;
+  kills?: number;
+  movePoints?: number;
+  usedCards?: number;
+  usedSkills?: number;
+  selectedRelicCount?: number;
+  selectedRelics?: ReplayRelicItem[];
+}
+
+export interface ReplayPerformancePoint {
+  round: number;
+  damage?: number;
+  damageDelta?: number;
+  transfer?: number;
+  transferDelta?: number;
+  cards?: number;
+  cardsDelta?: number;
+  earnedGold?: number;
+  earnedGoldDelta?: number;
+  currentGold?: number;
+  deaths?: number;
+  deathsDelta?: number;
+  kills?: number;
+  killsDelta?: number;
+}
+
+export interface ReplayDiceRoll {
+  controlled?: boolean;
+  values?: number[];
+}
+
+export interface ReplayPerformancePlayer {
+  playerId: string | number;
+  points?: ReplayPerformancePoint[];
+  dice?: ReplayDiceRoll[];
+}
+
+export interface ReplayMonster {
+  id?: string | number;
+  heroId?: string | number;
+  monsterName?: string;
+  image?: string;
+  statusKey?: string;
+  spawnedByMonsterTile?: boolean;
+  spawnedOnMonsterTile?: boolean;
+}
+
+export interface ReplayMonsterTileStep {
+  round: number;
+  playerId: string | number;
+  playerName?: string;
+  nodeId: string | number;
+  monsterIds?: Array<string | number>;
+  monsterNames?: string[];
+}
+
+export interface ReplayEvent {
+  frameIndex: number;
+  round: number;
+  roundText?: string;
+  playerName?: string;
+  type: string;
+  title?: string;
+  description?: string;
+}
+
+export interface ReplayShopVisit {
+  round?: number;
+  playerId: string | number;
+  playerName: string;
+  heroName?: string;
+  shopType: string;
+  optionsText?: string;
+  priceText?: string;
+  boughtText?: string;
+  purchaseText?: string;
+  hasPurchase?: boolean;
+  soldOutText?: string;
+}
+
+export interface ReplayFrameSummary {
+  index: number;
+  offsetText: string;
+  cmdId: number;
+  messageName: string;
+  payloadLength: number;
+}
+
+export interface ReplayFrameDetail extends ReplayFrameSummary {
+  detail: string;
+}
+
+export interface ReplayStatItem {
+  name: string;
+  count: number;
+  percent: number;
+}
+
+export interface ReplayReportPayload {
+  file?: {
+    fileName?: string;
+    fileSizeText?: string;
+  };
+  match?: {
+    frameCount?: number;
+    mapImage?: string;
+    mapName?: string;
+    difficulty?: string | number;
+    bossName?: string;
+    resultText?: string;
+    winnerText?: string;
+    awardsText?: string;
+    durationText?: string;
+    roundCount?: number;
+    progressText?: string;
+    playerDeaths?: number;
+  };
+  players?: ReplayPlayer[];
+  monsters?: ReplayMonster[];
+  monsterSummary?: {
+    total: number;
+    defeated: number;
+    alive: number;
+    spawnTile: number;
+    tileSpawned: number;
+    tileDefeated: number;
+    steps: number;
+    tileSteps: number;
+  };
+  monsterTileSteps?: ReplayMonsterTileStep[];
+  performance?: ReplayPerformancePlayer[];
+  events?: ReplayEvent[];
+  relics?: ReplayRelicItem[];
+  shops?: ReplayShopVisit[];
+  frames?: ReplayFrameSummary[];
+  statistics?: {
+    commands?: ReplayStatItem[];
+    actions?: ReplayStatItem[];
+    relicQualities?: ReplayStatItem[];
+  };
+}
+
+export interface ReplayDownloadStatePayload {
+  replayId?: string;
+  state: 'running' | 'done' | 'failed' | 'canceled';
+  summary?: string;
+  messages?: string[];
+  receivedBytes?: number;
+  totalBytes?: number | null;
+  percent?: number | null;
+}
+
+export interface LibraryResultPayload {
+  ok?: boolean;
+  summary?: string;
+  messages?: string[];
+  needsConfirmation?: boolean;
+  pendingIds?: string[];
+}
+
+export interface ReplayDownloadPreset {
+  replayId?: string;
+  cdn?: ReplayCdnOption;
+  autoStart?: boolean;
+}
+
+interface ReplaysState {
+  library: ReplayLibraryPayload | null;
+  report: ReplayReportPayload | null;
+  activeTab: ReplayDetailTab;
+  techPane: ReplayTechPane;
+  selectedFrame: number;
+  frameDetail: ReplayFrameDetail | null;
+  frameLoading: boolean;
+  busyRowToken: string | null;
+  downloadDialogOpen: boolean;
+  downloadPreset: ReplayDownloadPreset | null;
+  downloadNonce: number;
+  activeDownloadId: string | null;
+  downloadProgress: ReplayDownloadStatePayload | null;
+  downloadResultMessages: string[] | null;
+  libraryResultModal: LibraryResultPayload | null;
+  setLibrary: (library: ReplayLibraryPayload | null) => void;
+  setReport: (report: ReplayReportPayload | null) => void;
+  closeReport: () => void;
+  setActiveTab: (tab: ReplayDetailTab) => void;
+  setTechPane: (pane: ReplayTechPane) => void;
+  setSelectedFrame: (index: number) => void;
+  setFrameDetail: (detail: ReplayFrameDetail | null) => void;
+  setBusyRowToken: (token: string | null) => void;
+  openDownloadDialog: (preset?: ReplayDownloadPreset) => void;
+  closeDownloadDialog: () => void;
+  setActiveDownloadId: (id: string | null) => void;
+  handleDownloadState: (payload: ReplayDownloadStatePayload) => void;
+  closeDownloadResultMessages: () => void;
+  setLibraryResult: (payload: LibraryResultPayload | null) => void;
+}
+
+export const useReplaysStore = create<ReplaysState>((set, get) => ({
+  library: null,
+  report: null,
+  activeTab: 'summary',
+  techPane: 'stats',
+  selectedFrame: -1,
+  frameDetail: null,
+  frameLoading: false,
+  busyRowToken: null,
+  downloadDialogOpen: false,
+  downloadPreset: null,
+  downloadNonce: 0,
+  activeDownloadId: null,
+  downloadProgress: null,
+  downloadResultMessages: null,
+  libraryResultModal: null,
+  setLibrary: (library) => set({ library, busyRowToken: null }),
+  setReport: (report) =>
+    set({
+      report,
+      selectedFrame: -1,
+      frameDetail: null,
+      frameLoading: false,
+      techPane: 'stats',
+    }),
+  closeReport: () =>
+    set({
+      report: null,
+      selectedFrame: -1,
+      frameDetail: null,
+      frameLoading: false,
+    }),
+  setActiveTab: (activeTab) => set({ activeTab }),
+  setTechPane: (techPane) => set({ techPane }),
+  setSelectedFrame: (selectedFrame) =>
+    set({
+      selectedFrame,
+      frameDetail: null,
+      frameLoading: selectedFrame >= 0,
+    }),
+  setFrameDetail: (frameDetail) =>
+    set({
+      frameDetail,
+      frameLoading: false,
+    }),
+  setBusyRowToken: (busyRowToken) => set({ busyRowToken }),
+  openDownloadDialog: (preset) =>
+    set((s) => ({
+      downloadDialogOpen: true,
+      downloadPreset: preset ?? null,
+      downloadNonce: s.downloadNonce + 1,
+      downloadProgress: null,
+      activeDownloadId: null,
+    })),
+  closeDownloadDialog: () =>
+    set({
+      downloadDialogOpen: false,
+      activeDownloadId: null,
+      downloadProgress: null,
+    }),
+  setActiveDownloadId: (activeDownloadId) => set({ activeDownloadId }),
+  handleDownloadState: (payload) => {
+    const state = get();
+    if (!state.downloadDialogOpen) return;
+    if (state.activeDownloadId && payload.replayId && payload.replayId !== state.activeDownloadId) {
+      return;
+    }
+    if (payload.state === 'running') {
+      set({ downloadProgress: payload });
+      return;
+    }
+    if (payload.state === 'done') {
+      const messages = (payload.messages ?? []).filter(Boolean);
+      set({
+        downloadDialogOpen: false,
+        activeDownloadId: null,
+        downloadProgress: null,
+        downloadResultMessages: messages.length > 1 ? messages : null,
+      });
+      return;
+    }
+    set({
+      activeDownloadId: null,
+      downloadProgress: payload,
+    });
+  },
+  closeDownloadResultMessages: () => set({ downloadResultMessages: null }),
+  setLibraryResult: (libraryResultModal) => set({ libraryResultModal }),
+}));

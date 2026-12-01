@@ -4,6 +4,8 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AstralParty.Toys.Models;
+using AstralParty.Toys.Services.Common;
 
 namespace AstralParty.Toys.Services.Modding;
 
@@ -29,6 +31,9 @@ public sealed partial class WorkshopService
 
     /// <summary>单个模组包上限：与回放下载一样走本地临时文件，不占内存。</summary>
     public const long MaxPackageBytes = 256L * 1024 * 1024;
+
+    /// <summary>单个资源模组包上限：允许最大 2 GB 的音频/视频/皮肤合集包。</summary>
+    public const long MaxResourcePackageBytes = 2L * 1024 * 1024 * 1024;
 
     /// <summary>
     /// 市场请求的用户代理，Forge 用它统计客户端版本。
@@ -59,6 +64,12 @@ public sealed partial class WorkshopService
 
     private HttpClient? _apiClient;
     private HttpClient? _downloadClient;
+    private readonly ILogger<WorkshopService> _logger;
+
+    public WorkshopService(ILogger<WorkshopService>? logger = null)
+    {
+        _logger = logger ?? ToysLog.CreateLogger<WorkshopService>();
+    }
 
     private HttpClient ApiHttp => _apiClient ??= CreateApiClient(ApiHandlerOverride);
 
@@ -73,15 +84,11 @@ public sealed partial class WorkshopService
     /// <summary>贴纸目录的离线缓存文件（原始 JSON，图片仍走文件缓存）。</summary>
     private string StickerCatalogCachePath => Path.Combine(StickerRoot, "catalog.json");
 
-    /// <summary>规范化用户填写的市场地址；非法输入回退到默认地址。</summary>
+    /// <summary>规范化用户填写的市场地址；未写协议头时自动补全 <c>https://</c>，非法输入回退到默认地址。</summary>
     public static string NormalizeBaseUrl(string? value)
-    {
-        var text = (value ?? "").Trim().TrimEnd('/');
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-            return DefaultBaseUrl;
-        return text;
-    }
+        => HttpUrlHelper.TryNormalizeHttpBase(value, out var normalized)
+            ? normalized
+            : DefaultBaseUrl;
 
     public static void EnsureCoverDirectory() => Directory.CreateDirectory(CoverDirectory);
 
@@ -104,21 +111,53 @@ public sealed partial class WorkshopService
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        _logger.LogDebug("请求市场模组列表：url={Url}", url);
         try
         {
             using var response = await ApiHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             EnsureSuccess(response, "读取模组目录");
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-            return await JsonSerializer.DeserializeAsync<WorkshopListResponse>(stream, Json, timeout.Token)
-                   ?? throw new WorkshopException("模组目录返回了空数据。");
+            var list = await JsonSerializer.DeserializeAsync<WorkshopListResponse>(stream, Json, timeout.Token)
+                       ?? throw new WorkshopException("模组目录返回了空数据。");
+            _logger.LogDebug("市场模组列表返回：page={Page}, items={Count}, total={Total}", page, list.Items.Count, list.Total);
+            return list;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            _logger.LogWarning("读取市场模组列表超时：{Url}", url);
             throw new WorkshopException("连接市场超时，请检查市场地址或网络。");
         }
         catch (HttpRequestException ex)
         {
+            _logger.LogWarning(ex, "读取市场模组列表网络错误：{Url}", url);
             throw new WorkshopException($"无法连接市场：{ex.Message}");
+        }
+    }
+
+    /// <summary>读取 Windows 模组的市场版本，不读取封面或逐个请求本地模组。</summary>
+    internal async Task<Dictionary<string, string>> GetWindowsModVersionsAsync(string baseUrl, string language)
+    {
+        const int requestedPageSize = 60;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+
+        var snapshot = await TryGetCatalogSnapshotAsync(baseUrl, forceRefresh: false, timeout.Token);
+        if (snapshot is not null)
+            return ExtractWindowsModVersions(snapshot);
+
+        var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (var page = 1; ; page++)
+        {
+            var list = await GetListAsync(baseUrl, language, null, null, "name", page, requestedPageSize, timeout.Token);
+            foreach (var item in list.Items)
+            {
+                if (!string.IsNullOrWhiteSpace(item.Id) && !string.IsNullOrWhiteSpace(item.LatestVersion) &&
+                    ModPlatforms.Supports(item.Platforms, ModPlatforms.Windows))
+                    versions.TryAdd(item.Id, item.LatestVersion);
+            }
+
+            var pageSize = list.PageSize > 0 ? list.PageSize : requestedPageSize;
+            if (list.Items.Count == 0 || (long)page * pageSize >= list.Total)
+                return versions;
         }
     }
 
@@ -131,20 +170,25 @@ public sealed partial class WorkshopService
         var url = $"{NormalizeBaseUrl(baseUrl)}/api/mods/{Uri.EscapeDataString(id)}?lang={Uri.EscapeDataString(language)}";
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        _logger.LogDebug("请求市场模组详情：id={ModId}, url={Url}", id, url);
         try
         {
             using var response = await ApiHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             EnsureSuccess(response, "读取模组详情");
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-            return await JsonSerializer.DeserializeAsync<WorkshopModDetail>(stream, Json, timeout.Token)
-                   ?? throw new WorkshopException("模组详情返回了空数据。");
+            var detail = await JsonSerializer.DeserializeAsync<WorkshopModDetail>(stream, Json, timeout.Token)
+                         ?? throw new WorkshopException("模组详情返回了空数据。");
+            _logger.LogDebug("读取模组详情完成：id={ModId}, latestVersion={Version}", id, detail.LatestVersion);
+            return detail;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            _logger.LogWarning("读取模组详情超时：id={ModId}", id);
             throw new WorkshopException("连接市场超时，请检查市场地址或网络。");
         }
         catch (HttpRequestException ex)
         {
+            _logger.LogWarning(ex, "读取模组详情网络错误：id={ModId}", id);
             throw new WorkshopException($"无法连接市场：{ex.Message}");
         }
     }

@@ -10,8 +10,6 @@ namespace AstralParty.Toys;
 /// </summary>
 public partial class HybridWindow
 {
-    private readonly WorkshopService _workshopService = new();
-
     /// <summary>下载中的取消源；同一时刻只允许一个市场安装。</summary>
     private CancellationTokenSource? _workshopDownloadCts;
 
@@ -26,6 +24,8 @@ public partial class HybridWindow
     private string WorkshopBaseUrl => WorkshopService.NormalizeBaseUrl(_libraryService.Settings.WorkshopUrl);
 
     private bool WorkshopConsentGranted => WorkshopConsent.IsGranted(_libraryService.Settings);
+
+    private (string Source, string Language, DateTimeOffset Expires, Task<Dictionary<string, string>> Request, bool Failed)? _workshopModVersions;
 
     /// <summary>没有同意时一律拒绝：任何市场请求（含封面缓存）都不会发出去。</summary>
     private bool RequireWorkshopConsent()
@@ -43,12 +43,17 @@ public partial class HybridWindow
     /// <summary>「同意」持久化；「本次不用」什么都不写，下次进入会再问。</summary>
     private void HandleWorkshopConsent(bool accept)
     {
-        if (!accept) return;
+        if (!accept)
+        {
+            _workshopLogger.LogInformation("用户本次拒绝了市场免责条款");
+            return;
+        }
 
         var settings = _libraryService.Settings;
         settings.WorkshopConsentVersion = WorkshopConsent.CurrentVersion;
         settings.WorkshopConsentAt = DateTimeOffset.UtcNow;
         _libraryService.SaveSettings(settings);
+        _workshopLogger.LogInformation("用户同意市场免责条款：version={Version}", settings.WorkshopConsentVersion);
 
         Post(new
         {
@@ -64,6 +69,37 @@ public partial class HybridWindow
 
     // ============================== 目录与详情 ==============================
 
+    private async Task PushWorkshopModVersionsAsync()
+    {
+        // 模组页的被动检查只复用已有同意。点击市场入口时仍由市场流程处理同意提示。
+        var source = WorkshopBaseUrl;
+        if (!WorkshopConsentGranted)
+        {
+            Post(new { type = "workshopModVersions", payload = new { source, consentGranted = false, versions = new Dictionary<string, string>() } });
+            return;
+        }
+        var language = _libraryService.Settings.Language;
+        if (_workshopModVersions is not { } catalog || catalog.Source != source || catalog.Language != language ||
+            (catalog.Request.IsCompleted && catalog.Expires <= DateTimeOffset.UtcNow))
+        {
+            catalog = (source, language, DateTimeOffset.UtcNow.AddMinutes(2),
+                _workshopService.GetWindowsModVersionsAsync(source, language), false);
+            _workshopModVersions = catalog;
+        }
+
+        try
+        {
+            var versions = await catalog.Request;
+            if (WorkshopConsentGranted && source == WorkshopBaseUrl && _workshopModVersions?.Request == catalog.Request)
+                Post(new { type = "workshopModVersions", payload = new { source, consentGranted = true, versions } });
+        }
+        catch (Exception ex) when (ex is WorkshopException or JsonException or OperationCanceledException or IOException)
+        {
+            if (_workshopModVersions is { } current && current.Request == catalog.Request && !current.Failed)
+                _workshopModVersions = current with { Expires = DateTimeOffset.UtcNow.AddSeconds(15), Failed = true };
+        }
+    }
+
     private async Task HandleWorkshopListAsync(JsonElement root)
     {
         if (!RequireWorkshopConsent()) return;
@@ -74,20 +110,23 @@ public partial class HybridWindow
         var page = root.TryGetProperty("page", out var pageElement) && pageElement.TryGetInt32(out var parsedPage)
             ? parsedPage
             : 1;
+        var refresh = root.TryGetProperty("refresh", out var refreshElement)
+            && refreshElement.ValueKind == JsonValueKind.True;
 
         var baseUrl = WorkshopBaseUrl;
         try
         {
-            var list = await _workshopService.GetListAsync(
+            var list = await _workshopService.GetCatalogListAsync(
                 baseUrl,
                 _libraryService.Settings.Language,
                 query,
                 tag,
                 string.IsNullOrWhiteSpace(sort) ? "updated" : sort!,
                 page,
-                24);
+                24,
+                forceRefresh: refresh);
 
-            var installed = await Task.Run(() => BuildInstalledModMap());
+            var installed = await BuildInstalledModMapForTargetAsync();
             var builtIn = new HashSet<string>(ModManager.BuiltInModIds, StringComparer.OrdinalIgnoreCase);
 
             var covers = await Task.WhenAll(list.Items.Select(item =>
@@ -122,6 +161,7 @@ public partial class HybridWindow
                 payload = new
                 {
                     baseUrl,
+                    target = DescribeWorkshopTarget(),
                     total = list.Total,
                     page = list.Page,
                     pageSize = list.PageSize,
@@ -146,7 +186,7 @@ public partial class HybridWindow
             var detail = await _workshopService.GetDetailAsync(
                 baseUrl, id, _libraryService.Settings.Language);
             var cover = await _workshopService.CacheCoverAsync(baseUrl, detail.Id, detail.CoverUrl);
-            var installed = await Task.Run(() => BuildInstalledModMap());
+            var installed = await BuildInstalledModMapForTargetAsync();
             var builtIn = ModManager.BuiltInModIds.Contains(detail.Id, StringComparer.OrdinalIgnoreCase);
             installed.TryGetValue(detail.Id, out var entry);
 
@@ -156,6 +196,7 @@ public partial class HybridWindow
                 payload = new
                 {
                     baseUrl,
+                    target = DescribeWorkshopTarget(),
                     mod = new
                     {
                         id = detail.Id,
@@ -170,6 +211,7 @@ public partial class HybridWindow
                         readme = detail.Readme,
                         coverUrl = cover ?? "",
                         featured = detail.Featured,
+                        createdAt = detail.CreatedAt,
                         updatedAt = detail.UpdatedAt,
                         latestVersion = detail.LatestVersion,
                         downloads = detail.Downloads,
@@ -220,6 +262,65 @@ public partial class HybridWindow
         return map;
     }
 
+    /// <summary>市场页要显示「装到哪里」：本机游戏目录，还是某台设备。</summary>
+    private object DescribeWorkshopTarget()
+    {
+        if (ActiveMobileTarget() is { } device)
+            return new
+            {
+                kind = "mobile",
+                label = device.Label,
+                detail = $"{device.Kind} · {device.Serial}" +
+                         (string.IsNullOrEmpty(device.AppId) ? "" : " · " + device.AppId),
+                online = device.Online,
+            };
+
+        string directory = "";
+        try
+        {
+            directory = _gameLibrary.GetActive()?.Directory ?? "";
+        }
+        catch
+        {
+            // 没有当前档案时只报本机
+        }
+
+        return new { kind = "local", label = "本机", detail = directory, online = true };
+    }
+
+    /// <summary>市场页的「已装版本」要跟着当前目标走：目标是设备时来自设备目录，否则来自本机游戏目录。</summary>
+    private async Task<Dictionary<string, ModEntryInfo>> BuildInstalledModMapForTargetAsync()
+    {
+        if (ActiveOnlineMobileTarget() is not { } device)
+            return await Task.Run(BuildInstalledModMap);
+
+        var map = new Dictionary<string, ModEntryInfo>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var mod in await Task.Run(() => MobileInstall.ListModsAsync(device)))
+            {
+                var entry = new ModEntryInfo
+                {
+                    Id = mod.Id,
+                    Name = mod.Name,
+                    DisplayName = mod.Name,
+                    Version = mod.Version,
+                    SdkVersion = mod.SdkVersion,
+                    Description = mod.Description,
+                    Enabled = mod.Enabled,
+                };
+                if (mod.Id.Length > 0) map.TryAdd(mod.Id, entry);
+                if (mod.Name.Length > 0) map.TryAdd(mod.Name, entry);
+            }
+        }
+        catch (Exception ex)
+        {
+            _mobileLog?.Warn($"{device.Label} 上的模组列表读不出来：{ex.Message}");
+        }
+
+        return map;
+    }
+
     // ============================== 安装 ==============================
 
     private async Task HandleWorkshopInstallAsync(string id, string? version)
@@ -244,6 +345,34 @@ public partial class HybridWindow
             return;
         }
 
+        // M6：当前目标是设备时，市场直接装到设备上。下载 / 校验 / 预检与本机同一套，只有最后一步的落点不同。
+        if (ActiveMobileTarget() is { } device)
+        {
+            if (!device.Online)
+            {
+                Post(new
+                {
+                    type = "workshopResult",
+                    payload = new { success = false, id, message = $"{device.Label} 已离线，重新连上后再安装。" }
+                });
+                return;
+            }
+            if (DeviceBusyGate())
+            {
+                Post(new
+                {
+                    type = "workshopResult",
+                    payload = new { success = false, id, message = "设备上还有操作正在进行，请稍候。" }
+                });
+                return;
+            }
+
+            _workshopBusy = true;
+            _deviceBusy = true;
+            await InstallMarketModToDeviceAsync(device, id, version);
+            return;
+        }
+
         string gameDirectory;
         try
         {
@@ -260,6 +389,8 @@ public partial class HybridWindow
         _workshopBusy = true;
         _workshopDownloadCts = new CancellationTokenSource();
         var token = _workshopDownloadCts.Token;
+        _workshopLogger.LogInformation("开始从市场安装模组：id={ModId}, version={Version}, gameDir={GameDir}",
+            id, version ?? "(latest)", gameDirectory);
 
         try
         {
@@ -277,15 +408,9 @@ public partial class HybridWindow
 
             var url = WorkshopService.ResolveUrl(baseUrl, selected.DownloadUrl);
 
-            var lastPercent = -1;
             var progress = new InlineProgress<WorkshopDownloadProgress>(value =>
             {
-                // 每 128 KB 都发一条消息太吵：百分比变化才回推。
                 var percent = value.Percent;
-                if (percent is not null && percent == lastPercent) return;
-                if (percent is null && value.ReceivedBytes / (512 * 1024) == lastPercent) return;
-                lastPercent = percent ?? (int)(value.ReceivedBytes / (512 * 1024));
-
                 Post(new
                 {
                     type = "workshopProgress",
@@ -295,12 +420,23 @@ public partial class HybridWindow
                         phase = "download",
                         receivedBytes = value.ReceivedBytes,
                         totalBytes = value.TotalBytes,
-                        percent
+                        percent,
+                        bytesPerSecond = value.BytesPerSecond,
+                        activeThreads = value.ActiveThreads,
+                        resumable = value.Resumable,
+                        resumed = value.Resumed
                     }
                 });
             });
 
-            var (sha256, sizeBytes) = await _workshopService.DownloadPackageAsync(url, temporary, progress, token);
+            var (sha256, sizeBytes) = await _workshopService.DownloadPackageAsync(
+                url,
+                temporary,
+                progress,
+                token,
+                WorkshopService.MaxPackageBytes,
+                _libraryService.Settings.WorkshopDownloadThreads,
+                selected.Sha256);
 
             if (!sha256.Equals(selected.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new WorkshopException(
@@ -353,11 +489,13 @@ public partial class HybridWindow
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
+            _workshopLogger.LogInformation("市场模组下载已取消：id={ModId}", id);
             TryDeleteFile(temporary);
             Post(new { type = "workshopResult", payload = new { success = false, id, cancelled = true, message = "已取消下载。" } });
         }
         catch (Exception ex)
         {
+            _workshopLogger.LogError(ex, "市场模组下载或预检失败：id={ModId}", id);
             TryDeleteFile(temporary);
             Post(new { type = "workshopResult", payload = new { success = false, id, message = DescribeWorkshopError(ex) } });
         }
@@ -389,8 +527,11 @@ public partial class HybridWindow
             return;
         }
 
-        _ = ImportWorkshopPackageAsync(
-            pending.GameDirectory, pending.Id, pending.Version, pending.TempPath, allowDowngrade: true);
+        ObserveTask(
+            ImportWorkshopPackageAsync(pending.GameDirectory, pending.Id, pending.Version, pending.TempPath, allowDowngrade: true),
+            _workshopLogger,
+            "导入工坊模组",
+            notifyUser: true);
     }
 
     private async Task ImportWorkshopPackageAsync(
@@ -419,6 +560,7 @@ public partial class HybridWindow
                           (SpeedhackManager.IsGameRunning() ? "；重启游戏后生效" : "，重启游戏后生效");
             if (notes.Count > 0) message += "。" + string.Join("；", notes);
 
+            _workshopLogger.LogInformation("市场模组安装成功：id={ModId}, name={Name}, version={Version}", id, name, version);
             Post(new
             {
                 type = "workshopResult",
@@ -436,6 +578,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _workshopLogger.LogError(ex, "市场模组安装失败：id={ModId}, version={Version}", id, version);
             Post(new
             {
                 type = "workshopResult",

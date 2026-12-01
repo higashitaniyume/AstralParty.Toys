@@ -72,4 +72,38 @@ public sealed class CharacterSkinTests : IDisposable
         Assert.Empty(manager.Settings(root).ActivePackages);Assert.Empty(manager.Profiles(root));
         Assert.Single(Directory.GetDirectories(Path.Combine(manager.Root(root),".deleted")));
     }
+    [Fact]
+    public void SetActiveWritesModConfigAndKeepsComments()
+    {
+        // 4.0.0 起 CharacterSkinMod 的配置只有一处：mods\CharacterSkinMod\config.json
+        // （模组直接按路径读它，也是加载器 SDK 读的那份）。
+        string modDir = Path.Combine(root, "AstralParty_ModLoader", "mods", "CharacterSkinMod");
+        Directory.CreateDirectory(modDir);
+        string packaged = Path.Combine(modDir, "config.json");
+        File.WriteAllText(packaged,
+            "{\n  \"enabled\": true,\n  \"activePackages\": [],\n  \"_comments\": { \"enabled\": { \"zh-Hans\": \"开关\" } }\n}\n");
+        manager.Create(root, "blue", 114, 100114001, "蓝海晴");
+        manager.SetActive(root, "blue", true);
+
+        string text = File.ReadAllText(packaged);
+        Assert.Contains("\"blue\"", text);
+        Assert.Contains("_comments", text);
+        // 旧版集中目录不再被创建
+        Assert.False(File.Exists(Path.Combine(root, "AstralParty_ModLoader", "configs", "CharacterSkinMod.json")));
+    }
+    [Fact]
+    public void SetActiveWritesDisabledFolderConfigWhenModIsDisabled()
+    {
+        // 停用的模组在 disabled_mods：配置跟着它写那边，不把它搬回 mods，也不写已废弃的 configs。
+        string disabled = Path.Combine(root, "AstralParty_ModLoader", "disabled_mods", "CharacterSkinMod");
+        Directory.CreateDirectory(disabled);
+        string packaged = Path.Combine(disabled, "config.json");
+        File.WriteAllText(packaged, "{\n  \"enabled\": true,\n  \"activePackages\": []\n}\n");
+        manager.Create(root, "blue", 114, 100114001, "蓝海晴");
+        manager.SetActive(root, "blue", true);
+
+        Assert.Contains("\"blue\"", File.ReadAllText(packaged));
+        Assert.False(File.Exists(Path.Combine(root, "AstralParty_ModLoader", "configs", "CharacterSkinMod.json")));
+        Assert.False(Directory.Exists(Path.Combine(root, "AstralParty_ModLoader", "mods", "CharacterSkinMod")));
+    }
 }

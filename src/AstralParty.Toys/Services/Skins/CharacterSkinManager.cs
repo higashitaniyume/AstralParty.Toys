@@ -1,14 +1,21 @@
-﻿using System.IO;
+using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using AstralParty.Toys.Services.Common;
 
 namespace AstralParty.Toys.Services.Skins;
 
 public sealed record CharacterSkinProfile(string Id, CharacterSkinManifest Manifest, bool Active, string? Error);
 public sealed class CharacterSkinManager
 {
+    private readonly ILogger<CharacterSkinManager> _logger;
+
+    public CharacterSkinManager(ILogger<CharacterSkinManager>? logger = null)
+    {
+        _logger = logger ?? ToysLog.CreateLogger<CharacterSkinManager>();
+    }
     public static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     private static readonly JsonSerializerOptions ConfigWriteOptions = new()
     {
@@ -16,13 +23,20 @@ public sealed class CharacterSkinManager
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     public string Root(string game) => Path.Combine(game, "AstralParty_ModLoader", "character-skins");
-    public string Config(string game) => Path.Combine(game, "AstralParty_ModLoader", "mods", "CharacterSkinMod", "config.json");
+    /// <summary>CharacterSkinMod 的玩家配置（<c>mods\CharacterSkinMod\config.json</c>；4.0.0 起唯一位置）。</summary>
+    public string Config(string game) => ModConfigLocator.Canonical(game, "CharacterSkinMod");
     public string Package(string game, string id)
     {
         if (id is null || !Regex.IsMatch(id, "^[A-Za-z0-9_-]{1,80}$")) throw new InvalidOperationException("方案标识仅支持字母、数字、下划线和短横线，最长 80 字符。");
         return CharacterSkinRules.SafePath(Root(game), id);
     }
-    public CharacterSkinSettings Settings(string game) => File.Exists(Config(game)) ? JsonSerializer.Deserialize<CharacterSkinSettings>(File.ReadAllText(Config(game)), JsonOptions) ?? new() : new();
+    public CharacterSkinSettings Settings(string game)
+    {
+        var path = ModConfigLocator.ResolveForRead(game, "CharacterSkinMod");
+        return File.Exists(path)
+            ? JsonSerializer.Deserialize<CharacterSkinSettings>(File.ReadAllText(path), JsonOptions) ?? new()
+            : new();
+    }
     public CharacterSkinManifest Load(string game, string id)
     {
         var directory = Package(game, id);
@@ -79,15 +93,22 @@ public sealed class CharacterSkinManager
             }
             settings.ActivePackages.Add(id);
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(Config(game))!);
-        Atomic(Config(game), SerializeSettings(game, settings));
+        SaveSettings(game, settings);
+        _logger.LogInformation("切换人物皮肤包状态：id={Id}, enabled={Enabled}", id, enabled);
     }
+
+    /// <summary>
+    /// 写回 CharacterSkinMod 的玩家配置：模组目录里的 <c>config.json</c>（4.0.0 起唯一位置，
+    /// CharacterSkinMod 直接按路径读它）。
+    /// </summary>
+    public void SaveSettings(string game, CharacterSkinSettings settings)
+        => ModConfigLocator.WriteText(game, "CharacterSkinMod", SerializeSettings(game, settings));
 
     /// <summary>写配置时保留 mod 初始化写在 config.json 里的 _comments（Toys 只改启用列表）。</summary>
     private string SerializeSettings(string game, CharacterSkinSettings settings)
     {
         var node = JsonSerializer.SerializeToNode(settings, JsonOptions)!.AsObject();
-        string path = Config(game);
+        string path = ModConfigLocator.ResolveForRead(game, "CharacterSkinMod");
         if (File.Exists(path))
         {
             try
@@ -124,6 +145,7 @@ public sealed class CharacterSkinManager
         var trash = Path.Combine(Root(game), ".deleted");
         Directory.CreateDirectory(trash);
         Directory.Move(dir, Path.Combine(trash, id + "-" + Guid.NewGuid().ToString("N")));
+        _logger.LogInformation("删除人物皮肤包：id={Id}", id);
     }
     public string Import(string game, string zipPath)
     {

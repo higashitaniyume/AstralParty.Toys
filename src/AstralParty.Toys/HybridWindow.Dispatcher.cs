@@ -18,23 +18,31 @@ public partial class HybridWindow
         try
         {
             using var document = JsonDocument.Parse(e.WebMessageAsJson);
-            var root = document.RootElement;
+            // Clone：下面有异步处理器会在 await 之后才读这些字段，using 一结束原文档就废了；
+            // 直接传 RootElement 会在「点卸载」这类操作里抛 ObjectDisposedException（System.Text.Json）。
+            var root = document.RootElement.Clone();
             var type = root.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : null;
+            LogDispatchedOperation(type, root);
+            if (await HandleHubMessageAsync(type, root)) return;
             if (await HandleMyAccountMessageAsync(type, root)) return;
             if (type is "launchGame" or "accountProfileLaunch") StopMyAccount("game_running");
-            if (type is "gameProfileSetActive" or "gameProfileRemove" or "accountProfileActivate") StopMyAccount("game_changed");
+            if (type is "gameProfileSetActive" or "gameProfileRemove" or "accountProfileActivate" or "targetSetActive") StopMyAccount("game_changed");
             if (HandleUiThemeMessage(type, root)) return;   // 新界面：深浅色
             if (HandleBackgroundMessage(type, root)) return;   // 新界面：自定义 → 背景
             if (HandleFontMessage(type, root)) return;         // 新界面：自定义 → 字体
             if (HandleWindowChromeMessage(type, root)) return;   // 新界面自绘标题栏：拖动 / 最小化 / 最大化 / 关闭
-            if ((_loaderRecoveryBusy || _modPackageImportRunning || _modUpdateRunning || _modImportRunning || _modInstallRunning || _modRollbackRunning || _workshopBusy || _modProfileRunning)
+            if (HandleDeviceMessage(type, root)) return;         // 新界面：移动设备（只读检测）
+            if (HandleGameDataMigrationMessage(type, root)) return; // 新界面：设置 → C 盘迁移
+            if (GameFileOperationBusy
                 && type is "modInstall" or "modUninstall" or "modDisableLoader" or "modRestoreLoader"
                     or "modRollbackApply" or "modDownloadUpdate" or "modImportPackage" or "modImport" or "modPickImport" or "modDelete" or "modToggle"
                     or "modToggleBatch" or "modDeleteBatch"
                     or "modProfileApply" or "modHistoryRollback"
                     or "accountProfileActivate" or "accountProfileLaunch" or "accountProfileRename"
                     or "accountProfileDelete" or "accountProfileSetWindowTitle"
-                    or "speedhackInstall" or "speedhackUninstall" or "workshopInstall" or "appUninstall")
+                    or "speedhackInstall" or "speedhackUninstall" or "workshopInstall" or "appUninstall"
+                    or "skinChancePickImage" or "skinChanceSetStage" or "skinChanceResetStage"
+                    or "skinChanceSaveRaw" or "skinChanceSetRoot" or "skinChanceToggle")
             {
                 if (type is "modDisableLoader" or "modRestoreLoader") Post(new { type = "modRecoveryDone" });
                 throw new InvalidOperationException("游戏文件操作正在进行（安装 / 更新 / 导入），请等待完成后再修改。");
@@ -43,6 +51,9 @@ public partial class HybridWindow
                 throw new InvalidOperationException("请先等待或取消当前动态卡面转换，再修改或导出皮肤方案。");
             switch (type)
             {
+                case "clientError":
+                    HandleClientError(root);
+                    break;
                 case "ready":
                     _webReady = true;
                     // 版本来自程序集，先发送，不能排在游戏目录扫描之后。
@@ -58,11 +69,14 @@ public partial class HybridWindow
                                 _speedhackManager.GetStoredGameDirectory()
                             }.Concat(SpeedhackManager.EnumerateGameDirectories())));
                         SyncActiveGameToManagers();
-                        _ = PostAppVersionAsync();   // 带上当前游戏目录里已装的加载器版本，异步补齐「关于」详情
+                        await Task.Run(PrepareGameSpeedForLaunch);
+                        ObserveTask(PostAppVersionAsync(), _appUpdateLogger, "刷新版本信息");   // 带上当前游戏目录里已装的加载器版本，异步补齐「关于」详情
                         Post(new { type = "homeData", payload = _homeDataService.GetHomeData() });
-                        _ = PostSteamBypassSyncAsync();
-                        _ = PushGameProfilesAsync();
-                        _ = PushModProfilesAsync();   // 概览页的「模组方案」下拉要能直接用
+                        ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");
+                        ObserveTask(PushGameProfilesAsync(), _gameLogger, "刷新游戏档案");
+                        ObserveTask(PushModProfilesAsync(), _modLogger, "刷新模组方案");   // 概览页的「模组方案」下拉要能直接用
+                        EnsureHubInitialized();
+                        if (GetActiveTargetKind() is not null) PostTargetChanged();
                     }
                     finally
                     {
@@ -78,28 +92,39 @@ public partial class HybridWindow
                     break;
                 case "getHomeData":
                     Post(new { type = "homeData", payload = _homeDataService.GetHomeData() });
-                    _ = PostSteamBypassSyncAsync();
+                    ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");
                     break;
                 case "getAppVersion":
-                    _ = PostAppVersionAsync();
+                    ObserveTask(PostAppVersionAsync(), _appUpdateLogger, "刷新版本信息");
                     break;
                 case "copyVersionInfo":
-                    _ = CopyVersionInfoAsync();
+                    ObserveTask(CopyVersionInfoAsync(), _appUpdateLogger, "复制版本信息", notifyUser: true);
                     break;
                 case "changelogGet":
-                    _ = PostChangelogAsync();
+                    ObserveTask(PostChangelogAsync(), _appUpdateLogger, "读取更新日志");
                     break;
                 case "loaderChangelogGet":
-                    _ = PostLoaderChangelogAsync(root.TryGetProperty("fresh", out var freshEl) && freshEl.ValueKind == JsonValueKind.True);
+                    ObserveTask(PostLoaderChangelogAsync(root.TryGetProperty("fresh", out var freshEl) && freshEl.ValueKind == JsonValueKind.True), _appUpdateLogger, "读取加载器更新日志");
+                    break;
+                case "openChangelogModal":
+                    var requestedTab = root.TryGetProperty("tab", out var tabEl) ? tabEl.GetString() ?? "app" : "app";
+                    ObserveTask(PushChangelogModalAsync("manual", requestedTab, isAutoPopup: false, preferRemote: false), _appUpdateLogger, "打开更新日志弹窗");
+                    break;
+                case "markChangelogSeen":
+                    HandleMarkChangelogSeen();
+                    break;
+                case "setAutoChangelogPopup":
+                    var popupEnabled = root.TryGetProperty("enabled", out var popupEnabledEl) && popupEnabledEl.ValueKind == JsonValueKind.True;
+                    HandleSetAutoChangelogPopup(popupEnabled);
                     break;
                 case "getAppUpdateState":
                     PostUpdateState(_currentUpdateStatus);
                     break;
                 case "checkAppUpdate":
-                    _ = CheckAppUpdateAsync(userInitiated: true);
+                    ObserveTask(CheckAppUpdateAsync(userInitiated: true), _appUpdateLogger, "检查客户端更新", notifyUser: true);
                     break;
                 case "startAppUpdateDownload":
-                    _ = StartAppUpdateDownloadAsync();
+                    ObserveTask(StartAppUpdateDownloadAsync(), _appUpdateLogger, "下载客户端更新", notifyUser: true);
                     break;
                 case "cancelAppUpdateDownload":
                     CancelAppUpdateDownload();
@@ -117,9 +142,15 @@ public partial class HybridWindow
                     if (root.TryGetProperty("token", out var tokenElement) &&
                         tokenElement.GetString() is { Length: > 0 } token &&
                         _replayLibrary.TryGetValue(token, out var replayPath) && File.Exists(replayPath))
+                    {
+                        _replayLogger.LogInformation("打开最近回放：{Path}", replayPath);
                         await LoadReplayAsync(replayPath);
+                    }
                     else
+                    {
+                        _replayLogger.LogWarning("打开最近回放失败：文件不存在或已失效");
                         Post(new { type = "toast", message = "这个回放找不到了（可能已被移动或删除），点「刷新列表」重新扫描。" });
+                    }
                     break;
                 case "refreshReplays":
                     await SendReplayLibraryAsync(runMaintain: true);
@@ -190,6 +221,9 @@ public partial class HybridWindow
                 case "setLoggingLevel":
                     HandleLoggingLevelChange(root);
                     break;
+                case "setLoggingSettings":
+                    HandleLoggingSettingsSave(root);
+                    break;
                 case "setLanguage":
                     if (root.TryGetProperty("language", out var langProp))
                     {
@@ -205,6 +239,7 @@ public partial class HybridWindow
                             AutoCheckUpdates = curSettings.AutoCheckUpdates,
                             AutoDownloadUpdates = curSettings.AutoDownloadUpdates,
                             AutoInstallUpdates = curSettings.AutoInstallUpdates,
+                            AutoChangelogPopup = curSettings.AutoChangelogPopup,
                             GitHubMirrorType = curSettings.GitHubMirrorType,
                             CustomGitHubMirrorUrl = curSettings.CustomGitHubMirrorUrl
                         });
@@ -213,7 +248,7 @@ public partial class HybridWindow
                     }
                     break;
                 case "gameProfilesGet":
-                    _ = PushGameProfilesAsync();
+                    ObserveTask(PushGameProfilesAsync(), _gameLogger, "刷新游戏档案");
                     break;
                 case "gameProfileBrowse":
                     HandleGameProfileBrowse();
@@ -236,7 +271,8 @@ public partial class HybridWindow
                         var newLabel = root.TryGetProperty("label", out var lblEl) ? lblEl.GetString() : null;
                         var newEdition = root.TryGetProperty("edition", out var edEl) ? edEl.GetString() : null;
                         _gameLibrary.UpdateProfile(updId, newLabel, newEdition);
-                        _ = PushGameProfilesAsync();
+                        _gameLogger.LogInformation("更新游戏档案：id={Id}, label={Label}, edition={Edition}", updId, newLabel, newEdition);
+                        ObserveTask(PushGameProfilesAsync(), _gameLogger, "刷新游戏档案");
                     }
                     break;
                 case "gameProfileRemove":
@@ -244,10 +280,11 @@ public partial class HybridWindow
                         rmIdEl.GetString() is { Length: > 0 } rmId)
                     {
                         _gameLibrary.Remove(rmId);
+                        _gameLogger.LogInformation("移除游戏档案：id={Id}", rmId);
                         SyncActiveGameToManagers();
-                        _ = PushGameProfilesAsync();
-                        _ = PushModStatusAsync();
-                        _ = PushSpeedhackStatusAsync();
+                        ObserveTask(PushGameProfilesAsync(), _gameLogger, "刷新游戏档案");
+                        ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
+                        ObserveTask(PushSpeedhackStatusAsync(), _modLogger, "刷新变速状态");
                     }
                     break;
                 case "gameProfileOpen":
@@ -257,7 +294,7 @@ public partial class HybridWindow
                     break;
                 // ---- 游戏多开（账号 profile）：目录 + 加载器 profile 字段 ----
                 case "accountProfilesGet":
-                    _ = PushAccountProfilesAsync();
+                    ObserveTask(PushAccountProfilesAsync(), _accountLogger, "刷新多开档案");
                     break;
                 case "accountProfileCreate":
                     HandleAccountProfileCreate(
@@ -364,7 +401,7 @@ public partial class HybridWindow
                     }
                     break;
                 case "speedhackStatus":
-                    _ = PushSpeedhackStatusAsync();
+                    ObserveTask(PushSpeedhackStatusAsync(), _modLogger, "刷新变速状态");
                     break;
                 case "speedhackDetect":
                     HandleSpeedhackDetect();
@@ -404,7 +441,10 @@ public partial class HybridWindow
                     HandleSpeedhackOpenGameDir();
                     break;
                 case "modStatus":
-                    _ = PushModStatusAsync();
+                    ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
+                    break;
+                case "workshopModVersions":
+                    ObserveTask(PushWorkshopModVersionsAsync(), _workshopLogger, "刷新工坊版本");
                     break;
                 case "modRollbackList":
                     HandleModRollbackList();
@@ -424,9 +464,7 @@ public partial class HybridWindow
                                        modOverwriteElement.GetBoolean();
                     var modAllowDowngrade = root.TryGetProperty("allowDowngrade", out var modDowngradeElement) &&
                                             modDowngradeElement.GetBoolean();
-                    var includeSample = root.TryGetProperty("includeSample", out var includeSampleElement) &&
-                                        includeSampleElement.GetBoolean();
-                    HandleModInstall(modOverwrite, includeSample, modAllowDowngrade);
+                    HandleModInstall(modOverwrite, modAllowDowngrade);
                     break;
                 case "modDisableLoader":
                     await HandleLoaderRecoveryAsync(false);
@@ -469,7 +507,7 @@ public partial class HybridWindow
                     var importOverwrite = root.TryGetProperty("overwriteDll", out var importOverwriteElement) && importOverwriteElement.GetBoolean();
                     var importDowngrade = root.TryGetProperty("allowDowngrade", out var importDowngradeElement) && importDowngradeElement.GetBoolean();
                     var importPath = root.TryGetProperty("path", out var importPathElement) ? importPathElement.GetString() ?? "" : "";
-                    _ = HandleModImportPackageAsync(importPath, importOverwrite, importDowngrade);
+                    ObserveTask(HandleModImportPackageAsync(importPath, importOverwrite, importDowngrade), _modLogger, "导入加载器发布包", notifyUser: true);
                     break;
                 case "modPickImport":
                     HandleModPickImport();
@@ -544,50 +582,37 @@ public partial class HybridWindow
                         {
                             var fields = modCfgSaveFields.Deserialize<List<ModConfigField>>(WebReadOptions) ?? new();
                             _modManager.SaveModConfigFields(RequireModGameDirectory(), modCfgSaveName, fields);
+                            _modLogger.LogInformation("保存模组配置：fileName={FileName}, fields={Count}", modCfgSaveName, fields.Count);
                             Post(new { type = "toast", message = $"已保存配置：{modCfgSaveName}" });
                         }
                         catch (Exception ex)
                         {
+                            _modLogger.LogError(ex, "保存模组配置失败：fileName={FileName}", modCfgSaveName);
                             Post(new { type = "toast", message = $"保存配置失败：{ex.Message}" });
                         }
                     }
                     break;
                 case "modReadLoaderConfig":
-                    Post(new { type = "modLoaderConfig", payload = new { config = _modManager.ReadLoaderConfig(RequireModGameDirectory()) } });
+                    Post(new
+                    {
+                        type = "modLoaderConfig",
+                        payload = new
+                        {
+                            config = _modManager.ReadLoaderConfig(RequireModGameDirectory()),
+                            bootOverlay = _modManager.ReadBootOverlayConfig(RequireModGameDirectory()),
+                            bootOverlayPath = _modManager.BootOverlayConfigPath(RequireModGameDirectory())
+                        }
+                    });
                     break;
                 case "modSyncSpeedhack":
-                    // 进入 mod 页时同步变速栏状态(不弹窗口)
-                    try
-                    {
-                        Post(new { type = "modSpeedhackSync", payload = new { config = _modManager.ReadLoaderConfig(RequireModGameDirectory()) } });
-                    }
-                    catch
-                    {
-                        // 未选游戏目录等: 忽略, 变速栏保持默认
-                    }
+                    PushGameSpeedSync(_modManager.GetStatus());
+                    break;
+                case "speedModeRead":
+                case "speedModeSave":
+                    await HandleSpeedModeMessageAsync(root, save: type == "speedModeSave");
                     break;
                 case "modSaveSpeedhack":
-                    if (root.TryGetProperty("speedhackBaseSpeed", out var modSpeedhackElement))
-                    {
-                        try
-                        {
-                            var speedhackDirectory = RequireModGameDirectory();
-                            var speedhackValue = modSpeedhackElement.GetDouble();
-                            using var speedhackOp = CreateRollbackJournal().Begin(
-                                "speedhackSave", $"设置变速 {speedhackValue:0.#}x", speedhackDirectory,
-                                includeMods: false, includeLoader: true, includeProfiles: false,
-                                preserveAccountFields: true);
-                            _modManager.SetSpeedhack(speedhackDirectory, speedhackValue);
-                            speedhackOp.Commit();
-                            Post(new { type = "toast", message = speedhackValue > 1.0
-                                ? $"已启用变速：{speedhackValue:F1}x（重启游戏生效）"
-                                : "已禁用变速（恢复 1.0 正常速度，重启游戏生效）" });
-                        }
-                        catch (Exception ex)
-                        {
-                            Post(new { type = "toast", message = $"设置变速失败：{ex.Message}" });
-                        }
-                    }
+                    HandleGameSpeedSave(root);
                     break;
                 case "modSaveLoaderConfig":
                     if (root.TryGetProperty("config", out var modLoaderCfgElement))
@@ -596,24 +621,37 @@ public partial class HybridWindow
                         {
                             var loaderDirectory = RequireModGameDirectory();
                             var config = modLoaderCfgElement.Deserialize<LoaderConfig>(WebReadOptions) ?? new LoaderConfig();
+                            // 加载界面配置与门开关是两份文件（boot-overlay.json / doorstop_config.json），
+                            // 同一个「保存」按钮一起提交，但各写各的：界面参数不该混进原生层的白名单字典。
+                            BootOverlayConfig? bootOverlay = null;
+                            if (root.TryGetProperty("bootOverlay", out var bootOverlayElement) &&
+                                bootOverlayElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+                            {
+                                bootOverlay = bootOverlayElement.Deserialize<BootOverlayConfig>(WebReadOptions);
+                            }
+
                             using var loaderOp = CreateRollbackJournal().Begin(
                                 "loaderConfigSave", "保存加载器设置", loaderDirectory,
                                 includeMods: false, includeLoader: true, includeProfiles: false,
                                 preserveAccountFields: true);
                             _modManager.SaveLoaderConfig(loaderDirectory, config);
+                            if (bootOverlay != null) _modManager.SaveBootOverlayConfig(loaderDirectory, bootOverlay);
                             loaderOp.Commit();
-                            Post(new { type = "toast", message = "已保存加载器设置（重启游戏生效）" });
+                            _modLogger.LogInformation("保存加载器设置完成：gameDir={GameDir}, bootOverlay={HasOverlay}",
+                                loaderDirectory, bootOverlay != null);
+                            Post(new { type = "toast", message = "已保存加载器设置（加载界面外观立即生效，其余重启游戏生效）" });
                             // 加载器设置里的「Steam 绕过」与首页的「绕过 Steam 启动」是同一个配置：改完回推给首页
                             Post(new { type = "steamBypassSync", payload = new { enabled = ModManager.IsSteamBypassActive(config) } });
                         }
                         catch (Exception ex)
                         {
+                            _modLogger.LogError(ex, "保存加载器设置失败：{Message}", ex.Message);
                             Post(new { type = "toast", message = $"保存加载器设置失败：{ex.Message}" });
                         }
                     }
                     break;
                 case "modProfilesGet":
-                    _ = PushModProfilesAsync();
+                    ObserveTask(PushModProfilesAsync(), _modLogger, "刷新模组方案");
                     break;
                 case "modProfileCapture":
                     HandleModProfileCapture(root);
@@ -664,7 +702,7 @@ public partial class HybridWindow
                         var workshopVersion = root.TryGetProperty("version", out var workshopVersionElement)
                             ? workshopVersionElement.GetString()
                             : null;
-                        _ = HandleWorkshopInstallAsync(workshopInstallValue, workshopVersion);
+                        ObserveTask(HandleWorkshopInstallAsync(workshopInstallValue, workshopVersion), _workshopLogger, "安装工坊模组", notifyUser: true);
                     }
                     break;
                 case "workshopCancelDownload":
@@ -683,10 +721,52 @@ public partial class HybridWindow
                     HandleWorkshopInstallConfirmAnswer(
                         root.TryGetProperty("accept", out var workshopAccept) && workshopAccept.GetBoolean());
                     break;
+                case "workshopResourceList":
+                    await HandleWorkshopResourceListAsync(root);
+                    break;
+                case "workshopResourceDetail":
+                    if (root.TryGetProperty("id", out var resDetailId) &&
+                        resDetailId.GetString() is { Length: > 0 } resDetailValue)
+                        await HandleWorkshopResourceDetailAsync(resDetailValue);
+                    break;
+                case "workshopResourceInstall":
+                    if (root.TryGetProperty("id", out var resInstallId) &&
+                        resInstallId.GetString() is { Length: > 0 } resInstallValue)
+                    {
+                        var resVersion = root.TryGetProperty("version", out var resVersionEl)
+                            ? resVersionEl.GetString()
+                            : null;
+                        ObserveTask(HandleWorkshopResourceInstallAsync(resInstallValue, resVersion), _workshopLogger, "安装工坊资源", notifyUser: true);
+                    }
+                    break;
+                case "workshopSetDownloadThreads":
+                    if (root.TryGetProperty("threads", out var threadsEl) && threadsEl.TryGetInt32(out var threadsVal))
+                    {
+                        var cur = _libraryService.Settings;
+                        _libraryService.SaveSettings(new Services.Replay.ReplayLibrarySettings
+                        {
+                            LibraryRoot = cur.LibraryRoot,
+                            AutoMaintain = cur.AutoMaintain,
+                            KeepInGame = cur.KeepInGame,
+                            Language = cur.Language,
+                            WorkshopUrl = cur.WorkshopUrl,
+                            WorkshopConsentVersion = cur.WorkshopConsentVersion,
+                            WorkshopConsentAt = cur.WorkshopConsentAt,
+                            WorkshopDownloadThreads = Math.Clamp(threadsVal, 1, 16),
+                            AutoCheckUpdates = cur.AutoCheckUpdates,
+                            AutoDownloadUpdates = cur.AutoDownloadUpdates,
+                            AutoInstallUpdates = cur.AutoInstallUpdates,
+                            AutoChangelogPopup = cur.AutoChangelogPopup,
+                            GitHubMirrorType = cur.GitHubMirrorType,
+                            CustomGitHubMirrorUrl = cur.CustomGitHubMirrorUrl
+                        });
+                        Post(new { type = "librarySettings", payload = BuildLibrarySettingsPayload() });
+                    }
+                    break;
                 case "modCheckUpdate":
                     var checkMirrorType = root.TryGetProperty("mirrorType", out var cmt) ? cmt.GetString() : null;
                     var checkCustomUrl = root.TryGetProperty("customMirrorUrl", out var ccu) ? ccu.GetString() : null;
-                    _ = HandleModCheckUpdateAsync(checkMirrorType, checkCustomUrl);
+                    ObserveTask(HandleModCheckUpdateAsync(checkMirrorType, checkCustomUrl), _modLogger, "检查加载器更新", notifyUser: true);
                     break;
                 case "modDownloadUpdate":
                     var updateOverwrite = root.TryGetProperty("overwriteDll", out var updateOverwriteElement) &&
@@ -695,7 +775,7 @@ public partial class HybridWindow
                                                updateDowngradeElement.GetBoolean();
                     var dlMirrorType = root.TryGetProperty("mirrorType", out var dmt) ? dmt.GetString() : null;
                     var dlCustomUrl = root.TryGetProperty("customMirrorUrl", out var dcu) ? dcu.GetString() : null;
-                    _ = HandleModDownloadUpdateAsync(updateOverwrite, updateAllowDowngrade, dlMirrorType, dlCustomUrl);
+                    ObserveTask(HandleModDownloadUpdateAsync(updateOverwrite, updateAllowDowngrade, dlMirrorType, dlCustomUrl), _modLogger, "更新加载器", notifyUser: true);
                     break;
                 case "characterSchemesCreate":
                 case "characterSchemesSave":
@@ -758,6 +838,28 @@ public partial class HybridWindow
                 case "audioSkinsBatchCancel":
                     HandleAudioSkinMessage(type, root);
                     break;
+                // 自定义 → 主页背景（第三方模组 HomeBackgroundMod）
+                case "homeBgGetStatus":
+                case "homeBgPickImage":
+                case "homeBgPickVideo":
+                case "homeBgSetHideTheme":
+                case "homeBgRestore":
+                case "homeBgOpenFolder":
+                    HandleHomeBackgroundMessage(type, root);
+                    break;
+                // 自定义 → 战损立绘（第三方模组 SkinChanceMod，从市场安装）
+                case "skinChanceGet":
+                case "skinChanceDetail":
+                case "skinChancePickImage":
+                case "skinChanceSetStage":
+                case "skinChanceResetStage":
+                case "skinChanceSaveRaw":
+                case "skinChanceSetRoot":
+                case "skinChanceToggle":
+                case "skinChanceOpenFolder":
+                case "skinChanceCheckUpdate":
+                    HandleSkinChanceMessage(type, root);
+                    break;
                 case "skinsGetProfiles":
                     PushSkinProfiles();
                     break;
@@ -768,17 +870,26 @@ public partial class HybridWindow
                         {
                             var gDir = RequireModGameDirectory();
                             _skinManager.SetActiveSkin(gDir, targetSkin);
+                            _skinsLogger.LogInformation("切换卡面皮肤方案：{Skin}", targetSkin);
                             Post(new { type = "toast", message = $"已选择卡面方案：{(targetSkin == SkinManager.GameDefault ? "游戏默认" : targetSkin)}，完全退出并重启游戏后生效。" });
                             PushSkinProfiles();
                         }
                         catch (Exception ex)
                         {
+                            _skinsLogger.LogError(ex, "切换卡面皮肤方案失败：{Skin}", targetSkin);
                             Post(new { type = "toast", message = $"切换方案失败：{ex.Message}" });
                         }
                     }
                     break;
                 case "skinsDownloadDefault":
                     await DownloadDefaultSkinsAsync(root.TryGetProperty("overwrite", out var skinOverwrite) && skinOverwrite.GetBoolean());
+                    break;
+                case "skinsDefaultPackInfo":
+                    await PushDefaultSkinPackPlanAsync();
+                    break;
+                case "skinsCancelDefaultPack":
+                    // 取消随时可用（包括动态卡面转换进行中）：下载写的是临时文件，取消不会动游戏目录。
+                    _skinDownloadCancel?.Cancel();
                     break;
                 case "skinsExportZip":
                     HandleExportSkin(root, false);
@@ -833,11 +944,13 @@ public partial class HybridWindow
                                 root.TryGetProperty("displayName", out var sMetaDisplay) ? sMetaDisplay.GetString() ?? "" : "",
                                 root.TryGetProperty("author", out var sMetaAuthor) ? sMetaAuthor.GetString() ?? "" : "",
                                 root.TryGetProperty("description", out var sMetaDesc) ? sMetaDesc.GetString() ?? "" : "");
+                            _skinsLogger.LogInformation("更新卡面皮肤方案信息：{Skin}", metaSkin);
                             Post(new { type = "toast", message = "方案信息已保存。" });
                             PushSkinProfiles();
                         }
                         catch (Exception ex)
                         {
+                            _skinsLogger.LogError(ex, "保存卡面皮肤方案信息失败：{Skin}", metaSkin);
                             Post(new { type = "toast", message = $"保存方案信息失败：{ex.Message}" });
                         }
                     }
@@ -849,11 +962,13 @@ public partial class HybridWindow
                         {
                             var gDir = RequireModGameDirectory();
                             _skinManager.DeleteProfile(gDir, delSkin);
+                            _skinsLogger.LogInformation("删除卡面皮肤方案：{Skin}", delSkin);
                             Post(new { type = "toast", message = $"已删除方案: {delSkin}" });
                             PushSkinProfiles();
                         }
                         catch (Exception ex)
                         {
+                            _skinsLogger.LogError(ex, "删除卡面皮肤方案失败：{Skin}", delSkin);
                             Post(new { type = "toast", message = $"删除方案失败：{ex.Message}" });
                         }
                     }
@@ -925,6 +1040,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "处理前端消息异常：{Message}", ex.Message);
             Post(new { type = "error", message = ex.Message });
         }
     }
@@ -940,11 +1056,18 @@ public partial class HybridWindow
             if (!AspatoysProtocol.IsProtocolUrl(arg)) continue;
             if (AspatoysProtocol.TryParseInstallMod(arg, out var modId, out var version))
             {
+                _workshopLogger.LogInformation("协议唤起安装模组：id={ModId}, version={Version}", modId, version ?? "");
                 Post(new { type = "workshopOpenMod", payload = new { id = modId, version = version ?? "" } });
+            }
+            else if (AspatoysProtocol.TryParseInstallResource(arg, out var resourceId, out var resourceVersion))
+            {
+                _workshopLogger.LogInformation("协议唤起安装资源：id={ResourceId}, version={Version}", resourceId, resourceVersion ?? "");
+                Post(new { type = "workshopOpenResource", payload = new { id = resourceId, version = resourceVersion ?? "" } });
             }
             else
             {
-                Post(new { type = "toast", message = "这个 aspatoys 链接格式不对，打不开模组详情。" });
+                _logger.LogWarning("无效的 aspatoys 协议链接：{Arg}", arg);
+                Post(new { type = "toast", message = "这个 aspatoys 链接格式不对，打不开详情页。" });
             }
         }
     }
@@ -960,11 +1083,13 @@ public partial class HybridWindow
                 // 对外跳转统一带上工具箱内部域名（?from=app.aspatoys.hiynet.localhost）标识来源；
                 // steam://、taptap:// 这类游戏启动协议不走这里，不受影响。
                 var target = AspatoysProtocol.WithInternalOrigin(uri.AbsoluteUri) ?? uri.AbsoluteUri;
+                _logger.LogInformation("打开外部浏览器：{Url}", uri.AbsoluteUri);
                 Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
             }
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "打开系统浏览器失败：{Url}", url);
             // 以前这里静默吞掉：点了「用浏览器打开」毫无反应，用户不知道是没点上还是打不开
             Post(new { type = "toast", message = $"打不开系统浏览器：{ex.Message}" });
         }

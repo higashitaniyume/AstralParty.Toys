@@ -16,26 +16,12 @@ public static class GitHubMirrorHelper
     public const string GhFastPrefix = "https://ghfast.top/";
 
     /// <summary>
-    /// 标准化镜像前缀，确保以 https:// 开头并以 / 结尾。
+    /// 标准化镜像前缀：未写协议头时自动补全 <c>https://</c>（保留显式填写的 <c>http://</c> / <c>https://</c>），并确保以 / 结尾；非法输入返回空串。
     /// </summary>
     public static string NormalizePrefix(string? prefix)
-    {
-        var trimmed = (prefix ?? "").Trim();
-        if (string.IsNullOrEmpty(trimmed)) return "";
-
-        if (!trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
-            !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-        {
-            trimmed = "https://" + trimmed;
-        }
-
-        if (!trimmed.EndsWith('/'))
-        {
-            trimmed += "/";
-        }
-
-        return trimmed;
-    }
+        => HttpUrlHelper.TryNormalizeHttpBase(prefix, out var normalized)
+            ? normalized + "/"
+            : "";
 
     /// <summary>
     /// 根据配置的镜像类型和自定义地址获取前缀字符串。

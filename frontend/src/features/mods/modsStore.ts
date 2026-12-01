@@ -1,0 +1,240 @@
+import { create } from 'zustand';
+import type { SpeedhackStatusPayload } from '@/bridge/protocol';
+
+export interface ModUpdateInfo {
+  state: 'idle' | 'checking' | 'done' | 'error';
+  latest: string;
+  tag: string;
+  publishedAt: string;
+  htmlUrl: string;
+  checkedAt: number;
+  error: string;
+}
+
+export interface ModLoaderProgress {
+  active?: boolean;
+  phase?: string;
+  message?: string;
+  percent?: number;
+}
+
+export interface ModConfigField {
+  name: string;
+  kind: 'bool' | 'number' | 'string' | 'key' | 'other' | string;
+  comment?: string;
+  boolValue?: boolean;
+  numberValue?: number;
+  stringValue?: string;
+}
+
+export interface ModRollbackVersion {
+  version: string;
+  timeUtc?: string;
+  packageAvailable?: boolean;
+  current?: boolean;
+}
+
+export interface ModImportDowngradePackage {
+  name: string;
+  mods: Array<{ name: string; from: string; to: string }>;
+}
+
+export interface ModProfilePlan {
+  name: string;
+  blocked?: boolean;
+  blockReason?: string;
+  hasChanges?: boolean;
+  details?: string[];
+}
+
+export interface ModProfileApplyResult {
+  ok?: boolean;
+  message?: string;
+  failed?: string[];
+  skipped?: string[];
+}
+
+export interface ModHistoryEntry {
+  id: string;
+  title: string;
+  createdAtUtc?: string;
+  rolledBack?: boolean;
+  completed?: boolean;
+  hasMods?: boolean;
+  modCount?: number;
+  hasLoaderConfig?: boolean;
+  hasProfiles?: boolean;
+}
+
+export interface ModHistoryRollbackResult {
+  ok?: boolean;
+  id?: string;
+  needsForce?: boolean;
+  conflicts?: string[];
+  failed?: string[];
+  message?: string;
+}
+
+interface ModsState {
+  updateInfo: ModUpdateInfo;
+  progress: ModLoaderProgress | null;
+  workshopSource: string;
+  workshopVersions: Record<string, { id: string; version: string }>;
+  speedSync: {
+    gameDirectory?: string;
+    config?: { speedhackBaseSpeed?: number; [key: string]: unknown };
+    settings?: SpeedhackStatusPayload;
+    error?: string;
+  } | null;
+  speedPending: boolean;
+  busy: boolean;
+  recoveryBusy: boolean;
+  packageImportPending: boolean;
+
+  // Modals
+  loaderConfigModal: {
+    config: Record<string, unknown>;
+    bootOverlay: Record<string, unknown>;
+    bootOverlayPath?: string;
+  } | null;
+  modConfigModal: {
+    fileName: string;
+    fields: ModConfigField[];
+  } | null;
+  rollbackVersionsModal: ModRollbackVersion[] | null;
+  packageImportOpen: boolean;
+  packagePickedPath: string;
+  packageImportResult: { message?: string; success?: boolean } | null;
+  downgradeConfirmPackages: ModImportDowngradePackage[] | null;
+
+  // Profiles modals
+  profileBusy: boolean;
+  profilePlanModal: ModProfilePlan | null;
+  profileApplyResultModal: ModProfileApplyResult | null;
+  historyModal: { entries: ModHistoryEntry[]; gameRunning?: boolean } | null;
+  rollbackConflictModal: ModHistoryRollbackResult | null;
+
+  setCheckingUpdate: () => void;
+  setUpdateCheckResult: (payload: Record<string, unknown>) => void;
+  setProgress: (payload: ModLoaderProgress | null) => void;
+  setWorkshopVersions: (payload: { source?: string; versions?: Record<string, string> }) => void;
+  setSpeedSync: (payload: ModsState['speedSync']) => void;
+  setSpeedPending: (pending: boolean) => void;
+  setBusy: (busy: boolean) => void;
+  setRecoveryBusy: (busy: boolean) => void;
+  setLoaderConfigModal: (data: ModsState['loaderConfigModal']) => void;
+  setModConfigModal: (data: ModsState['modConfigModal']) => void;
+  setRollbackVersionsModal: (versions: ModRollbackVersion[] | null) => void;
+  openPackageImport: () => void;
+  closePackageImport: () => void;
+  setPackageImportPending: (pending: boolean) => void;
+  setPackagePickedPath: (path: string) => void;
+  setPackageImportResult: (res: ModsState['packageImportResult']) => void;
+  setDowngradeConfirmPackages: (pkgs: ModImportDowngradePackage[] | null) => void;
+
+  setProfileBusy: (busy: boolean) => void;
+  setProfilePlanModal: (plan: ModProfilePlan | null) => void;
+  setProfileApplyResultModal: (res: ModProfileApplyResult | null) => void;
+  setHistoryModal: (data: ModsState['historyModal']) => void;
+  setRollbackConflictModal: (res: ModHistoryRollbackResult | null) => void;
+}
+
+export const useModsStore = create<ModsState>((set) => ({
+  updateInfo: {
+    state: 'idle',
+    latest: '',
+    tag: '',
+    publishedAt: '',
+    htmlUrl: '',
+    checkedAt: 0,
+    error: '',
+  },
+  progress: null,
+  workshopSource: '',
+  workshopVersions: {},
+  speedSync: null,
+  speedPending: false,
+  busy: false,
+  recoveryBusy: false,
+  packageImportPending: false,
+
+  loaderConfigModal: null,
+  modConfigModal: null,
+  rollbackVersionsModal: null,
+  packageImportOpen: false,
+  packagePickedPath: '',
+  packageImportResult: null,
+  downgradeConfirmPackages: null,
+
+  profileBusy: false,
+  profilePlanModal: null,
+  profileApplyResultModal: null,
+  historyModal: null,
+  rollbackConflictModal: null,
+
+  setCheckingUpdate: () =>
+    set((s) => ({
+      updateInfo: { ...s.updateInfo, state: 'checking', error: '' },
+    })),
+  setUpdateCheckResult: (payload) =>
+    set((s) => {
+      if (payload.error) {
+        return {
+          updateInfo: {
+            ...s.updateInfo,
+            state: 'error',
+            checkedAt: Date.now(),
+            error: String(payload.error),
+          },
+        };
+      }
+      return {
+        updateInfo: {
+          state: 'done',
+          latest: String(payload.latest ?? ''),
+          tag: String(payload.tag ?? ''),
+          publishedAt: String(payload.publishedAt ?? ''),
+          htmlUrl: String(payload.htmlUrl ?? ''),
+          checkedAt: Date.now(),
+          error: '',
+        },
+      };
+    }),
+  setProgress: (progress) => set({ progress }),
+  setWorkshopVersions: (payload) =>
+    set((s) => {
+      if (!payload?.source) return s;
+      const mapped: Record<string, { id: string; version: string }> = {};
+      for (const [id, version] of Object.entries(payload.versions ?? {})) {
+        mapped[id.toLowerCase()] = { id, version };
+      }
+      return {
+        workshopSource: payload.source,
+        workshopVersions: mapped,
+      };
+    }),
+  setSpeedSync: (speedSync) => set({ speedSync, speedPending: false }),
+  setSpeedPending: (speedPending) => set({ speedPending }),
+  setBusy: (busy) => set({ busy }),
+  setRecoveryBusy: (recoveryBusy) => set({ recoveryBusy }),
+  setLoaderConfigModal: (loaderConfigModal) => set({ loaderConfigModal }),
+  setModConfigModal: (modConfigModal) => set({ modConfigModal }),
+  setRollbackVersionsModal: (rollbackVersionsModal) => set({ rollbackVersionsModal }),
+  openPackageImport: () =>
+    set({ packageImportOpen: true, packagePickedPath: '', packageImportResult: null }),
+  closePackageImport: () =>
+    set({ packageImportOpen: false, packageImportPending: false, packageImportResult: null }),
+  setPackageImportPending: (packageImportPending) => set({ packageImportPending }),
+  setPackagePickedPath: (packagePickedPath) => set({ packagePickedPath }),
+  setPackageImportResult: (packageImportResult) =>
+    set({ packageImportPending: false, packageImportResult }),
+  setDowngradeConfirmPackages: (downgradeConfirmPackages) => set({ downgradeConfirmPackages }),
+
+  setProfileBusy: (profileBusy) => set({ profileBusy }),
+  setProfilePlanModal: (profilePlanModal) => set({ profilePlanModal }),
+  setProfileApplyResultModal: (profileApplyResultModal) =>
+    set({ profileBusy: false, profileApplyResultModal }),
+  setHistoryModal: (historyModal) => set({ historyModal }),
+  setRollbackConflictModal: (rollbackConflictModal) =>
+    set({ profileBusy: false, rollbackConflictModal }),
+}));

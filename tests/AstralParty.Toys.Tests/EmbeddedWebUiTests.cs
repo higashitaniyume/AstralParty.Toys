@@ -1,14 +1,13 @@
 using System.Text.RegularExpressions;
-using AstralParty.Toys.Services;
+using AstralParty.Toys.Services.Common;
 using AstralParty.Toys.Tests.Support;
 using Xunit;
 
 namespace AstralParty.Toys.Tests;
 
 /// <summary>
-/// 前端页面（<c>src/AstralParty.Toys/WebUI</c>）现在整包内嵌进 exe，由 WebView2 的
-/// <c>WebResourceRequested</c> 从内存提供，发布目录不再带 WebUI 文件夹。
-/// 这里守住两件事：源码里的每个文件都真的进了程序集；页面里写到的本地引用都能取到。
+/// 前端页面（<c>src/AstralParty.Toys/WebUI</c>，由 <c>frontend/</c> Vite 构建产出）整包内嵌进 exe。
+/// 这里守住两件事：产出目录里的每个文件都真的进了程序集；构建后的入口 HTML / CSS 引用均可解析到内嵌资源，且应用图标完好。
 /// </summary>
 public sealed class EmbeddedWebUiTests
 {
@@ -17,9 +16,6 @@ public sealed class EmbeddedWebUiTests
 
     private static readonly Regex CssUrlReference = new(
         """url\(\s*["']?([^"')]+)["']?\s*\)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-    private static readonly Regex JsPathReference = new(
-        """["']((?:images|css|js|data)/[^"']+)["']""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     [Fact]
     public void EveryWebUiFile_IsEmbedded()
@@ -39,7 +35,7 @@ public sealed class EmbeddedWebUiTests
     }
 
     [Fact]
-    public void Index_IsEmbeddedAndLooksLikeAPage()
+    public void Index_IsEmbeddedAndBootsReactApp()
     {
         Assert.True(EmbeddedWebStore.HasIndex);
         using var stream = EmbeddedWebStore.Open("index.html");
@@ -49,16 +45,36 @@ public sealed class EmbeddedWebUiTests
 
         Assert.Contains("<html", html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("<title", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("id=\"root\"", html, StringComparison.Ordinal);
+        Assert.Contains("type=\"module\"", html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("stylesheet", html, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("<script", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void RequiredBrandAndWindowIconAssets_AreEmbedded()
+    {
+        foreach (var asset in new[]
+                 {
+                     "images/UT_AccountHeadShot_70902.ico",
+                     "images/UT_AccountHeadShot_70902.webp",
+                     "images/astral-party-logo.png",
+                     "images/credits/aperfish.webp",
+                 })
+        {
+            Assert.True(EmbeddedWebStore.Paths.Contains(asset), $"缺少必要静态资源：{asset}");
+            using var stream = EmbeddedWebStore.Open(asset);
+            Assert.NotNull(stream);
+            Assert.True(stream!.Length > 0, $"静态资源为空：{asset}");
+        }
     }
 
     [Theory]
     [InlineData("index.html", "text/html")]
-    [InlineData("css/base.css", "text/css")]
-    [InlineData("js/core/dispatcher.js", "application/javascript")]
-    [InlineData("data/game-version-announcement.json", "application/json")]
+    [InlineData("assets/index.css", "text/css")]
+    [InlineData("assets/index.js", "application/javascript")]
+    [InlineData("manifest.json", "application/json")]
     [InlineData("images/astral-party-logo.png", "image/png")]
+    [InlineData("images/UT_AccountHeadShot_70902.ico", "image/x-icon")]
     public void ContentTypes_MatchExtension(string relativePath, string expected)
     {
         Assert.StartsWith(expected, EmbeddedWebStore.ContentType(relativePath), StringComparison.Ordinal);
@@ -72,35 +88,25 @@ public sealed class EmbeddedWebUiTests
     }
 
     [Fact]
-    public void PageReferences_AllResolveToEmbeddedFiles()
+    public void BuiltHtmlAndCssReferences_AllResolveToEmbeddedFiles()
     {
         var references = new List<(string From, string Target)>();
 
         foreach (var relativePath in EmbeddedWebStore.Paths)
         {
+            var ext = Path.GetExtension(relativePath).ToLowerInvariant();
+            if (ext is not (".html" or ".css")) continue;
+
             using var stream = EmbeddedWebStore.Open(relativePath);
             Assert.NotNull(stream);
             using var reader = new StreamReader(stream!);
             var content = reader.ReadToEnd();
 
-            var pattern = Path.GetExtension(relativePath).ToLowerInvariant() switch
-            {
-                ".html" => AttributeReference,
-                ".css" => CssUrlReference,
-                ".js" => JsPathReference,
-                _ => null
-            };
-            if (pattern is null) continue;
-
-            // JS 里的 fetch('data/...') 是相对**文档**解析的，不是相对脚本文件；页面在根目录，所以对 index.html 解析。
-            var basePath = Path.GetExtension(relativePath).Equals(".js", StringComparison.OrdinalIgnoreCase)
-                ? "index.html"
-                : relativePath;
-
+            var pattern = ext == ".html" ? AttributeReference : CssUrlReference;
             references.AddRange(pattern.Matches(content)
                 .Select(match => match.Groups[1].Value)
                 .Where(IsLocalReference)
-                .Select(target => (basePath, target)));
+                .Select(target => (relativePath, target)));
         }
 
         Assert.NotEmpty(references);
@@ -117,7 +123,6 @@ public sealed class EmbeddedWebUiTests
         !reference.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) &&
         !reference.StartsWith('#');
 
-    /// <summary>把引用按「相对于引用者所在目录」解析成内嵌路径。</summary>
     private static string Resolve(string from, string target)
     {
         var path = target.Split('?')[0].Split('#')[0];
@@ -137,57 +142,5 @@ public sealed class EmbeddedWebUiTests
         }
 
         return string.Join('/', segments);
-    }
-
-    [Fact]
-    public void ModSearchBox_IsWiredInWebUi()
-    {
-        using var stream = EmbeddedWebStore.Open("index.html");
-        Assert.NotNull(stream);
-        using var reader = new StreamReader(stream!);
-        var html = reader.ReadToEnd();
-
-        Assert.Contains("id=\"modSearchInput\"", html);
-        Assert.Contains("data-i18n-placeholder=\"mods.search_placeholder\"", html);
-
-        using var jsStream = EmbeddedWebStore.Open("js/mods/lifecycle.js");
-        Assert.NotNull(jsStream);
-        using var jsReader = new StreamReader(jsStream!);
-        var js = jsReader.ReadToEnd();
-
-        Assert.Contains("modSearchInput", js);
-        Assert.Contains("renderFilteredMods", js);
-        Assert.Contains("searchQuery", js);
-
-        using var cssStream = EmbeddedWebStore.Open("css/mods.css");
-        Assert.NotNull(cssStream);
-        using var cssReader = new StreamReader(cssStream!);
-        var css = cssReader.ReadToEnd();
-
-        Assert.Contains(".mods-search", css);
-    }
-
-    [Fact]
-    public void AudioOriginalImport_IsWiredInWebUi()
-    {
-        using var stream = EmbeddedWebStore.Open("index.html");
-        Assert.NotNull(stream);
-        using var reader = new StreamReader(stream!);
-        var html = reader.ReadToEnd();
-
-        Assert.Contains("id=\"audioImportOriginalZipBtn\"", html);
-        Assert.Contains("id=\"audioImportOriginalZipBtnBar\"", html);
-
-        using var jsStream = EmbeddedWebStore.Open("js/audio-skins/schemes.js");
-        Assert.NotNull(jsStream);
-        using var jsReader = new StreamReader(jsStream!);
-        var js = jsReader.ReadToEnd();
-
-        Assert.Contains("audioSkinsImportOriginalZip", js);
-        Assert.Contains("audioImportOriginalZipBtn", js);
-        Assert.Contains("audioImportOriginalZipBtnBar", js);
-
-        var dispatcher = File.ReadAllText(Path.Combine(TestPaths.AppSourceDirectory, "HybridWindow.Dispatcher.cs"));
-        Assert.Contains("case \"audioSkinsImportOriginalZip\":", dispatcher);
     }
 }
