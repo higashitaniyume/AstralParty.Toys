@@ -11,6 +11,7 @@ public sealed partial class ReplayAnalyzer
         HashSet<long> seenActions, Dictionary<long, PendingRelicOffer> pendingRelicOffers,
         Dictionary<long, int> pendingRelicPurchaseCosts, HashSet<long> confirmedRelicPurchases,
         Dictionary<long, PendingShopVisit> pendingShopVisits,
+        Dictionary<long, PendingEventSelection> pendingEventSelections,
         Dictionary<string, int> actionCounts, ReplayReport report)
     {
         var predict = _protocol.TryDecode(1002, frame.Payload);
@@ -25,6 +26,30 @@ public sealed partial class ReplayAnalyzer
                 ? knownAction
                 : (Name: $"动作 {actionId}", Key: "event");
             actionCounts[$"{actionId} · {meta.Name}"] = actionCounts.GetValueOrDefault($"{actionId} · {meta.Name}") + 1;
+
+            if (actionId == 5317)
+            {
+                try
+                {
+                    var select = _protocol.Decode("party.protocol.SelectEventC2S", ReflectionValue.Bytes(ReflectionValue.Get(action, "Data")));
+                    var candidateIds = ReflectionValue.Items(ReflectionValue.Get(select, "Events"))
+                        .Select(x => Convert.ToInt32(x))
+                        .Where(id => id > 0)
+                        .ToArray();
+                    if (candidateIds.Length > 0)
+                    {
+                        pendingEventSelections[playerId] = new PendingEventSelection
+                        {
+                            FrameIndex = frame.Index,
+                            Round = round,
+                            PlayerId = playerId,
+                            CandidateIds = candidateIds
+                        };
+                        continue;
+                    }
+                }
+                catch { }
+            }
 
             if (actionId == 5249)
             {

@@ -5,6 +5,7 @@ import { dispatchHostMessage } from '@/bridge/host';
 import type { ClientMessage, PageId } from '@/bridge/protocol';
 import { useDevicesStore, EXPERIMENTAL_NOTICE_STORAGE_KEY } from '@/features/devices/devicesStore';
 import { useHubStore } from '@/features/hub/hubStore';
+import { useReplaysStore } from '@/features/replays/replaysStore';
 import { useSkinsStore } from '@/features/skins/skinsStore';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { useSettingsStore } from '@/features/settings/settingsStore';
@@ -808,5 +809,179 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(
       screen.getByText('声明：非 Steam 和 TapTap 渠道不得使用 Toys 启动，请自行从对应平台启动。'),
     ).toBeInTheDocument();
+  });
+
+  it('renders tiled performance charts, all dice histograms, and Fanny skill event choices in replay detail', () => {
+    useReplaysStore.getState().setReport({
+      file: { fileName: '1795183491887857', fileSizeText: '1.02 MB' },
+      match: { roundCount: 2, frameCount: 120 },
+      players: [
+        {
+          id: 1744079,
+          nickname: '企鹅鹅大魔王',
+          heroName: '芬妮',
+          damage: 42,
+          injured: 10,
+          healing: 6,
+          transferGold: 15,
+          kills: 3,
+          movePoints: 18,
+          usedCards: 9,
+          usedSkills: 4,
+        },
+        {
+          id: 2752545,
+          nickname: '测试帕露南',
+          heroName: '帕露南',
+          damage: 25,
+          injured: 14,
+          healing: 2,
+          transferGold: 5,
+          kills: 1,
+          movePoints: 14,
+          usedCards: 7,
+          usedSkills: 2,
+        },
+      ],
+      performance: [
+        {
+          playerId: 1744079,
+          points: [
+            {
+              round: 1,
+              damage: 18,
+              damageDelta: 18,
+              transfer: 5,
+              transferDelta: 5,
+              cards: 4,
+              cardsDelta: 4,
+              earnedGold: 10,
+              earnedGoldDelta: 10,
+              currentGold: 12,
+              kills: 1,
+              killsDelta: 1,
+              deaths: 0,
+              deathsDelta: 0,
+            },
+            {
+              round: 2,
+              damage: 42,
+              damageDelta: 24,
+              transfer: 15,
+              transferDelta: 10,
+              cards: 9,
+              cardsDelta: 5,
+              earnedGold: 22,
+              earnedGoldDelta: 12,
+              currentGold: 18,
+              kills: 3,
+              killsDelta: 2,
+              deaths: 0,
+              deathsDelta: 0,
+            },
+          ],
+          dice: [
+            { round: 1, kind: 'move', values: [3, 6], controlled: false },
+            { round: 1, kind: 'battle_attack', values: [5] },
+            { round: 2, kind: 'battle_defense', values: [4] },
+            { round: 2, kind: 'event', values: [2] },
+          ],
+        },
+        {
+          playerId: 2752545,
+          points: [
+            {
+              round: 1,
+              damage: 10,
+              damageDelta: 10,
+              transfer: 5,
+              transferDelta: 5,
+              cards: 3,
+              cardsDelta: 3,
+              earnedGold: 8,
+              earnedGoldDelta: 8,
+              currentGold: 10,
+              kills: 0,
+              killsDelta: 0,
+              deaths: 1,
+              deathsDelta: 1,
+            },
+          ],
+          dice: [{ round: 1, kind: 'move', values: [2], controlled: true }],
+        },
+      ],
+      events: [
+        {
+          frameIndex: 425,
+          round: 2,
+          playerName: '企鹅鹅大魔王',
+          type: '技能',
+          title: '芬妮主动技能 · 触发「天使降临」',
+          description: '企鹅鹅大魔王发动芬妮主动技能，从 「天使降临」 / 「取长补短」 中选择了「天使降临」',
+          eventSelection: {
+            skillName: '芬妮主动技能',
+            selectedId: 30008,
+            selectedName: '天使降临',
+            options: [
+              { id: 30008, name: '天使降临', description: '所有角色恢复2点生命值', selected: true },
+              {
+                id: 30206,
+                name: '取长补短',
+                description: '生命值最低的角色恢复4点生命值，生命值最高的角色受到4点伤害',
+                selected: false,
+              },
+            ],
+          },
+        },
+      ],
+      statistics: {
+        commands: [{ name: '1002 · PredictActionS2C', count: 20, percent: 0.5 }],
+        actions: [{ name: '5021 · 掷骰', count: 10, percent: 0.5 }],
+        relicQualities: [{ name: '稀有', count: 3, percent: 1 }],
+      },
+    });
+    useReplaysStore.getState().setActiveTab('performance');
+    useAppStore.setState({ currentPage: 'tools' });
+
+    render(<App />);
+
+    // All 7 metric charts are tiled directly without dropdown selection
+    for (const label of [
+      '造成伤害',
+      '星币转账',
+      '手牌使用数',
+      '累计获得星币',
+      '当前持有星币',
+      '击破怪物数',
+      '倒地次数',
+    ]) {
+      expect(screen.getByRole('heading', { level: 4, name: label })).toBeInTheDocument();
+    }
+
+    // Removed per-player summary card block ("平均每回合")
+    expect(screen.queryByText(/平均每回合/)).not.toBeInTheDocument();
+
+    // Tiled dice bar chart sections (All, Move, Battle)
+    expect(screen.getByText('全类型掷骰点数分布（按玩家平铺）')).toBeInTheDocument();
+    expect(screen.getByText('移动掷骰点数分布（按玩家平铺）')).toBeInTheDocument();
+    expect(screen.getByText('战斗掷骰点数分布（按玩家平铺）')).toBeInTheDocument();
+
+    // Switch to timeline tab and verify Fanny's two candidate events & chosen event
+    fireEvent.click(screen.getByRole('tab', { name: '事件时间线' }));
+    expect(screen.getByText('天使降临')).toBeInTheDocument();
+    expect(screen.getByText('取长补短')).toBeInTheDocument();
+    expect(screen.getByText('已选择触发')).toBeInTheDocument();
+    expect(screen.getByText('未选择')).toBeInTheDocument();
+    expect(screen.getByText('所有角色恢复2点生命值')).toBeInTheDocument();
+
+    // Switch to technical tab and verify Recharts stats cards render
+    fireEvent.click(screen.getByRole('tab', { name: '专业信息' }));
+    expect(screen.getByText('协议命令统计')).toBeInTheDocument();
+    expect(screen.getByText('去重玩家动作统计')).toBeInTheDocument();
+    expect(screen.getByText('筹码选择品质分布')).toBeInTheDocument();
+
+    act(() => {
+      useReplaysStore.getState().closeReport();
+    });
   });
 });

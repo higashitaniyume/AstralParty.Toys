@@ -214,4 +214,12 @@ public sealed partial class ReplayAnalyzer
         public List<int> BuyIndices { get; } = [];
         public bool IsClosed { get; set; }
     }
+
+    private sealed class PendingEventSelection
+    {
+        public int FrameIndex { get; init; }
+        public int Round { get; init; }
+        public long PlayerId { get; init; }
+        public int[] CandidateIds { get; init; } = [];
+    }
 }

@@ -10,6 +10,7 @@ public sealed class ConfigCatalog
     private readonly Dictionary<int, string> _monsters = [];
     private readonly Dictionary<int, string> _items = [];
     private readonly Dictionary<int, string> _cards = [];
+    private readonly Dictionary<int, (string Name, string Description)> _events = [];
     private readonly Dictionary<int, string> _achievements = [];
     private readonly Dictionary<int, int> _playerLevels = [];
     private readonly Dictionary<int, (string Name, string Quality)> _relics = [];
@@ -40,6 +41,7 @@ public sealed class ConfigCatalog
         _monsters.Clear();
         _items.Clear();
         _cards.Clear();
+        _events.Clear();
         _achievements.Clear();
         _playerLevels.Clear();
         _relics.Clear();
@@ -111,6 +113,10 @@ public sealed class ConfigCatalog
         _ => $"卡牌 {id}"
     };
 
+    public (string Name, string Description) EventDetail(int id) => _events.TryGetValue(id, out var detail)
+        ? detail
+        : (Card(id), "");
+
     public string Achievement(int id) => _achievements.GetValueOrDefault(id, id == 0 ? "" : _language switch
     {
         AppLanguage.English => $"Achievement {id}",
@@ -135,6 +141,7 @@ public sealed class ConfigCatalog
         AppLanguage.Japanese => "不明",
         _ => "未知"
     };
+    public string[] CardAssets(int id) => _cardAssets.GetValueOrDefault(id) ?? [];
     public string[] CharacterAssets(int id) => _characterAssets.GetValueOrDefault(id) ?? [];
     public string[] MapAssets(int id) => _mapAssets.GetValueOrDefault(id) ?? [];
     public string[] MonsterAssets(int id) => _monsterAssets.GetValueOrDefault(id) ?? [];
@@ -156,6 +163,7 @@ public sealed class ConfigCatalog
         LoadNamed("ItemConfigure", "Item.bin", "STRItemConfigure", "STRItem.bin", "NameID", _items);
         LoadNamed("CardConfigure", "Card.bin", "STRCardConfigure", "STRCard.bin", "NameID", _cards);
         LoadNamed("EventConfigure", "Event.bin", "STREventConfigure", "STREvent.bin", "NameID", _cards);
+        LoadEventDetails();
         LoadNamed("DestinyConfigure", "Destiny.bin", "STRDestinyConfigure", "STRDestiny.bin", "NameID", _cards);
         LoadNamed("MapEventConfigure", "MapEvent.bin", "STRMapEventConfigure", "STRMapEvent.bin", "NameID", _cards);
 
@@ -218,6 +226,22 @@ public sealed class ConfigCatalog
             target[id] = properties.Select(property => ReflectionValue.Text(info, property))
                 .Where(value => value.Length > 0)
                 .ToArray();
+        }
+    }
+
+    private void LoadEventDetails()
+    {
+        var local = LoadLocalization("STREventConfigure", "STREvent.bin");
+        var config = DecodeFile("EventConfigure", "Event.bin");
+        foreach (var info in ReflectionValue.Items(ReflectionValue.Get(config, "MapEventCards") ?? ReflectionValue.Get(config, "Infos")))
+        {
+            var id = ReflectionValue.Int(info, "Id");
+            if (id <= 0) continue;
+            var nameId = ReflectionValue.Int(info, "NameID");
+            var descId = ReflectionValue.Int(info, "DescId");
+            var name = local.GetValueOrDefault(nameId, $"{id}");
+            var desc = descId > 0 ? local.GetValueOrDefault(descId, "") : "";
+            _events[id] = (name, desc);
         }
     }
 

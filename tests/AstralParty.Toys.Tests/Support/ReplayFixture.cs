@@ -41,6 +41,8 @@ internal sealed record ReplayFixtureOptions
     public int SpawnMonsterFromRound { get; init; } = 2;
     public int SpawnMonsterDeathRound { get; init; }
     public int SpawnMonsterNode { get; init; } = 5;
+    public bool IncludeBattleAndEventDice { get; init; }
+    public bool IncludeFannySkillSelection { get; init; }
 }
 
 /// <summary>
@@ -56,10 +58,15 @@ internal static class ReplayFixture
     private const int CmdReplaySnapshot = 1113;
     private const int CmdReplayDie = 1115;
     private const int CmdThrowDice = 5022;
+    private const int CmdBattleThrowDice = 5038;
+    private const int CmdBattleChoice = 5040;
+    private const int CmdRollGold = 5050;
+    private const int CmdEventThrowDice = 5052;
     private const int CmdSelectRelic = 5212;
     private const int CmdPredictAction = 1002;
     private const int CmdPVEShopBuy = 5216;
     private const int CmdShopBuy = 5030;
+    private const int CmdSelectEvent = 5318;
 
     private const int RoomStateRunning = 25;   // Room.Types.State.Running
     private const int MonsterTypeBoss = 2;     // Hero.Types.MonsterType.Boss
@@ -120,6 +127,42 @@ internal static class ReplayFixture
             frames.Add((CmdSelectRelic, Game.Value.Serialize(relic)));
 
             AddShopFrames(frames, options, playerId, round);
+
+            if (options.IncludeBattleAndEventDice && round == 1)
+            {
+                var atk = Game.Value.New("party.protocol.BattleThrowDiceS2C");
+                Game.Value.SetNumber(atk, "PlayerId", playerId);
+                Game.Value.SetNumber(atk, "Val", 6);
+                frames.Add((CmdBattleThrowDice, Game.Value.Serialize(atk)));
+
+                var def = Game.Value.New("party.protocol.BattleChoiceS2C");
+                Game.Value.SetNumber(def, "PlayerId", playerId);
+                Game.Value.SetNumber(def, "Val", 4);
+                Game.Value.SetFlag(def, "Dodge", true);
+                frames.Add((CmdBattleChoice, Game.Value.Serialize(def)));
+
+                var rollGold = Game.Value.New("party.protocol.RollGoldS2C");
+                Game.Value.SetNumber(rollGold, "Point", 3);
+                frames.Add((CmdRollGold, Game.Value.Serialize(rollGold)));
+
+                var eventDice = Game.Value.New("party.protocol.EventThrowDiceS2C");
+                Game.Value.SetNumber(eventDice, "PlayerId", playerId);
+                Game.Value.SetNumber(eventDice, "Point", 5);
+                frames.Add((CmdEventThrowDice, Game.Value.Serialize(eventDice)));
+            }
+
+            if (options.IncludeFannySkillSelection && round == 1)
+            {
+                var selectC2S = Game.Value.New("party.protocol.SelectEventC2S");
+                Game.Value.Add(selectC2S, "Events", 30008);
+                Game.Value.Add(selectC2S, "Events", 30206);
+                frames.Add((CmdPredictAction, BuildActionFrame(5317, 20_000L + round, playerId, selectC2S)));
+
+                var selectS2C = Game.Value.New("party.protocol.SelectEventS2C");
+                Game.Value.SetNumber(selectS2C, "PlayerId", playerId);
+                Game.Value.SetNumber(selectS2C, "EventId", 30008);
+                frames.Add((CmdSelectEvent, Game.Value.Serialize(selectS2C)));
+            }
         }
 
         var finish = Game.Value.New("party.protocol.GameFinishS2C");

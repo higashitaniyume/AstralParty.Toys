@@ -117,7 +117,11 @@ export interface ReplayPerformancePoint {
   killsDelta?: number;
 }
 
+export type ReplayDiceKind = 'move' | 'battle_attack' | 'battle_defense' | 'event' | string;
+
 export interface ReplayDiceRoll {
+  round?: number;
+  kind?: ReplayDiceKind;
   controlled?: boolean;
   values?: number[];
 }
@@ -147,6 +151,21 @@ export interface ReplayMonsterTileStep {
   monsterNames?: string[];
 }
 
+export interface ReplayEventOption {
+  id: number;
+  name: string;
+  description?: string;
+  image?: string;
+  selected?: boolean;
+}
+
+export interface ReplayEventSelection {
+  skillName?: string;
+  selectedId: number;
+  selectedName: string;
+  options: ReplayEventOption[];
+}
+
 export interface ReplayEvent {
   frameIndex: number;
   round: number;
@@ -155,6 +174,8 @@ export interface ReplayEvent {
   type: string;
   title?: string;
   description?: string;
+  icon?: string;
+  eventSelection?: ReplayEventSelection | null;
 }
 
 export interface ReplayShopVisit {

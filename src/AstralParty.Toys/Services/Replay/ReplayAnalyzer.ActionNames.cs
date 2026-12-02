@@ -37,7 +37,7 @@ public sealed partial class ReplayAnalyzer
             [5259] = ("筹码事件", "relic"),
             [5309] = ("PVE 事件", "event"),
             [5313] = ("PVE 事件", "event"),
-            [5317] = ("特殊事件", "event"),
+            [5317] = ("技能事件二选一", "skill"),
             [5323] = ("PVE 事件", "event"),
             [5377] = ("特殊事件", "event")
         };

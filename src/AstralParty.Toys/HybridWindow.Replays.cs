@@ -979,7 +979,21 @@ public partial class HybridWindow
         events = report.Events.Select(x => new
         {
             x.FrameIndex, x.Round, x.RoundText, x.PlayerId, x.PlayerName, x.Type,
-            x.Title, x.Description, icon = AssetUrl(x.IconPath)
+            x.Title, x.Description, icon = AssetUrl(x.IconPath),
+            eventSelection = x.EventSelection is null ? null : new
+            {
+                skillName = x.EventSelection.SkillName,
+                selectedId = x.EventSelection.SelectedId,
+                selectedName = x.EventSelection.SelectedName,
+                options = x.EventSelection.Options.Select(opt => new
+                {
+                    opt.Id,
+                    opt.Name,
+                    opt.Description,
+                    image = AssetUrl(opt.ImagePath),
+                    opt.Selected
+                })
+            }
         }),
         relics = report.Relics.Select(x => new
         {

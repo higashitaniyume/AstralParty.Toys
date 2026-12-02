@@ -94,6 +94,7 @@ public sealed partial class ReplayAnalyzer
         var pendingRelicPurchaseCosts = new Dictionary<long, int>();
         var confirmedRelicPurchases = new HashSet<long>();
         var pendingShopVisits = new Dictionary<long, PendingShopVisit>();
+        var pendingEventSelections = new Dictionary<long, PendingEventSelection>();
         var currentRound = 0;
         var currentPlayer = 0L;
         var lastSnapshotFrame = snapshots.Count > 0 ? snapshots[^1].Frame.Index : -1;
@@ -117,10 +118,47 @@ public sealed partial class ReplayAnalyzer
                     performance.Dice.Add(new DiceRoll
                     {
                         Round = currentRound,
+                        Kind = "move",
                         Values = ReflectionValue.Items(ReflectionValue.Get(roll, "Vals"))
                             .Select(x => Convert.ToInt32(x)).ToArray(),
                         MovePoint = ReflectionValue.Int(roll, "MovePoint"),
                         Controlled = ReflectionValue.Bool(roll, "IsControlMovePoint")
+                    });
+                }
+                continue;
+            }
+
+            if (frame.CmdId is 5038 or 5040)
+            {
+                var roll = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                if (roll is null) continue;
+                var playerId = ReflectionValue.Long(roll, "PlayerId");
+                var val = ReflectionValue.Int(roll, "Val");
+                if (val > 0 && performanceByPlayer.TryGetValue(playerId, out var performance))
+                {
+                    performance.Dice.Add(new DiceRoll
+                    {
+                        Round = currentRound,
+                        Kind = frame.CmdId == 5038 ? "battle_attack" : "battle_defense",
+                        Values = [val]
+                    });
+                }
+                continue;
+            }
+
+            if (frame.CmdId is 5052 or 5060 or 5084)
+            {
+                var roll = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                if (roll is null) continue;
+                var playerId = ReflectionValue.Long(roll, "PlayerId");
+                var point = ReflectionValue.Int(roll, "Point");
+                if (point > 0 && performanceByPlayer.TryGetValue(playerId, out var performance))
+                {
+                    performance.Dice.Add(new DiceRoll
+                    {
+                        Round = currentRound,
+                        Kind = "event",
+                        Values = [point]
                     });
                 }
                 continue;
@@ -157,7 +195,49 @@ public sealed partial class ReplayAnalyzer
             if (frame.CmdId == 1002)
             {
                 ParseActions(frame, currentRound, playerNames, playerHeroes, seenActions, pendingRelicOffers,
-                    pendingRelicPurchaseCosts, confirmedRelicPurchases, pendingShopVisits, actionCounts, report);
+                    pendingRelicPurchaseCosts, confirmedRelicPurchases, pendingShopVisits, pendingEventSelections,
+                    actionCounts, report);
+                continue;
+            }
+
+            if (frame.CmdId == 5318)
+            {
+                var selectEvent = _protocol.TryDecode(5318, frame.Payload);
+                if (selectEvent is null) continue;
+                var playerId = ReflectionValue.Long(selectEvent, "PlayerId");
+                var selectedEventId = ReflectionValue.Int(selectEvent, "EventId");
+                pendingEventSelections.Remove(playerId, out var pendingSelection);
+                var candidateIds = pendingSelection?.CandidateIds ?? [];
+                if (selectedEventId > 0 && !candidateIds.Contains(selectedEventId))
+                {
+                    candidateIds = [.. candidateIds, selectedEventId];
+                }
+                var options = candidateIds.Select(id => BuildEventOption(id, id == selectedEventId)).ToArray();
+                var (selectedName, _) = selectedEventId > 0 ? _config.EventDetail(selectedEventId) : ("未知事件", "");
+                var playerName = PlayerName(playerNames, playerId);
+                var heroName = playerHeroes.GetValueOrDefault(playerId, "");
+                var skillLabel = heroName.Length > 0 ? $"{heroName}主动技能" : "主动技能";
+                var candidatesSummary = options.Length > 0
+                    ? string.Join(" / ", options.Select(o => $"「{o.Name}」"))
+                    : "候选未记录";
+                report.Events.Add(new TimelineEvent
+                {
+                    FrameIndex = frame.Index,
+                    Round = currentRound > 0 ? currentRound : (pendingSelection?.Round ?? 0),
+                    PlayerId = playerId,
+                    PlayerName = playerName,
+                    Type = "技能",
+                    Title = $"{skillLabel} · 触发「{selectedName}」",
+                    Description = $"{playerName}发动{skillLabel}，从 {candidatesSummary} 中选择了「{selectedName}」",
+                    IconPath = _assets.Skill(10202) is { Length: > 0 } skillIcon ? skillIcon : EventIcon("event"),
+                    EventSelection = new EventSelectionRecord
+                    {
+                        SkillName = skillLabel,
+                        SelectedId = selectedEventId,
+                        SelectedName = selectedName,
+                        Options = options
+                    }
+                });
                 continue;
             }
 
@@ -416,11 +496,51 @@ public sealed partial class ReplayAnalyzer
         {
             report.Shops.Add(BuildShopRecord(visit, playerNames, playerHeroes));
         }
+        foreach (var pendingSelection in pendingEventSelections.Values)
+        {
+            var options = pendingSelection.CandidateIds.Select(id => BuildEventOption(id, false)).ToArray();
+            var playerName = PlayerName(playerNames, pendingSelection.PlayerId);
+            var heroName = playerHeroes.GetValueOrDefault(pendingSelection.PlayerId, "");
+            var skillLabel = heroName.Length > 0 ? $"{heroName}主动技能" : "主动技能";
+            report.Events.Add(new TimelineEvent
+            {
+                FrameIndex = pendingSelection.FrameIndex,
+                Round = pendingSelection.Round,
+                PlayerId = pendingSelection.PlayerId,
+                PlayerName = playerName,
+                Type = "技能",
+                Title = $"{skillLabel} · 事件二选一",
+                Description = $"{playerName}发动{skillLabel}，候选事件：{string.Join(" / ", options.Select(o => $"「{o.Name}」"))}（未记录最终选择）",
+                IconPath = _assets.Skill(10202) is { Length: > 0 } skillIcon ? skillIcon : EventIcon("event"),
+                EventSelection = new EventSelectionRecord
+                {
+                    SkillName = skillLabel,
+                    SelectedId = 0,
+                    SelectedName = "",
+                    Options = options
+                }
+            });
+        }
 
         FillStats(actionCounts, Math.Max(1, actionCounts.Values.Sum()), report.ActionStats);
         FillStats(qualityCounts, Math.Max(1, qualityCounts.Values.Sum()), report.RelicQualityStats);
         progress?.Report("回放解析完成");
         return report;
+    }
+
+    private EventSelectionOption BuildEventOption(int eventId, bool selected)
+    {
+        var (name, desc) = _config.EventDetail(eventId);
+        var imagePath = _assets.Named(_config.CardAssets(eventId));
+        if (imagePath.Length == 0) imagePath = _assets.Card(eventId);
+        return new EventSelectionOption
+        {
+            Id = eventId,
+            Name = name,
+            Description = desc,
+            ImagePath = imagePath,
+            Selected = selected
+        };
     }
 
     public string FormatFrame(ProtocolFrame frame) => _protocol.FormatFrame(frame);

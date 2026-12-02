@@ -386,4 +386,37 @@ public sealed class ReplayAnalysisTests
         Assert.DoesNotContain(report.Events, e => e.PlayerName.Contains("[color=", StringComparison.Ordinal));
         Assert.DoesNotContain(report.Events, e => e.Description.Contains("[color=", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Analyze_RecordsBattleEventDiceAndFannyEventSelection()
+    {
+        using var sandbox = new TestSandbox("ap-analysis-dice-and-fanny");
+        var (_, options, report) = ReportFactory.Create(sandbox, new ReplayFixtureOptions
+        {
+            ReplayId = ReplayId,
+            RoundCount = 2,
+            IncludeBattleAndEventDice = true,
+            IncludeFannySkillSelection = true
+        });
+
+        var firstPerf = report.Performance.Single(p => p.PlayerId == options.PlayerIds[0]);
+        Assert.Contains(firstPerf.Dice, d => d.Kind == "move");
+        Assert.Contains(firstPerf.Dice, d => d.Kind == "battle_attack" && d.Values.SequenceEqual([6]));
+        Assert.Contains(firstPerf.Dice, d => d.Kind == "battle_defense" && d.Values.SequenceEqual([4]));
+        Assert.Contains(firstPerf.Dice, d => d.Kind == "event" && d.Values.SequenceEqual([5]));
+        Assert.DoesNotContain(firstPerf.Dice, d => d.Kind == "event" && d.Values.SequenceEqual([3]));
+
+        var skillEvent = Assert.Single(report.Events, e => e.EventSelection is not null);
+        Assert.Equal("技能", skillEvent.Type);
+        Assert.Equal(options.PlayerIds[0], skillEvent.PlayerId);
+        Assert.NotNull(skillEvent.EventSelection);
+        Assert.Equal(30008, skillEvent.EventSelection!.SelectedId);
+        Assert.Equal(2, skillEvent.EventSelection.Options.Length);
+        Assert.Equal(30008, skillEvent.EventSelection.Options[0].Id);
+        Assert.True(skillEvent.EventSelection.Options[0].Selected);
+        Assert.Equal(30206, skillEvent.EventSelection.Options[1].Id);
+        Assert.False(skillEvent.EventSelection.Options[1].Selected);
+        Assert.False(string.IsNullOrWhiteSpace(skillEvent.EventSelection.Options[0].Name));
+        Assert.False(string.IsNullOrWhiteSpace(skillEvent.EventSelection.Options[0].Description));
+    }
 }

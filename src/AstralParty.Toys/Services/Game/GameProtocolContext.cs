@@ -26,10 +26,19 @@ public sealed class GameProtocolContext
         [1119] = "party.protocol.LandTypeChangeS2C",
         [5022] = "party.protocol.ThrowDiceS2C",
         [5030] = "party.protocol.ShopBuyS2C",
+        [5038] = "party.protocol.BattleThrowDiceS2C",
+        [5040] = "party.protocol.BattleChoiceS2C",
+        [5050] = "party.protocol.RollGoldS2C",
+        [5052] = "party.protocol.EventThrowDiceS2C",
+        [5054] = "party.protocol.TriggerEventS2C",
+        [5060] = "party.protocol.BombThrowDiceS2C",
+        [5068] = "party.protocol.ThrowDiceResultS2C",
+        [5084] = "party.protocol.GambleThrowDicS2C",
         [5212] = "party.protocol.SelectRelicS2C",
         [5214] = "party.protocol.MonsterPursuitS2C",
         [5216] = "party.protocol.PVEShopBuyS2C",
         [5250] = "party.protocol.BuyRelicS2C",
+        [5318] = "party.protocol.SelectEventS2C",
         [5324] = "party.protocol.VendorBuyCardS2C"
     };
 

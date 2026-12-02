@@ -117,6 +117,8 @@ public sealed class PerformancePoint
 public sealed class DiceRoll
 {
     public int Round { get; init; }
+    /// <summary>骰子类型：move / battle_attack / battle_defense / event</summary>
+    public string Kind { get; init; } = "move";
     public int[] Values { get; init; } = [];
     public int MovePoint { get; init; }
     public bool Controlled { get; init; }
@@ -166,6 +168,23 @@ public sealed class MonsterTileStep
     public int MonsterCount => MonsterIds.Count;
 }
 
+public sealed class EventSelectionOption
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = "";
+    public string Description { get; init; } = "";
+    public string ImagePath { get; init; } = "";
+    public bool Selected { get; init; }
+}
+
+public sealed class EventSelectionRecord
+{
+    public string SkillName { get; init; } = "";
+    public int SelectedId { get; init; }
+    public string SelectedName { get; init; } = "";
+    public EventSelectionOption[] Options { get; init; } = [];
+}
+
 public sealed class TimelineEvent
 {
     public int FrameIndex { get; init; }
@@ -176,6 +195,7 @@ public sealed class TimelineEvent
     public string Title { get; init; } = "";
     public string Description { get; init; } = "";
     public string IconPath { get; init; } = "";
+    public EventSelectionRecord? EventSelection { get; init; }
     public string RoundText => Round > 0 ? $"第 {Round} 回合" : "对局";
 }
 
