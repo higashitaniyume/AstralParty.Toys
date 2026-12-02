@@ -2,6 +2,26 @@
 
 欢迎您使用 **AstralParty.Toys**（吉星派对工具箱）与 **CesiumLoader** 模组加载器，衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
+## [v2.6.1] - 2026-12-02
+
+### 新增与改进
+
+- 自定义新增「总览」智能归档识别与统一 `resource.json` 导出：支持拖放或选择压缩包自动识别资源类型（卡面方案、音效皮肤、角色皮肤、主页背景、Bundle 资源包）、展示许可条款标签与来源署名，制作与导出资源包时统一写入 `resource.json` 元数据并优化 Bundle 处理进度反馈。
+- 自定义界面与交互优化：主页背景改为统一的图片/视频右上角选择入口并在替换前进行确认；卡面方案列表使用已替换卡面的随机图片作为封面；角色皮肤详情页可直接完成资源包创建向导，并支持替换及还原 `asset:` 槽位。
+- 对局复盘增强：玩家表现图表改为平铺展示并新增战斗/事件骰子点数分布直方图；时间线与分析结果补充显示芬妮（Fanny）技能事件选项。
+- 概览页新增非 Steam 与 TapTap 启动说明提示；游戏目录检测优先匹配渠道对应的可执行文件名。
+- 「存储与清理」优化磁盘占用卡片排版，突出显示实际占用大小并改善路径与徽章对齐。
+- 「设置 → 反馈」与「感谢」页新增二群（1132381330）入口，并在群号旁提供一键复制按钮。
+
+### 修复
+
+- 修复游戏多开与账号切换时绕过开关状态串扰的问题：按实例进程通过环境变量隔离 Steam 与 TapTap 绕过标志，同时修复默认档案聚焦窗口时误匹配外壳实例的问题。
+- 修复部分界面布局滑块对齐偏差及浅色主题下下拉框背景显示异常。
+
+### 加载器
+
+- 随包 CesiumLoader 更新至 `4.1.14`：支持通过 `CESIUM_STEAM_BYPASS` 与 `CESIUM_TAPTAP_BYPASS` 环境变量按进程控制 Steam / TapTap 绕过开关。
+
 ## [v2.6.0] - 2026-12-01
 
 ### 新增与改进
