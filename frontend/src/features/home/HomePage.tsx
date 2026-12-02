@@ -700,6 +700,11 @@ export function HomePage() {
             );
           })}
         </div>
+
+        <div className="v2-notice v2-launch-notice">
+          <InfoIcon />
+          <span>{ts('声明：非 Steam 和 TapTap 渠道不得使用 Toys 启动，请自行从对应平台启动。')}</span>
+        </div>
       </div>
 
       <div className="v2-card">

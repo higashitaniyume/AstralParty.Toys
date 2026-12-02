@@ -780,4 +780,33 @@ describe('Full React WebUI page coverage & store flows', () => {
     const logBox = screen.getByLabelText('资源模组操作日志') as HTMLTextAreaElement;
     expect(logBox.value).toContain('[45%] 正在写回官方纯净 Catalog 备份…');
   });
+
+  it('renders non-Steam/TapTap launch disclaimer on HomePage', () => {
+    useAppStore.setState({
+      currentPage: 'home',
+      gameProfiles: {
+        profiles: [
+          {
+            id: 'p1',
+            label: '渠道服',
+            directory: 'D:/Games/Channel/AstralParty',
+            edition: 'custom',
+            editionLabel: '自定义',
+            active: true,
+            directoryExists: true,
+            valid: true,
+            exeName: '吉星派对.exe',
+          },
+        ],
+        activeId: 'p1',
+        drives: ['C:\\', 'D:\\'],
+        targets: [],
+        activeTargetId: 'local:p1',
+      },
+    });
+    render(<App />);
+    expect(
+      screen.getByText('声明：非 Steam 和 TapTap 渠道不得使用 Toys 启动，请自行从对应平台启动。'),
+    ).toBeInTheDocument();
+  });
 });

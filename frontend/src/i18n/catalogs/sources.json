@@ -1771,7 +1771,8 @@
     "设置已保存，游戏里 2 秒内热重载生效。": "設定已儲存，遊戲內 2 秒內熱重載生效。",
     "贴图已换好，游戏里 2 秒内热重载生效。": "貼圖已更換，遊戲內 2 秒內熱重載生效。",
     "已启用战损立绘（重启游戏后加载）。": "已啟用戰損立繪（重新啟動遊戲後載入）。",
-    "已停用战损立绘（重启游戏后不再加载）。": "已停用戰損立繪（重新啟動遊戲後不再載入）。"
+    "已停用战损立绘（重启游戏后不再加载）。": "已停用戰損立繪（重新啟動遊戲後不再載入）。",
+    "声明：非 Steam 和 TapTap 渠道不得使用 Toys 启动，请自行从对应平台启动。": "聲明：非 Steam 和 TapTap 渠道不得使用 Toys 啟動，請自行從對應平台啟動。"
   },
   "en": {
     "—— 点「检查更新」看看 GitHub 上有没有新版。": "— Click Check for Updates to see if a new version is on GitHub.",
@@ -3545,7 +3546,8 @@
     "设置已保存，游戏里 2 秒内热重载生效。": "Settings saved; hot reload applies in game within 2 seconds.",
     "贴图已换好，游戏里 2 秒内热重载生效。": "Image replaced; hot reload applies in game within 2 seconds.",
     "已启用战损立绘（重启游戏后加载）。": "Battle portraits enabled (loads after restarting the game).",
-    "已停用战损立绘（重启游戏后不再加载）。": "Battle portraits disabled (no longer loaded after restarting the game)."
+    "已停用战损立绘（重启游戏后不再加载）。": "Battle portraits disabled (no longer loaded after restarting the game).",
+    "声明：非 Steam 和 TapTap 渠道不得使用 Toys 启动，请自行从对应平台启动。": "Notice: Non-Steam and non-TapTap editions must not be launched through Toys; please launch the game from their own platform."
   },
   "ja": {
     "—— 点「检查更新」看看 GitHub 上有没有新版。": "—— 「更新を確認」を押して、GitHub に新しいバージョンがないか見てみましょう。",
@@ -5319,6 +5321,7 @@
     "设置已保存，游戏里 2 秒内热重载生效。": "設定を保存しました。ゲーム内で 2 秒以内に反映されます。",
     "贴图已换好，游戏里 2 秒内热重载生效。": "画像を差し替えました。ゲーム内で 2 秒以内に反映されます。",
     "已启用战损立绘（重启游戏后加载）。": "戦損立ち絵を有効にしました（ゲーム再起動後に読み込み）。",
-    "已停用战损立绘（重启游戏后不再加载）。": "戦損立ち絵を無効にしました（ゲーム再起動後は読み込まれません）。"
+    "已停用战损立绘（重启游戏后不再加载）。": "戦損立ち絵を無効にしました（ゲーム再起動後は読み込まれません）。",
+    "声明：非 Steam 和 TapTap 渠道不得使用 Toys 启动，请自行从对应平台启动。": "注意：Steam・TapTap 以外のバージョンは Toys から起動しないでください。各プラットフォームから直接起動してください。"
   }
 }

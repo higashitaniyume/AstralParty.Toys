@@ -122,6 +122,12 @@
   cursor: not-allowed;
 }
 
+.v2-launch-notice {
+  margin: 0 18px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* Advanced Details Disclosure */
 details.v2-card > summary {
   list-style: none;
