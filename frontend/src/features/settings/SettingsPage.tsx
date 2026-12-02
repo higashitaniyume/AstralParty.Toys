@@ -1059,8 +1059,18 @@ export function SettingsPage() {
                   {t('settings.feedback_thanks')}
                 </p>
                 <div className="v2-row">
-                  <span className="k">{ts('QQ 群 1')}</span>
-                  <span className="v" style={{ whiteSpace: 'normal' }}>
+                  <span className="k">{ts('QQ 一群')}</span>
+                  <span
+                    className="v"
+                    style={{
+                      whiteSpace: 'normal',
+                      overflow: 'visible',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
                     <a
                       href={QQ_JOIN_URL}
                       target="_blank"
@@ -1077,6 +1087,17 @@ export function SettingsPage() {
                         style={{ border: 0, display: 'inline-block', verticalAlign: 'middle' }}
                       />
                     </a>
+                    <span className="mono" style={{ fontSize: '13px', userSelect: 'text' }}>
+                      1078464597
+                    </span>
+                    <button
+                      type="button"
+                      className="v2-btn ghost sm"
+                      onClick={() => copyText('1078464597', '已复制群号')}
+                    >
+                      <CopyIcon />
+                      {ts('复制')}
+                    </button>
                   </span>
                   <a
                     className="v2-btn line"
@@ -1088,12 +1109,22 @@ export function SettingsPage() {
                       post({ type: 'openBrowser', url: QQ_JOIN_URL });
                     }}
                   >
-                    {ts('加入 QQ 群 1')}
+                    {ts('加入 QQ 一群')}
                   </a>
                 </div>
                 <div className="v2-row">
-                  <span className="k">{ts('QQ 群 2')}</span>
-                  <span className="v" style={{ whiteSpace: 'normal' }}>
+                  <span className="k">{ts('QQ 二群')}</span>
+                  <span
+                    className="v"
+                    style={{
+                      whiteSpace: 'normal',
+                      overflow: 'visible',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
                     <a
                       href={QQ_JOIN_URL_2}
                       target="_blank"
@@ -1110,6 +1141,17 @@ export function SettingsPage() {
                         style={{ border: 0, display: 'inline-block', verticalAlign: 'middle' }}
                       />
                     </a>
+                    <span className="mono" style={{ fontSize: '13px', userSelect: 'text' }}>
+                      1132381330
+                    </span>
+                    <button
+                      type="button"
+                      className="v2-btn ghost sm"
+                      onClick={() => copyText('1132381330', '已复制群号')}
+                    >
+                      <CopyIcon />
+                      {ts('复制')}
+                    </button>
                   </span>
                   <a
                     className="v2-btn line"
@@ -1121,7 +1163,7 @@ export function SettingsPage() {
                       post({ type: 'openBrowser', url: QQ_JOIN_URL_2 });
                     }}
                   >
-                    {ts('加入 QQ 群 2')}
+                    {ts('加入 QQ 二群')}
                   </a>
                 </div>
                 <div className="v2-row">

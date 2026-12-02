@@ -134,8 +134,8 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
         avatar: AVATARS.community,
         note: '感谢 QQ 群和 Discord 频道里每一位朋友给予的帮助、建议、测试反馈与意见，让工具箱和加载器不断变好咪～',
         links: [
-          { label: '加入 QQ 群 1', url: QQ_JOIN_URL },
-          { label: '加入 QQ 群 2', url: QQ_JOIN_URL_2 },
+          { label: '加入 QQ 一群（1078464597）', url: QQ_JOIN_URL },
+          { label: '加入 QQ 二群（1132381330）', url: QQ_JOIN_URL_2 },
           { label: '加入 Discord 频道', url: DISCORD_URL },
         ],
       },
