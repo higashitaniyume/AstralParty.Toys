@@ -125,20 +125,20 @@
 .profiles-input,
 .speed-input-number,
 .table-search-input,
-.v2-field :is(
+.v2-field :where(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
   textarea
 ),
-.v2-modal-body :is(
+.v2-modal-body :where(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
   textarea
 ),
-.hub-dialog-form :is(
+.hub-dialog-form :where(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
   textarea
 ),
-.cfg-row :is(input[type="text"], input[type="number"], input[type="password"], input[type="url"]),
-.cfg-form > :is(input[type="text"], input[type="number"], textarea) {
+.cfg-row :where(input[type="text"], input[type="number"], input[type="password"], input[type="url"]),
+.cfg-form > :where(input[type="text"], input[type="number"], textarea) {
   width: 100%;
   min-width: 0;
   height: 36px;

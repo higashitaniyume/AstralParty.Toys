@@ -2613,14 +2613,14 @@ function LayoutWorkbench({
     <div className="v2c-layout-wb">
       <div className="v2c-layout-grid">
         <div className="v2-card v2c-layout-form">
-          <p className="v2-muted" style={{ margin: '0 0 14px' }}>
+          <p className="v2-muted" style={{ margin: 0 }}>
             控制人物在地图上的位置和大小，不影响碰撞与移动。拖动滑块可在右侧实时预览脚底锚点。
           </p>
           {renderSlider('脚底锚点 X', '0～1，0.5 是水平正中', 0, 1, 0.01, pivotX, setPivotX)}
           {renderSlider('脚底锚点 Y', '0～1，从画布底部往上算', 0, 1, 0.01, pivotY, setPivotY)}
           {renderSlider('每单位像素 PPU', '数值越大，人物在地图上显得越小', 1, 10000, 1, ppu, setPpu)}
           {renderSlider('人物缩放', '乘在 PPU 上，1 = 原大小', 0.01, 20, 0.01, scale, setScale)}
-          <div className="v2-toolbar" style={{ margin: '6px 0 0' }}>
+          <div className="v2-toolbar" style={{ margin: '2px 0 0' }}>
             <button
               type="button"
               className="v2-btn primary"

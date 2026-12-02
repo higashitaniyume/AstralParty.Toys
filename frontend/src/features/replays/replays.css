@@ -1812,7 +1812,7 @@
 
 :root[data-theme='light'] .performance-controls select {
   color: var(--gp-text-main);
-  background: rgba(31, 34, 51, 0.08);
+  background-color: rgba(31, 34, 51, 0.08);
   border-color: rgba(31, 34, 51, 0.18);
 }
 

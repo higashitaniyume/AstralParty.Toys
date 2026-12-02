@@ -768,31 +768,7 @@ body.v2-has-bg :is(.v2-card, .v2-scheme, .v2-tcard, .v2-slot, .v2-seg, .v2-btn, 
   height: 18px;
 }
 
-/* Inputs, Selects, Switches */
-.v2-select {
-  height: 34px;
-  min-width: 140px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--v2-panel-solid);
-  border: 1px solid var(--v2-border-strong);
-  color: var(--v2-text);
-  color-scheme: dark;
-}
-
-:root[data-theme="light"] .v2-select {
-  background: #ffffff;
-  color: #1f2233;
-  color-scheme: light;
-}
-
-.v2-select:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  color: var(--gp-text-muted);
-}
-
-.v2-switch {
+/* Switches */
   position: relative;
   width: 38px;
   height: 22px;

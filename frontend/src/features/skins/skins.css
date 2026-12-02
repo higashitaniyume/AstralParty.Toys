@@ -1476,6 +1476,9 @@
 
 .v2c-layout-form {
   padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .v2c-slider-row {
@@ -1485,8 +1488,11 @@
 }
 
 .v2c-slider-row input[type="range"] {
-  flex: 1;
+  flex: 1 1 0%;
   min-inline-size: 0;
+  inline-size: auto;
+  block-size: 36px;
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1497,11 +1503,13 @@
 .v2c-slider-row input[type="range"]:focus-visible {
   outline: 2px solid var(--gp-pink);
   outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .v2c-slider-row input[type="number"] {
   width: 92px;
   flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .v2c-layout-preview-card {
