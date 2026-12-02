@@ -372,13 +372,13 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
   };
 
   const renderToysRow = (it: ToysStorageItem) => {
+    const bytes = Number(it.bytes) || 0;
     const checked = Boolean(it.safeToClean && it.exists && toysSelected[it.id]);
     const disabled = !it.safeToClean || !it.exists || migrationBusy;
-    const sizeText = it.isHardLinked
-      ? `${ts('实际占用')} ${fmtBytes(it.bytes)}（${ts('表观')} ${fmtBytes(it.apparentBytes)}）`
-      : fmtBytes(it.bytes);
-    const meta = [
-      sizeText,
+    const primarySize = it.isHardLinked
+      ? `${ts('实际占用')} ${fmtBytes(bytes)}`
+      : fmtBytes(bytes);
+    const metaDetails = [
       `${it.fileCount || 0} ${ts('个文件')}`,
       it.junctionCount ? `${it.junctionCount} ${ts('个目录联接')}` : '',
       it.latestWriteTime ? `${ts('最后写入')} ${it.latestWriteTime}` : '',
@@ -388,7 +388,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
 
     return (
       <div key={it.id} className="v2-row storage-item-row">
-        <span className="k storage-item-key">
+        <div className="storage-item-head">
           <label
             className="storage-item-check"
             style={{ cursor: disabled ? 'not-allowed' : 'pointer' }}
@@ -399,13 +399,34 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               disabled={disabled}
               onChange={(e) => setToysSelected(it.id, e.target.checked)}
             />
-            <span>{it.title}</span>
+            <span className="storage-item-title">{it.title}</span>
           </label>
-          <div className="storage-item-badges">{renderRiskBadge(it)}</div>
-        </span>
-        <span className="v storage-item-body">
+          {renderRiskBadge(it) ? (
+            <div className="storage-item-badges">{renderRiskBadge(it)}</div>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          className="v2-btn ghost storage-item-action"
+          aria-label={`${ts('打开')} ${it.title}`}
+          disabled={!it.path || (!it.exists && !it.isHardLinked && it.risk !== 'protected')}
+          onClick={() => post({ type: 'toysStorageOpenPath', path: it.path })}
+        >
+          {ts('打开')}
+        </button>
+        <div className="storage-item-body">
           <div className="storage-item-meta">
-            <b>{meta}</b>
+            <span
+              className={`storage-item-size${bytes === 0 ? ' is-zero' : ''}${checked ? ' is-selected' : ''}`}
+            >
+              {primarySize}
+            </span>
+            {it.isHardLinked ? (
+              <span className="storage-item-apparent">
+                {ts('表观')} {fmtBytes(it.apparentBytes)}
+              </span>
+            ) : null}
+            {metaDetails ? <span className="storage-item-meta-rest">{metaDetails}</span> : null}
           </div>
           {it.description ? <div className="v2-muted storage-item-desc">{it.description}</div> : null}
           {it.notice ? (
@@ -416,39 +437,34 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
           ) : null}
           {it.blockedReason ? <div className="storage-item-warn">{it.blockedReason}</div> : null}
           {it.path ? <div className="mono storage-item-path">{it.path}</div> : null}
-        </span>
-        <button
-          type="button"
-          className="v2-btn ghost"
-          aria-label={`${ts('打开')} ${it.title}`}
-          disabled={!it.path || (!it.exists && !it.isHardLinked && it.risk !== 'protected')}
-          onClick={() => post({ type: 'toysStorageOpenPath', path: it.path })}
-        >
-          {ts('打开')}
-        </button>
+        </div>
       </div>
     );
   };
 
   const renderSkeletonRows = (count = 3) =>
     Array.from({ length: count }, (_, idx) => (
-      <div key={`skel-${idx}`} className="v2-row storage-skeleton-row" aria-hidden="true">
-        <span className="k storage-item-key">
+      <div
+        key={`skel-${idx}`}
+        className="v2-row storage-item-row storage-skeleton-row"
+        aria-hidden="true"
+      >
+        <div className="storage-item-head">
           <span className="storage-skel-block storage-skel-title" />
           <span className="storage-skel-block storage-skel-badge" />
-        </span>
-        <span className="v storage-item-body">
+        </div>
+        <span className="storage-skel-block storage-skel-btn storage-item-action" />
+        <div className="storage-item-body">
           <span className="storage-skel-block storage-skel-meta" />
           <span className="storage-skel-block storage-skel-desc" />
-        </span>
-        <span className="storage-skel-block storage-skel-btn" />
+        </div>
       </div>
     ));
 
   return (
-    <>
+    <div className="storage-tab-stack">
       {/* 存储空间占用饼状图总览卡片 */}
-      <div className={`v2-card${scanningAny ? ' is-scanning' : ''}`}>
+      <div className={`v2-card storage-card${scanningAny ? ' is-scanning' : ''}`}>
         <div className="v2-card-title">
           <span>{ts('存储空间分析与清理')}</span>
           <div className="storage-head-actions">
@@ -720,10 +736,10 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
       </div>
 
       {/* 工具本地运行目录（WebView2、多开实例、LocalLegacy） */}
-      <div className="v2-card" style={{ marginTop: '14px' }}>
+      <div className="v2-card storage-card">
         <div className="v2-card-title">
           <span>{ts('工具本地运行目录（LocalAppData & 临时文件）')}</span>
-          <span className="v2-muted mono" style={{ fontSize: '12px', fontWeight: 400 }}>
+          <span className="v2-muted mono storage-card-path">
             {toysStorage?.localRoot || ''}
           </span>
         </div>
@@ -738,10 +754,10 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
       </div>
 
       {/* 工具文档数据目录（cache / logs / replays / backgrounds / install-history / tools / mobile / speedhack / state） */}
-      <div className="v2-card" style={{ marginTop: '14px' }}>
+      <div className="v2-card storage-card">
         <div className="v2-card-title">
           <span>{ts('工具文档数据目录（AstralParty.Toys）')}</span>
-          <span className="v2-muted mono" style={{ fontSize: '12px', fontWeight: 400 }}>
+          <span className="v2-muted mono storage-card-path">
             {toysStorage?.dataRoot || ''}
           </span>
         </div>
@@ -757,7 +773,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
       </div>
 
       {/* 当前游戏目录 ModLoader 占用 */}
-      <div className="v2-card" style={{ marginTop: '14px' }}>
+      <div className="v2-card storage-card">
         <div className="v2-card-title">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span>{ts('当前游戏 ModLoader 目录占用（AstralParty_ModLoader）')}</span>
@@ -765,7 +781,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               <span className="v2-badge">{fmtBytes(animatedModLoaderTotal)}</span>
             ) : null}
           </span>
-          <span className="v2-muted mono" style={{ fontSize: '12px', fontWeight: 400 }}>
+          <span className="v2-muted mono storage-card-path">
             {modLoader?.loaderRoot || modLoader?.gameDirectory || ''}
           </span>
         </div>
@@ -777,7 +793,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               <InfoIcon />
               <span>{modLoader?.error || ts('未能识别当前游戏目录。')}</span>
             </div>
-            <div className="v2-row">
+            <div className="v2-row storage-kv-row">
               <span className="k">{ts('游戏目录')}</span>
               <span className="v v2-muted">{ts('添加游戏目录后可查看该游戏内 ModLoader 占用情况')}</span>
               <button type="button" className="v2-btn line" onClick={onGoGameTab}>
@@ -801,7 +817,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
       </div>
 
       {/* 游戏 C 盘旧缓存一键清理 */}
-      <div className="v2-card" style={{ marginTop: '14px' }}>
+      <div className="v2-card storage-card">
         <div className="v2-card-title">
           <span>{ts('游戏 C 盘旧版本缓存清理')}</span>
           <button
@@ -831,7 +847,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               <InfoIcon />
               <span>{cleanup.error || ts('未能检测到游戏数据目录。')}</span>
             </div>
-            <div className="v2-row">
+            <div className="v2-row storage-kv-row">
               <span className="k">{ts('游戏目录')}</span>
               <span className="v v2-muted">{ts('添加游戏目录后可识别当前游戏版本并扫描旧缓存')}</span>
               <button type="button" className="v2-btn line" onClick={onGoGameTab}>
@@ -841,7 +857,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
           </>
         ) : (
           <>
-            <div className="v2-row">
+            <div className="v2-row storage-kv-row">
               <span className="k">{ts('检测结论')}</span>
               <span className="v" style={{ whiteSpace: 'normal' }}>
                 {(cleanup.totalReclaimableBytes ?? 0) > 0 ? (
@@ -874,7 +890,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
             </div>
 
             {cleanup.activeCatalogVersion ? (
-              <div className="v2-row">
+              <div className="v2-row storage-kv-row">
                 <span className="k">{ts('受保护数据')}</span>
                 <span className="v v2-muted" style={{ whiteSpace: 'normal' }}>
                   {ts('自动保留当前版本')} <code>catalog_{cleanup.activeCatalogVersion}.*</code>、
@@ -884,7 +900,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
             ) : null}
 
             {cleanup.gameAddressablesBundlesPath ? (
-              <div className="v2-row">
+              <div className="v2-row storage-kv-row">
                 <span className="k">{ts('游戏目录缓存')}</span>
                 <span className="v v2-muted" style={{ whiteSpace: 'normal' }}>
                   <span className="mono" style={{ fontSize: '12px' }}>
@@ -904,24 +920,20 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
 
             {cleanupItems.length ? (
               cleanupItems.map((it) => {
+                const bytes = Number(it.bytes) || 0;
                 const checked = Boolean(it.safeToClean && cleanupSelected[it.id]);
-                const meta = [
-                  fmtBytes(it.bytes),
+                const metaDetails = [
                   `${it.fileCount || 0} ${ts('个文件')}`,
                   it.latestWriteTime ? `${ts('最后写入')} ${it.latestWriteTime}` : '',
                 ]
                   .filter(Boolean)
                   .join(' · ');
                 return (
-                  <div key={it.id} className="v2-row" style={{ alignItems: 'flex-start' }}>
-                    <span className="k" style={{ paddingTop: '2px' }}>
+                  <div key={it.id} className="v2-row storage-item-row">
+                    <div className="storage-item-head">
                       <label
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          cursor: it.safeToClean ? 'pointer' : 'not-allowed',
-                        }}
+                        className="storage-item-check"
+                        style={{ cursor: it.safeToClean ? 'pointer' : 'not-allowed' }}
                       >
                         <input
                           type="checkbox"
@@ -929,24 +941,32 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
                           disabled={!it.safeToClean || migrationBusy}
                           onChange={(e) => setCleanupSelected(it.id, e.target.checked)}
                         />
-                        <span>{it.title}</span>
+                        <span className="storage-item-title">{it.title}</span>
                       </label>
-                    </span>
-                    <span className="v" style={{ whiteSpace: 'normal' }}>
-                      <div>
-                        <b>{meta}</b>
+                      {!it.safeToClean ? (
+                        <div className="storage-item-badges">
+                          <span className="v2-badge off">{ts('受保护')}</span>
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="storage-item-body">
+                      <div className="storage-item-meta">
+                        <span
+                          className={`storage-item-size${bytes === 0 ? ' is-zero' : ''}${checked ? ' is-selected' : ''}`}
+                        >
+                          {fmtBytes(bytes)}
+                        </span>
+                        {metaDetails ? (
+                          <span className="storage-item-meta-rest">{metaDetails}</span>
+                        ) : null}
                       </div>
                       {it.description ? (
-                        <div className="v2-muted" style={{ fontSize: '12px', marginTop: '2px' }}>
-                          {it.description}
-                        </div>
+                        <div className="v2-muted storage-item-desc">{it.description}</div>
                       ) : null}
                       {it.blockedReason ? (
-                        <div style={{ color: 'var(--gp-gold)', fontSize: '12px', marginTop: '4px' }}>
-                          {it.blockedReason}
-                        </div>
+                        <div className="storage-item-warn">{it.blockedReason}</div>
                       ) : null}
-                    </span>
+                    </div>
                   </div>
                 );
               })
@@ -968,7 +988,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
 
       {/* NTFS Junction Migration Card */}
       {!migration ? (
-        <div className="v2-card" style={{ marginTop: '14px' }}>
+        <div className="v2-card storage-card">
           <div className="v2-card-title">
             <span>{ts('整目录迁移（NTFS 目录联接 · 进阶）')}</span>
             <button
@@ -988,7 +1008,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
           </div>
         </div>
       ) : !migration.available ? (
-        <div className="v2-card" style={{ marginTop: '14px' }}>
+        <div className="v2-card storage-card">
           <div className="v2-card-title">
             <span>{ts('整目录迁移（NTFS 目录联接 · 进阶）')}</span>
           </div>
@@ -998,17 +1018,17 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
           </div>
         </div>
       ) : (
-        <details className="v2-mini" style={{ marginTop: '14px' }} open={Boolean(migration.isMigrated)}>
+        <details className="v2-mini" open={Boolean(migration.isMigrated)}>
           <summary>
             {migration.isMigrated
               ? ts('整目录迁移（NTFS 目录联接 · 已迁移）')
               : ts('进阶：整目录迁移到其他盘（NTFS 目录联接）—— 3.3.0+ 通常只需上方清理即可')}
           </summary>
-          <div className="v2-card" style={{ marginTop: '10px' }}>
+          <div className="v2-card storage-card" style={{ marginTop: '10px' }}>
             <div className="v2-card-title">
               <span>{ts('整目录迁移（NTFS 目录联接 · 进阶）')}</span>
             </div>
-            <div className="v2-row">
+            <div className="v2-row storage-kv-row">
               <span className="k">{ts('联接状态')}</span>
               <span className="v" style={{ whiteSpace: 'normal' }}>
                 {migration.isMigrated && migration.targetExists ? (
@@ -1039,7 +1059,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               </span>
             </div>
 
-            <div className="v2-row">
+            <div className="v2-row storage-kv-row">
               <span className="k">{ts('原 C 盘入口')}</span>
               <span className="v v2-muted mono" style={{ fontSize: '12px', whiteSpace: 'normal' }}>
                 {migration.sourcePath}
@@ -1055,7 +1075,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
             </div>
 
             {migration.isMigrated && migration.targetPath ? (
-              <div className="v2-row">
+              <div className="v2-row storage-kv-row">
                 <span className="k">{ts('实际存放位置')}</span>
                 <span className="v mono" style={{ fontSize: '12px', whiteSpace: 'normal' }}>
                   {migration.targetPath}
@@ -1074,7 +1094,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
             {!migration.isMigrated && migration.sourceExists ? (
               <>
                 {(migration.drives ?? []).map((d) => (
-                  <div key={d.root} className="v2-row">
+                  <div key={d.root} className="v2-row storage-kv-row">
                     <span className="k">{d.label}</span>
                     <span className="v v2-muted" style={{ whiteSpace: 'normal' }}>
                       {ts('可用')} {fmtBytes(d.freeBytes)} · <span className="mono">{d.suggestedTarget}</span>
@@ -1091,7 +1111,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
                     </button>
                   </div>
                 ))}
-                <div className="v2-row">
+                <div className="v2-row storage-kv-row">
                   <span className="k">{ts('自定义目录')}</span>
                   <span className="v v2-muted">{ts('手动挑选任意本地 NTFS 盘中的空文件夹')}</span>
                   <button
@@ -1107,7 +1127,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
               </>
             ) : migration.isMigrated && migration.targetExists ? (
               <>
-                <div className="v2-row">
+                <div className="v2-row storage-kv-row">
                   <span className="k">{ts('更换存放位置')}</span>
                   <span className="v v2-muted" style={{ whiteSpace: 'normal' }}>
                     {ts('将数据搬到其他盘或新目录，并自动更新 C 盘目录联接')}
@@ -1122,7 +1142,7 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
                     {ts('更换位置…')}
                   </button>
                 </div>
-                <div className="v2-row">
+                <div className="v2-row storage-kv-row">
                   <span className="k">{ts('迁回 C 盘')}</span>
                   <span className="v v2-muted" style={{ whiteSpace: 'normal' }}>
                     {ts('完整搬回 C 盘原位置并移除目录联接')}（C: {fmtBytes(migration.localLowFreeBytes)}）
@@ -1427,6 +1447,6 @@ export function SettingsStorageTab({ onGoGameTab }: { onGoGameTab: () => void })
           </button>
         </div>
       </Dialog>
-    </>
+    </div>
   );
 }

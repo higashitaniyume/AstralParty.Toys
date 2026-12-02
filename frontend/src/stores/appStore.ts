@@ -206,7 +206,7 @@ function applyDocumentTheme(theme: 'dark' | 'light'): void {
 
 export const useAppStore = create<AppStoreState>((set, get) => ({
   currentPage: 'home',
-  settingsTab: 'game',
+  settingsTab: 'credits',
   userNavigated: false,
   theme: readInitialTheme(),
   themeCooling: false,
