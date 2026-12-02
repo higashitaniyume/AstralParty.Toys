@@ -42,6 +42,8 @@ const AVATARS = {
 
 const QQ_JOIN_URL =
   'https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa';
+const QQ_JOIN_URL_2 =
+  'https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX';
 const DISCORD_URL = 'https://discord.gg/SZaYSwGX94';
 
 const PEOPLE = {
@@ -132,7 +134,8 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
         avatar: AVATARS.community,
         note: '感谢 QQ 群和 Discord 频道里每一位朋友给予的帮助、建议、测试反馈与意见，让工具箱和加载器不断变好咪～',
         links: [
-          { label: '加入 QQ 群', url: QQ_JOIN_URL },
+          { label: '加入 QQ 群 1', url: QQ_JOIN_URL },
+          { label: '加入 QQ 群 2', url: QQ_JOIN_URL_2 },
           { label: '加入 Discord 频道', url: DISCORD_URL },
         ],
       },

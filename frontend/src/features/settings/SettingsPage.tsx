@@ -65,6 +65,8 @@ const MIRRORS: ReadonlyArray<[string, string]> = [
 const REPO_URL = 'https://github.com/higashitaniyume/AstralParty.Toys';
 const QQ_JOIN_URL =
   'https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa';
+const QQ_JOIN_URL_2 =
+  'https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX';
 const DISCORD_URL = 'https://discord.gg/SZaYSwGX94';
 
 function readStoredLangPref(): AppLanguage {
@@ -1057,7 +1059,7 @@ export function SettingsPage() {
                   {t('settings.feedback_thanks')}
                 </p>
                 <div className="v2-row">
-                  <span className="k">{ts('QQ 群')}</span>
+                  <span className="k">{ts('QQ 群 1')}</span>
                   <span className="v" style={{ whiteSpace: 'normal' }}>
                     <a
                       href={QQ_JOIN_URL}
@@ -1086,7 +1088,40 @@ export function SettingsPage() {
                       post({ type: 'openBrowser', url: QQ_JOIN_URL });
                     }}
                   >
-                    {ts('加入 QQ 群')}
+                    {ts('加入 QQ 群 1')}
+                  </a>
+                </div>
+                <div className="v2-row">
+                  <span className="k">{ts('QQ 群 2')}</span>
+                  <span className="v" style={{ whiteSpace: 'normal' }}>
+                    <a
+                      href={QQ_JOIN_URL_2}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        post({ type: 'openBrowser', url: QQ_JOIN_URL_2 });
+                      }}
+                    >
+                      <img
+                        src="https://pub.idqqimg.com/wpa/images/group.png"
+                        alt="Astral party toys 2"
+                        title="Astral party toys 2"
+                        style={{ border: 0, display: 'inline-block', verticalAlign: 'middle' }}
+                      />
+                    </a>
+                  </span>
+                  <a
+                    className="v2-btn line"
+                    href={QQ_JOIN_URL_2}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      post({ type: 'openBrowser', url: QQ_JOIN_URL_2 });
+                    }}
+                  >
+                    {ts('加入 QQ 群 2')}
                   </a>
                 </div>
                 <div className="v2-row">
