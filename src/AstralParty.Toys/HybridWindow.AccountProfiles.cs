@@ -367,13 +367,11 @@ public partial class HybridWindow
             return;
         }
 
-        // 非默认档通过 CESIUM_PROFILE 环境变量传档位（加载器优先级高于 doorstop 的 profile），不靠共享配置传值。
-        // 默认档本身就没有 profile 参数，配置 profile 由"切换档案"按钮写入，语义是"下次启动用哪个档案"。
-        // 只有把"切换档案"的语义映射到这里会导致：启动后立即丢配置、旧实例仍存活；而且外壳启动与共享配置写入
-        // 时序交错会让不走环境变量的启动路径读到错误档案（如 instances\default 读配置中的 p3）。
+        // 非默认档通过 CESIUM_PROFILE / CESIUM_STEAM_BYPASS / CESIUM_TAPTAP_BYPASS 环境变量
+        // 按进程传递档位与绕过开关，绝不修改共享的 doorstop_config.json，也不改首页主号启动方式。
+        // 默认档本身没有独立外壳与环境变量覆盖，需要把档位与绕过方式写入 doorstop_config.json 并同步首页状态。
         if (trimmed.Length > 0)
         {
-            // 外壳路径 + 环境变量：不需要写共享配置。只校验加载器存在即可。
             if (!File.Exists(_modManager.LoaderConfigPath(gameDirectoryOpt)))
             {
                 Post(new { type = "toast", message = "还没安装加载器：多 profile 启动需要加载器（在「模组」页安装一次）。" });
@@ -387,26 +385,26 @@ public partial class HybridWindow
                 Post(new { type = "toast", message = error });
                 return;
             }
-        }
 
-        // 配置同步是尽力而为：同步失败也照常启动。
-        try
-        {
-            if (File.Exists(_modManager.LoaderConfigPath(gameDirectoryOpt)))
+            // 配置同步是尽力而为：同步失败也照常启动。
+            try
             {
-                var steamBypass = mode == "bypassSteam";
-                var tapTapBypass = mode == "bypassTapTap";
-                _modManager.SetSteamBypassProfile(gameDirectoryOpt, steamBypass);
-                _modManager.SetTapTapBypassProfile(gameDirectoryOpt, tapTapBypass);
+                if (File.Exists(_modManager.LoaderConfigPath(gameDirectoryOpt)))
+                {
+                    var steamBypass = mode == "bypassSteam";
+                    var tapTapBypass = mode == "bypassTapTap";
+                    _modManager.SetSteamBypassProfile(gameDirectoryOpt, steamBypass);
+                    _modManager.SetTapTapBypassProfile(gameDirectoryOpt, tapTapBypass);
 
-                // 首页「启动方式」单选框跟着走（同一组配置，避免两处显示不一致）
-                Post(new { type = "steamBypassSync", payload = new { enabled = steamBypass } });
-                Post(new { type = "launchModeSync", payload = new { mode } });
+                    // 首页「启动方式」单选框跟着走（仅默认档与首页共享同一组配置）
+                    Post(new { type = "steamBypassSync", payload = new { enabled = steamBypass } });
+                    Post(new { type = "launchModeSync", payload = new { mode } });
+                }
             }
-        }
-        catch
-        {
-            // 忽略
+            catch
+            {
+                // 忽略
+            }
         }
 
         // 先把“当前档案”推回界面，再拉游戏：启动后这几秒界面还能看到切换结果。

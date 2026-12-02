@@ -310,4 +310,23 @@ public static class GameInstanceService
         var result = builder.ToString();
         return result.Length > 32 ? result[..32] : result;
     }
+
+    /// <summary>为多开实例构造进程级环境变量：通过 <c>CESIUM_PROFILE</c> 与
+    /// <c>CESIUM_STEAM_BYPASS</c> / <c>CESIUM_TAPTAP_BYPASS</c> 覆盖加载器配置，
+    /// 避免写共享的 <c>doorstop_config.json</c> 影响主号。</summary>
+    public static IReadOnlyDictionary<string, string> BuildInstanceEnvironment(string accountProfile, string? launchMode)
+    {
+        var env = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["CESIUM_PROFILE"] = accountProfile.Trim()
+        };
+
+        if (!string.IsNullOrWhiteSpace(launchMode))
+        {
+            env["CESIUM_STEAM_BYPASS"] = launchMode == "bypassSteam" ? "1" : "0";
+            env["CESIUM_TAPTAP_BYPASS"] = launchMode == "bypassTapTap" ? "1" : "0";
+        }
+
+        return env;
+    }
 }

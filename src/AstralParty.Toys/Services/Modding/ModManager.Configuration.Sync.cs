@@ -61,6 +61,17 @@ public sealed partial class ModManager
         }
     }
 
+    /// <summary>支持通过进程环境变量 <c>CESIUM_STEAM_BYPASS</c> / <c>CESIUM_TAPTAP_BYPASS</c>
+    /// 按实例覆盖绕过开关的最低 CesiumLoader 版本。</summary>
+    public const string PerProcessBypassMinLoaderVersion = "4.1.14";
+
+    /// <summary>已安装的加载器版本是否支持按实例环境变量覆盖 Steam / TapTap 绕过开关。</summary>
+    public static bool SupportsPerProcessBypass(string? loaderVersion)
+    {
+        var trimmed = (loaderVersion ?? "").Trim();
+        return trimmed.Length > 0 && CompareSemVer(trimmed, PerProcessBypassMinLoaderVersion) >= 0;
+    }
+
     /// <summary>SemVer（主.次.修订）比较：a&gt;b 返回正数、相等 0、a&lt;b 负数；解析不出的段按 0 算。</summary>
     private static int CompareSemVer(string a, string b)
     {

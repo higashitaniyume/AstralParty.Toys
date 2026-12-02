@@ -38,6 +38,31 @@ public sealed class GameInstanceServiceTests
         }
     }
 
+    [Theory]
+    [InlineData(" P2 ", "bypassSteam", "P2", "1", "0")]
+    [InlineData("P3", "bypassTapTap", "P3", "0", "1")]
+    [InlineData("P4", "steam", "P4", "0", "0")]
+    public void BuildInstanceEnvironment_SetsPerProcessProfileAndBypassFlags(
+        string profile, string mode, string expectedProfile, string expectedSteam, string expectedTapTap)
+    {
+        var env = GameInstanceService.BuildInstanceEnvironment(profile, mode);
+
+        Assert.Equal(expectedProfile, env["CESIUM_PROFILE"]);
+        Assert.Equal(expectedSteam, env["CESIUM_STEAM_BYPASS"]);
+        Assert.Equal(expectedTapTap, env["CESIUM_TAPTAP_BYPASS"]);
+    }
+
+    [Theory]
+    [InlineData("4.1.14", true)]
+    [InlineData("4.2.0", true)]
+    [InlineData("4.1.13", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void SupportsPerProcessBypass_ChecksMinimumLoaderVersion(string? version, bool expected)
+    {
+        Assert.Equal(expected, ModManager.SupportsPerProcessBypass(version));
+    }
+
     private static void DeleteShell(string shell)
     {
         foreach (var name in new[] { "AstralParty_CN_Data", "AstralParty_ModLoader", "AstralParty_ResourceMods", "_generated" })

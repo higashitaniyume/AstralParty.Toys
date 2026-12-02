@@ -387,19 +387,19 @@ public partial class HybridWindow
                 catch (Exception tapTapError)
                 {
                     LaunchGameDirectly($"TapTap 不可用（{tapTapError.Message}），已直接启动游戏主程序。",
-                        accountProfile, separateInstance);
+                        accountProfile, separateInstance, mode);
                     return;
                 }
             }
 
             Post(new { type = "toast", message = "同一安装多开无法通过 TapTap 客户端启动，已改为直接启动。" });
-            LaunchGameDirectly("已直接启动游戏主程序。", accountProfile, separateInstance);
+            LaunchGameDirectly("已直接启动游戏主程序。", accountProfile, separateInstance, mode);
             return;
         }
 
         if (mode == "bypassTapTap")
         {
-            LaunchGameDirectly("已绕过 TapTap，直接启动游戏主程序。", accountProfile, separateInstance);
+            LaunchGameDirectly("已绕过 TapTap，直接启动游戏主程序。", accountProfile, separateInstance, mode);
             return;
         }
 
@@ -415,7 +415,7 @@ public partial class HybridWindow
             catch (Exception steamError)
             {
                 LaunchGameDirectly($"Steam 不可用（{steamError.Message}），已直接启动游戏主程序。",
-                    accountProfile, separateInstance);
+                    accountProfile, separateInstance, mode);
                 return;
             }
         }
@@ -423,7 +423,7 @@ public partial class HybridWindow
         if (separateInstance && !bypassSteam)
             Post(new { type = "toast", message = "同一安装多开需要绕过 Steam，已改为直接启动。" });
 
-        LaunchGameDirectly("已绕过 Steam，直接启动游戏主程序。", accountProfile, separateInstance);
+        LaunchGameDirectly("已绕过 Steam，直接启动游戏主程序。", accountProfile, separateInstance, mode);
     }
 
     private void HandleLaunchGame(bool bypassSteam, string? accountProfile = null, bool separateInstance = false)
@@ -508,7 +508,7 @@ public partial class HybridWindow
     /// <summary>把本程序的版本信息推给界面（顶部栏版本胶囊 / 底部状态栏 / 版本详情弹窗都用它）。
 
     /// <summary>直接拉起游戏主程序（不经过 Steam），成功后把 successMessage（必要时再加一句提醒）发给前端。</summary>
-    private void LaunchGameDirectly(string successMessage, string? accountProfile = null, bool separateInstance = false)
+    private void LaunchGameDirectly(string successMessage, string? accountProfile = null, bool separateInstance = false, string? launchMode = null)
     {
         var gameDirectory = _speedhackManager.ResolveGameDirectory();
         var gameExe = string.IsNullOrEmpty(gameDirectory) ? null : SpeedhackManager.ContainsGameExe(gameDirectory);
@@ -549,6 +549,7 @@ public partial class HybridWindow
         }
         // 默认档不再走外壳分支。若有人从代码里强行传 separateInstance+空 profile，不新建外壳，避免造出裸写全局目录的 default 实例。
 
+        var perProcessEnv = shellReady && !string.IsNullOrWhiteSpace(accountProfile);
         try
         {
             var startInfo = new ProcessStartInfo(launchExe)
@@ -558,10 +559,13 @@ public partial class HybridWindow
 
             // 只有外壳 + 指定 profile 时才用环境变量：UseShellExecute=false 才能传子进程环境。
             // 默认档案的外壳不需要环境变量，保持原有 ShellExecute 行为。
-            if (shellReady && !string.IsNullOrWhiteSpace(accountProfile))
+            if (perProcessEnv)
             {
                 startInfo.UseShellExecute = false;
-                startInfo.Environment["CESIUM_PROFILE"] = accountProfile!;
+                foreach (var kv in GameInstanceService.BuildInstanceEnvironment(accountProfile!, launchMode))
+                {
+                    startInfo.Environment[kv.Key] = kv.Value;
+                }
             }
             else
             {
@@ -573,10 +577,10 @@ public partial class HybridWindow
             {
                 type = "toast",
                 message = successMessage +
-                          (shellReady && !string.IsNullOrWhiteSpace(accountProfile)
+                          (perProcessEnv
                               ? $"（已启动实例：{accountProfile}）"
                               : "") +
-                          SteamBypassCaveat(gameDirectory!)
+                          SteamBypassCaveat(gameDirectory!, launchMode, perProcessEnv)
             });
         }
         catch (Exception ex)
@@ -591,12 +595,32 @@ public partial class HybridWindow
     ///
     /// 这里只看 <c>steamBypassEnabled</c>（阶段1 = 那道自杀门）：只有它决定"启动早期会不会自己退出"，
     /// 与匹配 / 房间列表那几个键无关（那几个影响的是联机大厅，不是能不能进游戏）。</summary>
-    private string SteamBypassCaveat(string gameDirectory)
+    private string SteamBypassCaveat(string gameDirectory, string? launchMode = null, bool perProcessBypass = false)
     {
         try
         {
+            var status = _modManager.GetStatus();
+            if (perProcessBypass && launchMode == "bypassSteam")
+            {
+                if (!status.Installed)
+                {
+                    return Process.GetProcessesByName("steam").Length > 0
+                        ? ""
+                        : "（提示：Steam 没在运行，而且还没安装加载器 —— 缺了它的 Steam 绕过，游戏会在启动早期自己退出。"
+                          + "可在「模组」页一键安装加载器，或改选「从 Steam 启动」）";
+                }
+
+                if (ModManager.SupportsPerProcessBypass(status.InstalledVersion)) return "";
+
+                if (!string.IsNullOrEmpty(status.InstalledVersion) &&
+                    !_modManager.ReadLoaderConfig(gameDirectory).SteamBypassEnabled)
+                {
+                    return $"（提示：当前加载器 v{status.InstalledVersion} 尚不支持按多开实例单独绕过 Steam，请先在「模组」页更新加载器，否则此多开实例仍会沿用主号设置）";
+                }
+            }
+
             if (Process.GetProcessesByName("steam").Length > 0) return "";   // Steam 在跑：直接启动一般也能进游戏
-            if (!_modManager.GetStatus().Installed)
+            if (!status.Installed)
             {
                 return "（提示：Steam 没在运行，而且还没安装加载器 —— 缺了它的 Steam 绕过，游戏会在启动早期自己退出。"
                      + "可在「模组」页一键安装加载器，或改选「从 Steam 启动」）";
