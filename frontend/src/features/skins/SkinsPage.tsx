@@ -6,6 +6,7 @@ import {
   GraphicEqIcon,
   NavAccountIcon,
   NavHomeIcon,
+  NavSkinsIcon,
   NavWorkshopIcon,
   PlayingCardsIcon,
   WallpaperIcon,
@@ -16,23 +17,31 @@ import { SkinsCardsTab } from './SkinsCardsTab';
 import { SkinsCharactersTab } from './SkinsCharactersTab';
 import { SkinsFontsTab } from './SkinsFontsTab';
 import { SkinsHomeBgTab } from './SkinsHomeBgTab';
+import { SkinsOverviewTab } from './SkinsOverviewTab';
 import { SkinsResourceTab } from './SkinsResourceTab';
 import { SkinsSkinChanceTab } from './SkinsSkinChanceTab';
 import { useSkinsStore, type SkinsTabId } from './skinsStore';
 import './skins.css';
 
-const GAME_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
-  ['cards', '卡牌', () => <PlayingCardsIcon />],
-  ['audio', '音效', () => <GraphicEqIcon />],
-  ['resource', '资源包', () => <FolderZipIcon />],
-  ['fonts', '字体', () => <FontDownloadIcon />],
+const OVERVIEW_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
+  ['overview', '概览', () => <NavSkinsIcon />],
+];
+
+const MARKET_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
+  ['cards', '卡面', () => <PlayingCardsIcon />],
+  ['audio', '音效皮肤', () => <GraphicEqIcon />],
+  ['characters', '角色皮肤', () => <NavAccountIcon />],
   ['homebg', '主页背景', () => <NavHomeIcon />],
+  ['resource', 'Bundle 包', () => <FolderZipIcon />],
+];
+
+const APPEARANCE_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
+  ['fonts', '字体', () => <FontDownloadIcon />],
   ['skinchance', '战损立绘', () => <NavWorkshopIcon />],
-  ['characters', '角色', () => <NavAccountIcon />],
 ];
 
 const TOYS_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
-  ['background', '背景', () => <WallpaperIcon />],
+  ['background', '窗口背景', () => <WallpaperIcon />],
 ];
 
 export function SkinsPage() {
@@ -67,14 +76,19 @@ export function SkinsPage() {
     <div className={`v2-page ${tab === 'characters' ? 'v2-page-wide' : ''}`}>
       <div className="v2-settings-layout">
         <nav className="v2-settings-side" role="tablist" aria-orientation="vertical" aria-label="自定义分类">
-          <div className="v2-side-label">游戏自定义</div>
-          {GAME_TABS.map(renderTabButton)}
+          {OVERVIEW_TABS.map(renderTabButton)}
+          <div className="v2-side-label">资源与皮肤</div>
+          {MARKET_TABS.map(renderTabButton)}
+          <div className="v2-side-label">游戏外观设置</div>
+          {APPEARANCE_TABS.map(renderTabButton)}
           <div className="v2-side-label">Toys 自定义</div>
           {TOYS_TABS.map(renderTabButton)}
         </nav>
 
         <div className="v2-settings-main" key={tab}>
-          {tab === 'cards' ? (
+          {tab === 'overview' ? (
+            <SkinsOverviewTab onManageGames={onManageGames} />
+          ) : tab === 'cards' ? (
             <SkinsCardsTab onManageGames={onManageGames} />
           ) : tab === 'audio' ? (
             <SkinsAudioTab onManageGames={onManageGames} />

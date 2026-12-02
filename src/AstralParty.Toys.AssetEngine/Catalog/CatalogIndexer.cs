@@ -151,7 +151,8 @@ public sealed class CatalogIndexer
 
         if (toScan.Count > 0)
         {
-            session.Report(EngineStage.Indexing, 12, "建立官方资源索引", $"需增量扫描 {toScan.Count} 个 Bundle");
+            session.Report(EngineStage.Indexing, 12, "建立官方资源索引", $"需增量扫描 {toScan.Count} 个官方 Bundle",
+                logMessage: $"官方资源内容索引尚未覆盖全部 Bundle，开始多核增量扫描 {toScan.Count} 个文件…");
             var scanned = new ConcurrentBag<IndexedOfficialBundle>();
             var processed = 0;
 
@@ -169,10 +170,11 @@ public sealed class CatalogIndexer
                     scanned.Add(result);
 
                 var cur = Interlocked.Increment(ref processed);
-                if (cur % 25 == 0 || cur == toScan.Count)
+                if (cur % 10 == 0 || cur == toScan.Count)
                 {
-                    var pct = 12 + (int)(18.0 * cur / toScan.Count);
-                    session.Report(EngineStage.Indexing, pct, "建立官方资源索引", $"{cur}/{toScan.Count}: {entry.Stem}");
+                    var pct = 12 + (int)(16.0 * cur / toScan.Count);
+                    session.Report(EngineStage.Indexing, pct, "建立官方资源索引", $"{cur}/{toScan.Count}: {entry.Stem}",
+                        logMessage: cur % 50 == 0 || cur == toScan.Count ? $"官方索引进度 {cur}/{toScan.Count} ({entry.Stem})" : null);
                 }
             });
 
@@ -200,9 +202,11 @@ public sealed class CatalogIndexer
         string? preferredTarget,
         IReadOnlyList<OfficialBundleEntry> officialBundles,
         CatalogWorkspace workspace,
-        EngineSession session)
+        EngineSession session,
+        bool includeChangedKeys = false,
+        IndexedOfficialBundle? preReadSignature = null)
     {
-        var signature = ReadBundleSignature(modBundlePath, session.WorkDirectory);
+        var signature = preReadSignature ?? ReadBundleSignature(modBundlePath, session.WorkDirectory);
         if (signature is null)
             return new BundleMatchResult(false, "", "", "", "invalid_bundle", 0, Array.Empty<string>());
 
@@ -296,7 +300,9 @@ public sealed class CatalogIndexer
             return new BundleMatchResult(false, "", "", signature.BundleName, "unmatched", 0, Array.Empty<string>());
         }
 
-        var changedKeys = CollectChangedAddressableKeys(modBundlePath, target.DiskPath, workspace, session.WorkDirectory);
+        var changedKeys = includeChangedKeys
+            ? CollectChangedAddressableKeys(modBundlePath, target.DiskPath, workspace, session.WorkDirectory)
+            : new List<string>();
         return new BundleMatchResult(
             true,
             target.PrimaryKey,

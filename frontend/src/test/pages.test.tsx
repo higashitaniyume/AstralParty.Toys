@@ -123,10 +123,10 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(screen.getByText('Community Helper')).toBeInTheDocument();
   });
 
-  it('switches between all 8 Skins sub-tabs cleanly', () => {
+  it('switches between all 9 Skins sub-tabs cleanly', () => {
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
-    for (const tab of ['audio', 'resource', 'fonts', 'homebg', 'skinchance', 'characters', 'background', 'cards'] as const) {
+    for (const tab of ['overview', 'audio', 'resource', 'fonts', 'homebg', 'skinchance', 'characters', 'background', 'cards'] as const) {
       act(() => {
         useSkinsStore.getState().setTab(tab);
       });
@@ -649,5 +649,135 @@ describe('Full React WebUI page coverage & store flows', () => {
       toysItemIds: ['ml_dumps'],
       toRecycleBin: false,
     });
+  });
+
+  it('inspects dropped archive on SkinsOverviewTab, shows full license text, and imports', () => {
+    useSkinsStore.getState().clearOverviewInspection();
+    useSkinsStore.setState({ tab: 'overview' });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'skinsOverviewInspected',
+        payload: {
+          ok: true,
+          inspection: {
+            filePath: 'C:/tmp/sample-bundle.zip',
+            fileName: 'sample-bundle.zip',
+            fileSize: 1024 * 1024,
+            fileCount: 5,
+            detectedType: 'rml_bundle',
+            typeLabel: 'Bundle 资源包',
+            subKind: 'legacy_bundle',
+            targetTab: 'resource',
+            canImport: true,
+            reason: '检测到 5 个 .bundle 文件',
+            name: '示例视觉 Bundle 包',
+            author: '作者A',
+            version: '1.0.0',
+            summary: '测试摘要',
+            hasResourceJson: false,
+            license: 'CC-BY-NC-4.0',
+            licenseTitle: '知识共享 署名-非商业性使用 4.0 (CC BY-NC 4.0)',
+            licenseSummary: '允许自由分享与二次改编，禁止商用。',
+            licenseText: 'FULL LICENSE CLAUSE TEST LINE',
+            licenseBadges: [{ label: '禁止商业用途', tone: 'deny' }],
+            highlights: ['包含 5 个 Bundle 文件'],
+            warnings: [],
+          },
+        },
+      });
+    });
+
+    expect(screen.getByText('识别类型：Bundle 资源包')).toBeInTheDocument();
+    expect(screen.getByText('FULL LICENSE CLAUSE TEST LINE')).toBeInTheDocument();
+    expect(screen.getByText('禁止商业用途')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /确认并导入到/ }));
+    expect(posted).toContainEqual({
+      type: 'skinsOverviewImport',
+      filePath: 'C:/tmp/sample-bundle.zip',
+      targetType: 'rml_bundle',
+    });
+  });
+
+  it('opens ResourcePackageMetaModal for bundle metadata editing and saves resourceModsSaveMeta', () => {
+    useSkinsStore.setState({ tab: 'resource' });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    act(() => {
+      useSkinsStore.getState().openExportMetaModal('rml_bundle', 'bundle-1', '编辑 Bundle 包信息', 'edit_bundle');
+      dispatchHostMessage({
+        type: 'skinsExportDefaults',
+        payload: {
+          ok: true,
+          kind: 'rml_bundle',
+          id: 'bundle-1',
+          metadata: {
+            id: 'res_bundle1',
+            type: 'rml_bundle',
+            version: '1.0.0',
+            name: '示例包',
+            summary: '',
+            description: '',
+            author: '',
+            tags: [],
+            contentRating: 'general',
+            license: '',
+            licenseText: '',
+            repositoryUrl: '',
+            gameVersion: '3.3.0',
+            platforms: ['windows'],
+            credits: [],
+            previews: [],
+          },
+          licensePresets: [
+            {
+              id: 'MIT',
+              title: 'MIT 协议',
+              summary: '宽松开源协议',
+              badges: [{ label: '允许商业用途', tone: 'allow' }],
+              template: 'MIT FULL TEXT EXAMPLE',
+            },
+          ],
+        },
+      });
+    });
+
+    fireEvent.change(screen.getByLabelText('选择常用协议模板'), { target: { value: 'MIT' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存包信息' }));
+
+    const saveCall = posted.find((m) => m.type === 'resourceModsSaveMeta');
+    expect(saveCall).toBeDefined();
+    expect((saveCall as { metadata: Record<string, unknown> }).metadata.license).toBe('MIT');
+    expect((saveCall as { metadata: Record<string, unknown> }).metadata.licenseText).toBe('MIT FULL TEXT EXAMPLE');
+  });
+
+  it('shows step progress bar and detailed timestamped logs when disabling or restoring Bundle packs', () => {
+    useSkinsStore.setState({ tab: 'resource', resourceLogs: [], resourceProgress: null, resourceOp: null });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'resourceModsProgress',
+        payload: {
+          phase: 'disable',
+          percent: 45,
+          task: '还原官方 catalog JSON',
+          detail: 'catalog_1.0.0.json',
+          logMessage: '正在写回官方纯净 Catalog 备份…',
+          canPause: false,
+          canCancel: true,
+        },
+      });
+    });
+
+    expect(screen.getByText(/正在停用 · 还原官方 catalog JSON/)).toBeInTheDocument();
+    expect(screen.getByText('45%')).toBeInTheDocument();
+    const logBox = screen.getByLabelText('资源模组操作日志') as HTMLTextAreaElement;
+    expect(logBox.value).toContain('[45%] 正在写回官方纯净 Catalog 备份…');
   });
 });

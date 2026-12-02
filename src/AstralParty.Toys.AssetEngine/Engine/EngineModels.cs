@@ -29,6 +29,7 @@ public sealed record EngineProgress
     public int Percent { get; init; }
     public string Task { get; init; } = "";
     public string Detail { get; init; } = "";
+    public string? LogMessage { get; init; }
     public bool Paused { get; init; }
     public bool CanPause { get; init; } = true;
     public bool CanCancel { get; init; } = true;

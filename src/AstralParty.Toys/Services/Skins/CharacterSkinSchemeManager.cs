@@ -178,26 +178,53 @@ public sealed class CharacterSkinSchemeManager
         SetActive(game, scheme.Id, enable: false);
     }
     private static string[] Referenced(CharacterSkinScheme scheme) => scheme.Rules.Select(x => x.CustomPackageId).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    public void Export(string game, string id, string destination)
+    public void Export(string game, string id, string destination, ResourcePackageMetadata? metadataOverride = null)
     {
         var scheme = Load(game, id);
         var files = new List<(string Path, string Entry)>();
+        var previewPaths = new List<string>();
         foreach (string packageId in Referenced(scheme))
-            foreach (string path in Directory.GetFiles(packages.Package(game, packageId), "*", SearchOption.AllDirectories))
+        {
+            var pkgDir = packages.Package(game, packageId);
+            foreach (string path in Directory.GetFiles(pkgDir, "*", SearchOption.AllDirectories))
             {
-                string relative = Path.GetRelativePath(packages.Package(game, packageId), path).Replace('\\', '/');
-                CharacterSkinRules.SafePath(packages.Package(game, packageId), relative);
-                files.Add((path, "packages/" + packageId + "/" + relative));
+                string relative = Path.GetRelativePath(pkgDir, path).Replace('\\', '/');
+                CharacterSkinRules.SafePath(pkgDir, relative);
+                var entryPath = "packages/" + packageId + "/" + relative;
+                files.Add((path, entryPath));
+                if (previewPaths.Count < 4
+                    && relative.StartsWith("images/", StringComparison.OrdinalIgnoreCase)
+                    && (relative.Contains("Character-", StringComparison.OrdinalIgnoreCase)
+                        || relative.Contains("Bust", StringComparison.OrdinalIgnoreCase)
+                        || relative.Contains("ProfilePhoto", StringComparison.OrdinalIgnoreCase)))
+                {
+                    previewPaths.Add(entryPath);
+                }
             }
+        }
+
+        var existingMeta = ResourcePackageManifestWriter.ReadFromDirectory(SchemeDirectory(game, id), "character_skin", scheme.Id, string.IsNullOrWhiteSpace(scheme.Name) ? scheme.Id : scheme.Name);
+        if (string.IsNullOrWhiteSpace(existingMeta.Author) && !string.IsNullOrWhiteSpace(scheme.Author)) existingMeta.Author = scheme.Author;
+        if (string.IsNullOrWhiteSpace(existingMeta.Description) && !string.IsNullOrWhiteSpace(scheme.Description)) existingMeta.Description = scheme.Description;
+        var meta = ResourcePackageManifestWriter.NormalizeForType(metadataOverride ?? existingMeta, "character_skin", scheme.Id, existingMeta.Name);
+        if (meta.Previews.Count == 0 && previewPaths.Count > 0) meta.Previews = previewPaths;
+
+        var typeMeta = new Dictionary<string, object?>
+        {
+            ["manifest"] = "character-scheme.json",
+            ["heroIds"] = scheme.Rules.Select(r => r.HeroId).Distinct().Order().ToArray()
+        };
+
         string json = JsonSerializer.Serialize(scheme, CharacterSkinManager.JsonOptions);
         // 不设文件数量或总大小上限：导出的是玩家自己的方案与素材包，只确认磁盘放得下
-        long requiredBytes = System.Text.Encoding.UTF8.GetByteCount(json);
+        long requiredBytes = System.Text.Encoding.UTF8.GetByteCount(json) + 64 * 1024;
         foreach (var file in files) requiredBytes += new FileInfo(file.Path).Length;
         ImportLimits.EnsureFreeSpace(Path.GetFullPath(destination), requiredBytes);
         using var archive = ZipFile.Open(destination, ZipArchiveMode.Create);
         var entry = archive.CreateEntry("character-scheme.json");
         using (var writer = new StreamWriter(entry.Open())) writer.Write(json);
         foreach (var file in files) archive.CreateEntryFromFile(file.Path, file.Entry);
+        ResourcePackageManifestWriter.WriteMetadataEntriesToZip(archive, "", meta, typeMeta, ["CharacterSkinMod"]);
     }
     public string Import(string game, string zipPath)
     {
@@ -227,11 +254,14 @@ public sealed class CharacterSkinSchemeManager
             if (Directory.Exists(target)) throw new InvalidOperationException("同名方案已存在");
             CharacterSkinSchemeRules.Validate(scheme);
             var referenced = Referenced(scheme);
-            // Only the scheme and its referenced packages are permitted; no official assets are bundled.
+            // Only the scheme, its referenced packages, and optional distribution metadata/docs/previews are permitted; no official assets are bundled.
             foreach (string file in Directory.GetFiles(staging, "*", SearchOption.AllDirectories))
             {
                 string relative = Path.GetRelativePath(staging, file).Replace('\\', '/');
-                if (relative != "character-scheme.json" && !referenced.Any(x => relative.StartsWith("packages/" + x + "/", StringComparison.Ordinal))) throw new InvalidOperationException("ZIP 包含未引用的文件");
+                if (relative != "character-scheme.json"
+                    && !ResourcePackageManifestWriter.IsIgnoredPackageDocOrPreview(relative)
+                    && !referenced.Any(x => relative.StartsWith("packages/" + x + "/", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("ZIP 包含未引用的文件");
             }
             var imported = new Dictionary<string, CharacterSkinManifest>();
             foreach (string packageId in referenced)

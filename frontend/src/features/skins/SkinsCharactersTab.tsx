@@ -218,6 +218,7 @@ export function SkinsCharactersTab({ onManageGames }: { onManageGames: () => voi
   const setFrame = useSkinsStore((s) => s.setCharFrame);
   const openCharCreateModal = useSkinsStore((s) => s.openCharCreateModal);
   const closeCharCreateModal = useSkinsStore((s) => s.closeCharCreateModal);
+  const openExportMetaModal = useSkinsStore((s) => s.openExportMetaModal);
 
   const [wizardRuleId, setWizardRuleId] = useState<string | null | undefined>(undefined); // undefined = closed, null = add, string = edit
   const [metaModal, setMetaModal] = useState<{
@@ -459,10 +460,15 @@ export function SkinsCharactersTab({ onManageGames }: { onManageGames: () => voi
                   onSelect: () => post({ type: 'characterSchemesImportPackage', id: sId }),
                 },
                 {
-                  label: '导出方案 ZIP',
+                  label: '导出方案 ZIP（含 resource.json）',
                   icon: <DownloadIcon />,
                   disabled: Boolean(err),
-                  onSelect: () => post({ type: 'characterSchemesExport', id: sId }),
+                  onSelect: () =>
+                    openExportMetaModal(
+                      'character_skin',
+                      sId,
+                      `导出角色皮肤方案「${f<string>(s, 'name') || sId}」`,
+                    ),
                 },
                 {
                   label: '打开方案目录',

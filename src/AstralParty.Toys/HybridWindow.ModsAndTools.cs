@@ -705,6 +705,7 @@ public partial class HybridWindow
         try
         {
             _modManager.ToggleMod(RequireModGameDirectory(), fileName, enabled);
+            _modLogger.LogInformation("切换 mod 状态成功：{FileName}, enabled={Enabled}", fileName, enabled);
             Post(new { type = "toast", message = enabled
                 ? $"已启用 mod：{fileName}（重启游戏后生效）"
                 : $"已禁用 mod：{fileName}（重启游戏后生效）" });
@@ -1018,17 +1019,18 @@ public partial class HybridWindow
         }
     }
 
-    private (string Token, string Directory, string Name, string Path)? _pendingSkinExport;
+    private (string Token, string Directory, string Name, string Path, Services.Skins.ResourcePackageMetadata? Metadata)? _pendingSkinExport;
     private void HandleExportSkin(JsonElement root, bool confirmed)
     {
         try
         {
             string directory, name, path;
+            Services.Skins.ResourcePackageMetadata? metadata = null;
             if (confirmed)
             {
                 if (_pendingSkinExport is not { } pending || root.GetProperty("token").GetString() != pending.Token) throw new InvalidOperationException("导出确认已过期，请重新导出。");
                 _pendingSkinExport = null;
-                directory = pending.Directory; name = pending.Name; path = pending.Path;
+                directory = pending.Directory; name = pending.Name; path = pending.Path; metadata = pending.Metadata;
                 if (!directory.Equals(RequireModGameDirectory(), StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("当前游戏已切换，请重新导出。");
             }
             else
@@ -1036,20 +1038,25 @@ public partial class HybridWindow
                 _pendingSkinExport = null;
                 name = root.GetProperty("name").GetString() ?? "";
                 if (name == SkinManager.GameDefault) throw new InvalidOperationException("游戏默认方案没有外部图片可导出。");
+                if (root.TryGetProperty("metadata", out var metaEl) && metaEl.ValueKind == JsonValueKind.Object)
+                {
+                    metadata = JsonSerializer.Deserialize<Services.Skins.ResourcePackageMetadata>(
+                        metaEl.GetRawText(), Services.Skins.ResourcePackageManifestWriter.JsonOptions);
+                }
                 directory = RequireModGameDirectory();
-                var save = new SaveFileDialog { Title = "导出皮肤方案 ZIP", Filter = "ZIP 压缩包 (*.zip)|*.zip", DefaultExt = ".zip", AddExtension = true, FileName = name + ".zip", OverwritePrompt = false };
+                var save = new SaveFileDialog { Title = "导出卡面皮肤方案 ZIP（含 resource.json）", Filter = "ZIP 压缩包 (*.zip)|*.zip", DefaultExt = ".zip", AddExtension = true, FileName = name + ".zip", OverwritePrompt = false };
                 if (save.ShowDialog(this) != true) return;
                 path = save.FileName;
                 if (File.Exists(path)) {
                     var token = Guid.NewGuid().ToString("N");
-                    _pendingSkinExport = (token, directory, name, path);
+                    _pendingSkinExport = (token, directory, name, path, metadata);
                     Post(new { type = "skinsExportConfirm", payload = new { token, fileName = Path.GetFileName(path) } });
                     return;
                 }
             }
-            _skinManager.ExportSkinZip(directory, name, path);
+            _skinManager.ExportSkinZip(directory, name, path, metadata);
             _skinsLogger.LogInformation("导出卡面皮肤方案：{Name} -> {Path}", name, path);
-            Post(new { type = "toast", message = "皮肤方案已导出为 ZIP，可通过导入 ZIP 使用。" });
+            Post(new { type = "toast", message = "卡面皮肤方案已导出（已自动写入 resource.json 与许可证），可直接导入或上传至市场。" });
         }
         catch (Exception ex)
         {

@@ -17,6 +17,7 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
   const status = useSkinsStore((s) => s.homeBgStatus);
   const busy = useSkinsStore((s) => s.homeBgBusy);
   const busyMsg = useSkinsStore((s) => s.homeBgBusyMsg);
+  const openExportMetaModal = useSkinsStore((s) => s.openExportMetaModal);
 
   useEffect(() => {
     if (!asked) {
@@ -237,6 +238,18 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
           <ChevronDownIcon />
         </summary>
         <div className="v2-adv">
+          <div className="v2-row">
+            <span className="n">导出主页背景包</span>
+            <span className="d">打包当前图片 / 视频，并写入 resource.json 与许可证文件以便上传市场</span>
+            <button
+              type="button"
+              className="v2-btn line"
+              disabled={busy || (mode !== 'image' && mode !== 'video')}
+              onClick={() => openExportMetaModal('home_background', 'custom_home_bg', '导出主页背景资源包')}
+            >
+              导出 ZIP
+            </button>
+          </div>
           <div className="v2-row">
             <span className="n">恢复游戏默认背景</span>
             <span className="d">

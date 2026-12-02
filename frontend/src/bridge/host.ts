@@ -3,6 +3,7 @@ import { handleMockMessage } from './mockHost';
 
 interface WebViewBridge {
   postMessage(message: unknown): void;
+  postMessageWithAdditionalObjects?(message: unknown, additionalObjects: unknown[]): void;
   addEventListener(type: 'message', listener: (event: MessageEvent<HostMessage>) => void): void;
   removeEventListener(type: 'message', listener: (event: MessageEvent<HostMessage>) => void): void;
 }
@@ -76,4 +77,13 @@ export function post(message: ClientMessage): void {
     return;
   }
   handleMockMessage(message, dispatchHostMessage);
+}
+
+export function postWithFiles(message: ClientMessage, files: File[]): void {
+  const webview = window.chrome?.webview;
+  if (webview && typeof webview.postMessageWithAdditionalObjects === 'function' && files.length > 0) {
+    webview.postMessageWithAdditionalObjects(message, files);
+    return;
+  }
+  post(message);
 }

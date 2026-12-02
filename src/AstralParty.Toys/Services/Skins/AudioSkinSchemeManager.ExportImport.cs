@@ -10,13 +10,70 @@ namespace AstralParty.Toys.Services.Skins;
 
 public sealed partial class AudioSkinSchemeManager
 {
-    public void ExportZip(string gameDirectory, string schemeId, string zipPath)
+    public void ExportZip(string gameDirectory, string schemeId, string zipPath, ResourcePackageMetadata? metadataOverride = null)
     {
         var dir = SchemeDirectory(gameDirectory, schemeId);
         if (!Directory.Exists(dir)) throw new DirectoryNotFoundException("方案目录不存在: " + dir);
 
-        if (File.Exists(zipPath)) File.Delete(zipPath);
-        ZipFile.CreateFromDirectory(dir, zipPath, CompressionLevel.Optimal, false);
+        var existingMeta = ResourcePackageManifestWriter.ReadFromDirectory(dir, "audio_skin", schemeId, schemeId);
+        var schemeJsonPath = Path.Combine(dir, "audio-scheme.json");
+        var ruleCount = 0;
+        if (File.Exists(schemeJsonPath))
+        {
+            try
+            {
+                var scheme = JsonSerializer.Deserialize<AudioSkinScheme>(File.ReadAllText(schemeJsonPath), JsonOptions);
+                if (scheme is not null)
+                {
+                    if (!string.IsNullOrWhiteSpace(scheme.Name)) existingMeta.Name = scheme.Name;
+                    if (string.IsNullOrWhiteSpace(existingMeta.Author) && !string.IsNullOrWhiteSpace(scheme.Author)) existingMeta.Author = scheme.Author;
+                    if (string.IsNullOrWhiteSpace(existingMeta.Description) && !string.IsNullOrWhiteSpace(scheme.Description)) existingMeta.Description = scheme.Description;
+                    ruleCount = scheme.Rules.Count;
+                }
+            }
+            catch { }
+        }
+
+        var meta = ResourcePackageManifestWriter.NormalizeForType(metadataOverride ?? existingMeta, "audio_skin", schemeId, existingMeta.Name);
+        var typeMeta = new Dictionary<string, object?>
+        {
+            ["manifest"] = "audio-scheme.json",
+            ["ruleCount"] = ruleCount
+        };
+
+        var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+            .Where(f =>
+            {
+                var rel = Path.GetRelativePath(dir, f).Replace('\\', '/');
+                var name = Path.GetFileName(rel);
+                return !name.Equals("resource.json", StringComparison.OrdinalIgnoreCase)
+                       && !name.Equals("LICENSE", StringComparison.OrdinalIgnoreCase)
+                       && !name.StartsWith("LICENSE.", StringComparison.OrdinalIgnoreCase);
+            })
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var fullDest = Path.GetFullPath(zipPath);
+        ImportLimits.EnsureFreeSpace(fullDest, files.Sum(f => new FileInfo(f).Length) + 64 * 1024);
+
+        var temp = fullDest + "." + Guid.NewGuid().ToString("N") + ".partial";
+        try
+        {
+            using (var archive = ZipFile.Open(temp, ZipArchiveMode.Create))
+            {
+                foreach (var file in files)
+                {
+                    var rel = Path.GetRelativePath(dir, file).Replace('\\', '/');
+                    archive.CreateEntryFromFile(file, rel, CompressionLevel.Optimal);
+                }
+                ResourcePackageManifestWriter.WriteMetadataEntriesToZip(archive, "", meta, typeMeta, ["AudioSkinMod"]);
+            }
+            File.Move(temp, fullDest, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
     }
 
     public void ImportZip(string gameDirectory, string zipPath)

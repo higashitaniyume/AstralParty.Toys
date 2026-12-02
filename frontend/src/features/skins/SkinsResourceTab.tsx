@@ -7,8 +7,11 @@ import { Dialog } from '@/ui/Dialog';
 import {
   ChevronDownIcon,
   CloseIcon,
+  DownloadIcon,
   InfoIcon,
   MoreHorizontalIcon,
+  ShieldIcon,
+  SlidersIcon,
   TrashIcon,
   UploadIcon,
 } from '@/ui/icons';
@@ -16,9 +19,13 @@ import { fmtBytes, SkinsFrameHead } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
 
 const PHASE_LABELS: Record<string, string> = {
-  import: '正在导入',
+  import: '正在导入并应用',
+  enable: '正在启用',
+  disable: '正在停用',
+  delete: '正在删除',
   apply: '正在应用',
-  done: '完成',
+  restore: '正在还原官方资源',
+  done: '操作完成',
   cancelled: '已取消并还原',
 };
 
@@ -35,6 +42,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
   const rmlNoticeOpen = useSkinsStore((s) => s.rmlNoticeOpen);
   const dismissResourceLog = useSkinsStore((s) => s.dismissResourceLog);
   const setRmlNoticeOpen = useSkinsStore((s) => s.setRmlNoticeOpen);
+  const openExportMetaModal = useSkinsStore((s) => s.openExportMetaModal);
 
   const logElRef = useRef<HTMLTextAreaElement>(null);
   const resultsElRef = useRef<HTMLDetailsElement>(null);
@@ -117,7 +125,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
             onClick={() => post({ type: 'resourceModsImport' })}
           >
             <UploadIcon />
-            导入资源包
+            导入 Bundle 包
           </button>
         }
       />
@@ -155,13 +163,16 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
         <div className="v2-card" style={{ padding: '14px 18px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ flex: 1 }}>
-              <b style={{ fontWeight: 500 }}>{phase}</b>{' '}
+              <b style={{ fontWeight: 600 }}>
+                {phase}
+                {progress.task ? ` · ${progress.task}` : ''}
+              </b>{' '}
               <span className="v2-muted">
                 {progress.paused ? '已暂停 · ' : ''}
                 {progress.percent || 0}%
               </span>
               <br />
-              <span className="v2-muted">{progress.task || progress.detail || ''}</span>
+              <span className="v2-muted">{progress.detail || '准备中…'}</span>
             </div>
             {progress.canPause !== false ? (
               <button
@@ -188,15 +199,20 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
         <div className="v2-card" style={{ padding: '14px 18px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ flex: 1 }}>
-              <b style={{ fontWeight: 500 }}>{op?.title || '处理中'}</b>
+              <b style={{ fontWeight: 600 }}>
+                {op?.title || '处理中'} {op?.percent != null ? `${op.percent}%` : ''}
+              </b>
               <br />
-              <span className="v2-muted">{op?.detail || ''}</span>
+              <span className="v2-muted">{op?.detail || '准备中…'}</span>
             </div>
             {op?.canCancel ? (
               <button type="button" className="v2-btn ghost" onClick={confirmCancel}>
                 取消并还原
               </button>
             ) : null}
+          </div>
+          <div className="v2-bar" style={{ maxWidth: 'none', marginTop: 8 }}>
+            <div style={{ width: `${op?.percent ?? 5}%` }} />
           </div>
         </div>
       ) : null}
@@ -243,6 +259,23 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
                 <div className="name">
                   {m.name}
                   <span className="v2-tag">{fmtBytes(m.size)}</span>
+                  {m.version ? <span className="v2-tag">v{m.version}</span> : null}
+                  {m.hasResourceJson ? (
+                    <span className="v2-badge" title="已包含市场识别清单 resource.json">
+                      resource.json
+                    </span>
+                  ) : (
+                    <span className="v2-badge warn" title="尚未包含 resource.json，点「编辑信息」或「导出」即可补齐">
+                      未含 resource.json
+                    </span>
+                  )}
+                  {m.license ? (
+                    <span className="v2-tag blue" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <ShieldIcon size={12} />
+                      {m.license}
+                      {m.hasLicenseText ? ' · 含全文' : ''}
+                    </span>
+                  ) : null}
                   {(m.unmatchedBundles ?? 0) > 0 ? (
                     <span
                       className="v2-badge warn"
@@ -259,8 +292,34 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
                 </div>
                 <div className="desc">
                   {m.matchedBundles || 0} / {m.bundleCount || 0} 个资源匹配当前游戏
+                  {m.author ? ` · 作者 ${m.author}` : ''}
+                  {m.summary ? ` · ${m.summary}` : ''}
                 </div>
               </div>
+              <button
+                type="button"
+                className="v2-btn line"
+                style={{ height: 30, fontSize: 12 }}
+                disabled={busy}
+                onClick={() =>
+                  openExportMetaModal('rml_bundle', m.id, `编辑 Bundle 包信息「${m.name}」`, 'edit_bundle')
+                }
+              >
+                <SlidersIcon size={14} />
+                编辑信息
+              </button>
+              <button
+                type="button"
+                className="v2-btn line"
+                style={{ height: 30, fontSize: 12 }}
+                disabled={busy}
+                onClick={() =>
+                  openExportMetaModal('rml_bundle', m.id, `导出 Bundle 资源包「${m.name}」`)
+                }
+              >
+                <DownloadIcon size={14} />
+                导出 ZIP
+              </button>
               <button
                 type="button"
                 className="v2-icon-btn"
@@ -269,14 +328,34 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
                 onClick={(e) =>
                   openContextMenu(e.currentTarget, [
                     {
-                      label: '删除资源包…',
+                      label: '编辑信息与许可证…',
+                      icon: <SlidersIcon />,
+                      disabled: busy,
+                      onSelect: () =>
+                        openExportMetaModal(
+                          'rml_bundle',
+                          m.id,
+                          `编辑 Bundle 包信息「${m.name}」`,
+                          'edit_bundle',
+                        ),
+                    },
+                    {
+                      label: '导出 ZIP（含 resource.json）…',
+                      icon: <DownloadIcon />,
+                      disabled: busy,
+                      onSelect: () =>
+                        openExportMetaModal('rml_bundle', m.id, `导出 Bundle 资源包「${m.name}」`),
+                    },
+                    { type: 'separator' },
+                    {
+                      label: '删除 Bundle 包…',
                       icon: <TrashIcon />,
                       disabled: running,
                       onSelect: () =>
                         openConfirmDelete({
-                          title: `删除资源包「${m.name}」？`,
+                          title: `删除 Bundle 资源包「${m.name}」？`,
                           lines: [
-                            `会删除导入的资源包文件（${fmtBytes(m.size)}），之后只能重新导入`,
+                            `会删除导入的 Bundle 包文件（${fmtBytes(m.size)}），之后只能重新导入`,
                             m.enabled
                               ? '它现在是开启状态。删除后点一次「应用」，游戏才会撤掉它的修改'
                               : '',
@@ -310,7 +389,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
             </div>
           ))
         ) : (
-          <div className="v2-empty">还没有资源包。点「导入资源包」添加 Prism / RML 格式的 ZIP。</div>
+          <div className="v2-empty">还没有 Bundle 资源包。点「导入 Bundle 包」添加仅含 .bundle 或带 prism-pack.json / resource.json 的 ZIP。</div>
         )}
       </div>
 
@@ -350,17 +429,34 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
                 {busy ? phase : finished ? phase : '最近一次操作'} · {logs.length} 条
               </span>
             </div>
-            {!busy ? (
-              <button type="button" className="v2-btn ghost" onClick={dismissResourceLog}>
-                关闭日志
-              </button>
-            ) : null}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {hasLog ? (
+                <button
+                  type="button"
+                  className="v2-btn ghost"
+                  onClick={() => {
+                    try {
+                      void navigator.clipboard.writeText(logValue);
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                >
+                  复制日志
+                </button>
+              ) : null}
+              {!busy ? (
+                <button type="button" className="v2-btn ghost" onClick={dismissResourceLog}>
+                  关闭日志
+                </button>
+              ) : null}
+            </div>
           </div>
           <textarea
             ref={logElRef}
             className="v2-log-input"
             readOnly
-            rows={8}
+            rows={10}
             aria-label="资源模组操作日志"
             spellCheck={false}
             value={logValue}
@@ -447,10 +543,10 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
           }
           setRmlNoticeOpen(false);
         }}
-        label="Prism 资源模组安装器"
+        label="Bundle 资源包安装器"
       >
         <div className="v2-modal-head">
-          <b>Prism 资源模组安装器</b>
+          <b>Bundle 资源包安装器</b>
           <button
             type="button"
             className="v2-icon-btn"
@@ -469,7 +565,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
         </div>
         <div style={{ padding: '16px 18px', fontSize: 13, lineHeight: 1.65 }}>
           <p style={{ margin: '0 0 10px' }}>
-            本页面由 <strong>Prism 资源替换引擎（AstralParty.Toys.AssetEngine）</strong> 驱动，支持 <code>prism-pack.json</code> 与传统 RML 格式资源模组，并非游戏官方功能。
+            本页面由 <strong>Prism Bundle 引擎（AstralParty.Toys.AssetEngine）</strong> 驱动，支持纯 <code>.bundle</code> 资源包、<code>prism-pack.json</code> 与传统 RML 格式资源包，可导入编辑信息并导出含 <code>resource.json</code> 与许可证的市场兼容包。
           </p>
           <p style={{ margin: '0 0 10px' }}>
             项目仓库：{' '}

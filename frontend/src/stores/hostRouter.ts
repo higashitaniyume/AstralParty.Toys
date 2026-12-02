@@ -228,6 +228,21 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'resourceModsOperation':
         useSkinsStore.getState().receiveResourceOperation(msg.payload);
         break;
+      case 'resourceModMeta':
+        useSkinsStore.getState().receiveResourceModMeta(msg.payload);
+        break;
+      case 'resourceModMetaSaved':
+        useSkinsStore.getState().receiveResourceModMetaSaved(msg.payload);
+        break;
+      case 'skinsOverviewInspected':
+        useSkinsStore.getState().receiveOverviewInspected(msg.payload);
+        break;
+      case 'skinsOverviewImported':
+        useSkinsStore.getState().receiveOverviewImported(msg.payload);
+        break;
+      case 'skinsExportDefaults':
+        useSkinsStore.getState().receiveExportDefaults(msg.payload);
+        break;
       case 'systemFonts':
         useSkinsStore.getState().receiveSystemFonts(msg.payload);
         break;

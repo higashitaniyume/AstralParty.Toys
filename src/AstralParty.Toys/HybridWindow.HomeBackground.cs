@@ -98,6 +98,33 @@ public partial class HybridWindow
                     else Post(new { type = "error", message = "还没有装过主页背景模组" });
                 }
                 break;
+
+            case "homeBgExport":
+                {
+                    ResourcePackageMetadata? meta = null;
+                    if (root.TryGetProperty("metadata", out var metaEl) && metaEl.ValueKind == JsonValueKind.Object)
+                    {
+                        meta = JsonSerializer.Deserialize<ResourcePackageMetadata>(
+                            metaEl.GetRawText(), ResourcePackageManifestWriter.JsonOptions);
+                    }
+                    var fileName = string.IsNullOrWhiteSpace(meta?.Id) ? "home-background" : meta!.Id;
+                    var dialog = new SaveFileDialog
+                    {
+                        Title = "导出主页背景资源包（含 resource.json）",
+                        Filter = "主页背景资源包 ZIP (*.zip)|*.zip",
+                        DefaultExt = ".zip",
+                        AddExtension = true,
+                        FileName = $"{fileName}-{ResourcePackageManifestWriter.NormalizeVersion(meta?.Version)}.zip"
+                    };
+                    if (dialog.ShowDialog(this) != true) break;
+                    var dest = dialog.FileName;
+                    RunHomeBg(game, "正在打包主页背景…", () =>
+                    {
+                        HomeBackground.ExportPackageZip(game, dest, meta);
+                        return "主页背景资源包已导出（含 resource.json 与许可证），可直接上传市场";
+                    });
+                }
+                break;
         }
     }
 

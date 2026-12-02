@@ -100,6 +100,7 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
   const setCardQuery = useSkinsStore((s) => s.setCardQuery);
   const setDefaultPackPlanModal = useSkinsStore((s) => s.setDefaultPackPlanModal);
   const setAnimBindingModalOpen = useSkinsStore((s) => s.setAnimBindingModalOpen);
+  const openExportMetaModal = useSkinsStore((s) => s.openExportMetaModal);
 
   const [detailCardName, setDetailCardName] = useState<string | null>(null);
   const [metaModal, setMetaModal] = useState<{
@@ -370,10 +371,10 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
         onSelect: () => setAnimBindingModalOpen(true),
       },
       {
-        label: '导出 ZIP',
+        label: '导出 ZIP（含 resource.json）',
         icon: <DownloadIcon />,
         disabled: gd || !p.cardCount,
-        onSelect: () => post({ type: 'skinsExportZip', name: p.name }),
+        onSelect: () => openExportMetaModal('card_skin', p.name, `导出卡面方案「${p.displayName || p.name}」`),
       },
       {
         label: '打开方案目录',

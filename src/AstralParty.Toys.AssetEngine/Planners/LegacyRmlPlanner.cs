@@ -113,15 +113,19 @@ public sealed class LegacyRmlPlanner : IPackagePlanner
             var fileName = Path.GetFileName(file);
             var ext = Path.GetExtension(file);
 
-            // 明确忽略编辑器残留备份文件（如 *.bundle.bak）
-            if (fileName.EndsWith(".bak", StringComparison.OrdinalIgnoreCase))
+            // 明确忽略编辑器残留备份文件与市场分发元数据/许可证文档
+            if (fileName.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)
+                || IsPackageDocumentationOrMetadata(fileName))
             {
-                session.AddDiagnostic(
-                    DiagnosticSeverity.Info,
-                    $"已忽略备份文件：{fileName}",
-                    code: "SKIP_BACKUP_FILE",
-                    modId: modId,
-                    sourceFile: file);
+                if (fileName.EndsWith(".bak", StringComparison.OrdinalIgnoreCase))
+                {
+                    session.AddDiagnostic(
+                        DiagnosticSeverity.Info,
+                        $"已忽略备份文件：{fileName}",
+                        code: "SKIP_BACKUP_FILE",
+                        modId: modId,
+                        sourceFile: file);
+                }
                 continue;
             }
 
@@ -178,6 +182,7 @@ public sealed class LegacyRmlPlanner : IPackagePlanner
         {
             var subName = Path.GetFileName(sub);
             if (subName.Equals("_generated", StringComparison.OrdinalIgnoreCase)
+                || subName.Equals("previews", StringComparison.OrdinalIgnoreCase)
                 || subName.StartsWith('.'))
                 continue;
 
@@ -407,4 +412,15 @@ public sealed class LegacyRmlPlanner : IPackagePlanner
         };
         return true;
     }
+
+    private static bool IsPackageDocumentationOrMetadata(string fileName)
+        => fileName.Equals("resource.json", StringComparison.OrdinalIgnoreCase)
+           || fileName.Equals("LICENSE", StringComparison.OrdinalIgnoreCase)
+           || fileName.StartsWith("LICENSE.", StringComparison.OrdinalIgnoreCase)
+           || fileName.Equals("COPYING", StringComparison.OrdinalIgnoreCase)
+           || fileName.StartsWith("COPYING.", StringComparison.OrdinalIgnoreCase)
+           || fileName.Equals("README", StringComparison.OrdinalIgnoreCase)
+           || fileName.StartsWith("README.", StringComparison.OrdinalIgnoreCase)
+           || fileName.Equals("CHANGELOG", StringComparison.OrdinalIgnoreCase)
+           || fileName.StartsWith("CHANGELOG.", StringComparison.OrdinalIgnoreCase);
 }

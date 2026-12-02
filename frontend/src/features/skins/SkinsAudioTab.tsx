@@ -74,6 +74,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
   const setAudioQuery = useSkinsStore((s) => s.setAudioQuery);
   const showMoreAudio = useSkinsStore((s) => s.showMoreAudio);
   const clearBatchPreview = useSkinsStore((s) => s.clearAudioBatchPreview);
+  const openExportMetaModal = useSkinsStore((s) => s.openExportMetaModal);
 
   const [prepOpen, setPrepOpen] = useState(false);
   const [volumes, setVolumes] = useState<Record<number, number>>({});
@@ -423,10 +424,10 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
         onSelect: duplicateCurrent,
       },
       {
-        label: '导出方案 ZIP（分享给别人）',
+        label: '导出方案 ZIP（含 resource.json）',
         icon: <DownloadIcon />,
         disabled: isDefault,
-        onSelect: () => post({ type: 'audioSkinsExportZip', id: p.id }),
+        onSelect: () => openExportMetaModal('audio_skin', p.id, `导出音效皮肤「${p.name || p.id}」`),
       },
       { type: 'separator' },
       {

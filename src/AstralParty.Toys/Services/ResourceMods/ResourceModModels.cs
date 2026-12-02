@@ -70,6 +70,12 @@ public sealed class ResourceModPackageStatus
     public string[] UnmatchedNames { get; set; } = Array.Empty<string>();
     /// <summary>包内是否残留 U+FFFD 乱码文件名（旧版本按 UTF-8 解码 GBK 名字导致），需重新导入修正。</summary>
     public bool HasMojibakeNames { get; set; }
+    public bool HasResourceJson { get; set; }
+    public string License { get; set; } = "";
+    public bool HasLicenseText { get; set; }
+    public string Author { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string Summary { get; set; } = "";
 }
 
 public sealed class ResourceModStatus
@@ -120,6 +126,7 @@ public sealed class ResourceModProgress
     public int Percent { get; set; }
     public string Task { get; set; } = "";
     public string Detail { get; set; } = "";
+    public string? LogMessage { get; set; }
     public bool Paused { get; set; }
     public bool CanPause { get; set; } = true;
     public bool CanCancel { get; set; } = true;

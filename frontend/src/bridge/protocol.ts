@@ -390,6 +390,11 @@ export type HostMessage =
   | { type: 'resourceModsProgress'; payload: Record<string, unknown> }
   | { type: 'resourceModsPaused'; payload: { paused: boolean } }
   | { type: 'resourceModsOperation'; payload: Record<string, unknown> }
+  | { type: 'resourceModMeta'; payload: Record<string, unknown> }
+  | { type: 'resourceModMetaSaved'; payload: Record<string, unknown> }
+  | { type: 'skinsOverviewInspected'; payload: Record<string, unknown> }
+  | { type: 'skinsOverviewImported'; payload: Record<string, unknown> }
+  | { type: 'skinsExportDefaults'; payload: Record<string, unknown> }
   | { type: 'skinsProfiles'; payload: Record<string, unknown> }
   | { type: 'skinsCards'; payload: Record<string, unknown> }
   | { type: 'skinsCardUpdated'; payload: Record<string, unknown> }
@@ -601,6 +606,9 @@ export type ClientMessage =
   | { type: 'workshopStickerToggle'; [key: string]: unknown }
   | { type: 'resourceModsStatus' }
   | { type: 'resourceModsImport'; [key: string]: unknown }
+  | { type: 'resourceModsGetMeta'; id: string }
+  | { type: 'resourceModsSaveMeta'; id: string; metadata: Record<string, unknown> }
+  | { type: 'resourceModsExport'; id: string; metadata?: Record<string, unknown> }
   | { type: 'resourceModsApply'; [key: string]: unknown }
   | { type: 'resourceModsToggle'; [key: string]: unknown }
   | { type: 'resourceModsDelete'; [key: string]: unknown }
@@ -608,6 +616,9 @@ export type ClientMessage =
   | { type: 'resourceModsOpenFolder' }
   | { type: 'resourceModsPause'; [key: string]: unknown }
   | { type: 'resourceModsCancel' }
+  | { type: 'skinsOverviewInspect'; pickFile?: boolean; filePath?: string }
+  | { type: 'skinsOverviewImport'; filePath: string; targetType?: string }
+  | { type: 'skinsExportDefaults'; kind: string; id: string }
   | { type: 'skinsGetProfiles' }
   | { type: 'skinsGetCards'; name: string }
   | { type: 'skinsSetActive'; [key: string]: unknown }
@@ -705,6 +716,7 @@ export type ClientMessage =
   | { type: 'homeBgSetHideTheme'; [key: string]: unknown }
   | { type: 'homeBgRestore' }
   | { type: 'homeBgOpenFolder' }
+  | { type: 'homeBgExport'; [key: string]: unknown }
   | { type: 'gameDataMigrationStatus' }
   | { type: 'gameDataMigrationBrowse' }
   | { type: 'gameDataMigrationPreview'; [key: string]: unknown }

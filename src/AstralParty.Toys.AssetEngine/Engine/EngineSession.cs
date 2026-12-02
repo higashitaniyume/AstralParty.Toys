@@ -43,22 +43,31 @@ public sealed class EngineSession
         PauseGate.WaitIfPaused(CancellationToken);
     }
 
+    public string OperationPhase { get; init; } = "apply";
+
     public void Report(
         EngineStage stage,
         int percent,
         string task,
         string detail = "",
-        string phase = "apply",
+        string? phase = null,
         bool canPause = true,
-        bool canCancel = true)
+        bool canCancel = true,
+        string? logMessage = null)
     {
+        var effectivePhase = phase ?? OperationPhase;
+        var pct = Math.Clamp(percent, 0, 100);
+        if (!string.IsNullOrWhiteSpace(logMessage))
+            Logger.LogInformation("[{Phase} {Percent}%] {LogMessage}", effectivePhase, pct, logMessage);
+
         Progress?.Report(new EngineProgress
         {
             Stage = stage,
-            Phase = phase,
-            Percent = Math.Clamp(percent, 0, 100),
+            Phase = effectivePhase,
+            Percent = pct,
             Task = task,
             Detail = detail,
+            LogMessage = logMessage,
             Paused = PauseGate.IsPaused,
             CanPause = canPause,
             CanCancel = canCancel

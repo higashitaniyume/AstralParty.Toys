@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { post } from '@/bridge/host';
-import type { PageId } from '@/bridge/protocol';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { MarkdownView } from '@/ui/MarkdownView';
-import { ArrowLeftIcon, CloseIcon, RefreshIcon } from '@/ui/icons';
+import { ArrowLeftIcon, CloseIcon, RefreshIcon, ShieldIcon } from '@/ui/icons';
+import { useSkinsStore, type SkinsTabId } from '@/features/skins/skinsStore';
 import { StickerBar } from './StickerBar';
 import {
   actionForItem,
@@ -75,14 +75,18 @@ export function WorkshopDetailPage() {
       navigate('devices');
       return;
     }
-    const map: Record<string, PageId> = {
-      skins: 'skins',
-      characterSkins: 'skins',
-      audioSkins: 'skins',
-      resourceMods: 'skins',
-      homeBackground: 'skins',
+    const tabMap: Record<string, SkinsTabId> = {
+      skins: 'cards',
+      characterSkins: 'characters',
+      audioSkins: 'audio',
+      resourceMods: 'resource',
+      homeBackground: 'homebg',
     };
-    navigate(map[jumpPage] ?? 'skins');
+    const nextTab = tabMap[jumpPage];
+    if (nextTab) {
+      useSkinsStore.getState().setTab(nextTab);
+    }
+    navigate('skins');
   };
 
   if (detailError) {
@@ -209,6 +213,19 @@ export function WorkshopDetailPage() {
                 </span>
               </div>
               <div className="workshop-detail-actions">
+                {!detail.builtIn ? (
+                  <button
+                    type="button"
+                    className="workshop-license-tag"
+                    style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    onClick={() => setDetailTab('license')}
+                    title={t('workshop.license')}
+                  >
+                    <ShieldIcon size={13} />
+                    {detail.license || t('workshop.license_none')}
+                  </button>
+                ) : null}
+
                 {detail.builtIn ? (
                   <span className="workshop-chip is-builtin">{t('workshop.builtin')}</span>
                 ) : detail.installedVersion ? (
@@ -446,6 +463,49 @@ export function WorkshopDetailPage() {
                   ) : null}
                 </section>
               ) : null}
+
+              <section
+                className="workshop-detail-section"
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  border: '1px solid var(--gp-border, rgba(148, 163, 184, 0.25))',
+                  background: 'var(--gp-surface-2, rgba(148, 163, 184, 0.06))',
+                }}
+              >
+                <div className="workshop-license-head" style={{ marginBottom: 8 }}>
+                  <h4 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <ShieldIcon size={15} />
+                    {t('workshop.license')}
+                  </h4>
+                  <span className="workshop-license-tag">
+                    {detail.license || t('workshop.license_none')}
+                  </span>
+                </div>
+                {detail.licenseText || detail.licenseBody ? (
+                  <pre
+                    style={{
+                      margin: 0,
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid var(--gp-border, rgba(148, 163, 184, 0.2))',
+                      maxHeight: 240,
+                      overflow: 'auto',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                      fontSize: 12,
+                      lineHeight: 1.6,
+                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                    }}
+                  >
+                    {detail.licenseText || detail.licenseBody || ''}
+                  </pre>
+                ) : (
+                  <p className="v2-muted" style={{ margin: 0, fontSize: 12 }}>
+                    {t('workshop.no_license')}
+                  </p>
+                )}
+              </section>
 
               <section className="workshop-detail-section">
                 <h4 style={{ margin: '0 0 8px' }}>{t('workshop.description')}</h4>

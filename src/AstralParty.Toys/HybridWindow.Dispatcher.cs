@@ -845,6 +845,7 @@ public partial class HybridWindow
                 case "homeBgSetHideTheme":
                 case "homeBgRestore":
                 case "homeBgOpenFolder":
+                case "homeBgExport":
                     HandleHomeBackgroundMessage(type, root);
                     break;
                 // 自定义 → 战损立绘（第三方模组 SkinChanceMod，从市场安装）
@@ -929,6 +930,24 @@ public partial class HybridWindow
                     break;
                 case "resourceModsCancel":
                     HandleResourceModCancel();
+                    break;
+                case "resourceModsGetMeta":
+                    HandleResourceModGetMeta(root);
+                    break;
+                case "resourceModsSaveMeta":
+                    HandleResourceModSaveMeta(root);
+                    break;
+                case "resourceModsExport":
+                    HandleResourceModExport(root);
+                    break;
+                case "skinsOverviewInspect":
+                    HandleSkinsOverviewInspect(root, e.AdditionalObjects);
+                    break;
+                case "skinsOverviewImport":
+                    HandleSkinsOverviewImport(root);
+                    break;
+                case "skinsExportDefaults":
+                    HandleSkinsExportDefaults(root);
                     break;
                 case "skinsDuplicate":
                     HandleSkinDuplicate(root);

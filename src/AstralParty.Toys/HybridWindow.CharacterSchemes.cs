@@ -83,10 +83,16 @@ public partial class HybridWindow
                     manager.Import(game, import.FileName);
                     break;
                 case "characterSchemesExport":
-                    var export = new SaveFileDialog { Title = "导出方案及自定义皮肤包", Filter = "方案 ZIP (*.zip)|*.zip", FileName = id + ".zip" };
+                    ResourcePackageMetadata? schemeMeta = null;
+                    if (root.TryGetProperty("metadata", out var schemeMetaEl) && schemeMetaEl.ValueKind == JsonValueKind.Object)
+                    {
+                        schemeMeta = JsonSerializer.Deserialize<ResourcePackageMetadata>(
+                            schemeMetaEl.GetRawText(), ResourcePackageManifestWriter.JsonOptions);
+                    }
+                    var export = new SaveFileDialog { Title = "导出角色皮肤方案（含 resource.json）", Filter = "方案 ZIP (*.zip)|*.zip", DefaultExt = ".zip", AddExtension = true, FileName = id + ".zip" };
                     if (export.ShowDialog(this) != true) return;
                     string temporary = export.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                    try { manager.Export(game, id, temporary); File.Move(temporary, export.FileName, true); }
+                    try { manager.Export(game, id, temporary, schemeMeta); File.Move(temporary, export.FileName, true); }
                     finally { if (File.Exists(temporary)) File.Delete(temporary); }
                     break;
                 default: throw new InvalidOperationException("未知的方案操作");

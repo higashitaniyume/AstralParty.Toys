@@ -94,7 +94,7 @@ public static class CatalogBackupStore
         return !string.Equals(liveHash, backupHash, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static void RestoreFromBackup(AstralGameLayout layout)
+    public static void RestoreFromBackup(AstralGameLayout layout, Action<int, string, string>? onStep = null)
     {
         var backupDir = layout.Prism.BackupDirectory(layout.CatalogVersion);
         var backupJson = Path.Combine(backupDir, $"catalog_{layout.CatalogVersion}.json");
@@ -103,25 +103,29 @@ public static class CatalogBackupStore
         if (!File.Exists(backupJson))
             throw new InvalidOperationException("找不到 catalog 备份，无法还原。请让 Steam 校验游戏文件。");
 
-        RestoreFiles(layout, backupJson, backupBundle);
+        RestoreFiles(layout, backupJson, backupBundle, onStep);
     }
 
-    public static void RestoreFiles(AstralGameLayout layout, string backupJson, string backupBundle)
+    public static void RestoreFiles(AstralGameLayout layout, string backupJson, string backupBundle, Action<int, string, string>? onStep = null)
     {
         if (File.Exists(backupJson))
         {
+            onStep?.Invoke(30, "还原官方 catalog JSON", Path.GetFileName(layout.CatalogJsonPath));
             var temp = layout.CatalogJsonPath + ".prism-restore";
             File.Copy(backupJson, temp, overwrite: true);
             _ = CatalogWorkspace.LoadJson(temp);
             File.Move(temp, layout.CatalogJsonPath, overwrite: true);
+            onStep?.Invoke(58, "官方 catalog JSON 已写回", Path.GetFileName(layout.CatalogJsonPath));
         }
 
         if (File.Exists(backupBundle) && layout.CatalogBundleExists)
         {
+            onStep?.Invoke(65, "还原官方 catalog.bundle", Path.GetFileName(layout.CatalogBundlePath));
             var temp = layout.CatalogBundlePath + ".prism-restore";
             File.Copy(backupBundle, temp, overwrite: true);
             _ = CatalogWorkspace.LoadBundle(temp);
             File.Move(temp, layout.CatalogBundlePath, overwrite: true);
+            onStep?.Invoke(88, "官方 catalog.bundle 已写回", Path.GetFileName(layout.CatalogBundlePath));
         }
     }
 

@@ -610,7 +610,7 @@ public sealed class WorkshopResourceInstaller
                 importResult.Package.Id,
                 displayName,
                 "resourceMods",
-                $"{displayName} v{version.Version} 已导入资源模组列表；请前往「自定义 → 资源模组」点击「应用」写入游戏目录后生效。",
+                $"{displayName} v{version.Version} 已导入 Bundle 资源包列表；请前往「自定义 → Bundle 包」点击「应用」写入游戏目录后生效。",
                 RequiresRestart: true);
         }
         finally
@@ -799,6 +799,7 @@ public sealed class WorkshopResourceInstaller
 
     private static bool IsIgnoredMetadataFile(string relativePath)
         => Path.GetFileName(relativePath).Equals("resource.json", StringComparison.OrdinalIgnoreCase)
+           || Skins.ResourcePackageManifestWriter.IsIgnoredPackageDocOrPreview(relativePath)
            || IsSystemJunk(relativePath);
 
     private static string GetParentPrefix(string path)

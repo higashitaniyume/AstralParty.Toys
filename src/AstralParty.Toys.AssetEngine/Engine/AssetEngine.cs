@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using AssetsTools.NET;
 using AssetsTools.NET.Extra;
 using AstralParty.Toys.AssetEngine.Bundles;
@@ -5,6 +7,7 @@ using AstralParty.Toys.AssetEngine.Catalog;
 using AstralParty.Toys.AssetEngine.Layout;
 using AstralParty.Toys.AssetEngine.Patchers;
 using AstralParty.Toys.AssetEngine.Planners;
+using Microsoft.Extensions.Logging;
 
 namespace AstralParty.Toys.AssetEngine.Engine;
 
@@ -79,12 +82,16 @@ public sealed class AssetEngine
         if (enabledMods.Count == 0)
             throw new InvalidOperationException("没有已启用的资源模组。");
 
-        session.Report(EngineStage.BackingUp, 5, "检查并备份官方 Catalog", layout.CatalogVersion);
+        var sw = Stopwatch.StartNew();
+        session.Report(EngineStage.BackingUp, 5, "检查并备份官方 Catalog", layout.CatalogVersion,
+            logMessage: $"[步骤 1/6] 检查并备份官方 Catalog（版本 {layout.CatalogVersion}）…");
         var (backupJson, backupBundle) = CatalogBackupStore.EnsureBackups(layout);
 
         try
         {
             Directory.CreateDirectory(layout.Prism.WorkDirectory);
+            session.Report(EngineStage.Indexing, 8, "加载官方 Catalog 数据", Path.GetFileName(backupJson),
+                logMessage: $"正在加载官方 Catalog JSON 与 Bundle（{Path.GetFileName(backupJson)}）…");
             var workspace = CatalogWorkspace.OpenFromSources(
                 layout,
                 backupJson,
@@ -95,11 +102,13 @@ public sealed class AssetEngine
                 throw new InvalidOperationException("未能加载 Addressables catalog，请先启动一次游戏下载资源。");
 
             var officialBundles = workspace.EnumerateOfficialBundles();
-            session.Report(EngineStage.Indexing, 10, "同步官方资源索引", $"{officialBundles.Count} 个官方 Bundle");
+            session.Report(EngineStage.Indexing, 12, "同步官方资源索引", $"{officialBundles.Count} 个官方 Bundle",
+                logMessage: $"[步骤 2/6] 已读取官方 Catalog，共 {officialBundles.Count} 个官方 Bundle（耗时 {sw.ElapsedMilliseconds} ms），正在同步本地索引…");
             var indexer = CatalogIndexer.LoadOrCreate(layout.Prism.IndexFilePath(layout.CatalogVersion), layout.CatalogVersion);
             indexer.EnsureSynchronized(officialBundles, scanContentsNow: false, session);
 
-            session.Report(EngineStage.Planning, 30, "规划资源替换清单", $"{enabledMods.Count} 个启用模组");
+            session.Report(EngineStage.Planning, 27, "扫描模组操作清单", $"{enabledMods.Count} 个启用模组",
+                logMessage: $"[步骤 3/6] 正在扫描 {enabledMods.Count} 个启用中的资源包目录…");
             var operations = CollectOperations(enabledMods, workspace, session);
 
             var generatedDir = layout.Prism.GeneratedDirectory(layout.CatalogVersion);
@@ -176,17 +185,60 @@ public sealed class AssetEngine
                 });
             }
 
-            // 2. 解析 Bundle 替换/合并目标
+            // 2. 并发预读取 Bundle 头部并匹配目标官方 Bundle
             int matchedCount = 0;
+            var signaturesByPath = new ConcurrentDictionary<string, IndexedOfficialBundle?>(StringComparer.OrdinalIgnoreCase);
+            if (directBundleOps.Count >= 2)
+            {
+                session.Report(EngineStage.Planning, 30, "并发读取 Mod Bundle 结构", $"共 {directBundleOps.Count} 个 Bundle",
+                    logMessage: $"开始多核并发解析 {directBundleOps.Count} 个 Mod Bundle 的头部签名与资源清单…");
+                int readDone = 0;
+                var readOptions = new ParallelOptions
+                {
+                    CancellationToken = session.CancellationToken,
+                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4)
+                };
+                var uniqueFiles = directBundleOps.Select(b => b.SourceFile).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                Parallel.ForEach(uniqueFiles, readOptions, file =>
+                {
+                    session.Checkpoint(file);
+                    signaturesByPath[file] = CatalogIndexer.ReadBundleSignature(file, session.WorkDirectory);
+                    var cur = Interlocked.Increment(ref readDone);
+                    if (cur % 10 == 0 || cur == uniqueFiles.Count)
+                    {
+                        var pct = 30 + (int)(10.0 * cur / Math.Max(1, uniqueFiles.Count));
+                        session.Report(EngineStage.Planning, pct, "读取 Mod Bundle 结构", $"{cur}/{uniqueFiles.Count}: {Path.GetFileName(file)}",
+                            logMessage: cur % 30 == 0 || cur == uniqueFiles.Count ? $"已解析 Bundle 头 {cur}/{uniqueFiles.Count}" : null);
+                    }
+                });
+            }
+
+            int matchIdx = 0;
+            int matchTotal = Math.Max(1, directBundleOps.Count);
             foreach (var b in directBundleOps)
             {
                 session.Checkpoint(b.SourceFile);
-                var match = indexer.MatchModBundle(b.SourceFile, b.TargetBundleHint, officialBundles, workspace, session);
+                matchIdx++;
+                signaturesByPath.TryGetValue(b.SourceFile, out var preSig);
+                var match = indexer.MatchModBundle(b.SourceFile, b.TargetBundleHint, officialBundles, workspace, session,
+                    includeChangedKeys: false, preReadSignature: preSig);
+
+                var pct = 40 + (int)(10.0 * matchIdx / matchTotal);
+                var fileName = Path.GetFileName(b.SourceFile);
+                if (matchIdx == 1 || matchIdx % 10 == 0 || matchIdx == directBundleOps.Count || !match.Matched)
+                {
+                    var desc = match.Matched
+                        ? $"[{matchIdx}/{matchTotal}] {fileName} -> {CatalogWorkspace.Stem(match.OfficialPrimaryKey)} ({match.MatchMethod})"
+                        : $"[{matchIdx}/{matchTotal}] 未匹配：{fileName}";
+                    session.Report(EngineStage.Planning, pct, "匹配官方资源目标", desc,
+                        logMessage: matchIdx == 1 || matchIdx % 25 == 0 || matchIdx == directBundleOps.Count ? desc : null);
+                }
+
                 if (!match.Matched)
                 {
                     session.AddDiagnostic(
                         DiagnosticSeverity.Warning,
-                        $"未能匹配官方 Bundle：{Path.GetFileName(b.SourceFile)}",
+                        $"未能匹配官方 Bundle：{fileName}",
                         code: "BUNDLE_UNMATCHED",
                         modId: b.ModId,
                         sourceFile: b.SourceFile);
@@ -221,13 +273,20 @@ public sealed class AssetEngine
                 });
             }
 
+            session.Report(EngineStage.Planning, 50, "目标匹配完成", $"命中 {matchedCount}/{directBundleOps.Count} 个 Bundle，分组 {mergeGroups.Count} 个",
+                logMessage: $"[步骤 3/6 完成] 目标匹配完成：命中 {matchedCount}/{directBundleOps.Count} 个 Bundle，合并为 {mergeGroups.Count} 个官方 Bundle 分组（累计 {sw.ElapsedMilliseconds} ms）");
+
             // 3. 包装散装图片/文本，并执行 Redirect / Add
             int wrappedAssets = 0;
             int totalRedirects = 0;
             int alignedBundles = 0;
             var followUpOps = new List<ModOperation>();
 
-            session.Report(EngineStage.Building, 45, "处理散装资源与 Addressable 映射", "");
+            session.Report(EngineStage.Building, 51, "处理散装资源与 Addressable 映射",
+                $"重定向 {redirectOps.Count} 项，新增 {addOps.Count} 项",
+                logMessage: redirectOps.Count + addOps.Count > 0
+                    ? $"[步骤 4/6] 正在处理散装资源映射（重定向 {redirectOps.Count} 项、新增 {addOps.Count} 项）…"
+                    : null);
             foreach (var op in redirectOps)
             {
                 session.Checkpoint(op.SourceFile);
@@ -288,124 +347,173 @@ public sealed class AssetEngine
                 });
             }
 
-            // 4. 按官方 Bundle 分组合并（单包失败隔离）
+            // 4. 按官方 Bundle 分组合并（支持缓存命中 + 多核并发合并 + 单包失败隔离）
             int mergedBundles = 0;
-            int groupIndex = 0;
-            int groupTotal = Math.Max(1, mergeGroups.Count);
+            int cacheHitBundles = 0;
+            var directGroups = new List<(OfficialBundleEntry Official, List<ModOperation> Mods, List<ModOperation> Patches)>();
+            var cachedGroups = new List<(OfficialBundleEntry Official, string OutputPath, IReadOnlyList<MergeConflictRecord> Conflicts)>();
+            var pendingMerges = new List<(OfficialBundleEntry Official, List<string> ModInputs, List<ModOperation> Patches, string Signature, string OutputPath)>();
 
             foreach (var (_, group) in mergeGroups)
             {
-                groupIndex++;
-                session.Checkpoint(group.Official.PrimaryKey);
-                int pct = 55 + (int)(35.0 * groupIndex / groupTotal);
-                session.Report(EngineStage.Merging, pct, "合并与对齐 Bundle", $"{groupIndex}/{groupTotal}: {group.Official.Stem}");
-
-                try
+                if (group.Mods.Count == 1
+                    && group.Patches.Count == 0
+                    && group.Mods[0].Kind == ModOperationKind.ReplaceBundle)
                 {
-                    // 单模组且无需 Patch 且类型为 ReplaceBundle 时可直接 CAB 对齐整包替换
-                    if (group.Mods.Count == 1
-                        && group.Patches.Count == 0
-                        && group.Mods[0].Kind == ModOperationKind.ReplaceBundle)
+                    directGroups.Add(group);
+                    continue;
+                }
+
+                var modInputs = group.Mods.Select(m => m.SourceFile).ToList();
+                var patchInputs = group.Patches.Select(p => p.SourceFile).ToList();
+                var allInputs = new List<string>(1 + modInputs.Count + patchInputs.Count) { group.Official.DiskPath };
+                allInputs.AddRange(modInputs);
+                allInputs.AddRange(patchInputs);
+
+                var signature = BundleMergeCache.ComputeInputSignature(allInputs);
+                var outputPath = Path.Combine(mergedDir, group.Official.Stem + ".bundle");
+
+                if (group.Patches.All(p => !string.Equals(p.PatcherHint, "fgui", StringComparison.OrdinalIgnoreCase))
+                    && mergeCache.TryGetReusableOutput(group.Official.PrimaryKey, signature, out var cachedOut, out var cachedConflicts))
+                {
+                    cachedGroups.Add((group.Official, cachedOut, cachedConflicts));
+                    cacheHitBundles++;
+                }
+                else
+                {
+                    pendingMerges.Add((group.Official, modInputs, group.Patches, signature, outputPath));
+                }
+            }
+
+            session.Report(EngineStage.Merging, 52, "准备合并与对齐 Bundle",
+                $"共 {mergeGroups.Count} 组（直接替换 {directGroups.Count}，缓存命中 {cacheHitBundles}，待合并 {pendingMerges.Count}）",
+                logMessage: $"[步骤 4/6] Bundle 合并计划：共 {mergeGroups.Count} 组（直接替换 {directGroups.Count}、命中合并缓存 {cacheHitBundles}、需新合并 {pendingMerges.Count}）");
+
+            if (pendingMerges.Count > 0)
+            {
+                var mergeResults = new ConcurrentBag<(
+                    OfficialBundleEntry Official,
+                    List<string> ModInputs,
+                    string Signature,
+                    BundleMerger.MergeOutcome? Outcome,
+                    List<ModOperation> LocalFollowUps,
+                    long ElapsedMs,
+                    Exception? Error)>();
+
+                int doneMerge = 0;
+                int totalMerge = pendingMerges.Count;
+                var mergeOptions = new ParallelOptions
+                {
+                    CancellationToken = session.CancellationToken,
+                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4)
+                };
+
+                Parallel.ForEach(pendingMerges, mergeOptions, item =>
+                {
+                    session.Checkpoint(item.Official.PrimaryKey);
+                    var itemSw = Stopwatch.StartNew();
+                    var localFollowUps = new List<ModOperation>();
+                    try
                     {
-                        var single = group.Mods[0];
-                        var (_, count, _) = workspace.RedirectTarget(
-                            group.Official.PrimaryKey,
-                            single.SourceFile,
-                            null,
-                            null,
-                            single.CabAlign ? aligner : null,
-                            alignedDir,
-                            session);
-                        totalRedirects += count;
-                        if (single.CabAlign) alignedBundles++;
+                        var outcome = merger.Merge(
+                            item.Official.DiskPath,
+                            item.ModInputs,
+                            item.OutputPath,
+                            session,
+                            specialAssetMerger: WwisePatcher.TryMergeSoundBank,
+                            postPatch: item.Patches.Count > 0
+                                ? (mgr, bun, assets, _) => ApplyAssetPatchers(mgr, assets, item.Patches, localFollowUps, session)
+                                : null);
+
+                        itemSw.Stop();
+                        mergeResults.Add((item.Official, item.ModInputs, item.Signature, outcome, localFollowUps, itemSw.ElapsedMilliseconds, null));
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        itemSw.Stop();
+                        mergeResults.Add((item.Official, item.ModInputs, item.Signature, null, localFollowUps, itemSw.ElapsedMilliseconds, ex));
+                    }
+
+                    var cur = Interlocked.Increment(ref doneMerge);
+                    int pct = 53 + (int)(33.0 * cur / Math.Max(1, totalMerge));
+                    session.Report(EngineStage.Merging, pct, "多核合并 Bundle",
+                        $"[{cur}/{totalMerge}] {item.Official.Stem} ({itemSw.ElapsedMilliseconds} ms)",
+                        logMessage: cur == 1 || cur % 10 == 0 || cur == totalMerge
+                            ? $"合并进度 [{cur}/{totalMerge}] {item.Official.Stem}（耗时 {itemSw.ElapsedMilliseconds} ms）"
+                            : null);
+                });
+
+                foreach (var mr in mergeResults)
+                {
+                    if (mr.Error is not null)
+                    {
+                        session.AddDiagnostic(
+                            DiagnosticSeverity.Error,
+                            $"处理 {mr.Official.Stem} 失败，已隔离跳过：{mr.Error.Message}",
+                            code: "BUNDLE_ISOLATED_ERROR",
+                            target: mr.Official.PrimaryKey);
                         continue;
                     }
 
-                    var modInputs = group.Mods.Select(m => m.SourceFile).ToList();
-                    var patchInputs = group.Patches.Select(p => p.SourceFile).ToList();
-                    var allInputs = new List<string> { group.Official.DiskPath };
-                    allInputs.AddRange(modInputs);
-                    allInputs.AddRange(patchInputs);
-
-                    var signature = BundleMergeCache.ComputeInputSignature(allInputs);
-                    var outputPath = Path.Combine(mergedDir, group.Official.Stem + ".bundle");
-
-                    string finalBundlePath;
-                    IReadOnlyList<MergeConflictRecord> conflicts;
-
-                    if (group.Patches.All(p => !string.Equals(p.PatcherHint, "fgui", StringComparison.OrdinalIgnoreCase))
-                        && mergeCache.TryGetReusableOutput(group.Official.PrimaryKey, signature, out var cachedOut, out var cachedConflicts))
+                    if (mr.Outcome is null || !mr.Outcome.Success)
                     {
-                        finalBundlePath = cachedOut;
-                        conflicts = cachedConflicts;
-                    }
-                    else
-                    {
-                        var outcome = merger.Merge(
-                            group.Official.DiskPath,
-                            modInputs,
-                            outputPath,
-                            session,
-                            specialAssetMerger: WwisePatcher.TryMergeSoundBank,
-                            postPatch: group.Patches.Count > 0
-                                ? (mgr, bun, assets, _) => ApplyAssetPatchers(mgr, assets, group.Patches, followUpOps, session)
-                                : null);
-
-                        if (!outcome.Success)
+                        if (mr.ModInputs.Count > 0)
                         {
-                            // 若合并无法进行（例如流结构差异），退化为重定向第一个兼容模组包并告警
-                            if (modInputs.Count > 0)
-                            {
-                                var fallback = modInputs[0];
-                                var (_, cnt, _) = workspace.RedirectTarget(
-                                    group.Official.PrimaryKey,
-                                    fallback,
-                                    null,
-                                    null,
-                                    aligner,
-                                    alignedDir,
-                                    session);
-                                totalRedirects += cnt;
-                                session.AddDiagnostic(
-                                    DiagnosticSeverity.Warning,
-                                    $"Bundle {group.Official.Stem} 无法增量合并，已退化为直接重定向首包。",
-                                    code: "MERGE_FALLBACK_REDIRECT",
-                                    sourceFile: fallback,
-                                    target: group.Official.PrimaryKey);
-                            }
-                            continue;
+                            var fallback = mr.ModInputs[0];
+                            var (_, cnt, _) = workspace.RedirectTarget(
+                                mr.Official.PrimaryKey,
+                                fallback,
+                                null,
+                                null,
+                                aligner,
+                                alignedDir,
+                                session);
+                            totalRedirects += cnt;
+                            session.AddDiagnostic(
+                                DiagnosticSeverity.Warning,
+                                $"Bundle {mr.Official.Stem} 无法增量合并，已退化为直接重定向首包。",
+                                code: "MERGE_FALLBACK_REDIRECT",
+                                sourceFile: fallback,
+                                target: mr.Official.PrimaryKey);
                         }
-
-                        finalBundlePath = outcome.OutputPath;
-                        conflicts = outcome.Conflicts;
-                        mergeCache.Record(group.Official.PrimaryKey, signature, finalBundlePath, conflicts);
-                        mergedBundles++;
+                        continue;
                     }
 
-                    foreach (var c in conflicts)
-                    {
-                        session.AddDiagnostic(
-                            DiagnosticSeverity.Warning,
-                            $"合并 {group.Official.Stem} 时资产 {c.AssetName} 与前序模组冲突（已跳过后序覆盖）。",
-                            code: "MERGE_ASSET_CONFLICT",
-                            sourceFile: c.IncomingFile,
-                            target: c.AssetName);
-                    }
+                    if (mr.LocalFollowUps.Count > 0)
+                        followUpOps.AddRange(mr.LocalFollowUps);
 
-                    var (_, rCount, _) = workspace.RedirectTarget(
-                        group.Official.PrimaryKey,
-                        finalBundlePath,
-                        null,
-                        null,
-                        null,
-                        null,
-                        session);
-                    totalRedirects += rCount;
+                    mergeCache.Record(mr.Official.PrimaryKey, mr.Signature, mr.Outcome.OutputPath, mr.Outcome.Conflicts);
+                    cachedGroups.Add((mr.Official, mr.Outcome.OutputPath, mr.Outcome.Conflicts));
+                    mergedBundles++;
                 }
-                catch (OperationCanceledException)
+            }
+
+            session.Report(EngineStage.Aligning, 87, "更新 Catalog 重定向表",
+                $"共 {directGroups.Count + cachedGroups.Count} 组映射",
+                logMessage: $"[步骤 5/6] 正在更新 Addressables 重定向映射（直接替换 {directGroups.Count} 组、合并/缓存产物 {cachedGroups.Count} 组）…");
+
+            foreach (var group in directGroups)
+            {
+                session.Checkpoint(group.Official.PrimaryKey);
+                try
                 {
-                    throw;
+                    var single = group.Mods[0];
+                    var (_, count, _) = workspace.RedirectTarget(
+                        group.Official.PrimaryKey,
+                        single.SourceFile,
+                        null,
+                        null,
+                        single.CabAlign ? aligner : null,
+                        alignedDir,
+                        session);
+                    totalRedirects += count;
+                    if (single.CabAlign) alignedBundles++;
                 }
+                catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
                 {
                     session.AddDiagnostic(
@@ -413,6 +521,51 @@ public sealed class AssetEngine
                         $"处理 {group.Official.Stem} 失败，已隔离跳过：{ex.Message}",
                         code: "BUNDLE_ISOLATED_ERROR",
                         target: group.Official.PrimaryKey);
+                }
+            }
+
+            int redirectIdx = 0;
+            int redirectTotal = Math.Max(1, cachedGroups.Count);
+            foreach (var item in cachedGroups)
+            {
+                redirectIdx++;
+                session.Checkpoint(item.Official.PrimaryKey);
+                try
+                {
+                    foreach (var c in item.Conflicts)
+                    {
+                        session.AddDiagnostic(
+                            DiagnosticSeverity.Warning,
+                            $"合并 {item.Official.Stem} 时资产 {c.AssetName} 与前序模组冲突（已跳过后序覆盖）。",
+                            code: "MERGE_ASSET_CONFLICT",
+                            sourceFile: c.IncomingFile,
+                            target: c.AssetName);
+                    }
+
+                    var (_, rCount, _) = workspace.RedirectTarget(
+                        item.Official.PrimaryKey,
+                        item.OutputPath,
+                        null,
+                        null,
+                        null,
+                        null,
+                        session);
+                    totalRedirects += rCount;
+
+                    if (redirectIdx % 30 == 0 || redirectIdx == cachedGroups.Count)
+                    {
+                        int pct = 87 + (int)(5.0 * redirectIdx / redirectTotal);
+                        session.Report(EngineStage.Aligning, pct, "写入 Catalog 重定向表", $"{redirectIdx}/{cachedGroups.Count}: {item.Official.Stem}");
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    session.AddDiagnostic(
+                        DiagnosticSeverity.Error,
+                        $"重定向 {item.Official.Stem} 失败，已隔离跳过：{ex.Message}",
+                        code: "BUNDLE_ISOLATED_ERROR",
+                        target: item.Official.PrimaryKey);
                 }
             }
 
@@ -425,8 +578,11 @@ public sealed class AssetEngine
                     totalRedirects++;
             }
 
-            session.Report(EngineStage.Committing, 93, "写入并校验 Catalog", layout.CatalogVersion);
+            session.Report(EngineStage.Committing, 93, "写入并校验游戏 Catalog", layout.CatalogVersion,
+                logMessage: $"[步骤 6/6] 正在序列化并校验写回 catalog_{layout.CatalogVersion}.json 与 catalog.bundle…");
             workspace.CommitAtomic();
+            session.Report(EngineStage.Committing, 97, "保存官方索引与合并缓存", layout.CatalogVersion,
+                logMessage: "正在保存本地索引与 Bundle 合并缓存…");
             indexer.SaveIfDirty();
             mergeCache.SaveIfDirty();
 
@@ -434,7 +590,10 @@ public sealed class AssetEngine
             var errors = diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
             var warnings = diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
 
-            session.Report(EngineStage.Completed, 100, "应用完成", $"重定向 {totalRedirects} 处", phase: "done", canPause: false, canCancel: false);
+            session.Report(EngineStage.Completed, 100, "应用完成",
+                $"重定向 {totalRedirects} 处（总耗时 {sw.ElapsedMilliseconds} ms）",
+                phase: "done", canPause: false, canCancel: false,
+                logMessage: $"[完成] 资源引擎应用结束：重定向 {totalRedirects} 处，新合并 {mergedBundles} 组，缓存命中 {cacheHitBundles} 组，错 {errors} / 警 {warnings}，总耗时 {sw.ElapsedMilliseconds} ms");
             return new EngineApplyResult
             {
                 CatalogVersion = layout.CatalogVersion,
@@ -516,7 +675,8 @@ public sealed class AssetEngine
             if (op.Kind is ModOperationKind.MergeBundle or ModOperationKind.ReplaceBundle)
             {
                 var sig = CatalogIndexer.ReadBundleSignature(op.SourceFile, session.WorkDirectory);
-                var match = indexer.MatchModBundle(op.SourceFile, op.TargetBundleHint, officialBundles, workspace, session);
+                var match = indexer.MatchModBundle(op.SourceFile, op.TargetBundleHint, officialBundles, workspace, session,
+                    includeChangedKeys: true, preReadSignature: sig);
                 var containers = sig?.Containers
                     .Select(c => c.ContainerPath)
                     .Where(p => !string.IsNullOrWhiteSpace(p))

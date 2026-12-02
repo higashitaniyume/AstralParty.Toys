@@ -109,8 +109,8 @@ public sealed partial class SkinManager
         return defaultName;
     }
 
-    /// <summary>导出当前方案及其默认回退卡面，ZIP 可直接重新导入。</summary>
-    public void ExportSkinZip(string gameDirectory, string skinName, string zipPath)
+    /// <summary>导出当前方案及其默认回退卡面，自动附带市场所需的 resource.json 与许可证文件。</summary>
+    public void ExportSkinZip(string gameDirectory, string skinName, string zipPath, ResourcePackageMetadata? metadataOverride = null)
     {
         if (skinName == GameDefault) throw new InvalidOperationException("游戏默认方案没有外部图片可导出。");
         if (string.IsNullOrWhiteSpace(skinName) || Path.GetFileName(skinName) != skinName || skinName.Contains('\\'))
@@ -120,6 +120,42 @@ public sealed partial class SkinManager
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException("皮肤方案目录不存在。");
         var cards = GetCards(gameDirectory, skinName);
         if (cards.Count == 0) throw new InvalidOperationException("该方案没有可导出的卡面。");
+
+        var existingMeta = ResourcePackageManifestWriter.ReadFromDirectory(directory, "card_skin", skinName, skinName);
+        var skinJsonPath = Path.Combine(directory, "skin.json");
+        if (File.Exists(skinJsonPath))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(skinJsonPath, Encoding.UTF8));
+                if (doc.RootElement.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(n.GetString()))
+                    existingMeta.Name = n.GetString()!.Trim();
+                if (doc.RootElement.TryGetProperty("author", out var a) && a.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(existingMeta.Author))
+                    existingMeta.Author = a.GetString()?.Trim() ?? "";
+                if (doc.RootElement.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(existingMeta.Description))
+                    existingMeta.Description = d.GetString()?.Trim() ?? "";
+            }
+            catch { }
+        }
+
+        var meta = ResourcePackageManifestWriter.NormalizeForType(metadataOverride ?? existingMeta, "card_skin", skinName, existingMeta.Name);
+        var animatedCount = cards.Count(c => c.IsAnimated);
+        if (meta.Previews.Count == 0)
+        {
+            meta.Previews = cards
+                .Where(c => !string.IsNullOrWhiteSpace(c.FileName))
+                .OrderByDescending(c => c.IsCustomized)
+                .Take(4)
+                .Select(c => c.FileName)
+                .ToList();
+        }
+        var typeMeta = new Dictionary<string, object?>
+        {
+            ["manifest"] = "skin.json",
+            ["cardCount"] = cards.Count,
+            ["animatedCount"] = animatedCount
+        };
+
         var temporary = Path.GetFullPath(zipPath) + "." + Guid.NewGuid().ToString("N") + ".partial";
         try
         {
@@ -143,13 +179,13 @@ public sealed partial class SkinManager
                         }
                     }
                 }
-                var metadata = Path.Combine(directory, "skin.json");
-                if (File.Exists(metadata)) archive.CreateEntryFromFile(metadata, skinName + "/skin.json", CompressionLevel.Optimal);
+                if (File.Exists(skinJsonPath)) archive.CreateEntryFromFile(skinJsonPath, skinName + "/skin.json", CompressionLevel.Optimal);
                 else
                 {
                     using var writer = new StreamWriter(archive.CreateEntry(skinName + "/skin.json").Open(), new UTF8Encoding(false));
-                    writer.Write(JsonSerializer.Serialize(new { name = skinName, description = "从 Toys 导出的皮肤方案" }));
+                    writer.Write(JsonSerializer.Serialize(new { name = meta.Name, author = meta.Author, description = string.IsNullOrWhiteSpace(meta.Description) ? "从 Toys 导出的卡面皮肤方案" : meta.Description }));
                 }
+                ResourcePackageManifestWriter.WriteMetadataEntriesToZip(archive, skinName, meta, typeMeta, ["CardSkinMod"]);
             }
             File.Move(temporary, Path.GetFullPath(zipPath), true);
         }

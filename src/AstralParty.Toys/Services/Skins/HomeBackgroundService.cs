@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -522,5 +523,62 @@ public sealed class HomeBackgroundService
         using var ms = new MemoryStream();
         encoder.Save(ms);
         return (w, h, "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray()));
+    }
+
+    public void ExportPackageZip(string game, string destinationZip, ResourcePackageMetadata? metadataOverride = null)
+    {
+        var modDir = ModDirectory(game);
+        if (!File.Exists(Path.Combine(modDir, ModFileName)))
+            throw new InvalidOperationException("尚未配置主页背景模组，请先设置背景图片或视频。");
+
+        var cfg = ReadConfig(game);
+        var video = ResolveVideo(modDir, cfg.Video);
+        var image = ResolveImage(modDir, cfg.Image);
+        if (video is null && image is null)
+            throw new InvalidOperationException("当前没有可导出的背景图片或视频文件。");
+
+        var meta = ResourcePackageManifestWriter.NormalizeForType(
+            metadataOverride,
+            "home_background",
+            "custom_home_bg",
+            "自定义主页背景");
+
+        var videoEntry = video is not null ? "bg" + Path.GetExtension(video).ToLowerInvariant() : "";
+        var imageEntry = image is not null ? "assets/bg" + Path.GetExtension(image).ToLowerInvariant() : "";
+        if (meta.Previews.Count == 0 && imageEntry.Length > 0)
+            meta.Previews = [imageEntry];
+
+        var mode = video is not null && image is not null ? "both"
+            : video is not null ? "video" : "image";
+        var typeMeta = new Dictionary<string, object?>
+        {
+            ["mode"] = mode,
+            ["video"] = videoEntry.Length > 0 ? videoEntry : null,
+            ["image"] = imageEntry.Length > 0 ? imageEntry : null
+        };
+
+        var fullDest = Path.GetFullPath(destinationZip);
+        long required = (video is not null ? new FileInfo(video).Length : 0)
+                        + (image is not null ? new FileInfo(image).Length : 0)
+                        + 64 * 1024;
+        ImportLimits.EnsureFreeSpace(fullDest, required);
+
+        var temp = fullDest + "." + Guid.NewGuid().ToString("N") + ".partial";
+        try
+        {
+            using (var archive = ZipFile.Open(temp, ZipArchiveMode.Create))
+            {
+                if (video is not null)
+                    archive.CreateEntryFromFile(video, videoEntry, CompressionLevel.NoCompression);
+                if (image is not null)
+                    archive.CreateEntryFromFile(image, imageEntry, CompressionLevel.Optimal);
+                ResourcePackageManifestWriter.WriteMetadataEntriesToZip(archive, "", meta, typeMeta, ["HomeBackgroundMod"]);
+            }
+            File.Move(temp, fullDest, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
     }
 }

@@ -243,17 +243,25 @@ public partial class HybridWindow
                 if (root.TryGetProperty("id", out var expElem))
                 {
                     var id = expElem.GetString() ?? "default";
+                    ResourcePackageMetadata? meta = null;
+                    if (root.TryGetProperty("metadata", out var metaEl) && metaEl.ValueKind == JsonValueKind.Object)
+                    {
+                        meta = JsonSerializer.Deserialize<ResourcePackageMetadata>(
+                            metaEl.GetRawText(), ResourcePackageManifestWriter.JsonOptions);
+                    }
                     var dialog = new SaveFileDialog
                     {
-                        Title = "导出音效方案",
+                        Title = "导出音效方案（含 resource.json）",
                         Filter = "音效方案 ZIP (*.zip)|*.zip",
+                        DefaultExt = ".zip",
+                        AddExtension = true,
                         FileName = $"AudioSkin_{id}.zip"
                     };
                     if (dialog.ShowDialog(this) == true)
                     {
-                        _audioSkins.ExportZip(game, id, dialog.FileName);
+                        _audioSkins.ExportZip(game, id, dialog.FileName, meta);
                         _skinsLogger.LogInformation("导出音效方案：{Id} -> {Path}", id, dialog.FileName);
-                        Post(new { type = "toast", message = "音效方案已成功导出" });
+                        Post(new { type = "toast", message = "音效方案已导出（含 resource.json 与许可证），可直接上传市场。" });
                     }
                 }
                 break;

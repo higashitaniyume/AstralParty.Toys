@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { post } from '@/bridge/host';
+import { post, postWithFiles } from '@/bridge/host';
 
 export type SkinsTabId =
+  | 'overview'
   | 'cards'
   | 'audio'
   | 'resource'
@@ -128,6 +129,98 @@ export interface ResourceModEntry {
   unmatchedBundles?: number;
   unmatchedNames?: string[];
   hasMojibakeNames?: boolean;
+  hasResourceJson?: boolean;
+  license?: string;
+  hasLicenseText?: boolean;
+  author?: string;
+  version?: string;
+  summary?: string;
+}
+
+export interface LicenseBadgeInfo {
+  label: string;
+  tone: string;
+}
+
+export interface LicensePresetInfo {
+  id: string;
+  title: string;
+  summary: string;
+  badges: LicenseBadgeInfo[];
+  template: string;
+}
+
+export interface ResourcePackageCredit {
+  role: string;
+  name: string;
+  url: string;
+  note: string;
+}
+
+export interface ResourcePackageMetadata {
+  id: string;
+  type: string;
+  version: string;
+  name: string;
+  summary: string;
+  description: string;
+  author: string;
+  tags: string[];
+  contentRating: string;
+  license: string;
+  licenseText: string;
+  repositoryUrl: string;
+  gameVersion: string;
+  platforms: string[];
+  credits: ResourcePackageCredit[];
+  previews: string[];
+  availableImages?: string[];
+}
+
+export interface SkinArchiveInspectionResult {
+  filePath: string;
+  fileName: string;
+  fileSize: number;
+  fileCount: number;
+  detectedType: string;
+  typeLabel: string;
+  subKind: string;
+  targetTab: string;
+  canImport: boolean;
+  reason: string;
+  name: string;
+  author: string;
+  version: string;
+  summary: string;
+  hasResourceJson: boolean;
+  license: string;
+  licenseTitle: string;
+  licenseSummary: string;
+  licenseText: string;
+  licenseBadges: LicenseBadgeInfo[];
+  highlights: string[];
+  warnings: string[];
+}
+
+export interface OverviewImportResult {
+  ok: boolean;
+  targetType?: string;
+  targetTab?: string;
+  message?: string;
+  error?: string;
+}
+
+export interface ExportMetaModalState {
+  open: boolean;
+  mode: 'export' | 'edit_bundle';
+  kind: string;
+  id: string;
+  title: string;
+  loading: boolean;
+  saving?: boolean;
+  error?: string;
+  metadata?: ResourcePackageMetadata;
+  licensePresets: LicensePresetInfo[];
 }
 
 export interface ResourceModsStatusPayload {
@@ -150,6 +243,7 @@ export interface ResourceModsProgressPayload {
   percent?: number;
   task?: string;
   detail?: string;
+  logMessage?: string;
   paused?: boolean;
   canPause?: boolean;
   canCancel?: boolean;
@@ -418,6 +512,14 @@ export interface SkinsStoreState {
   tab: SkinsTabId;
   setTab: (tab: SkinsTabId) => void;
 
+  // Overview & Universal Export Metadata Modal
+  overviewInspecting: boolean;
+  overviewInspection: SkinArchiveInspectionResult | null;
+  overviewInspectError: string | null;
+  overviewImporting: boolean;
+  overviewImportResult: OverviewImportResult | null;
+  exportMetaModal: ExportMetaModalState | null;
+
   // Cards
   cardProfilesLoaded: boolean;
   cardProfiles: SkinProfile[];
@@ -549,6 +651,14 @@ export interface SkinsStoreState {
   dismissResourceLog: () => void;
   setRmlNoticeOpen: (open: boolean) => void;
 
+  inspectOverviewFile: (files?: File[], filePath?: string) => void;
+  pickOverviewFile: () => void;
+  importOverviewPackage: (filePath: string, targetType?: string) => void;
+  clearOverviewInspection: () => void;
+  openExportMetaModal: (kind: string, id: string, title: string, mode?: 'export' | 'edit_bundle') => void;
+  closeExportMetaModal: () => void;
+  submitExportMetaModal: (metadata: ResourcePackageMetadata) => void;
+
   setFontsQuery: (q: string) => void;
   setFontsOnlyCjk: (only: boolean) => void;
   chooseFontFamily: (family: string) => void;
@@ -619,6 +729,11 @@ export interface SkinsStoreState {
   receiveResourceProgress: (payload: Record<string, unknown>) => void;
   receiveResourcePaused: (paused: boolean) => void;
   receiveResourceOperation: (payload: Record<string, unknown>) => void;
+  receiveResourceModMeta: (payload: Record<string, unknown>) => void;
+  receiveResourceModMetaSaved: (payload: Record<string, unknown>) => void;
+  receiveOverviewInspected: (payload: Record<string, unknown>) => void;
+  receiveOverviewImported: (payload: Record<string, unknown>) => void;
+  receiveExportDefaults: (payload: Record<string, unknown>) => void;
 
   receiveSystemFonts: (payload: Record<string, unknown>) => void;
   receiveFontModApplied: (payload: Record<string, unknown>) => void;
@@ -695,7 +810,7 @@ const normalizeKeysLower = (val: unknown): unknown => {
 };
 
 export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
-  tab: 'cards',
+  tab: 'overview',
   setTab: (tab) => {
     const prev = get().tab;
     set({
@@ -705,7 +820,13 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
         ? { skinChanceAsked: false, skinChanceDetail: null, skinChanceDetailLoading: false }
         : {}),
     });
-    if (tab === 'cards') post({ type: 'skinsGetProfiles' });
+    if (tab === 'overview') {
+      post({ type: 'skinsGetProfiles' });
+      post({ type: 'audioSkinsGetProfiles' });
+      post({ type: 'characterSkinsGet' });
+      post({ type: 'homeBgGetStatus' });
+      post({ type: 'resourceModsStatus' });
+    } else if (tab === 'cards') post({ type: 'skinsGetProfiles' });
     else if (tab === 'audio') post({ type: 'audioSkinsGetProfiles' });
     else if (tab === 'resource') {
       post({ type: 'resourceModsStatus' });
@@ -722,6 +843,13 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
       post({ type: 'characterExportsGet' });
     }
   },
+
+  overviewInspecting: false,
+  overviewInspection: null,
+  overviewInspectError: null,
+  overviewImporting: false,
+  overviewImportResult: null,
+  exportMetaModal: null,
 
   // Cards
   cardProfilesLoaded: false,
@@ -1215,9 +1343,19 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     const p = payload as unknown as ResourceModsProgressPayload;
     const st = get();
     const logs = [...st.resourceLogs];
-    if (p?.detail) {
-      logs.push(String(p.detail));
-      if (logs.length > 200) logs.shift();
+    const bodyText =
+      p?.logMessage?.trim() ||
+      [p?.task, p?.detail].filter(Boolean).join(' · ').trim();
+    if (bodyText && !(p?.phase === 'done' && bodyText === '已结束')) {
+      const now = new Date();
+      const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      const line = `[${ts}] [${p?.percent ?? 0}%] ${bodyText}`;
+      const last = logs.length > 0 ? (logs[logs.length - 1] ?? '') : '';
+      const lastContent = last.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*\[\d+%\]\s*/, '');
+      if (lastContent !== bodyText) {
+        logs.push(line);
+        if (logs.length > 1000) logs.shift();
+      }
     }
     const isTerminal = p?.phase === 'done' || p?.phase === 'cancelled';
     const nextOp = isTerminal && st.resourceOp?.active
@@ -1233,16 +1371,210 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   receiveResourceOperation: (payload) => {
     const p = payload as unknown as ResourceModsOperationPayload;
     const st = get();
-    const running = Boolean(
-      st.resourceProgress && !['done', 'cancelled'].includes(st.resourceProgress.phase || ''),
-    );
+    const wasActive = Boolean(st.resourceOp?.active);
     let logs = st.resourceLogs;
-    if (p?.active && p.percent == null && !running) {
+    if (p?.active && !wasActive) {
       logs = [];
+      const now = new Date();
+      const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
       const line = `${p.title || ''}${p.detail ? '：' + p.detail : ''}`.trim();
-      if (line) logs.push(line);
+      if (line) logs.push(`[${ts}] ${line}`);
     }
     set({ resourceOp: p, resourceLogs: logs });
+  },
+
+  inspectOverviewFile: (files, filePath) => {
+    set({
+      overviewInspecting: true,
+      overviewInspection: null,
+      overviewInspectError: null,
+      overviewImportResult: null,
+    });
+    if (files && files.length > 0) {
+      postWithFiles({ type: 'skinsOverviewInspect' }, files);
+      return;
+    }
+    if (filePath) {
+      post({ type: 'skinsOverviewInspect', filePath });
+      return;
+    }
+    post({ type: 'skinsOverviewInspect', pickFile: true });
+  },
+
+  pickOverviewFile: () => {
+    set({
+      overviewInspecting: false,
+      overviewInspectError: null,
+      overviewImportResult: null,
+    });
+    post({ type: 'skinsOverviewInspect', pickFile: true });
+  },
+
+  importOverviewPackage: (filePath, targetType) => {
+    if (!filePath) return;
+    set({
+      overviewImporting: true,
+      overviewImportResult: null,
+    });
+    post({ type: 'skinsOverviewImport', filePath, ...(targetType ? { targetType } : {}) });
+  },
+
+  clearOverviewInspection: () => {
+    set({
+      overviewInspecting: false,
+      overviewInspection: null,
+      overviewInspectError: null,
+      overviewImporting: false,
+      overviewImportResult: null,
+    });
+  },
+
+  openExportMetaModal: (kind, id, title, mode = 'export') => {
+    set({
+      exportMetaModal: {
+        open: true,
+        mode,
+        kind,
+        id,
+        title,
+        loading: true,
+        saving: false,
+        licensePresets: [],
+      },
+    });
+    post({ type: 'skinsExportDefaults', kind, id });
+  },
+
+  closeExportMetaModal: () => {
+    set({ exportMetaModal: null });
+  },
+
+  submitExportMetaModal: (metadata) => {
+    const modal = get().exportMetaModal;
+    if (!modal) return;
+    if (modal.mode === 'edit_bundle') {
+      set({ exportMetaModal: { ...modal, saving: true, error: undefined } });
+      post({
+        type: 'resourceModsSaveMeta',
+        id: modal.id,
+        metadata: metadata as unknown as Record<string, unknown>,
+      });
+      return;
+    }
+    const metaObj = metadata as unknown as Record<string, unknown>;
+    switch (modal.kind) {
+      case 'card_skin':
+        post({ type: 'skinsExportZip', name: modal.id, metadata: metaObj });
+        break;
+      case 'audio_skin':
+        post({ type: 'audioSkinsExportZip', id: modal.id, metadata: metaObj });
+        break;
+      case 'character_skin':
+        post({ type: 'characterSchemesExport', id: modal.id, metadata: metaObj });
+        break;
+      case 'home_background':
+        post({ type: 'homeBgExport', metadata: metaObj });
+        break;
+      case 'rml_bundle':
+        post({ type: 'resourceModsExport', id: modal.id, metadata: metaObj });
+        break;
+    }
+    set({ exportMetaModal: null });
+  },
+
+  receiveOverviewInspected: (payload) => {
+    const ok = Boolean(payload?.ok);
+    if (!ok) {
+      set({
+        overviewInspecting: false,
+        overviewInspection: null,
+        overviewInspectError: String(payload?.error || '识别压缩包失败。'),
+      });
+      return;
+    }
+    set({
+      overviewInspecting: false,
+      overviewInspectError: null,
+      overviewInspection: (payload?.inspection as SkinArchiveInspectionResult) || null,
+    });
+  },
+
+  receiveOverviewImported: (payload) => {
+    set({
+      overviewImporting: false,
+      overviewImportResult: {
+        ok: Boolean(payload?.ok),
+        targetType: typeof payload?.targetType === 'string' ? payload.targetType : undefined,
+        targetTab: typeof payload?.targetTab === 'string' ? payload.targetTab : undefined,
+        message: typeof payload?.message === 'string' ? payload.message : undefined,
+        error: typeof payload?.error === 'string' ? payload.error : undefined,
+      },
+    });
+  },
+
+  receiveExportDefaults: (payload) => {
+    const modal = get().exportMetaModal;
+    if (!modal || !modal.open) return;
+    if (!payload?.ok) {
+      set({
+        exportMetaModal: {
+          ...modal,
+          loading: false,
+          error: String(payload?.error || '读取包信息失败。'),
+        },
+      });
+      return;
+    }
+    set({
+      exportMetaModal: {
+        ...modal,
+        loading: false,
+        error: undefined,
+        metadata: payload.metadata as ResourcePackageMetadata,
+        licensePresets: Array.isArray(payload.licensePresets)
+          ? (payload.licensePresets as LicensePresetInfo[])
+          : [],
+      },
+    });
+  },
+
+  receiveResourceModMeta: (payload) => {
+    const modal = get().exportMetaModal;
+    if (!modal || !modal.open || modal.kind !== 'rml_bundle' || modal.id !== payload?.id) return;
+    if (!payload?.ok) {
+      set({
+        exportMetaModal: {
+          ...modal,
+          loading: false,
+          error: String(payload?.error || '读取 Bundle 包信息失败。'),
+        },
+      });
+      return;
+    }
+    set({
+      exportMetaModal: {
+        ...modal,
+        loading: false,
+        metadata: payload.metadata as ResourcePackageMetadata,
+      },
+    });
+  },
+
+  receiveResourceModMetaSaved: (payload) => {
+    const modal = get().exportMetaModal;
+    if (!payload?.ok) {
+      if (modal) {
+        set({
+          exportMetaModal: {
+            ...modal,
+            saving: false,
+            error: String(payload?.error || '保存包信息失败。'),
+          },
+        });
+      }
+      return;
+    }
+    set({ exportMetaModal: null });
   },
 
   receiveSystemFonts: (payload) => {
@@ -1529,12 +1861,23 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     set((s) => ({
       fonts: { ...s.fonts, busy: false },
       skinChanceDetailLoading: false,
+      overviewInspecting: false,
+      overviewImporting: false,
+      exportMetaModal: s.exportMetaModal
+        ? { ...s.exportMetaModal, loading: false, saving: false }
+        : null,
     }));
   },
 
   onGameProfileChanged: () => {
     const t = get().tab;
-    if (t === 'cards') post({ type: 'skinsGetProfiles' });
+    if (t === 'overview') {
+      post({ type: 'skinsGetProfiles' });
+      post({ type: 'audioSkinsGetProfiles' });
+      post({ type: 'characterSkinsGet' });
+      post({ type: 'homeBgGetStatus' });
+      post({ type: 'resourceModsStatus' });
+    } else if (t === 'cards') post({ type: 'skinsGetProfiles' });
     else if (t === 'audio') {
       set({ audioBatchPreview: null, audioExtractProblem: null, audioExtractEmpty: false });
       post({ type: 'audioSkinsGetProfiles' });

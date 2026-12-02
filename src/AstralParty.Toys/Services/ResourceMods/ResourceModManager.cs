@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Diagnostics;
+using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,6 +7,7 @@ using System.Text.Json;
 using AstralParty.Toys.AssetEngine.Engine;
 using AstralParty.Toys.AssetEngine.Layout;
 using AstralParty.Toys.AssetEngine.Planners;
+using AstralParty.Toys.Services.Skins;
 
 namespace AstralParty.Toys.Services.ResourceMods;
 
@@ -86,6 +88,7 @@ public sealed partial class ResourceModManager
                 var dir = PackageDirectory(status.StoreDirectory, mod);
                 var (fileCount, size) = MeasureDirectory(dir);
                 totalSize += size;
+                var meta = ReadPackageMetadataSummary(dir, mod);
                 packages.Add(new ResourceModPackageStatus
                 {
                     Id = mod.Id,
@@ -97,7 +100,13 @@ public sealed partial class ResourceModManager
                     UnmatchedBundles = 0,
                     Size = size,
                     ImportedAt = mod.ImportedAt,
-                    HasMojibakeNames = ContainsMojibakeNames(dir)
+                    HasMojibakeNames = ContainsMojibakeNames(dir),
+                    HasResourceJson = File.Exists(Path.Combine(dir, "resource.json")),
+                    License = meta.License,
+                    HasLicenseText = !string.IsNullOrWhiteSpace(meta.LicenseText),
+                    Author = meta.Author,
+                    Version = meta.Version,
+                    Summary = meta.Summary
                 });
             }
 
@@ -161,11 +170,18 @@ public sealed partial class ResourceModManager
                 Enabled = true
             };
 
+            var sw = Stopwatch.StartNew();
             try
             {
+                ReportProgress(progress, "import", 1, "解析压缩包目录", Path.GetFileName(zipPath), canPause: false, canCancel: true,
+                    logMessage: $"开始导入 Bundle 资源包：{Path.GetFileName(zipPath)}（{new FileInfo(zipPath).Length / 1024.0 / 1024.0:F2} MB）");
+
                 using var archive = ArchiveExtractor.OpenRead(zipPath);
                 var files = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToList();
-                ImportLimits.EnsureFreeSpace(store, files.Sum(entry => entry.Length) + (32L << 20));
+                var totalUncompressed = files.Sum(entry => entry.Length);
+                ImportLimits.EnsureFreeSpace(store, totalUncompressed + (32L << 20));
+                ReportProgress(progress, "import", 2, "准备解压包文件", $"共 {files.Count} 个条目（{totalUncompressed / 1024.0 / 1024.0:F2} MB）", canPause: false, canCancel: true,
+                    logMessage: $"压缩包校验通过：共 {files.Count} 个条目，解压预计 {totalUncompressed / 1024.0 / 1024.0:F2} MB，开始写入包存储目录");
 
                 var root = Path.GetFullPath(tempDir) + Path.DirectorySeparatorChar;
                 var index = 0;
@@ -173,8 +189,14 @@ public sealed partial class ResourceModManager
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     index++;
-                    ReportProgress(progress, "import", 2 + (int)(38.0 * index / Math.Max(1, files.Count)),
-                        "解压模组文件", entry.FullName, canPause: false);
+                    if (index == 1 || index % 5 == 0 || index == files.Count)
+                    {
+                        ReportProgress(progress, "import", 2 + (int)(36.0 * index / Math.Max(1, files.Count)),
+                            "解压模组文件", $"[{index}/{files.Count}] {entry.FullName}", canPause: false,
+                            logMessage: index % 30 == 0 || index == files.Count
+                                ? $"正在解压 [{index}/{files.Count}] {entry.FullName}"
+                                : null);
+                    }
 
                     var relative = entry.FullName.Replace('\\', '/').TrimStart('/');
                     if (relative.Length == 0 || relative.Contains("..", StringComparison.Ordinal)) continue;
@@ -199,6 +221,13 @@ public sealed partial class ResourceModManager
                 package.HasModJson = fileExists(tempDir, "mod.json") || fileExists(tempDir, AstralPackManifest.FileName);
                 package.HasPatch = fileExists(tempDir, ".patch.");
 
+                ReportProgress(progress, "import", 39, "校验包结构与清单", package.Name, canPause: false,
+                    logMessage: $"解压完成：{package.FileCount} 个有效文件（跳过 {package.SkippedEntries.Count} 项），总大小 {package.Size / 1024.0 / 1024.0:F2} MB（耗时 {sw.ElapsedMilliseconds} ms）");
+
+                var importedMeta = ReadMetadataWithNestedFallback(tempDir, id, name);
+                if (!string.IsNullOrWhiteSpace(importedMeta.Name))
+                    package.Name = importedMeta.Name;
+
                 if (package.FileCount == 0)
                     throw new InvalidDataException("压缩包里没有可安装的文件。");
                 if (!HasRecognizableContent(tempDir))
@@ -207,11 +236,14 @@ public sealed partial class ResourceModManager
                 TryDeleteDirectory(retiredDir);
                 if (Directory.Exists(finalDir)) Directory.Move(finalDir, retiredDir);
                 Directory.Move(tempDir, finalDir);
+                ReportProgress(progress, "import", 41, "写入本地包清单", package.Name, canPause: false,
+                    logMessage: $"已保存包文件至：{finalDir}");
             }
             catch (OperationCanceledException)
             {
                 TryDeleteDirectory(tempDir);
-                ReportProgress(progress, "cancelled", 100, "已取消并还原", "", canPause: false, canCancel: false);
+                ReportProgress(progress, "cancelled", 100, "已取消并还原", "", canPause: false, canCancel: false,
+                    logMessage: "用户取消了导入操作，临时解压文件已清理");
                 throw;
             }
             catch
@@ -228,14 +260,25 @@ public sealed partial class ResourceModManager
             var result = new ResourceModImportResult { Package = package };
             var layout = ResourceModCatalog.TryResolve(gameDirectory);
             if (layout is not { CatalogJsonExists: true })
+            {
                 result.PendingReason = "尚未找到游戏资源目录，请先启动一次游戏后再点「应用」。";
+                ReportProgress(progress, "done", 100, "导入完成（待应用）", result.PendingReason, canPause: false, canCancel: false,
+                    logMessage: result.PendingReason);
+            }
             else if (SpeedhackManager.IsGameRunning())
+            {
                 result.PendingReason = "游戏正在运行，退出游戏后点「应用」即可生效。";
+                ReportProgress(progress, "done", 100, "导入完成（待应用）", result.PendingReason, canPause: false, canCancel: false,
+                    logMessage: result.PendingReason);
+            }
             else
             {
                 try
                 {
-                    var applied = Apply(gameDirectory, progress, cancellationToken);
+                    ReportProgress(progress, "import", 42, "启动资源引擎写入游戏 Catalog", $"{package.FileCount} 个文件", canPause: false,
+                        logMessage: $"开始通过 Prism 资源引擎应用「{package.Name}」到游戏 Catalog…");
+                    var scaled = new ScaledModProgress(progress, "import", 42, 100);
+                    var applied = Apply(gameDirectory, scaled, cancellationToken, "import");
                     result.Applied = true;
                     result.Redirects = applied.Redirects;
                     result.ApplyErrors = applied.Errors;
@@ -250,18 +293,21 @@ public sealed partial class ResourceModManager
                     manifest.Mods.RemoveAll(mod => string.Equals(mod.Id, id, StringComparison.OrdinalIgnoreCase));
                     if (previous is not null) manifest.Mods.Add(previous);
                     SaveManifest(store, manifest);
-                    ReportProgress(progress, "cancelled", 100, "已取消并还原", "", canPause: false, canCancel: false);
+                    ReportProgress(progress, "cancelled", 100, "已取消并还原", "", canPause: false, canCancel: false,
+                        logMessage: "应用阶段被取消，已自动还原旧状态与包目录");
                     throw;
                 }
                 catch (Exception ex)
                 {
                     result.ApplyError = ex.Message;
                     TryDeleteDirectory(retiredDir);
+                    ReportProgress(progress, "done", 100, "导入成功（自动应用失败）", ex.Message, canPause: false, canCancel: false,
+                        logMessage: $"导入完成但自动应用失败：{ex.Message}");
                 }
             }
             TryDeleteDirectory(retiredDir);
-            if (!result.Applied)
-                ReportProgress(progress, "done", 100, "安装完成", result.PendingReason ?? "", canPause: false, canCancel: false);
+            if (!result.Applied && result.PendingReason is null && result.ApplyError is null)
+                ReportProgress(progress, "done", 100, "安装完成", "", canPause: false, canCancel: false);
             return result;
         }
     }
