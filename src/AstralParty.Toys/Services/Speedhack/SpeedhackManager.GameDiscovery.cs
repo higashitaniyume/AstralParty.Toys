@@ -142,12 +142,28 @@ public sealed partial class SpeedhackManager
         }
     }
 
-    /// <summary>目录里有名字以 AstralParty 开头的 exe（不含手动选目录时的 Unity 兜底）。</summary>
-    public static bool HasKnownGameExe(string directory)
+    /// <summary>按优先级匹配已知游戏主程序名（AstralParty*.exe、吉星派对.exe），不含 Unity 兜底。</summary>
+    internal static string? FindKnownGameExe(string directory)
     {
-        try { return Directory.EnumerateFiles(directory, GameExeSearchPattern).Any(); }
-        catch { return false; }
+        try
+        {
+            foreach (var pattern in KnownGameExePatterns)
+            {
+                var match = Directory.EnumerateFiles(directory, pattern)
+                    .Select(Path.GetFileName)
+                    .FirstOrDefault(name => !string.IsNullOrEmpty(name));
+                if (match is not null) return match;
+            }
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
     }
+
+    /// <summary>目录里有已知游戏主程序（AstralParty*.exe 或 吉星派对.exe，不含手动选目录时的 Unity 兜底）。</summary>
+    public static bool HasKnownGameExe(string directory) => FindKnownGameExe(directory) is not null;
 
     /// <summary>返回已识别游戏主程序的完整路径，包含 Unity 结构内的非标准渠道 exe 名。</summary>
     public static string? ContainsGameExe(string directory)

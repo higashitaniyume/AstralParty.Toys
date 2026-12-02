@@ -196,17 +196,15 @@ public sealed class GameLibraryService
 
     // ============================== 校验 / 识别 ==============================
 
-    /// <summary>目录里的游戏主程序；优先匹配标准名，Unity 目录中回退到唯一/首个 exe。</summary>
+    /// <summary>目录里的游戏主程序；优先匹配已知主程序名（AstralParty*.exe / 吉星派对.exe），Unity 目录中回退到唯一/首个 exe。</summary>
     public static string? DetectExe(string directory)
     {
+        var knownExe = SpeedhackManager.FindKnownGameExe(directory);
+        if (knownExe is not null) return knownExe;
+
         try
         {
-            var knownExe = Directory.EnumerateFiles(directory, SpeedhackManager.GameExeSearchPattern)
-                .Select(Path.GetFileName)
-                .FirstOrDefault(name => !string.IsNullOrEmpty(name));
-            if (knownExe is not null) return knownExe;
-
-            // 玩家手动选中的渠道目录可能使用完全不同的 exe 名（例如“吉星派对.exe”）。
+            // 玩家手动选中的渠道目录可能使用完全不同的 exe 名。
             // 只有同时具备 UnityPlayer.dll 与 Unity *_Data 目录时才回退，避免把普通目录里的 exe 当游戏。
             if (!File.Exists(Path.Combine(directory, "UnityPlayer.dll"))
                 || !Directory.EnumerateDirectories(directory, "*_Data").Any())
@@ -320,15 +318,11 @@ public sealed class GameLibraryService
             if (scanned % 200 == 0) onProgress?.Invoke(scanned, current);
 
             // exe 命中
-            try
+            if (SpeedhackManager.HasKnownGameExe(current))
             {
-                foreach (var exe in Directory.EnumerateFiles(current, SpeedhackManager.GameExeSearchPattern))
-                {
-                    var dir = Path.GetDirectoryName(exe);
-                    if (dir is not null && dirs.Add(NormalizePath(dir))) sources[NormalizePath(dir)] = "deep";
-                }
+                var norm = NormalizePath(current);
+                if (dirs.Add(norm)) sources[norm] = "deep";
             }
-            catch { /* 无权限 / 特殊目录，跳过 */ }
 
             try
             {

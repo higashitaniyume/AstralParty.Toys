@@ -26,6 +26,11 @@ public sealed partial class SpeedhackManager
     /// </summary>
     public const string GameExeSearchPattern = "AstralParty*.exe";
 
+    /// <summary>渠道服统一使用的主程序文件名。</summary>
+    public const string ChannelGameExeName = "吉星派对.exe";
+
+    private static readonly string[] KnownGameExePatterns = [GameExeSearchPattern, ChannelGameExeName];
+
     private static readonly Assembly Assembly = typeof(SpeedhackManager).Assembly;
 
     private static readonly byte[]? EmbeddedDll = ReadEmbeddedResource(DllName);

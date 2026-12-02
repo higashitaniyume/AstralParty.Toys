@@ -234,17 +234,65 @@ public sealed class GameLibraryTests
     }
 
     [Fact]
-    public void HasKnownGameExe_OnlyAcceptsAstralPartyExe()
+    public void HasKnownGameExe_OnlyAcceptsKnownGameExes()
     {
         using var sandbox = new TestSandbox("ap-gamelib-known-exe");
         var astral = sandbox.EnsureDirectory("Astral");
         File.WriteAllText(Path.Combine(astral, "AstralParty_CN.exe"), "MZ");
+        var channel = sandbox.EnsureDirectory("Channel");
+        File.WriteAllText(Path.Combine(channel, "吉星派对.exe"), "MZ");
         var otherUnity = MakeFakeGame(sandbox, "OtherUnityGame", "Malody.exe");
 
         Assert.True(SpeedhackManager.HasKnownGameExe(astral));
+        Assert.True(SpeedhackManager.HasKnownGameExe(channel));
         // 自动查找不能把别的 Unity 游戏当成吉星派对，手动选目录仍然走 Unity 兜底
         Assert.False(SpeedhackManager.HasKnownGameExe(otherUnity));
         Assert.NotNull(GameLibraryService.DetectExe(otherUnity));
+    }
+
+    [Fact]
+    public void DetectExe_PrefersChannelGameExeOverOtherExes()
+    {
+        using var sandbox = new TestSandbox("ap-gamelib-channel-priority");
+        var dir = MakeFakeGame(sandbox, "ChannelGame", "吉星派对.exe");
+        // Unity 构建目录下通常带有 UnityCrashHandler64.exe，按字母序排在“吉星派对.exe”之前
+        File.WriteAllText(Path.Combine(dir, "UnityCrashHandler64.exe"), "MZ");
+
+        Assert.Equal("吉星派对.exe", GameLibraryService.DetectExe(dir));
+        Assert.Equal(Path.Combine(dir, "吉星派对.exe"), SpeedhackManager.ContainsGameExe(dir));
+    }
+
+    [Fact]
+    public void DetectExe_AcceptsBareChannelGameExe()
+    {
+        using var sandbox = new TestSandbox("ap-gamelib-channel-bare");
+        var dir = sandbox.EnsureDirectory("ChannelBare");
+        File.WriteAllText(Path.Combine(dir, "吉星派对.exe"), "MZ");
+
+        Assert.Equal("吉星派对.exe", GameLibraryService.DetectExe(dir));
+        Assert.Equal(Path.Combine(dir, "吉星派对.exe"), SpeedhackManager.ContainsGameExe(dir));
+    }
+
+    [Fact]
+    public void DeepScan_FindsChannelGameExeAndSkipsUnrelatedUnityGames()
+    {
+        using var sandbox = new TestSandbox("ap-gamelib-deepscan-channel");
+        var steamDir = MakeFakeGame(sandbox, @"Steam\AstralParty", "AstralParty_CN.exe");
+        var channelDir = MakeFakeGame(sandbox, @"TapTap\Games\AstralParty", "吉星派对.exe");
+        File.WriteAllText(Path.Combine(channelDir, "UnityCrashHandler64.exe"), "MZ");
+        MakeFakeGame(sandbox, @"Other\Malody", "Malody.exe");
+
+        var service = new GameLibraryService(sandbox.Root);
+        var candidates = service.DeepScan(sandbox.Root, CancellationToken.None);
+
+        Assert.Equal(2, candidates.Count);
+        var channelCandidate = Assert.Single(candidates, c => c.ExeName == "吉星派对.exe");
+        Assert.Equal(channelDir.ToLowerInvariant(), channelCandidate.Directory);
+        Assert.Equal("deep", channelCandidate.Source);
+        Assert.True(channelCandidate.Valid);
+
+        var steamCandidate = Assert.Single(candidates, c => c.ExeName == "AstralParty_CN.exe");
+        Assert.Equal(steamDir.ToLowerInvariant(), steamCandidate.Directory);
     }
 
     [Fact]
