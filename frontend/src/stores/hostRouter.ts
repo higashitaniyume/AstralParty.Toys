@@ -255,6 +255,23 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'homeBgBusy':
         useSkinsStore.getState().receiveHomeBgBusy(msg.payload);
         break;
+      case 'homeBgConfirmImageReplace': {
+        const token = String(msg.payload?.token || '');
+        const videoFile = String(msg.payload?.videoFile || '');
+        const gameRunning = Boolean(msg.payload?.gameRunning);
+        if (!token) break;
+        store.openConfirmDelete({
+          title: '换成图片？',
+          okLabel: '换成图片',
+          lines: [
+            `会删除模组文件夹里现在的视频背景（${videoFile}），否则游戏会一直先用视频`,
+            '你当初选的那个原视频文件不受影响，想换回来再选一次就行',
+            gameRunning ? '游戏正在运行时删不掉视频，要先关闭游戏' : '',
+          ].filter(Boolean),
+          onConfirm: () => post({ type: 'homeBgConfirmImageReplace', token }),
+        });
+        break;
+      }
       case 'skinChanceState':
         useSkinsStore.getState().receiveSkinChanceState(msg.payload);
         break;

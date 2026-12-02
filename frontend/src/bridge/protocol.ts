@@ -430,6 +430,7 @@ export type HostMessage =
   | { type: 'backgroundFrameSaved'; payload: Record<string, unknown> }
   | { type: 'homeBgStatus'; payload: Record<string, unknown> }
   | { type: 'homeBgBusy'; payload: Record<string, unknown> }
+  | { type: 'homeBgConfirmImageReplace'; payload: Record<string, unknown> }
   | { type: 'gameDataMigrationStatus'; payload: Record<string, unknown> }
   | { type: 'gameDataMigrationPicked'; payload: Record<string, unknown> }
   | { type: 'gameDataMigrationProgress'; payload: Record<string, unknown> }
@@ -711,6 +712,8 @@ export type ClientMessage =
   | { type: 'backgroundSaveFrame'; [key: string]: unknown }
   | { type: 'backgroundFrameFailed'; [key: string]: unknown }
   | { type: 'homeBgGetStatus' }
+  | { type: 'homeBgPickMedia' }
+  | { type: 'homeBgConfirmImageReplace'; token: string }
   | { type: 'homeBgPickImage' }
   | { type: 'homeBgPickVideo' }
   | { type: 'homeBgSetHideTheme'; [key: string]: unknown }

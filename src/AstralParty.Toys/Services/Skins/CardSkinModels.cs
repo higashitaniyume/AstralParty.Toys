@@ -14,6 +14,7 @@ public sealed class SkinProfile
     public double CoverageRate { get; set; }
     public bool IsActive { get; set; }
     public bool IsDefault { get; set; }
+    public string CoverUrl { get; set; } = "";
     public DateTime LastModified { get; set; }
 }
 

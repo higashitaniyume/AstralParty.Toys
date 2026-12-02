@@ -20,6 +20,7 @@ export interface SkinProfile {
   author?: string;
   description?: string;
   cardCount?: number;
+  coverUrl?: string;
   lastModified?: string;
 }
 

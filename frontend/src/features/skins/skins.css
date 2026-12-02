@@ -44,6 +44,14 @@
   font-weight: 800;
   color: rgba(255, 255, 255, 0.85);
   position: relative;
+  overflow: hidden;
+}
+
+.v2-scheme .thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .v2-scheme .thumb svg {
@@ -56,7 +64,10 @@
   position: absolute;
   top: 8px;
   left: 8px;
-  background: rgba(18, 20, 32, 0.78);
+  z-index: 1;
+  background: rgba(18, 20, 32, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .v2-scheme .thumb.v2-bg-none {
@@ -516,6 +527,155 @@
 .v2-bg-tile:hover .v2-bg-del,
 .v2-bg-tile:focus-within .v2-bg-del {
   opacity: 1;
+}
+
+/* Home Background Tab */
+.v2-homebg-card {
+  overflow: hidden;
+}
+
+.v2-homebg-stage {
+  background: var(--v2-well);
+  padding: 16px 18px;
+}
+
+.v2-homebg-frame {
+  aspect-ratio: 16 / 9;
+  width: min(100%, 600px);
+  margin: 0 auto;
+  border-radius: 10px;
+  border: 1px solid var(--v2-border);
+  overflow: hidden;
+  background: var(--v2-panel-2);
+  position: relative;
+}
+
+.v2-homebg-img {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.v2-homebg-img.is-dim {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+
+.v2-homebg-img.is-backdrop {
+  position: absolute;
+  inset: 0;
+  opacity: 0.25;
+  filter: blur(8px);
+  scale: 1.06;
+}
+
+.v2-homebg-placeholder {
+  position: relative;
+  height: 100%;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--v2-text-soft);
+}
+
+.v2-homebg-placeholder b {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.v2-homebg-placeholder small {
+  color: var(--gp-text-muted);
+  font-size: 12.5px;
+  max-width: 420px;
+  line-height: 1.5;
+}
+
+.v2-homebg-play,
+.v2-homebg-empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border-strong);
+  color: var(--gp-pink);
+}
+
+.v2-homebg-empty-icon {
+  color: var(--gp-text-muted);
+}
+
+.v2-homebg-pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  background: rgba(18, 20, 32, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+:root[data-theme="light"] .v2-homebg-pill {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.v2-homebg-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.v2-homebg-card .v2-row .n {
+  width: 140px;
+  flex: none;
+  font-weight: 500;
+  color: var(--v2-text);
+}
+
+.v2-homebg-card .v2-row .d {
+  flex: 1;
+  min-width: 0;
+  color: var(--gp-text-muted);
+  font-size: 13px;
+}
+
+.v2-homebg-notes {
+  padding: 12px 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.v2-homebg-note {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--gp-text-muted);
+}
+
+.v2-homebg-note .v2-tag {
+  flex: none;
+}
+
+@media (max-width: 680px) {
+  .v2-homebg-card .v2-row .n {
+    width: 100%;
+  }
 }
 
 /* Character Skins Workbench & Wizard */

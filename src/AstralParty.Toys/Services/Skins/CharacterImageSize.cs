@@ -12,6 +12,12 @@ public static class CharacterImageSize
     }
     public static CharacterImageTarget Resolve(GameProtocolContext protocol,string data,CharacterSkinManifest manifest,string slot)
     {
+        if(slot.StartsWith("asset:",StringComparison.Ordinal))
+        {
+            string assetName=slot["asset:".Length..];
+            if(Sizes.TryGetValue(assetName,out var assetSize))return new(assetSize[0],assetSize[1],assetName,true);
+            return new(1024,1024,assetName,false);
+        }
         var characters=protocol.Decode("CharacterConfigure",File.ReadAllBytes(Path.Combine(data,"Character.bin")));
         var config=protocol.Decode("SkinConfigure",File.ReadAllBytes(Path.Combine(data,"Skin.bin")));
         var heroes=IndexByInt(ReflectionValue.Items(ReflectionValue.Get(characters,"Infos")),"Id");
@@ -47,11 +53,26 @@ public static class CharacterImageSize
                 var target=ResolveFromDecoded(heroes,paintings,profile.Manifest,slot,throwOnMissing:false);
                 if(target!=null)map[slot]=target;
             }
+            var defaultSkin=ResolveSkinItem(heroes,paintings,profile.Manifest);
+            if(defaultSkin!=null)
+            {
+                string levelUp=ReflectionValue.Text(defaultSkin,"CharacterLevelUp");
+                if(!string.IsNullOrEmpty(levelUp))
+                {
+                    string assetKey="asset:"+levelUp;
+                    if(!map.ContainsKey(assetKey))
+                    {
+                        map[assetKey]=Sizes.TryGetValue(levelUp,out var levelSize)
+                            ? new(levelSize[0],levelSize[1],levelUp,true)
+                            : new(1024,1024,levelUp,false);
+                    }
+                }
+            }
             if(profile.Manifest.Images!=null)
             {
                 foreach(var key in profile.Manifest.Images.Keys)
                 {
-                    if(!key.StartsWith("asset:",StringComparison.Ordinal))continue;
+                    if(!key.StartsWith("asset:",StringComparison.Ordinal)||map.ContainsKey(key))continue;
                     string assetName=key.Substring("asset:".Length);
                     if(Sizes.TryGetValue(assetName,out var size))
                         map[key]=new(size[0],size[1],assetName,true);
@@ -71,6 +92,15 @@ public static class CharacterImageSize
             if(id!=0&&!dict.ContainsKey(id))dict[id]=item;
         }
         return dict;
+    }
+
+    private static object? ResolveSkinItem(Dictionary<int,object> heroes,Dictionary<int,object> paintings,CharacterSkinManifest manifest)
+    {
+        if(!heroes.TryGetValue(manifest.HeroId,out var hero))return null;
+        paintings.TryGetValue(ReflectionValue.Int(hero,"StandingPainting"),out var group);
+        var skins=group==null?Array.Empty<object>():ReflectionValue.Items(ReflectionValue.Get(group,"SkinStandingPaintingConfigureItems")).ToArray();
+        if(manifest.SkinItemId!=0)return skins.FirstOrDefault(x=>ReflectionValue.Int(x,"ItemID")==manifest.SkinItemId);
+        return skins.FirstOrDefault(x=>ReflectionValue.Int(x,"ItemID")==100000000+manifest.HeroId*1000+1)??skins.FirstOrDefault();
     }
 
     private static CharacterImageTarget? ResolveFromDecoded(Dictionary<int,object> heroes,Dictionary<int,object> paintings,CharacterSkinManifest manifest,string slot,bool throwOnMissing)

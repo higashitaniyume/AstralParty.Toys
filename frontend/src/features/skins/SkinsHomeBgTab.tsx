@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { post } from '@/bridge/host';
-import { useAppStore } from '@/stores/appStore';
-import { ChevronDownIcon, InfoIcon, PlayIcon, UploadIcon } from '@/ui/icons';
+import { ChevronDownIcon, InfoIcon, NavHomeIcon, PlayIcon, UploadIcon } from '@/ui/icons';
 import { SkinsFrameHead } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
 
@@ -11,8 +10,6 @@ const formatMb = (bytes?: number) => {
 };
 
 export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void }) {
-  const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
-
   const asked = useSkinsStore((s) => s.homeBgAsked);
   const status = useSkinsStore((s) => s.homeBgStatus);
   const busy = useSkinsStore((s) => s.homeBgBusy);
@@ -32,25 +29,10 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
       type="button"
       className="v2-btn primary"
       disabled={busy || Boolean(s && !s.loaderInstalled)}
-      onClick={() => {
-        if (s?.mode !== 'video') {
-          post({ type: 'homeBgPickImage' });
-          return;
-        }
-        openConfirmDelete({
-          title: '换成图片？',
-          okLabel: '换成图片',
-          lines: [
-            `会删除模组文件夹里现在的视频背景（${s.videoFile || ''}），否则游戏会一直先用视频`,
-            '你当初选的那个原视频文件不受影响，想换回来再选一次就行',
-            s.gameRunning ? '游戏正在运行时删不掉视频，要先关闭游戏' : '',
-          ].filter(Boolean),
-          onConfirm: () => post({ type: 'homeBgPickImage' }),
-        });
-      }}
+      onClick={() => post({ type: 'homeBgPickMedia' })}
     >
       <UploadIcon />
-      选择图片…
+      选择图片 / 视频…
     </button>
   );
 
@@ -95,10 +77,19 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
       : mode === 'video'
         ? `视频 · ${s.videoFile || ''}${s.videoCodec ? ' · ' + s.videoCodec : ''} · ${formatMb(s.videoSize)}`
         : mode === 'none'
-          ? '已启用，但还没有设置背景'
+          ? '已启用，但还没有设置背景文件'
           : s.modInstalled
-            ? '游戏默认（自定义背景已关闭，之前的文件还留着）'
+            ? '游戏默认（自定义背景已停用，之前的文件仍保留）'
             : '游戏默认';
+
+  const pill =
+    mode === 'image'
+      ? { cls: 'v2-badge pink', text: '图片生效中' }
+      : mode === 'video'
+        ? { cls: 'v2-badge pink', text: '视频生效中' }
+        : mode === 'none'
+          ? { cls: 'v2-badge warn', text: '未设置' }
+          : { cls: 'v2-badge off', text: '已停用' };
 
   return (
     <>
@@ -126,83 +117,56 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
         </div>
       ) : null}
 
-      <div className="v2-card" style={{ overflow: 'hidden' }}>
-        <div style={{ background: 'var(--v2-well)', padding: 12 }}>
-          <div
-            style={{
-              aspectRatio: '16 / 9',
-              width: 'min(100%, 560px)',
-              margin: '0 auto',
-              borderRadius: 8,
-              overflow: 'hidden',
-              background: 'var(--v2-panel-2)',
-              position: 'relative',
-            }}
-          >
+      <div className="v2-card v2-homebg-card">
+        <div className="v2-homebg-stage">
+          <div className="v2-homebg-frame">
             {mode === 'image' || ((mode === 'off' || mode === 'none') && s.imagePreview) ? (
               <img
                 src={s.imagePreview}
                 alt=""
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  display: 'block',
-                  ...(mode === 'image' ? {} : { opacity: 0.35, filter: 'grayscale(1)' }),
-                }}
+                className={mode === 'image' ? 'v2-homebg-img' : 'v2-homebg-img is-dim'}
               />
+            ) : mode === 'video' ? (
+              <>
+                {s.imagePreview ? (
+                  <img src={s.imagePreview} alt="" className="v2-homebg-img is-backdrop" />
+                ) : null}
+                <div className="v2-homebg-placeholder">
+                  <span className="v2-homebg-play">
+                    <PlayIcon size={20} />
+                  </span>
+                  <b>{s.videoFile || '视频背景'}</b>
+                  <small>
+                    {[s.videoCodec, formatMb(s.videoSize), '工具箱内不预览，游戏启动后静音循环播放']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </div>
+              </>
             ) : (
-              <div
-                style={{
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  color: 'var(--gp-text-muted)',
-                }}
-              >
-                {mode === 'video' ? (
-                  <>
-                    <span style={{ display: 'block', width: 36, height: 36 }}>
-                      <PlayIcon />
-                    </span>
-                    <span>视频背景（工具箱里不能预览）</span>
-                  </>
-                ) : (
-                  <span>游戏默认背景</span>
-                )}
+              <div className="v2-homebg-placeholder">
+                <span className="v2-homebg-empty-icon">
+                  <NavHomeIcon size={24} />
+                </span>
+                <b>游戏默认背景</b>
+                <small>点击右上角「选择图片 / 视频…」即可自定义主页背景</small>
               </div>
             )}
+            <span className={`${pill.cls} v2-homebg-pill`}>{pill.text}</span>
             {busy ? (
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: 'rgba(0,0,0,.45)',
-                  color: '#fff',
-                }}
-              >
+              <div className="v2-homebg-busy" role="status" aria-live="polite">
                 {busyMsg || '处理中…'}
               </div>
             ) : null}
           </div>
         </div>
+
         <div className="v2-row">
-          <span className="n">当前</span>
+          <span className="n">当前背景</span>
           <span className="d">{what}</span>
-          <button
-            type="button"
-            className="v2-btn line"
-            disabled={busy}
-            onClick={() => post({ type: 'homeBgPickVideo' })}
-          >
-            选择视频…
-          </button>
+          {mode === 'image' || mode === 'video' ? (
+            <span className="v2-badge">{mode === 'video' ? '视频优先' : '实时生效'}</span>
+          ) : null}
         </div>
         <div className="v2-row">
           <span className="n">隐藏主题背景动画</span>
@@ -219,21 +183,26 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
         </div>
       </div>
 
-      <ul className="v2-confirm-lines" style={{ margin: '0 0 14px' }}>
-        <li>
-          图片：jpg、png、webp 等都可以，会自动裁成 16:9（游戏会把背景铺满屏幕），游戏开着也能换
-        </li>
-        <li>
-          视频：<b>H.264 编码的 mp4</b>（最常见）或 VP8 编码的 webm；VP9 / AV1 / H.265
-          游戏放不了，选的时候会拦下。静音循环播放，<b>重启游戏后生效</b>；设置了视频就优先用视频
-        </li>
-      </ul>
+      <div className="v2-card v2-homebg-notes">
+        <div className="v2-homebg-note">
+          <span className="v2-tag">图片</span>
+          <span>
+            支持 jpg、png、webp 等常见格式，会自动裁成 16:9 铺满屏幕；<b>游戏开着也能直接换</b>。
+          </span>
+        </div>
+        <div className="v2-homebg-note">
+          <span className="v2-tag">视频</span>
+          <span>
+            支持 <b>H.264 编码的 mp4</b> 或 VP8 编码的 webm（VP9 / AV1 / H.265 游戏放不了，选的时候会拦下）；静音循环播放，<b>重启游戏后生效</b>，设置了视频会优先使用视频。
+          </span>
+        </div>
+      </div>
 
       <details className="v2-card">
         <summary>
           <div className="t">
             <b>更多</b>
-            <small>恢复默认、模组文件夹</small>
+            <small>导出背景包、恢复默认、模组文件夹</small>
           </div>
           <ChevronDownIcon />
         </summary>

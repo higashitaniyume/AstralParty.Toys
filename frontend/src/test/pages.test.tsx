@@ -984,4 +984,190 @@ describe('Full React WebUI page coverage & store flows', () => {
       useReplaysStore.getState().closeReport();
     });
   });
+
+  it('triggers unified homeBgPickMedia from top-right button and confirms replacing video with image', () => {
+    useSkinsStore.setState({
+      tab: 'homebg',
+      homeBgAsked: true,
+      homeBgStatus: {
+        gameDirectory: 'D:/Game/AstralParty',
+        loaderInstalled: true,
+        modInstalled: true,
+        mode: 'video',
+        videoFile: 'bg.mp4',
+        videoCodec: 'H.264',
+        videoSize: 2097152,
+        hideThemeVideo: true,
+      },
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    const pickBtn = screen.getByRole('button', { name: /选择图片 \/ 视频/ });
+    fireEvent.click(pickBtn);
+    expect(posted).toContainEqual({ type: 'homeBgPickMedia' });
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'homeBgConfirmImageReplace',
+        payload: { token: 'tok-1', videoFile: 'bg.mp4', gameRunning: false },
+      });
+    });
+    expect(screen.getByText('换成图片？')).toBeInTheDocument();
+  });
+
+  it('renders scheme cover image when coverUrl is provided on card profiles', () => {
+    useSkinsStore.setState({
+      tab: 'cards',
+      cardProfilesLoaded: true,
+      cardScheme: null,
+      activeSkin: 'custom',
+      cardProfiles: [
+        { name: '__game_default__', displayName: '游戏默认', cardCount: 0 },
+        {
+          name: 'custom',
+          displayName: '自制卡面',
+          cardCount: 12,
+          coverUrl: 'https://skins.aspatoys.hiynet.localhost/custom/UT_HandCard_101.png?v=ABC',
+        },
+      ],
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    const customCard = screen.getByRole('button', { name: /自制卡面/ });
+    const img = customCard.querySelector('.thumb img');
+    expect(img).toHaveAttribute(
+      'src',
+      'https://skins.aspatoys.hiynet.localhost/custom/UT_HandCard_101.png?v=ABC',
+    );
+  });
+
+  it('opens CreatePackageModal when clicking next to create package inside a character scheme', () => {
+    useSkinsStore.setState({
+      tab: 'characters',
+      charScheme: 'scheme-1',
+      charPkg: null,
+      charCreateModal: null,
+      charData: {
+        installed: true,
+        updateRequired: false,
+        gameDirectory: 'D:/Game/AstralParty',
+        heroes: [{ id: 104, name: '吉尔·斯汀雷' }],
+        targets: [{ heroId: 104, itemId: 100104001, name: '初始皮肤-吉尔' }],
+        profiles: [],
+        schemeProfiles: [
+          {
+            id: 'scheme-1',
+            active: false,
+            scheme: { id: 'scheme-1', name: '测试搭配', rules: [] },
+          },
+        ],
+      },
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: '添加人物' }));
+    fireEvent.click(screen.getByRole('button', { name: /吉尔·斯汀雷/ }));
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    fireEvent.click(screen.getByRole('button', { name: /自己做一个/ }));
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    fireEvent.click(screen.getByRole('button', { name: '下一步：创建皮肤包' }));
+
+    expect(screen.getByText('新建自定义皮肤包')).toBeInTheDocument();
+  });
+
+  it('allows replacing asset: slots and keeps them visible after restoring to original', () => {
+    useSkinsStore.setState({
+      tab: 'characters',
+      charScheme: null,
+      charPkg: 'pkg-jill',
+      charPkgTab: 'images',
+      charSlot: 'asset:UT_Hero_LevelUp_304',
+      charImgFilter: 'all',
+      charData: {
+        installed: true,
+        updateRequired: false,
+        gameDirectory: 'D:/Game/AstralParty',
+        heroes: [{ id: 104, name: '吉尔·斯汀雷' }],
+        targets: [{ heroId: 104, itemId: 100104001, name: '初始皮肤-吉尔' }],
+        imageSlots: ['Character', 'ProfilePhoto'],
+        slotSizes: {
+          'pkg-jill': {
+            Character: { width: 1024, height: 1024, verified: true },
+            ProfilePhoto: { width: 220, height: 220, verified: true },
+            'asset:UT_Hero_LevelUp_304': { width: 396, height: 764, verified: true },
+          },
+        },
+        profiles: [
+          {
+            id: 'pkg-jill',
+            active: false,
+            manifest: {
+              id: 'pkg-jill',
+              name: '吉尔皮肤',
+              heroId: 104,
+              skinItemId: 100104001,
+              images: {
+                'asset:UT_Hero_LevelUp_304': 'images/UT_Hero_LevelUp_304.png',
+              },
+            },
+          },
+        ],
+        schemeProfiles: [],
+      },
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    const replaceBtn = screen.getByRole('button', { name: /更换图片（裁切）/ });
+    expect(replaceBtn).not.toBeDisabled();
+    fireEvent.click(replaceBtn);
+    expect(posted).toContainEqual({
+      type: 'characterSkinsImage',
+      id: 'pkg-jill',
+      slot: 'asset:UT_Hero_LevelUp_304',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /恢复原版/ }));
+    const saveMsg = posted.find((m) => m.type === 'characterSkinsSave');
+    expect(saveMsg).toBeDefined();
+
+    // Simulate host saving manifest without the deleted asset: key and pushing updated charData
+    act(() => {
+      useSkinsStore.getState().receiveCharacterSkins({
+        installed: true,
+        updateRequired: false,
+        gameDirectory: 'D:/Game/AstralParty',
+        heroes: [{ id: 104, name: '吉尔·斯汀雷' }],
+        targets: [{ heroId: 104, itemId: 100104001, name: '初始皮肤-吉尔' }],
+        imageSlots: ['Character', 'ProfilePhoto'],
+        slotSizes: {
+          'pkg-jill': {
+            Character: { width: 1024, height: 1024, verified: true },
+            ProfilePhoto: { width: 220, height: 220, verified: true },
+            'asset:UT_Hero_LevelUp_304': { width: 396, height: 764, verified: true },
+          },
+        },
+        profiles: [
+          {
+            id: 'pkg-jill',
+            active: false,
+            manifest: {
+              id: 'pkg-jill',
+              name: '吉尔皮肤',
+              heroId: 104,
+              skinItemId: 100104001,
+              images: {},
+            },
+          },
+        ],
+        schemeProfiles: [],
+      });
+    });
+
+    expect(screen.getByRole('heading', { name: '升级立绘' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /选择图片（裁切）/ })).not.toBeDisabled();
+  });
 });

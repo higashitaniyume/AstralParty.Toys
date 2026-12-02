@@ -387,4 +387,38 @@ public sealed class SkinManagerTests : IDisposable
         Assert.Equal(505, mapEventCard!.CardId);
         Assert.Equal("地图事件", mapEventCard.Category);
     }
+
+    [Fact]
+    public void GetProfiles_SelectsChangedRandomCoverUrl_AndFallsBackGracefully()
+    {
+        var skins = _skinManager.GetSkinsDirectory(_testRoot);
+        var defaultDir = Path.Combine(skins, "default");
+        var customDir = Path.Combine(skins, "custom");
+        var emptyDir = Path.Combine(skins, "empty_scheme");
+        Directory.CreateDirectory(defaultDir);
+        Directory.CreateDirectory(customDir);
+        Directory.CreateDirectory(emptyDir);
+
+        File.WriteAllText(Path.Combine(defaultDir, "UT_HandCard_10001.png"), "default-1");
+        File.WriteAllText(Path.Combine(defaultDir, "UT_Destiny_40001.png"), "default-2");
+
+        // Copied untouched card matches default; only UT_Destiny_40001.png is changed.
+        File.WriteAllText(Path.Combine(customDir, "UT_HandCard_10001.png"), "default-1");
+        File.WriteAllText(Path.Combine(customDir, "UT_Destiny_40001.png"), "custom-changed-2");
+
+        var profiles = _skinManager.GetProfiles(_testRoot);
+
+        var gameDefault = profiles.First(p => p.Name == SkinManager.GameDefault);
+        Assert.Equal("", gameDefault.CoverUrl);
+
+        var defaultProfile = profiles.First(p => p.Name == "default");
+        Assert.StartsWith("https://skins.aspatoys.hiynet.localhost/default/", defaultProfile.CoverUrl);
+        Assert.Contains("?v=", defaultProfile.CoverUrl);
+
+        var customProfile = profiles.First(p => p.Name == "custom");
+        Assert.StartsWith("https://skins.aspatoys.hiynet.localhost/custom/UT_Destiny_40001.png?v=", customProfile.CoverUrl);
+
+        var emptyProfile = profiles.First(p => p.Name == "empty_scheme");
+        Assert.Equal("", emptyProfile.CoverUrl);
+    }
 }

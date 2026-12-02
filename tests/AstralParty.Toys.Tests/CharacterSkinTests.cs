@@ -106,4 +106,22 @@ public sealed class CharacterSkinTests : IDisposable
         Assert.False(File.Exists(Path.Combine(root, "AstralParty_ModLoader", "configs", "CharacterSkinMod.json")));
         Assert.False(Directory.Exists(Path.Combine(root, "AstralParty_ModLoader", "mods", "CharacterSkinMod")));
     }
+
+    [Fact]
+    public void ReplaceAndSaveImage_SupportsAssetSlotsWithSafeRelativePaths()
+    {
+        manager.Create(root, "jill", 104, 100104001, "吉尔");
+        string source = Path.Combine(root, "levelup.png");
+        File.WriteAllBytes(source, new byte[] { 137, 80, 78, 71 });
+
+        const string slot = "asset:UT_Hero_LevelUp_304";
+        manager.ReplaceImage(root, "jill", slot, source);
+        var loaded = manager.Load(root, "jill");
+        Assert.True(loaded.Images.TryGetValue(slot, out var rel));
+        Assert.DoesNotContain(":", rel!);
+        Assert.StartsWith("images/UT_Hero_LevelUp_304-", rel);
+        Assert.True(File.Exists(CharacterSkinRules.SafePath(manager.Package(root, "jill"), rel)));
+
+        Assert.Throws<InvalidOperationException>(() => manager.ReplaceImage(root, "jill", "asset:../bad", source));
+    }
 }

@@ -134,8 +134,8 @@ function slotDesc(slot: string): string {
   if (SLOT_DESCS[slot]) return SLOT_DESCS[slot];
   if (slot.startsWith('asset:')) {
     const a = slot.slice(6);
-    if (a.startsWith('UT_Hero_LevelUp_')) return '来自清单扩展映射（asset:），用于角色升级 / 突破展示。';
-    return '来自清单自定义资源映射（asset:），需通过完整清单 JSON 维护。';
+    if (a.startsWith('UT_Hero_LevelUp_')) return '用于角色升级 / 突破展示，支持直接裁切替换或恢复原版。';
+    return '来自清单自定义资源映射（asset:），支持直接裁切替换或恢复原版。';
   }
   return '角色皮肤图片槽位，留空则沿用游戏原版素材。';
 }
@@ -274,6 +274,17 @@ export function SkinsCharactersTab({ onManageGames }: { onManageGames: () => voi
     if (toastMsg) pushToast(toastMsg);
   };
 
+  const createPackageModalEl = (
+    <CreatePackageModal
+      modal={createModal}
+      heroes={heroes}
+      targets={targets}
+      templateCache={data?.templateCache || ''}
+      schemes={schemes}
+      onClose={closeCharCreateModal}
+    />
+  );
+
   // Package Workbench View
   if (currentPkg) {
     return (
@@ -352,14 +363,7 @@ export function SkinsCharactersTab({ onManageGames }: { onManageGames: () => voi
             ]);
           }}
         />
-        <CreatePackageModal
-          modal={createModal}
-          heroes={heroes}
-          targets={targets}
-          templateCache={data?.templateCache || ''}
-          schemes={schemes}
-          onClose={closeCharCreateModal}
-        />
+        {createPackageModalEl}
       </>
     );
   }
@@ -641,6 +645,7 @@ export function SkinsCharactersTab({ onManageGames }: { onManageGames: () => voi
             onSubmit={metaModal.onSubmit}
           />
         ) : null}
+        {createPackageModalEl}
       </>
     );
   }
@@ -913,14 +918,7 @@ export function SkinsCharactersTab({ onManageGames }: { onManageGames: () => voi
         />
       ) : null}
 
-      <CreatePackageModal
-        modal={createModal}
-        heroes={heroes}
-        targets={targets}
-        templateCache={data?.templateCache || ''}
-        schemes={schemes}
-        onClose={closeCharCreateModal}
-      />
+      {createPackageModalEl}
     </>
   );
 }
@@ -1659,13 +1657,39 @@ function PackageWorkbench({
   const texts = f<Record<string, string>>(manifest, 'texts') || {};
   const layout = f<Record<string, unknown>>(manifest, 'layout') || {};
 
-  const allImgSlots = useMemo(
-    () => [
-      ...(data.imageSlots || []),
-      ...Object.keys(images).filter((s) => s.startsWith('asset:')),
-    ],
-    [data.imageSlots, images],
-  );
+  const [rememberedAssetsByPkg, setRememberedAssetsByPkg] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    const incoming = Object.keys(images).filter((s) => s.startsWith('asset:'));
+    if (!pkgId || incoming.length === 0) return;
+    setRememberedAssetsByPkg((prev) => {
+      const cur = prev[pkgId] || [];
+      const missing = incoming.filter((s) => !cur.includes(s));
+      if (missing.length === 0) return prev;
+      return { ...prev, [pkgId]: [...cur, ...missing] };
+    });
+  }, [pkgId, images]);
+
+  const allImgSlots = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const push = (s: string) => {
+      if (!seen.has(s)) {
+        seen.add(s);
+        out.push(s);
+      }
+    };
+    for (const s of data.imageSlots || []) push(s);
+    for (const s of Object.keys(data.slotSizes?.[pkgId] || {})) {
+      if (s.startsWith('asset:')) push(s);
+    }
+    for (const s of Object.keys(images)) {
+      if (s.startsWith('asset:')) push(s);
+    }
+    for (const s of rememberedAssetsByPkg[pkgId] || []) {
+      if (s.startsWith('asset:')) push(s);
+    }
+    return out;
+  }, [data.imageSlots, data.slotSizes, pkgId, images, rememberedAssetsByPkg]);
   const customImgCount = allImgSlots.filter((s) => images[s]).length;
   const animCount = Object.values(animations).filter(
     (a) => (f<string[]>(a, 'frames') || []).length > 0,
@@ -1891,9 +1915,7 @@ function ImagesWorkbench({
         onClick={() => onSelectSlot(s)}
         onDoubleClick={() => {
           onSelectSlot(s);
-          if (!s.startsWith('asset:')) {
-            post({ type: 'characterSkinsImage', id: pkgId, slot: s });
-          }
+          post({ type: 'characterSkinsImage', id: pkgId, slot: s });
         }}
       >
         <div className="v2c-slot-media">
@@ -2054,12 +2076,6 @@ function ImagesWorkbench({
                 <button
                   type="button"
                   className="v2-btn primary"
-                  disabled={currentSlot.startsWith('asset:')}
-                  title={
-                    currentSlot.startsWith('asset:')
-                      ? '扩展 asset: 槽位请在「布局 → 完整清单」编辑'
-                      : undefined
-                  }
                   onClick={() =>
                     post({ type: 'characterSkinsImage', id: pkgId, slot: currentSlot })
                   }

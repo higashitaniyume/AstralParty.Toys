@@ -49,6 +49,23 @@ namespace AstralParty.Toys.Services.Skins
     {
         public static readonly string[] ImageSlots = { "Character", "SfwCharacter", "ProfilePhoto", "CharacterMap", "InGameCharacter", "InGameCharacterSFW", "RolePhoto", "SfwRolePhoto", "CharacterReady", "SfwCharacterReady", "CharacterThin", "SfwCharacterThin", "LandIcon", "Bust0", "Bust1", "SfwBust0", "SfwBust1" };
         public static readonly string[] TextSlots = { "Name", "Nick", "Biography", "Lines", "SkinLong", "SkinShort" };
+        public static bool IsValidImageSlot(string? slot) =>
+            !string.IsNullOrWhiteSpace(slot)
+            && (Array.IndexOf(ImageSlots, slot) >= 0 || IsValidAssetSlot(slot));
+        public static bool IsValidAssetSlot(string? slot)
+        {
+            if (string.IsNullOrWhiteSpace(slot) || !slot.StartsWith("asset:", StringComparison.Ordinal)) return false;
+            string asset = slot["asset:".Length..];
+            return asset.Length > 0
+                && asset.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                && !asset.Contains('/')
+                && !asset.Contains('\\')
+                && !asset.Contains(':')
+                && asset != "."
+                && asset != "..";
+        }
+        public static string SafeSlotFilePrefix(string slot) =>
+            slot.StartsWith("asset:", StringComparison.Ordinal) ? slot["asset:".Length..] : slot;
         public static string SafePath(string root, string relative)
         {
             if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) || relative.IndexOf(':') >= 0) throw new Exception("资源路径必须位于皮肤包内");
@@ -69,7 +86,7 @@ namespace AstralParty.Toys.Services.Skins
             if (!Finite(l.PivotX) || !Finite(l.PivotY) || l.PivotX < 0 || l.PivotX > 1 || l.PivotY < 0 || l.PivotY > 1 || !Finite(l.PixelsPerUnit) || l.PixelsPerUnit < 1 || l.PixelsPerUnit > 10000 || !Finite(l.Scale) || l.Scale < 0.01f || l.Scale > 20 || !Finite(l.HudScale) || l.HudScale < 0.01f || l.HudScale > 20 || !Finite(l.HudOffsetX) || !Finite(l.HudOffsetY)) throw new Exception("锚点、缩放或 PPU 超出允许范围");
             foreach (var pair in m.Images)
             {
-                if (Array.IndexOf(ImageSlots, pair.Key) < 0 && !pair.Key.StartsWith("asset:", StringComparison.Ordinal)) throw new Exception("未知图片槽位: " + pair.Key);
+                if (!IsValidImageSlot(pair.Key)) throw new Exception("未知图片槽位: " + pair.Key);
                 CheckImage(root, pair.Value, requireFiles);
             }
             foreach (var pair in m.Texts) if (Array.IndexOf(TextSlots, pair.Key) < 0 || pair.Value == null || pair.Value.Length > 32000) throw new Exception("文案槽位或长度无效: " + pair.Key);

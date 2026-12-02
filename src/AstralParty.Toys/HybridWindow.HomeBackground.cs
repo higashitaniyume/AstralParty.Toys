@@ -16,6 +16,7 @@ public partial class HybridWindow
     private HomeBackgroundService? _homeBackground;
     private HomeBackgroundService HomeBackground => _homeBackground ??= new HomeBackgroundService(_modManager);
     private bool _homeBgBusy;
+    private (string Token, string Game, string FilePath)? _pendingHomeBgImage;
 
     private string? ResolveHomeBgGameDirectory()
     {
@@ -26,6 +27,26 @@ public partial class HybridWindow
         }
         catch { }
         return null;
+    }
+
+    private void ApplyHomeBgImage(string game, string sourcePath)
+    {
+        RunHomeBg(game, "正在转换图片…", () =>
+        {
+            HomeBackground.SetImage(game, sourcePath);
+            return SpeedhackManager.IsGameRunning()
+                ? "已换成这张图片：回到游戏主页就能看到（第一次启用要重启游戏）"
+                : "已换成这张图片，下次启动游戏生效";
+        });
+    }
+
+    private void ApplyHomeBgVideo(string game, string sourcePath)
+    {
+        RunHomeBg(game, "正在复制视频…", () =>
+        {
+            HomeBackground.SetVideo(game, sourcePath);
+            return "已换成这段视频，重启游戏后生效";
+        });
     }
 
     private void HandleHomeBackgroundMessage(string type, JsonElement root)
@@ -44,18 +65,79 @@ public partial class HybridWindow
                 PushHomeBgStatus(game);
                 break;
 
+            case "homeBgPickMedia":
+                {
+                    var imgExts = string.Join(";", HomeBackgroundService.ImageExtensions.Select(e => "*" + e));
+                    var vidExts = string.Join(";", HomeBackgroundService.VideoExtensions.Select(e => "*" + e));
+                    var allExts = $"{imgExts};{vidExts}";
+                    var dialog = new OpenFileDialog
+                    {
+                        Title = "选择主页背景图片或视频",
+                        Filter = $"图片与视频 ({allExts})|{allExts}|图片 ({imgExts})|{imgExts}|视频 ({vidExts})|{vidExts}|所有文件 (*.*)|*.*",
+                        CheckFileExists = true
+                    };
+                    if (dialog.ShowDialog(this) != true) break;
+                    var selectedPath = dialog.FileName;
+                    var ext = Path.GetExtension(selectedPath).ToLowerInvariant();
+                    if (HomeBackgroundService.VideoExtensions.Contains(ext))
+                    {
+                        ApplyHomeBgVideo(game, selectedPath);
+                    }
+                    else if (HomeBackgroundService.ImageExtensions.Contains(ext))
+                    {
+                        var current = HomeBackground.GetStatus(game);
+                        if (current.Mode == "video")
+                        {
+                            var token = Guid.NewGuid().ToString("N");
+                            _pendingHomeBgImage = (token, game, selectedPath);
+                            Post(new
+                            {
+                                type = "homeBgConfirmImageReplace",
+                                payload = new
+                                {
+                                    token,
+                                    fileName = Path.GetFileName(selectedPath),
+                                    videoFile = current.VideoFile,
+                                    gameRunning = current.GameRunning
+                                }
+                            });
+                        }
+                        else
+                        {
+                            ApplyHomeBgImage(game, selectedPath);
+                        }
+                    }
+                    else
+                    {
+                        Post(new { type = "error", message = "不支持的文件格式，请选择常见图片或 mp4 / webm 视频" });
+                    }
+                }
+                break;
+
+            case "homeBgConfirmImageReplace":
+                {
+                    var token = root.TryGetProperty("token", out var tokEl) ? tokEl.GetString() : null;
+                    if (_pendingHomeBgImage is not { } pending || string.IsNullOrEmpty(token) || pending.Token != token)
+                    {
+                        Post(new { type = "error", message = "替换确认已过期，请重新选择图片" });
+                        break;
+                    }
+                    _pendingHomeBgImage = null;
+                    if (!string.Equals(pending.Game, game, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Post(new { type = "error", message = "当前游戏目录已切换，请重新选择图片" });
+                        break;
+                    }
+                    ApplyHomeBgImage(game, pending.FilePath);
+                }
+                break;
+
             case "homeBgPickImage":
                 {
                     var exts = string.Join(";", HomeBackgroundService.ImageExtensions.Select(e => "*" + e));
                     var dialog = new OpenFileDialog { Title = "选择主页背景图片", Filter = $"图片 ({exts})|{exts}|所有文件 (*.*)|*.*" };
                     if (dialog.ShowDialog(this) != true) break;
-                    RunHomeBg(game, "正在转换图片…", () =>
-                    {
-                        HomeBackground.SetImage(game, dialog.FileName);
-                        return SpeedhackManager.IsGameRunning()
-                            ? "已换成这张图片：回到游戏主页就能看到（第一次启用要重启游戏）"
-                            : "已换成这张图片，下次启动游戏生效";
-                    });
+                    ApplyHomeBgImage(game, dialog.FileName);
                 }
                 break;
 
@@ -64,11 +146,7 @@ public partial class HybridWindow
                     var exts = string.Join(";", HomeBackgroundService.VideoExtensions.Select(e => "*" + e));
                     var dialog = new OpenFileDialog { Title = "选择主页背景视频", Filter = $"视频 ({exts})|{exts}|所有文件 (*.*)|*.*" };
                     if (dialog.ShowDialog(this) != true) break;
-                    RunHomeBg(game, "正在复制视频…", () =>
-                    {
-                        HomeBackground.SetVideo(game, dialog.FileName);
-                        return "已换成这段视频，重启游戏后生效";
-                    });
+                    ApplyHomeBgVideo(game, dialog.FileName);
                 }
                 break;
 

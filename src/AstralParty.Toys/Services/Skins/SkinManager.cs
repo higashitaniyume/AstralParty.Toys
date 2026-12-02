@@ -116,7 +116,9 @@ public sealed partial class SkinManager
             var isActive = folderName.Equals(activeSkin, StringComparison.OrdinalIgnoreCase);
 
             var meta = ReadSkinMetadata(subDir, folderName);
-            var imageCount = GetCards(gameDirectory, folderName).Count(c => c.IsCustomized);
+            var cards = GetCards(gameDirectory, folderName);
+            var imageCount = cards.Count(c => c.IsCustomized);
+            var coverUrl = SelectCoverUrl(cards, isDefault);
 
             var pool = totalPoolCount > 0 ? totalPoolCount : imageCount;
             var coverage = pool > 0 ? Math.Round((double)imageCount / pool * 100, 1) : 0;
@@ -135,6 +137,7 @@ public sealed partial class SkinManager
                 CoverageRate = coverage,
                 IsActive = isActive,
                 IsDefault = isDefault,
+                CoverUrl = coverUrl,
                 LastModified = dirInfo.LastWriteTime
             });
         }
@@ -144,6 +147,35 @@ public sealed partial class SkinManager
             .ThenByDescending(p => p.IsActive)
             .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static string SelectCoverUrl(IReadOnlyList<SkinCardInfo> cards, bool isDefault)
+    {
+        var customized = cards
+            .Where(c => c.IsCustomized && c.PreviewUrl.Contains("?v=", StringComparison.Ordinal))
+            .ToList();
+        if (customized.Count == 0) return "";
+
+        if (!isDefault)
+        {
+            var changed = customized.Where(IsChangedFromDefault).ToList();
+            if (changed.Count > 0)
+                return changed[Random.Shared.Next(changed.Count)].PreviewUrl;
+        }
+
+        return customized[Random.Shared.Next(customized.Count)].PreviewUrl;
+    }
+
+    private static bool IsChangedFromDefault(SkinCardInfo card)
+    {
+        if (!card.CanRestore || card.IsAnimated) return true;
+        return !string.Equals(ExtractVersionToken(card.PreviewUrl), ExtractVersionToken(card.FallbackUrl), StringComparison.Ordinal);
+    }
+
+    private static string ExtractVersionToken(string url)
+    {
+        var idx = url.IndexOf("?v=", StringComparison.Ordinal);
+        return idx >= 0 ? url[(idx + 3)..] : "";
     }
 
     /// <summary>

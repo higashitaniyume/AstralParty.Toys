@@ -191,11 +191,11 @@ public sealed class CharacterSkinManager
     }
     public void ReplaceImage(string game, string id, string slot, string source)
     {
-        if (Array.IndexOf(CharacterSkinRules.ImageSlots, slot) < 0) throw new InvalidOperationException("图片槽位无效");
+        if (!CharacterSkinRules.IsValidImageSlot(slot)) throw new InvalidOperationException("图片槽位无效");
         string ext = Path.GetExtension(source).ToLowerInvariant();
         if (ext is not (".png" or ".jpg" or ".jpeg")) throw new InvalidOperationException("请选择 PNG/JPG 图片");
         var m = Load(game, id);
-        string relative = "images/" + slot + "-" + Guid.NewGuid().ToString("N") + ext;
+        string relative = "images/" + CharacterSkinRules.SafeSlotFilePrefix(slot) + "-" + Guid.NewGuid().ToString("N") + ext;
         string path = CharacterSkinRules.SafePath(Package(game, id), relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.Copy(source, path);
@@ -204,9 +204,9 @@ public sealed class CharacterSkinManager
     }
     public void SaveImage(string game,string id,string slot,System.Windows.Media.Imaging.BitmapSource image)
     {
-        if(Array.IndexOf(CharacterSkinRules.ImageSlots,slot)<0)throw new InvalidOperationException("图片槽位无效");
+        if(!CharacterSkinRules.IsValidImageSlot(slot))throw new InvalidOperationException("图片槽位无效");
         var m=Load(game,id);
-        string relative="images/"+slot+"-"+Guid.NewGuid().ToString("N")+".png";
+        string relative="images/"+CharacterSkinRules.SafeSlotFilePrefix(slot)+"-"+Guid.NewGuid().ToString("N")+".png";
         string path=CharacterSkinRules.SafePath(Package(game,id),relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));

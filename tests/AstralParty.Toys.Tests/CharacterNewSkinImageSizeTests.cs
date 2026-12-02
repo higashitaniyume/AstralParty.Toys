@@ -74,5 +74,16 @@ public sealed class CharacterNewSkinImageSizeTests
         Assert.True(slots.TryGetValue("asset:UT_Hero_LevelUp_101", out var levelUp));
         Assert.True(levelUp!.Verified);
         Assert.True(levelUp.Width > 0 && levelUp.Height > 0);
+
+        var directAsset = CharacterImageSize.Resolve(SharedProtocol, TestPaths.GameDataDirectory, validManifest, "asset:UT_Hero_LevelUp_101");
+        Assert.Equal(levelUp, directAsset);
+
+        // Even when manifest.Images has no asset: entry yet, ResolveForProfiles keeps CharacterLevelUp slot sizes.
+        var emptyManifest = new CharacterSkinManifest { Id = "empty_104", HeroId = 104, SkinItemId = 100104001 };
+        var emptyResult = CharacterImageSize.ResolveForProfiles(
+            SharedProtocol,
+            TestPaths.GameDataDirectory,
+            [new CharacterSkinProfile("empty_104", emptyManifest, false, null)]);
+        Assert.Contains(emptyResult["empty_104"].Keys, k => k.StartsWith("asset:UT_Hero_LevelUp_", StringComparison.Ordinal));
     }
 }

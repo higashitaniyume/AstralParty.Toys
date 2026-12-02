@@ -37,6 +37,35 @@ const isSpecialScheme = (name: string) =>
 const profileDisplayName = (p: SkinProfile) =>
   p.name === '__game_default__' ? '游戏默认' : p.displayName || p.name;
 
+function SchemeCoverThumb({ profile, active }: { profile: SkinProfile; active: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const coverUrl = profile.coverUrl || '';
+
+  useEffect(() => {
+    setFailed(false);
+  }, [coverUrl]);
+
+  const showCover = Boolean(coverUrl) && !failed;
+  return (
+    <div
+      className="thumb"
+      style={{
+        background:
+          profile.name === '__game_default__'
+            ? 'linear-gradient(135deg,#2d3558,#1f2438)'
+            : thumbBg(profile.name),
+      }}
+    >
+      {showCover ? (
+        <img src={coverUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+      ) : (
+        profileDisplayName(profile).slice(0, 1)
+      )}
+      {active ? <span className="v2-badge pink">使用中</span> : null}
+    </div>
+  );
+}
+
 function CardPreviewImage({ card }: { card: SkinCardItem }) {
   const [frameSrc, setFrameSrc] = useState(card.previewUrl || '');
 
@@ -226,18 +255,7 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
                   className={`v2-scheme ${on ? 'active' : ''}`}
                   onClick={() => openCardScheme(p.name)}
                 >
-                  <div
-                    className="thumb"
-                    style={{
-                      background:
-                        p.name === '__game_default__'
-                          ? 'linear-gradient(135deg,#2d3558,#1f2438)'
-                          : thumbBg(p.name),
-                    }}
-                  >
-                    {profileDisplayName(p).slice(0, 1)}
-                    {on ? <span className="v2-badge pink">使用中</span> : null}
-                  </div>
+                  <SchemeCoverThumb profile={p} active={on} />
                   <div className="info">
                     <b title={profileDisplayName(p)}>{profileDisplayName(p)}</b>
                     <small>{sub}</small>

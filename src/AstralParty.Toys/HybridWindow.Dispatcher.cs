@@ -840,6 +840,8 @@ public partial class HybridWindow
                     break;
                 // 自定义 → 主页背景（第三方模组 HomeBackgroundMod）
                 case "homeBgGetStatus":
+                case "homeBgPickMedia":
+                case "homeBgConfirmImageReplace":
                 case "homeBgPickImage":
                 case "homeBgPickVideo":
                 case "homeBgSetHideTheme":
