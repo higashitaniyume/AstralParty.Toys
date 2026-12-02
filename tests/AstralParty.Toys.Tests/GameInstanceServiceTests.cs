@@ -63,6 +63,38 @@ public sealed class GameInstanceServiceTests
         Assert.Equal(expected, ModManager.SupportsPerProcessBypass(version));
     }
 
+    [Fact]
+    public void FindMatchingCandidateIndex_DoesNotFallBackToTitle_WhenExePathIsKnownDifferent()
+    {
+        var defaultExe = @"C:\Games\AstralParty\AstralParty_CN.exe";
+        var instance2Exe = @"C:\Users\Demo\AppData\Local\AstralParty.Toys\instances\5293993e\2\AstralParty_CN.exe";
+
+        // 即使多开进程的 MainWindowTitle 没有 " · " 后缀（例如控制台窗口标题），
+        // 只要已知它的 exe 路径是另一个外壳，就绝不能误判成默认档实例。
+        var candidates = new (string? ExePath, string? WindowTitle)[]
+        {
+            (instance2Exe, instance2Exe)
+        };
+
+        Assert.Equal(-1, GameInstanceService.FindMatchingCandidateIndex(candidates, defaultExe, ""));
+        Assert.Equal(0, GameInstanceService.FindMatchingCandidateIndex(candidates, instance2Exe, "2"));
+    }
+
+    [Fact]
+    public void FindMatchingCandidateIndex_UsesTitleFallback_OnlyWhenExePathUnavailable()
+    {
+        var defaultExe = @"C:\Games\AstralParty\AstralParty_CN.exe";
+        var candidates = new (string? ExePath, string? WindowTitle)[]
+        {
+            (null, @"C:\Users\Demo\AppData\Local\AstralParty.Toys\instances\5293993e\2\AstralParty_CN.exe"),
+            (null, "AstralParty_CN · 2"),
+            (null, "AstralParty_CN")
+        };
+
+        Assert.Equal(2, GameInstanceService.FindMatchingCandidateIndex(candidates, defaultExe, ""));
+        Assert.Equal(1, GameInstanceService.FindMatchingCandidateIndex(candidates, defaultExe, "2"));
+    }
+
     private static void DeleteShell(string shell)
     {
         foreach (var name in new[] { "AstralParty_CN_Data", "AstralParty_ModLoader", "AstralParty_ResourceMods", "_generated" })

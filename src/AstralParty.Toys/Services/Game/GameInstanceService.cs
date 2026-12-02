@@ -45,8 +45,95 @@ public static class GameInstanceService
         return Path.Combine(Root, ShortHash(fullGame), SanitizeProfileKey(trimmed), exeName);
     }
 
-    /// <summary>按“档位对应的 exe 路径”找一个已在运行的游戏进程。按 MainModule 路径精确匹配，
-    /// 拿不到模块路径时退回窗口标题后缀兜底（加载器给窗口加了 “ · &lt;profile&gt;” 后缀）；
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder exeName, ref uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    private static string? TryGetProcessExePath(Process process)
+    {
+        try
+        {
+            var handle = OpenProcess(ProcessQueryLimitedInformation, false, process.Id);
+            if (handle != IntPtr.Zero)
+            {
+                try
+                {
+                    var sb = new StringBuilder(1024);
+                    var size = (uint)sb.Capacity;
+                    if (QueryFullProcessImageNameW(handle, 0, sb, ref size) && size > 0)
+                        return sb.ToString();
+                }
+                finally
+                {
+                    CloseHandle(handle);
+                }
+            }
+        }
+        catch { }
+
+        try { return process.MainModule?.FileName; }
+        catch { return null; }
+    }
+
+    /// <summary>按“档位对应的 exe 路径”匹配候选进程索引：
+    /// 1) 优先按 exe 路径精确匹配；
+    /// 2) 仅当某个进程拿不到 exe 路径时，才允许按窗口标题后缀兜底（已确定路径不同的多开外壳绝不会误匹配）。</summary>
+    internal static int FindMatchingCandidateIndex(
+        IReadOnlyList<(string? ExePath, string? WindowTitle)> candidates,
+        string expectedExePath,
+        string? profileName)
+    {
+        var fullExpected = Path.GetFullPath(expectedExePath);
+
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var exePath = candidates[i].ExePath;
+            if (string.IsNullOrWhiteSpace(exePath)) continue;
+            try
+            {
+                if (string.Equals(Path.GetFullPath(exePath), fullExpected, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            catch { }
+        }
+
+        // 兜底：只针对“拿不到 exe 路径”的进程按窗口标题后缀匹配。
+        // 已经明确拿到另一条 exe 路径（例如多开外壳 instances\...）的进程绝不参与兜底，
+        // 避免控制台窗口标题或未加后缀的瞬时标题把默认档与多开档混在一起。
+        var profile = (profileName ?? "").Trim();
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(candidates[i].ExePath)) continue;
+
+            var title = candidates[i].WindowTitle ?? "";
+            if (string.IsNullOrEmpty(title)) continue;
+            if (profile.Length == 0)
+            {
+                if (!title.Contains(" · ") &&
+                    !title.Contains("instances\\", StringComparison.OrdinalIgnoreCase) &&
+                    !title.StartsWith("CesiumLoader", StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+            else if (title.EndsWith(" · " + profile, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>按“档位对应的 exe 路径”找一个已在运行的游戏进程。按 exe 路径精确匹配，
+    /// 拿不到路径时才退回窗口标题后缀兜底（加载器给窗口加了 “ · &lt;profile&gt;” 后缀）；
     /// 未找到返回 null。进程已退出或枚举失败均视为未运行。</summary>
     public static Process? FindRunningInstance(string gameDirectory, string? profileName)
     {
@@ -56,45 +143,42 @@ public static class GameInstanceService
             if (expected is null) return null;
             var processName = Path.GetFileNameWithoutExtension(expected);
             if (string.IsNullOrEmpty(processName)) return null;
-            Process[] candidates;
-            try { candidates = Process.GetProcessesByName(processName); }
+            Process[] rawCandidates;
+            try { rawCandidates = Process.GetProcessesByName(processName); }
             catch { return null; }
-            foreach (var p in candidates)
+
+            var live = new List<(Process Process, string? ExePath, string? WindowTitle)>(rawCandidates.Length);
+            foreach (var p in rawCandidates)
             {
                 try
                 {
-                    if (p.HasExited) continue;
-                    string? modulePath = null;
-                    try { modulePath = p.MainModule?.FileName; } catch { }
-                    if (!string.IsNullOrEmpty(modulePath) &&
-                        string.Equals(Path.GetFullPath(modulePath), Path.GetFullPath(expected),
-                            StringComparison.OrdinalIgnoreCase))
-                        return p;
+                    if (p.HasExited)
+                    {
+                        p.Dispose();
+                        continue;
+                    }
+                    var exePath = TryGetProcessExePath(p);
+                    string? title = null;
+                    try { title = p.MainWindowTitle; } catch { }
+                    live.Add((p, exePath, title));
                 }
-                catch { }
-            }
-            // 兜底：按窗口标题后缀（profileWindowTitle 打开时）匹配。
-            var profile = (profileName ?? "").Trim();
-            foreach (var p in candidates)
-            {
-                try
+                catch
                 {
-                    if (p.HasExited) continue;
-                    string title;
-                    try { title = p.MainWindowTitle ?? ""; } catch { continue; }
-                    if (string.IsNullOrEmpty(title)) continue;
-                    if (profile.Length == 0)
-                    {
-                        // 默认档：没有 “ · ” 后缀即视为默认窗口。
-                        if (!title.Contains(" · ")) return p;
-                    }
-                    else if (title.EndsWith(" · " + profile, StringComparison.Ordinal))
-                    {
-                        return p;
-                    }
+                    p.Dispose();
                 }
-                catch { }
             }
+
+            var matchIndex = FindMatchingCandidateIndex(
+                live.Select(c => (c.ExePath, c.WindowTitle)).ToList(),
+                expected,
+                profileName);
+
+            for (var i = 0; i < live.Count; i++)
+            {
+                if (i != matchIndex) live[i].Process.Dispose();
+            }
+
+            return matchIndex >= 0 ? live[matchIndex].Process : null;
         }
         catch { }
         return null;
