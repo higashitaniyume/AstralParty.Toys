@@ -25,11 +25,11 @@ public sealed class WorkshopResourceTests
     public async Task DownloadEngine_MultiThreadRange_DownloadsAllChunksAndVerifiesSha256()
     {
         using var sandbox = new TestSandbox("ap-dl-mt");
-        var payload = new byte[1800 * 1024]; // ~1.8 MB，触发多分片并发
+        var payload = new byte[1100 * 1024]; // > 2 × 512 KiB 探测块，触发多分片并发
         Random.Shared.NextBytes(payload);
         var expectedSha = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
 
-        var handler = new RangeStubHandler(payload) { ArtificialDelayMs = 8 };
+        var handler = new RangeStubHandler(payload) { ArtificialDelayMs = 2 };
         var service = CreateService(sandbox, handler);
         var target = sandbox.Combine("out.zip");
         var reports = new List<WorkshopDownloadProgress>();
@@ -57,12 +57,12 @@ public sealed class WorkshopResourceTests
     public async Task DownloadEngine_ResumeAfterInterruption_ReusesPartAndFinishes()
     {
         using var sandbox = new TestSandbox("ap-dl-resume");
-        var payload = new byte[1700 * 1024];
+        var payload = new byte[1100 * 1024];
         Random.Shared.NextBytes(payload);
         var expectedSha = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
 
         var cacheDir = sandbox.EnsureDirectory("dl-cache");
-        var handler = new RangeStubHandler(payload) { FailOnOffsetOver = 1100 * 1024 };
+        var handler = new RangeStubHandler(payload) { FailOnOffsetOver = 600 * 1024 };
         var service = CreateService(sandbox, handler);
         var target = sandbox.Combine("resumed.zip");
 

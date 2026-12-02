@@ -102,10 +102,10 @@ public class AppUninstallerTests
         using var sandbox = new TestSandbox("ap-uninstall-wait");
         var exe = Path.Combine(sandbox.Root, "tool.exe");
         File.WriteAllText(exe, "MZ");
-        using var running = Process.Start(new ProcessStartInfo("ping.exe", "-n 5 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        using var running = Process.Start(new ProcessStartInfo("ping.exe", "-n 3 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
 
         using var script = AppUninstaller.Launch(new AppUninstallPlan { ProcessId = running.Id, ExePath = exe }, sandbox.Root);
-        Assert.False(script.WaitForExit(1500));
+        Assert.False(script.WaitForExit(800));
         Assert.True(File.Exists(exe));
 
         running.WaitForExit();

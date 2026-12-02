@@ -259,7 +259,7 @@ public sealed class ModManagerTests
     public void Uninstall_RemovesLoaderAndFolder()
     {
         using var harness = new ModHarness("ap-mod-uninstall");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         Assert.True(harness.Manager.GetStatus().Installed);
 
         var result = harness.Manager.Uninstall(harness.GameDirectory, force: false);
@@ -294,7 +294,7 @@ public sealed class ModManagerTests
     public void ImportMod_CopiesIntoModsAndAppearsInList()
     {
         using var harness = new ModHarness("ap-mod-import");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         var source = harness.Sandbox.WriteFile("my-custom-mod.dll", new byte[] { 0x4D, 0x5A, 0x00, 0x01, 0x02, 0x03 });
         var entry = harness.Manager.ImportMod(harness.GameDirectory, source);
@@ -593,7 +593,7 @@ public sealed class ModManagerTests
     public void ModConfig_OpenCreatesFileAndReturnsPath()
     {
         using var harness = new ModHarness("ap-mod-config");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var modsDir = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, ModManager.ModsFolderName);
         harness.Sandbox.WriteFile(Path.Combine(modsDir, "CfgMod.dll"), new byte[] { 0x4D, 0x5A });
 
@@ -611,7 +611,7 @@ public sealed class ModManagerTests
     public void ModConfig_LivesInModDirectory_AndKeepsPackagedDefault()
     {
         using var harness = new ModHarness("ap-mod-config-path");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var loaderRoot = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName);
         var modDir = Path.Combine(loaderRoot, ModManager.ModsFolderName, "CfgMod");
         harness.Sandbox.WriteFile(Path.Combine(modDir, "CfgMod.dll"), new byte[] { 0x4D, 0x5A });
@@ -643,7 +643,7 @@ public sealed class ModManagerTests
     public void ModConfig_FollowsDisabledFolderAndWritesMissingModsInPlace()
     {
         using var harness = new ModHarness("ap-mod-config-dualwrite");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var loaderRoot = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName);
         var modsDir = Path.Combine(loaderRoot, ModManager.ModsFolderName);
         harness.Sandbox.WriteFile(Path.Combine(modsDir, "CfgMod", "CfgMod.dll"), new byte[] { 0x4D, 0x5A });
@@ -674,7 +674,7 @@ public sealed class ModManagerTests
     public void SetFontModConfig_PreservesCommentsAndOtherKeys()
     {
         using var harness = new ModHarness("ap-fontmod-config");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var modDir = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, ModManager.ModsFolderName, "FontMod");
         harness.Sandbox.WriteFile(Path.Combine(modDir, "FontMod.dll"), new byte[] { 0x4D, 0x5A });
         // 玩家配置就是模组目录里的 config.json（4.0.0 起唯一位置）
@@ -698,7 +698,7 @@ public sealed class ModManagerTests
     public void SetFontModConfig_CreatesDefaultsWhenMissing()
     {
         using var harness = new ModHarness("ap-fontmod-config-new");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var modDir = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, ModManager.ModsFolderName, "FontMod");
         harness.Sandbox.WriteFile(Path.Combine(modDir, "FontMod.dll"), new byte[] { 0x4D, 0x5A });
 
@@ -714,7 +714,7 @@ public sealed class ModManagerTests
     public void SetFontModConfig_WritesExistingModConfigInPlace()
     {
         using var harness = new ModHarness("ap-fontmod-config-legacy");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var loaderRoot = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName);
         var modDir = Path.Combine(loaderRoot, ModManager.ModsFolderName, "FontMod");
         harness.Sandbox.WriteFile(Path.Combine(modDir, "FontMod.dll"), new byte[] { 0x4D, 0x5A });
@@ -764,7 +764,7 @@ public sealed class ModManagerTests
     public void ImportSdk_ImportsReleaseLayoutsWithoutTools(string sdkEntry)
     {
         using var harness = new ModHarness("ap-sdk-import");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var sdkPath = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, "sdk", ModManager.SdkDllName);
         var sdk = File.ReadAllBytes(sdkPath);
         var zip = Path.Combine(harness.GameDirectory, "sdk.zip");
@@ -784,7 +784,7 @@ public sealed class ModManagerTests
     public void ImportSdk_InvalidArchiveDoesNotReplaceSdk(string entry)
     {
         using var harness = new ModHarness("ap-sdk-invalid");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var sdkPath = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, "sdk", ModManager.SdkDllName);
         var before = File.ReadAllBytes(sdkPath);
         var zip = Path.Combine(harness.GameDirectory, "invalid.zip");
@@ -798,7 +798,7 @@ public sealed class ModManagerTests
     public void ImportSdk_DuplicateEntriesAreRejectedBeforeWriting()
     {
         using var harness = new ModHarness("ap-sdk-dupes");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var sdkPath = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, "sdk", ModManager.SdkDllName);
         var before = File.ReadAllBytes(sdkPath);
         var zip = Path.Combine(harness.GameDirectory, "duplicate.zip");
@@ -823,7 +823,7 @@ public sealed class ModManagerTests
     public void ImportSdk_DirectDllPreservesModsAndConfig()
     {
         using var harness = new ModHarness("ap-sdk-direct");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var sdkPath = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, "sdk", ModManager.SdkDllName);
         var configPath = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, ModManager.ConfigFileName);
         var before = File.ReadAllBytes(configPath);
@@ -856,7 +856,7 @@ public sealed class ModManagerTests
     public void SetSpeedhack_EnablesAndDisablesViaConfig()
     {
         using var harness = new ModHarness("ap-mod-speedhack");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 默认 1.0 = 未启用
         Assert.Equal(1.0, harness.Manager.ReadLoaderConfig(harness.GameDirectory).SpeedhackBaseSpeed);
@@ -879,7 +879,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-roundtrip");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         var loaderPath = manager.LoaderConfigPath(harness.GameDirectory);
         File.WriteAllText(loaderPath, """{"speedhackBaseSpeed":2.5,"customLoaderOption":true}""");
@@ -913,7 +913,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-legacy");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         manager.SetSpeedhack(harness.GameDirectory, 4);
         manager.WriteModConfigText(harness.GameDirectory, ModManager.SpeedModeModFileName,
@@ -932,7 +932,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-after-start");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         var sidecar = manager.ModSidecarPath(harness.GameDirectory, ModManager.SpeedModeModFileName)!;
         var metadata = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(sidecar))!.AsObject();
@@ -978,7 +978,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-upgrade");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         manager.SetSpeedhack(harness.GameDirectory, 4);
         manager.WriteModConfigText(harness.GameDirectory, ModManager.SpeedModeModFileName,
@@ -996,7 +996,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-mods-switch");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         var status = manager.GetStatus();
         status.GameRunning = false;
@@ -1016,7 +1016,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-rollback");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         InstallNativeSpeedModeMod(harness);
         manager.SaveSpeedModeSettings(manager.GetStatus(), "native", 3);
@@ -1036,7 +1036,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-move-rollback");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         InstallNativeSpeedModeMod(harness);
         var previousMode = enable ? "native" : "unity";
@@ -1110,7 +1110,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-market-migration");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         InstallNativeSpeedModeMod(harness, enabled: true);
         manager.SetSpeedhack(harness.GameDirectory, 5);
@@ -1130,7 +1130,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-legacy-normal");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         manager.WriteModConfigText(harness.GameDirectory, ModManager.SpeedModeModFileName,
             """{"accelerationMode":"native","speed":2}""", bom: false);
@@ -1150,7 +1150,7 @@ public sealed class ModManagerTests
     {
         using var harness = new ModHarness("ap-speed-mode-comments");
         var manager = harness.Manager;
-        manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
         var loaderPath = manager.LoaderConfigPath(harness.GameDirectory);
         File.WriteAllText(loaderPath, "{\n  // keep loader comment\n  \"speedhackBaseSpeed\": 3.0\n}\n");
@@ -1179,7 +1179,7 @@ public sealed class ModManagerTests
     public void Install_PreservesExistingUserConfig()
     {
         using var harness = new ModHarness("ap-mod-preserve-cfg");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 用户设置变速 2.0
         harness.Manager.SetSpeedhack(harness.GameDirectory, 2.0);
@@ -1194,7 +1194,7 @@ public sealed class ModManagerTests
     public void InstallPackage_PreservesExistingUserConfig()
     {
         using var harness = new ModHarness("ap-mod-pkg-preserve");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 用户设置变速 2.0
         harness.Manager.SetSpeedhack(harness.GameDirectory, 2.0);
@@ -1209,7 +1209,7 @@ public sealed class ModManagerTests
     public void Install_RaisesSdkVersion_ButKeepsUserSettings()
     {
         using var harness = new ModHarness("ap-mod-sdk-sync");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         harness.Manager.SetSpeedhack(harness.GameDirectory, 2.0);
 
         var bundle = ModManager.BundleSdkVersion;
@@ -1232,7 +1232,7 @@ public sealed class ModManagerTests
     public void Install_DoesNotDowngradeNewerSdkVersion()
     {
         using var harness = new ModHarness("ap-mod-sdk-nodowngrade");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         var bundle = ModManager.BundleSdkVersion;
         Assert.False(string.IsNullOrEmpty(bundle), "内置 doorstop_config.json 模板没有 sdkVersion");
@@ -1249,7 +1249,7 @@ public sealed class ModManagerTests
     public void InstallPackage_RaisesSdkVersion_FromPackage()
     {
         using var harness = new ModHarness("ap-mod-pkg-sdk-sync");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         harness.Manager.SetSpeedhack(harness.GameDirectory, 2.0);
 
         // 老配置停在旧 SDK 号 → 从发布包更新时抬到包内声明的版本
@@ -1268,7 +1268,7 @@ public sealed class ModManagerTests
     public void InstallPackage_WithoutSdkVersion_LeavesConfigAlone()
     {
         using var harness = new ModHarness("ap-mod-pkg-sdk-keep");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var before = harness.Manager.ReadLoaderConfig(harness.GameDirectory).SdkVersion;
         Assert.False(string.IsNullOrEmpty(before), "内置 doorstop_config.json 模板没有 sdkVersion");
 
@@ -1304,7 +1304,7 @@ public sealed class ModManagerTests
     public void Reinstall_PreservesSteamLaunchChoice(bool fromPackage, bool bypass)
     {
         using var harness = new ModHarness("ap-mod-keep-steam-choice");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         Assert.True(harness.Manager.SetSteamBypassProfile(harness.GameDirectory, bypass));
 
         if (fromPackage)
@@ -1324,7 +1324,7 @@ public sealed class ModManagerTests
     public void Install_AddsMissingSteamBypassKeys_ButKeepsUserValuesAndComments()
     {
         using var harness = new ModHarness("ap-mod-steam-keys-add");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         // 模拟"旧版内置模板装出来的配置": 没有 steamBypass 键; 用户已把主开关关掉过, 还写了自己的注释
@@ -1359,7 +1359,7 @@ public sealed class ModManagerTests
     public void Install_LeavesFullySpecifiedSteamKeysUntouched()
     {
         using var harness = new ModHarness("ap-mod-steam-keys-keep");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         // 新模板装出来的配置 7 个键都在 → 再次安装必须一字不改(幂等)
@@ -1372,7 +1372,7 @@ public sealed class ModManagerTests
     public void InstallPackage_AddsMissingSteamBypassKeys()
     {
         using var harness = new ModHarness("ap-mod-pkg-steam-keys");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
         File.WriteAllText(path, "{\n  \"enabled\": true,\n  \"sdkVersion\": \"2.1.7\"\n}");
 
@@ -1397,7 +1397,7 @@ public sealed class ModManagerTests
     public void Install_AddsMissingProfileWindowTitle_ButKeepsUserValuesAndComments()
     {
         using var harness = new ModHarness("ap-mod-window-title-add");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         // 模拟旧版模板装出来的配置：没有 profileWindowTitle；用户还写了自己的注释和其它设置
@@ -1423,7 +1423,7 @@ public sealed class ModManagerTests
     public void Install_KeepsProfileWindowTitleTurnedOff()
     {
         using var harness = new ModHarness("ap-mod-window-title-keep");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         Assert.True(harness.Manager.SetProfileWindowTitle(harness.GameDirectory, false));
@@ -1438,7 +1438,7 @@ public sealed class ModManagerTests
     public void InstallPackage_AddsMissingProfileWindowTitle()
     {
         using var harness = new ModHarness("ap-mod-pkg-window-title");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
         File.WriteAllText(path, "{\n  \"enabled\": true,\n  \"sdkVersion\": \"2.1.7\"\n}");
 
@@ -1460,7 +1460,7 @@ public sealed class ModManagerTests
     public void SetSteamBypassProfile_FlipsTheWholeSet_AndKeepsComments()
     {
         using var harness = new ModHarness("ap-mod-set-steam-bypass");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         // 用户主动选择绕过后，再验证切回 Steam 时整套开关关闭且保留注释。
@@ -1497,7 +1497,7 @@ public sealed class ModManagerTests
     public void SetSteamBypassProfile_IsIdempotent_AndCountsAlreadyTargetAsSuccess()
     {
         using var harness = new ModHarness("ap-mod-set-steam-bypass-idem");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
         var before = File.ReadAllText(path);
 
@@ -1515,7 +1515,7 @@ public sealed class ModManagerTests
     public void SetTapTapBypassProfile_FlipsTheSet_AndKeepsComments()
     {
         using var harness = new ModHarness("ap-mod-set-taptap-bypass");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         Assert.True(harness.Manager.SetTapTapBypassProfile(harness.GameDirectory, true));
@@ -1562,7 +1562,7 @@ public sealed class ModManagerTests
     public void SetSteamBypassProfile_NormalizesAPartiallyOnConfig()
     {
         using var harness = new ModHarness("ap-mod-set-steam-bypass-hybrid");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         // 混合状态（用户启用绕过后只手动关了主开关）→ 一次「从 Steam 启动」必须把整套收拾干净
@@ -1594,7 +1594,7 @@ public sealed class ModManagerTests
     public void SetSteamBypassProfile_ReturnsFalse_WhenKeysMissing_AndLeavesFileUntouched()
     {
         using var harness = new ModHarness("ap-mod-set-steam-bypass-nokey");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         var text = "{\n  // 老模板：没有 steamBypass 这一组键\n  \"enabled\": true\n}";
@@ -1609,7 +1609,7 @@ public sealed class ModManagerTests
     public void SetSteamBypassProfile_DoesNotRewriteCommentMentions()
     {
         using var harness = new ModHarness("ap-mod-set-steam-bypass-comment");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         // 只有**注释里**提到这些键（真实键不存在）：就地替换会先命中注释 —— 自检必须拦住，不能写盘
@@ -1625,7 +1625,7 @@ public sealed class ModManagerTests
     public void SetSteamBypassProfile_PreservesUtf8Bom()
     {
         using var harness = new ModHarness("ap-mod-set-steam-bypass-bom");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
 
         // 用户在记事本里存过一遍 → 文件带 BOM；改写后 BOM 必须还在（加载器两侧都会剥 BOM，但别去动它）
@@ -1695,7 +1695,7 @@ public sealed class ModManagerTests
     public void Install_AfterDisabledThenManualDeletion_WritesLoaderDllAgain()
     {
         using var harness = new ModHarness("ap-mod-disabled-then-deleted");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         // 用「停用加载器」停用（只删 version.dll，目录与历史都留着 Disabled=true）
         harness.Manager.DisableLoader(harness.GameDirectory);
         // 玩家随后把整个加载器目录也删了：目录都不在了就不再算「停用保留」，重装必须写回 version.dll
@@ -1710,7 +1710,7 @@ public sealed class ModManagerTests
     public void GetStatus_ReportsUnknownVersion_WhenManifestMissing()
     {
         using var harness = new ModHarness("ap-mod-version-unknown");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 模拟旧安装：既没有游戏清单，也没有本地安装历史。
         // 即使日志有版本行也不回读，缺少可靠记录时如实显示未知。
@@ -1730,7 +1730,7 @@ public sealed class ModManagerTests
     public void GetStatus_ReadsInstalledVersionFromManifestOnly()
     {
         using var harness = new ModHarness("ap-mod-version-manifest-only");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 同时存在清单与日志（且日志是另一个版本）→ 仍然只认清单
         var loaderRoot = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName);
@@ -1745,7 +1745,7 @@ public sealed class ModManagerTests
     public void Install_RefusesDowngrade_UnlessExplicitlyAllowed()
     {
         using var harness = new ModHarness("ap-mod-downgrade-block");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         OverwriteManifestVersion(harness, "9.9.9");   // 假装已装了更新的加载器
 
         var ex = Assert.Throws<InvalidOperationException>(() =>
@@ -1762,7 +1762,7 @@ public sealed class ModManagerTests
     public void InstallPackage_RefusesDowngrade_UnlessExplicitlyAllowed()
     {
         using var harness = new ModHarness("ap-mod-pkg-downgrade-block");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         OverwriteManifestVersion(harness, "9.9.9");
 
         // 发布包 5.0.0 < 已装 9.9.9 → 降级，默认拒绝
@@ -1779,7 +1779,7 @@ public sealed class ModManagerTests
     public void GetStatus_DoesNotSubstituteConfiguredSdkVersionForInstalledVersion()
     {
         using var harness = new ModHarness("ap-mod-version-config-ignored");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         Directory.Delete(harness.Sandbox.Combine("profile", "install-history"), recursive: true);
         // 老安装（没有清单和历史）+ 配置里手写着另一个 sdkVersion：
@@ -1796,7 +1796,7 @@ public sealed class ModManagerTests
     public void Install_WithoutManifest_DoesNotBlockOnUnknownInstalledVersion()
     {
         using var harness = new ModHarness("ap-mod-no-manifest-install");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         var loaderRoot = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName);
         File.Delete(Path.Combine(loaderRoot, "cesium-loader.json"));   // 没有清单 → 版本未知
@@ -1856,7 +1856,7 @@ public sealed class ModManagerTests
     public void ReadLoaderConfig_ParsesCommentedFile()
     {
         using var harness = new ModHarness("ap-mod-cfg-read");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 写一份带注释的 doorstop_config.json（加载器真实格式）
         var path = harness.Manager.LoaderConfigPath(harness.GameDirectory);
@@ -1876,7 +1876,7 @@ public sealed class ModManagerTests
     public void SaveLoaderConfig_RoundTripsAndValidatesSpeed()
     {
         using var harness = new ModHarness("ap-mod-cfg-save");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         var config = new LoaderConfig { SpeedhackBaseSpeed = 3.0, ConsoleTopmost = false, SpeedControlEnabled = false, DebugShell = false, TapTapBypassEnabled = true };
         harness.Manager.SaveLoaderConfig(harness.GameDirectory, config);
@@ -1901,7 +1901,7 @@ public sealed class ModManagerTests
     public void SaveLoaderConfig_RoundTripsUpdateCheckKeys()
     {
         using var harness = new ModHarness("ap-mod-cfg-update-check");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 关掉「启动时自动检查更新」并改镜像/超时：保存后必须原样读回。
         // 这组键属于加载器配置文件的白名单字典，漏写就会被保存时删掉、用户设置被静默重置。
@@ -1968,7 +1968,7 @@ public sealed class ModManagerTests
     public void ModEntryInfo_ExposesPermissionsForWarning()
     {
         using var harness = new ModHarness("ap-mod-perm-warn");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var modsDir = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, ModManager.ModsFolderName);
 
         // 声明「操作游戏」(GameActions=2) 的 mod
@@ -1994,7 +1994,7 @@ public sealed class ModManagerTests
     public void ModEntryInfo_DefaultPermissionsZero_WhenSidecarMissing()
     {
         using var harness = new ModHarness("ap-mod-perm-zero");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var modsDir = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, ModManager.ModsFolderName);
 
         // 无 sidecar 的 mod → permissions 为 0(无声明, 不警告)
@@ -2008,7 +2008,7 @@ public sealed class ModManagerTests
     public void ModConfigFields_RoundTripByKind()
     {
         using var harness = new ModHarness("ap-mod-fields");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
         var modsDir = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, ModManager.ModsFolderName);
         harness.Sandbox.WriteFile(Path.Combine(modsDir, "FieldMod.dll"), new byte[] { 0x4D, 0x5A });
 
@@ -2407,7 +2407,7 @@ public sealed class ModManagerTests
     public void Install_PreservesModEnabledState_AcrossReinstalls()
     {
         using var harness = new ModHarness("ap-mod-install-preserve-enabled");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 默认情况下所有内置 mod 均处于启用状态
         var status = harness.Manager.GetStatus();
@@ -2444,7 +2444,7 @@ public sealed class ModManagerTests
     public void Install_KeepsThirdPartyModsAndUserConfigsIntact()
     {
         using var harness = new ModHarness("ap-mod-keep-third-party");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         var loaderRoot = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName);
         var modsDir = Path.Combine(loaderRoot, ModManager.ModsFolderName);
@@ -2501,7 +2501,7 @@ public sealed class ModManagerTests
     public void InstallPackage_PreservesModEnabledState()
     {
         using var harness = new ModHarness("ap-mod-pkg-preserve-enabled");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 用户禁用 ActivityLogMod
         harness.Manager.ToggleMod(harness.GameDirectory, "ActivityLogMod.dll", false);
@@ -2522,7 +2522,7 @@ public sealed class ModManagerTests
     public void InstallPackage_PreservesExistingModConfigFile()
     {
         using var harness = new ModHarness("ap-mod-pkg-preserve-config");
-        harness.Manager.Install(harness.GameDirectory, overwriteDll: false);
+        harness.InstallFast();
 
         // 用户给 ActivityLogMod 写入自定义配置
         var modDir = Path.Combine(harness.GameDirectory, ModManager.LoaderFolderName, ModManager.ModsFolderName, "ActivityLogMod");
@@ -2560,6 +2560,8 @@ public sealed class ModManagerTests
 
     private sealed class ModHarness : IDisposable
     {
+        private static readonly Lazy<byte[]> FastFullPackage = new(BuildFastPackage);
+
         public ModHarness(string sandboxName)
         {
             Sandbox = new TestSandbox(sandboxName);
@@ -2572,15 +2574,77 @@ public sealed class ModManagerTests
         public string GameDirectory { get; }
         public ModManager Manager { get; }
 
-        /// <summary>装好加载器但清空 mods\，得到「只有加载器」的干净环境。
-        /// 内置包现在一律连内置模组一起装（不再有「只装加载器」的选项），所以需要隔离环境的用例
-        /// 自己把 mods\ 清掉，而不是让产品保留一个只为测试存在的开关。</summary>
+        /// <summary>从真实内嵌包中保留 doorstop_config.json、真实 SDK 程序集与核心测试模组元数据，并用 4 字节桩替代大体积模组 DLL，
+        /// 让不关心全量 29 个内置模组落盘的夹具在数毫秒内完成初始化。</summary>
+        public void InstallFast(bool overwriteDll = false) =>
+            Manager.InstallPackage(GameDirectory, FastFullPackage.Value, overwriteDll);
+
+        /// <summary>装好加载器但清空 mods\，得到「只有加载器」的干净环境。</summary>
         public void InstallLoaderOnly()
         {
-            Manager.Install(GameDirectory, overwriteDll: false);
+            InstallFast();
             var modsRoot = Path.Combine(GameDirectory, ModManager.LoaderFolderName, ModManager.ModsFolderName);
             if (Directory.Exists(modsRoot)) Directory.Delete(modsRoot, recursive: true);
             Directory.CreateDirectory(modsRoot);
+        }
+
+        private static byte[] BuildFastPackage()
+        {
+            var embeddedBytes = ModManager.EmbeddedPackageBytes
+                ?? throw new InvalidOperationException("缺少内嵌 cesium-loader.zip");
+            using var sourceStream = new MemoryStream(embeddedBytes);
+            using var sourceArchive = new ZipArchive(sourceStream, ZipArchiveMode.Read);
+
+            byte[] ReadEntry(string fullName)
+            {
+                var entry = sourceArchive.GetEntry(fullName)
+                    ?? throw new InvalidOperationException($"内嵌包缺少条目: {fullName}");
+                using var s = entry.Open();
+                using var ms = new MemoryStream();
+                s.CopyTo(ms);
+                return ms.ToArray();
+            }
+
+            var stubDll = new byte[] { 0x4D, 0x5A, 0x01, 0x02 };
+            var entries = new List<(string Name, byte[] Data)>
+            {
+                ("version.dll", stubDll),
+                ("CesiumLoader.dll", [0x4D, 0x5A, 0x01, 0x03]),
+                ("AstralParty_ModLoader/doorstop_config.json", ReadEntry("AstralParty_ModLoader/doorstop_config.json")),
+                ("AstralParty_ModLoader/sdk/CesiumLoader.SDK.dll", ReadEntry("AstralParty_ModLoader/sdk/CesiumLoader.SDK.dll")),
+            };
+
+            foreach (var modId in new[] { "ActivityLogMod", "FontMod", "SpeedHackMod" })
+            {
+                entries.Add(($"AstralParty_ModLoader/mods/{modId}/{modId}.dll", stubDll));
+                entries.Add(($"AstralParty_ModLoader/mods/{modId}/{modId}.json",
+                    ReadEntry($"AstralParty_ModLoader/mods/{modId}/{modId}.json")));
+            }
+
+            using var memory = new MemoryStream();
+            using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                void Add(string name, byte[] content)
+                {
+                    var entry = archive.CreateEntry(name, CompressionLevel.Fastest);
+                    using var stream = entry.Open();
+                    stream.Write(content, 0, content.Length);
+                }
+
+                var manifest = new System.Text.StringBuilder();
+                manifest.Append("{\"name\":\"CesiumLoader\",\"version\":\"").Append(ModManager.BundleLoaderVersion).Append("\",\"files\":{");
+                for (var i = 0; i < entries.Count; i++)
+                {
+                    var (name, data) = entries[i];
+                    Add(name, data);
+                    if (i > 0) manifest.Append(',');
+                    manifest.Append('"').Append(name).Append("\":\"")
+                        .Append(Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant()).Append('"');
+                }
+                manifest.Append("}}");
+                Add(ModManager.InstalledManifestFileName, System.Text.Encoding.UTF8.GetBytes(manifest.ToString()));
+            }
+            return memory.ToArray();
         }
 
         public void Dispose() => Sandbox.Dispose();

@@ -5,6 +5,9 @@ namespace AstralParty.Toys.Tests;
 
 public sealed class CharacterNewSkinImageSizeTests
 {
+    private static readonly GameProtocolContext SharedProtocol =
+        new(Path.GetDirectoryName(TestPaths.ProtocolAssembly)!);
+
     // Dimensions verified from Texture2D metadata in the local 3.3.0 bundles.
     [Theory]
     [InlineData(104, 100104005, 1140, 1624)]
@@ -17,9 +20,8 @@ public sealed class CharacterNewSkinImageSizeTests
     [InlineData(130, 100130002, 1216, 1332)]
     public void NewlyConfiguredSkinsUseVerifiedOriginalImageSizes(int heroId, int skinId, int width, int height)
     {
-        var protocol = new GameProtocolContext(Path.GetDirectoryName(TestPaths.ProtocolAssembly)!);
         var manifest = new CharacterSkinManifest { HeroId = heroId, SkinItemId = skinId };
-        CharacterImageTarget Resolve(string slot) => CharacterImageSize.Resolve(protocol, TestPaths.GameDataDirectory, manifest, slot);
+        CharacterImageTarget Resolve(string slot) => CharacterImageSize.Resolve(SharedProtocol, TestPaths.GameDataDirectory, manifest, slot);
 
         var portrait = Resolve("Character");
         Assert.True(portrait.Verified);
@@ -44,7 +46,6 @@ public sealed class CharacterNewSkinImageSizeTests
     [Fact]
     public void ResolveForProfiles_ReturnsSlotSizesIncludingAssetKeysAndSkipsErrors()
     {
-        var protocol = new GameProtocolContext(Path.GetDirectoryName(TestPaths.ProtocolAssembly)!);
         var validManifest = new CharacterSkinManifest
         {
             Id = "valid_101",
@@ -59,14 +60,14 @@ public sealed class CharacterNewSkinImageSizeTests
             new CharacterSkinProfile("broken", errorManifest, false, "invalid manifest")
         };
 
-        var result = CharacterImageSize.ResolveForProfiles(protocol, TestPaths.GameDataDirectory, profiles);
+        var result = CharacterImageSize.ResolveForProfiles(SharedProtocol, TestPaths.GameDataDirectory, profiles);
 
         Assert.True(result.ContainsKey("valid_101"));
         Assert.False(result.ContainsKey("broken"));
 
         var slots = result["valid_101"];
-        var directPhoto = CharacterImageSize.Resolve(protocol, TestPaths.GameDataDirectory, validManifest, "ProfilePhoto");
-        var directThin = CharacterImageSize.Resolve(protocol, TestPaths.GameDataDirectory, validManifest, "CharacterThin");
+        var directPhoto = CharacterImageSize.Resolve(SharedProtocol, TestPaths.GameDataDirectory, validManifest, "ProfilePhoto");
+        var directThin = CharacterImageSize.Resolve(SharedProtocol, TestPaths.GameDataDirectory, validManifest, "CharacterThin");
         Assert.Equal(directPhoto, slots["ProfilePhoto"]);
         Assert.Equal(directThin, slots["CharacterThin"]);
 

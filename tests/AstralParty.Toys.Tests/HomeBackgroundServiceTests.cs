@@ -71,10 +71,10 @@ public sealed class HomeBackgroundServiceTests : IDisposable
     // ---------------------------------------------------------------- 图片转换
 
     [Theory]
-    [InlineData(1920, 1080, 1920, 1080)]   // 正好 16:9
-    [InlineData(1000, 1000, 1000, 562)]    // 方图：上下裁掉（562.5 按银行家舍入取偶数）
-    [InlineData(1080, 1920, 1080, 608)]    // 竖图（手机截图）
-    [InlineData(5120, 2160, 2560, 1440)]   // 超宽 + 超大：先裁 16:9 再缩小
+    [InlineData(320, 180, 320, 180)]      // 正好 16:9
+    [InlineData(200, 200, 200, 112)]      // 方图：上下裁掉（112.5 按银行家舍入取偶数）
+    [InlineData(160, 320, 160, 90)]       // 竖图（手机截图）
+    [InlineData(3072, 1500, 2560, 1440)]  // 超宽 + 超大：先裁 16:9 再缩小
     public void Convert_CropsTo16x9_AndFitsLimit(int w, int h, int ew, int eh)
     {
         var jpg = Encode(new JpegBitmapEncoder(), w, h, PixelFormats.Bgr24);
@@ -100,12 +100,12 @@ public sealed class HomeBackgroundServiceTests : IDisposable
     [Fact]
     public void Convert_RespectsExifOrientation()
     {
-        // 手机竖着拍：像素是横的 1600×900，EXIF 写着「顺时针转 90°」，摆正后是竖图 900×1600 → 裁成 900×506
+        // 手机竖着拍：像素是横的 640×360，EXIF 写着「顺时针转 90°」，摆正后是竖图 360×640 → 裁成 360×202
         var meta = new BitmapMetadata("jpg");
         meta.SetQuery("/app1/ifd/{ushort=274}", (ushort)6);
-        var jpg = Encode(new JpegBitmapEncoder(), 1600, 900, PixelFormats.Bgr24, meta);
+        var jpg = Encode(new JpegBitmapEncoder(), 640, 360, PixelFormats.Bgr24, meta);
         HomeBackgroundService.ConvertToModPng(jpg, out var w, out var h);
-        Assert.Equal((900, 506), (w, h));
+        Assert.Equal((360, 202), (w, h));
     }
 
     // ---------------------------------------------------------------- 安装 / 升级 / 不降级
@@ -125,7 +125,7 @@ public sealed class HomeBackgroundServiceTests : IDisposable
     [Fact]
     public void FirstImage_InstallsBundledModAndLicense()
     {
-        _service.SetImage(_game, WriteImage("a.jpg", Encode(new JpegBitmapEncoder(), 800, 450, PixelFormats.Bgr24)));
+        _service.SetImage(_game, WriteImage("a.jpg", Encode(new JpegBitmapEncoder(), 320, 180, PixelFormats.Bgr24)));
 
         Assert.True(File.Exists(Path.Combine(ModsDir, "HomeBackgroundMod.dll")));
         Assert.True(File.Exists(Path.Combine(ModsDir, "LICENSE")));
@@ -138,7 +138,7 @@ public sealed class HomeBackgroundServiceTests : IDisposable
 
         var s = _service.GetStatus(_game);
         Assert.Equal("image", s.Mode);
-        Assert.Equal((800, 450), (s.ImageWidth, s.ImageHeight));
+        Assert.Equal((320, 180), (s.ImageWidth, s.ImageHeight));
         Assert.StartsWith("data:image/jpeg;base64,", s.ImagePreview);
     }
 

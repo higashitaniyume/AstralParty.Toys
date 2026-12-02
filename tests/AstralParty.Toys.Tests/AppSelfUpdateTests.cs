@@ -185,14 +185,14 @@ public sealed class AppSelfUpdateTests
         var downloaded = sandbox.WriteFile("AstralPartyToysUpdate/new.exe", "new");
         var result = sandbox.Combine("result.txt");
 
-        using var running = Process.Start(new ProcessStartInfo("ping.exe", "-n 4 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        using var running = Process.Start(new ProcessStartInfo("ping.exe", "-n 3 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
         using var script = AppSelfUpdater.Launch(new AppReplacePlan
         {
             ProcessId = running.Id, Mode = AppUpdateMode.ReplaceExe, CurrentExe = exe, NewExe = downloaded,
             ResultFile = result, NewVersion = "2.3.0", Restart = false
         }, sandbox.Root);
 
-        Assert.False(script.WaitForExit(1500));   // 还在等进程退出
+        Assert.False(script.WaitForExit(800));   // 还在等进程退出
         Assert.Equal("old", File.ReadAllText(exe));
         running.WaitForExit();
         Assert.True(script.WaitForExit(30000));
@@ -320,13 +320,18 @@ public sealed class AppSelfUpdateTests
         var result = sandbox.Combine("result.txt");
 
         using var running = Process.Start(new ProcessStartInfo("ping.exe", "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-        using (var script = AppSelfUpdater.Launch(new AppReplacePlan
+        try
         {
-            ProcessId = running.Id, Mode = AppUpdateMode.ReplaceExe, CurrentExe = exe, NewExe = downloaded,
-            ResultFile = result, NewVersion = "2.3.0", Restart = false, WaitAttempts = 2
-        }, sandbox.Root))
-        {
+            using var script = AppSelfUpdater.Launch(new AppReplacePlan
+            {
+                ProcessId = running.Id, Mode = AppUpdateMode.ReplaceExe, CurrentExe = exe, NewExe = downloaded,
+                ResultFile = result, NewVersion = "2.3.0", Restart = false, WaitAttempts = 2
+            }, sandbox.Root);
             Assert.True(script.WaitForExit(60000));
+        }
+        finally
+        {
+            try { if (!running.HasExited) running.Kill(); } catch { }
         }
 
         Assert.Equal("old", File.ReadAllText(exe));

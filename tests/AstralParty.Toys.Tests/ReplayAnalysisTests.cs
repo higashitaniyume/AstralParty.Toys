@@ -11,6 +11,17 @@ public sealed class ReplayAnalysisTests
 {
     private const string ReplayId = "1234567890123456";
 
+    private static readonly Lazy<ReplayAnalyzer> SharedAnalyzer = new(TestPaths.CreateAnalyzer);
+    private static readonly Lazy<(ReplayAnalyzer Analyzer, ReplayFixtureOptions Options, ReplayReport Report)> DefaultReport = new(() =>
+    {
+        using var sandbox = new TestSandbox("ap-analysis-shared");
+        return ReportFactory.Create(sandbox, new ReplayFixtureOptions
+        {
+            ReplayId = ReplayId,
+            RoundCount = 3
+        });
+    });
+
     [Fact]
     public void SyntheticReplay_IsAcceptedByGameSettlementParser()
     {
@@ -26,12 +37,7 @@ public sealed class ReplayAnalysisTests
     [Fact]
     public void Analyze_MapsEverySummaryField()
     {
-        using var sandbox = new TestSandbox("ap-analysis-summary");
-        var (analyzer, options, report) = ReportFactory.Create(sandbox, new ReplayFixtureOptions
-        {
-            ReplayId = ReplayId,
-            RoundCount = 3
-        });
+        var (analyzer, options, report) = DefaultReport.Value;
 
         // 帧结构与协议分布
         Assert.Equal(1 + options.RoundCount * 3 + options.RoundCount + 1 + 7, report.FrameCount);   // +7 = 商店进店/回执帧（3 回合共 3+2+2）
@@ -93,12 +99,7 @@ public sealed class ReplayAnalysisTests
     [Fact]
     public void Analyze_BuildsTimelineEventsAndRelicRecords()
     {
-        using var sandbox = new TestSandbox("ap-analysis-timeline");
-        var (analyzer, options, report) = ReportFactory.Create(sandbox, new ReplayFixtureOptions
-        {
-            ReplayId = ReplayId,
-            RoundCount = 3
-        });
+        var (analyzer, options, report) = DefaultReport.Value;
 
         // 每个回合一个行动快照，最后一个快照不产生「回合开始」事件
         var turns = report.Events.Where(item => item.Type == "回合").ToList();
@@ -146,12 +147,7 @@ public sealed class ReplayAnalysisTests
     [Fact]
     public void Analyze_BuildsPerRoundPerformanceTransfersAndDice()
     {
-        using var sandbox = new TestSandbox("ap-analysis-performance");
-        var (_, options, report) = ReportFactory.Create(sandbox, new ReplayFixtureOptions
-        {
-            ReplayId = ReplayId,
-            RoundCount = 3
-        });
+        var (_, options, report) = DefaultReport.Value;
 
         Assert.Equal(options.PlayerIds.Length, report.Performance.Count);
         var first = report.Performance.Single(item => item.PlayerId == options.PlayerIds[0]);
@@ -183,12 +179,7 @@ public sealed class ReplayAnalysisTests
     [Fact]
     public void Analyze_BuildsShopTimeline()
     {
-        using var sandbox = new TestSandbox("ap-analysis-shops");
-        var (analyzer, options, report) = ReportFactory.Create(sandbox, new ReplayFixtureOptions
-        {
-            ReplayId = ReplayId,
-            RoundCount = 3
-        });
+        var (analyzer, options, report) = DefaultReport.Value;
 
         // 三回合每回合一次进店（同候选重复广播被合并为一条）
         Assert.Equal(options.RoundCount, report.Shops.Count);
@@ -229,7 +220,7 @@ public sealed class ReplayAnalysisTests
     public void Analyze_RecordsMonsterTileStepsAndAttributesSameSnapshotSpawns()
     {
         using var sandbox = new TestSandbox("ap-analysis-monster-tile");
-        var spawnMonsterId = TestPaths.CreateAnalyzer().Config.MonsterIds.Skip(1).First();
+        var spawnMonsterId = SharedAnalyzer.Value.Config.MonsterIds.Skip(1).First();
         var (_, options, report) = ReportFactory.Create(sandbox, new ReplayFixtureOptions
         {
             ReplayId = ReplayId,

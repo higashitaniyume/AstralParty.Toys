@@ -381,15 +381,20 @@ public sealed class ReplayLibraryTests
             return replayId;
         }
 
+        private static readonly Lazy<IReadOnlyDictionary<string, byte[]>> CachedSeedBytes = new(() =>
+            Seeds.ToDictionary(
+                seed => seed.ReplayId,
+                seed => ReplayFixture.Create(new ReplayFixtureOptions
+                {
+                    ReplayId = seed.ReplayId,
+                    StartTime = seed.StartTime,
+                    FinishTime = seed.FinishTime
+                }),
+                StringComparer.Ordinal));
+
         private void SeedReplay((string ReplayId, DateTime ModifiedUtc, long StartTime, long FinishTime) seed)
         {
-            var bytes = ReplayFixture.Create(new ReplayFixtureOptions
-            {
-                ReplayId = seed.ReplayId,
-                StartTime = seed.StartTime,
-                FinishTime = seed.FinishTime
-            });
-            WriteReplayFile(seed.ReplayId, bytes, seed.ModifiedUtc);
+            WriteReplayFile(seed.ReplayId, CachedSeedBytes.Value[seed.ReplayId], seed.ModifiedUtc);
         }
 
         private void WriteReplayFile(string replayId, byte[] bytes, DateTime modifiedUtc)
