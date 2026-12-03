@@ -2,14 +2,9 @@
 
 # AstralParty.Toys
 
-## 感谢您选择 AstralParty.Toys！
-
-### 反馈问题与建议：企鹅群 **1132381330** ｜ [Discord](https://discord.gg/SZaYSwGX94)
-
 <img width="128" height="128" alt="UT_AccountHeadShot_70902" src="https://github.com/user-attachments/assets/5033cec1-86a9-41ef-8bda-af56f36a3a0e" />
 
-
-回放复盘 · 皮肤创作 · 模组与资源市场 · 移动端支持 · 游戏多开与变速
+吉星派对（Astral Party）多功能工具箱：回放复盘 · 皮肤创作 · 模组与资源市场 · 移动端支持 · 游戏多开与变速
 
 [![Release](https://img.shields.io/github/v/release/higashitaniyume/AstralParty.Toys?include_prereleases&style=flat-square&label=release)](https://github.com/higashitaniyume/AstralParty.Toys/releases)
 [![Release CI](https://img.shields.io/github/actions/workflow/status/higashitaniyume/AstralParty.Toys/release.yml?style=flat-square&label=Release%20CI)](https://github.com/higashitaniyume/AstralParty.Toys/actions/workflows/release.yml)
@@ -22,118 +17,66 @@
 
 [下载最新版](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) · [更新记录](CHANGELOG.md) · [CesiumLoader](https://github.com/higashitaniyume/CesiumLoader) · [Android](https://github.com/aspatoys/AstralParty.Toys.Android) · [iOS](https://github.com/aspatoys/AstralParty.Toys.iOS) · [Linux](https://github.com/ParticleG/AstralParty.Toys.Linux)
 
+反馈与交流：企鹅群 **1132381330** ｜ [Discord](https://discord.gg/SZaYSwGX94)
+
 </div>
 
 ---
 
-整合回放库、离线分析、角色与卡牌皮肤编辑，以及配套加载器 CesiumLoader。回放解析与素材转换在本机完成，下载回放、获取更新和部分模组功能需要联网。
+本地完成回放解析与素材转换；下载回放、检查更新与访问市场需要联网。
 
 ## 安装
 
-<!-- 通过 WinGet 安装：
+从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 下载 `AstralParty.Toys-<版本>-win-x64-<类型>`，不确定选哪个时推荐 **`self-contained-installer.exe`**。
 
-```powershell
-winget install Hiynet.AstralParty.Toys
-```
+- **运行时区别**：`self-contained`（自包含，内置 .NET 8）；`framework-dependent`（框架依赖，体积更小，需另装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)）。
+- **分发形态**：
+  - `installer.exe` — 安装版（支持自选目录与快捷方式，安装目录需为空；详见 [安装文档](installer/README.md)）
+  - `portable.zip` — 便携版（解压即用）
+  - `single-file.exe` — 单文件版（单个可执行文件）
 
-更新已安装版本：
+> **运行环境**：Windows 10/11 x64 + Microsoft Edge WebView2 Evergreen Runtime（也可用环境变量 `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` 指定固定版本 WebView2 运行时目录）。
+> **Linux / Proton（实验性）**：参见 [Linux 安装部署指南](docs/linux-proton.md)（不提供原生 Linux 构建）。
 
-```powershell
-winget upgrade Hiynet.AstralParty.Toys
-```
+## 功能概览
 
-也可从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 下载，优先选择 **x64 自包含安装包**。 -->
-
-下载时看文件名：**`self-contained` = 自包含，自带 .NET 8**；**`framework-dependent` = 框架依赖，需要另行安装 .NET 8 Desktop Runtime**。不确定选哪个时，推荐 `win-x64-self-contained-installer.exe`。
-
-所有文件名均以 `AstralParty.Toys-<版本>-` 开头，后缀对应如下：
-
-| 版本 | 文件名后缀 | 适用场景 |
-| --- | --- | --- |
-| 自包含安装包 | `win-x64-self-contained-installer.exe` | 自带 .NET 8，支持选择安装目录与快捷方式 |
-| 框架依赖安装包 | `win-x64-framework-dependent-installer.exe` | 体积更小，需要 .NET 8 Desktop Runtime |
-| 自包含便携版 | `win-x64-self-contained-portable.zip` | 自带 .NET 8，解压运行 |
-| 框架依赖便携版 | `win-x64-framework-dependent-portable.zip` | 解压运行，需要 .NET 8 Desktop Runtime |
-| 自包含单文件版 | `win-x64-self-contained-single-file.exe` | 自带 .NET 8，单个 EXE 分发 |
-| 框架依赖单文件版 | `win-x64-framework-dependent-single-file.exe` | 单个 EXE 分发，需要 .NET 8 Desktop Runtime |
-
-运行环境：Windows 10/11 x64、Microsoft Edge WebView2 Evergreen Runtime。框架依赖版本还需 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)。安装时所选目录必须为空（升级已有安装除外）。安装器说明见 [安装文档](installer/README.md)。
-
-如果本机没有安装 Evergreen 运行时，或者想固定使用某个版本，可以把环境变量 `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` 指向固定版本运行时的目录（该目录里应有 `msedgewebview2.exe`，即微软固定版本分发包解压后的文件夹）。设置后工具箱优先使用它；变量指向的目录无效时回退到系统安装的运行时，并在运行日志里记一条警告。
-
-软件更新按当前这份程序的形式来：安装版运行安装程序；单文件版替换手头的 EXE；便携版把新文件覆盖进程序文件夹（你自己放进去的文件不动）。后两种会先关闭程序、替换完成后自动重新打开，替换失败会还原成原来的版本。也可以选「改用安装版」，把程序装到「本机应用」目录并加一个桌面快捷方式，以后按安装版更新。没法原地替换时（例如程序所在目录没有写入权限），设置页会说明原因并给出下载页地址，不会另外装一份。
-
-> **Linux / Proton（实验性）**：参见 [Linux 安装部署指南](docs/linux-proton.md)。
-> 此方法通过 Proton 运行 Windows 版本，不提供原生 Linux 构建。
-
-## 功能
-
-| 模块 | 能力 |
+| 模块 | 主要功能 |
 | --- | --- |
-| 回放库 | 扫描、归档、放回游戏、版本升级、搜索与整理；按回放 ID 从官方 CDN 下载，支持区服选择 |
-| 对局复盘 | 对局摘要、踩中刷怪地块并触发刷新的统计、玩家表现（曲线与逐回合数据）、按回合事件，以及筹码候选、刷新、选择、品质与来源 |
-| 专业分析 | protobuf 消息、原始帧、JSON 导出与 AI 摘要 |
-| 角色皮肤 | 多人物方案、贴图裁切、精灵动画、模板与 GIF 导出、旧式 Unity bundle 皮肤包导入 |
-| 卡牌皮肤 | 自定义卡面与多方案管理；导入视频/GIF 制作动态卡面 |
-| 主页背景 | 用图片或视频替换游戏主页背景；内置 TenkinMori 的 HomeBackgroundMod，图片自动裁成 16:9，视频只接受 H.264 / VP8 编码，放不出来时自动改用图片背景 |
-| 战损立绘 | 使用市场版 SkinChanceMod（TenkinMori）按血量切换局内左下角立绘：按皮肤导入三档贴图，调整血量上限、缩放与偏移，改完游戏内热重载生效 |
-| 模组管理 | 安装、更新、卸载 CesiumLoader；支持启动门就绪即启动机制；导入模组包（ZIP）或单个 DLL、编辑多语言配置说明与绑定热键；升级保留配置与停用状态、旧版本残留移入回收站，降级需确认 |
-| 模组方案 | 把当前启用状态、每个模组的配置与加载器设置保存成一套方案，随时一键切换；概览页选中即套用，方案全局共享；每次操作都能在「历史与回滚」里按原始内容还原 |
-| 资源模组 | 内置 `AstralParty.Toys.AssetEngine` 引擎（工作区位于 `AstralParty_ModLoader/prism`），兼容 RML 格式 ZIP 与 AstralPack 资源包，解析 `.bundle`、`mod.json`、`replace.txt`、图片与 Patch 并改写 Addressables catalog；支持进度显示、操作日志、启停、删除与一键还原官方资源 |
-| 市场 | 整合「模组市场」与「资源市场」：支持目录快照快速浏览、搜索、标签/类型/分级筛选、排序与页码跳转；独立详情页按「详情 / 版本 / README / 许可证」展示图文介绍与依赖检查；支持 1–16 线程并发分段下载、断点续传与哈希校验；支持 `aspatoys://` 协议从网页直接唤起安装 |
-| 移动设备 | 支持通过 USB 连接对安卓（ADB）与 iOS（AFC / `house_arrest`）设备检测运行环境、投放移动端 CesiumLoader 载荷、补丁注入/还原游戏程序集，并管理设备端模组、配置文件、卡面皮肤与文件目录 |
-| 组队大厅 | 支持国服/国际服分区浏览与创建车队房间、队内实时聊天、多开按区服与账号路由自动开房/进房、全局悬浮车队状态栏、个人公开名片与战绩统计，以及邮箱/Microsoft 登录与 TOTP 二次验证 |
-| 启动与变速 | 管理多个游戏版本，选择 Steam 或绕过 Steam 启动，设置基础倍率与游戏内变速热键，支持控制台 Debug Shell 开关 |
-| 游戏多开 | 管理多套账号档案（profile）：新建、改名、删除（进回收站）、打开目录，页面上方可直接选择当前使用的档案；切换后由加载器把账号 / 存档 / 回放目录重定向过去，可直接用选中的档案启动游戏 |
-| 存储与清理 | 可视化环形饼状图展示空间占用分布，全面覆盖游戏旧版本 Addressables 缓存/孤儿 bundle 及工具自身全部目录（WebView2 缓存、文档数据目录、多开外壳硬链接与目录联接等）；支持按风险勾选清理（过程可随时取消）以及整目录 NTFS 目录联接迁移与还原 |
-| 数据与日志 | 配置、缓存、日志与回放集中在可自定义的数据文件夹；支持简体中文、繁体中文、English、日本語多语言实时切换；运行日志支持按模块分级控制并一键打开日志文件夹 |
+| **回放与复盘** | 回放扫描、归档、放回游戏、按 ID 下载与版本升级；帧级多泳道 Timeline、玩家表现图表、protobuf / 原始帧查看与 AI 摘要 |
+| **皮肤与外观** | 角色皮肤（多方案、贴图裁切、精灵动画与战损立绘）、卡牌皮肤（静态 / 动态卡面）、主页背景（图片与 H.264 / VP8 视频） |
+| **模组与方案** | CesiumLoader 安装更新与 29 个内置模组管理（详见 [加载器文档](https://github.com/higashitaniyume/CesiumLoader#内置模组)）；模组方案一键保存/切换与历史回滚 |
+| **资源模组** | 内置 Prism 资源引擎（`AstralParty.Toys.AssetEngine`），兼容 RML ZIP 与 AstralPack 资源包，支持启停与一键还原官方资源 |
+| **市场** | 整合模组与资源市场（默认 `https://forge.hiynet.com`），支持筛选搜索、多线程并发下载、SHA-256 校验与 `aspatoys://` 协议唤起 |
+| **多开与变速** | 独立账号档案多开（不复制游戏本体，自动重定向存档与回放）、多版本启动、Steam / 绕过 Steam 启动与 1–100 倍变速 |
+| **组队大厅** | 国服 / 国际服房间浏览与创建、队内聊天、多开按区服/账号路由自动进房、悬浮车队状态条与个人名片战绩 |
+| **移动设备** | 通过 USB 管理安卓（ADB）与 iOS（AFC）设备上的移动端加载器、模组配置与卡面皮肤 |
+| **存储与多语言** | 磁盘占用饼状图、旧缓存按风险清理、LocalLow 目录迁移；支持简中 / 繁中 / English / 日本語实时切换与分级日志 |
 
-CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热键、回合倒计时、战斗胜率助手、卡牌皮肤、音频替换、自动感谢、岔路标记、回合置前、隐藏 HUD、快捷短语、消息停留、主页底栏、帧率解锁、多语言支持、PVE 波次预告、星币商店一键购买、角色半透明、商店与筹码看板、选人地图预览、关键筹码置顶、PVE 面板、天使模式解锁、加载器更新提示、系统字体、工具箱玩家标识、组队大厅桥接、角色皮肤。功能与配置详见 [加载器文档](https://github.com/higashitaniyume/CesiumLoader#内置模组)。模组加载支持启动门机制，就绪后立刻启动；安装与模组配置变更通常需要重启游戏。
+### 常用说明
 
-变速范围为 **1–100 倍**，建议不超过 3 倍；倍率会影响动画、演出、回合与网络超时。默认 `Delete` 切换正常速度与上次倍率，`Alt` + `=` / `Alt` + `-` 调整倍率。
+- **变速**：范围 **1–100 倍**（建议不超过 3 倍）；默认 `Delete` 切换原速/上次倍率，`Alt` + `=` / `Alt` + `-` 调整倍率。
+- **游戏多开**：档案名仅支持字母、数字与下划线（最长 32 位）；默认档案可选 Steam 或绕过 Steam 启动，其它档案固定绕过 Steam 启动。同时多开需使用不同 exe 路径，同一账号不能同时在线。
+- **动态卡面**：视频 / GIF 经裁切后转为 **404 × 400、15 fps**、最长 20 秒的 PNG 序列帧，需搭配 `CardSkinMod` 1.2.0+；转换依赖 FFmpeg（支持 `ASTRAL_FFMPEG_PATH` 或 PATH，未找到时自动从 [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) 下载）。
+- **模组方案与回滚**：保存当前模组启用状态、模组配置与加载器设置（不含模组文件本体），支持跨游戏目录套用及最近 20 条 / 30 天操作回滚。
 
-「游戏多开」按档案管理账号数据：每个档案是一套独立的本地账号缓存、存档与回放，切换后由加载器在游戏进程内重定向目录，游戏文件不复制。页面顶部可以直接选择当前使用的档案。档案名只支持英文字母、数字和下划线（最多 32 个字符），输入时会实时提示是否合法或重名；每个档案可以写一条备注（保存在档案目录的 `.profile.json` 里）。启动方式上，**默认档案**可选「从 Steam 启动」或「绕过 Steam 启动」，其它档案固定用**绕过 Steam 启动**（换档案就是换账号，不再让 Steam 决定用哪个会话），启动时会同步加载器的 Steam 绕过开关。切换在下次启动游戏时生效；首次使用某个档案时会自动把下载缓存硬链接过去，不必重新下载。PlayerPrefs（分辨率、自动登录标记）与 `Player.log` 不随档案隔离；同时运行多个实例需要不同的 exe 路径，同一账号不能同时在线。
-
-市场默认连接 `https://forge.hiynet.com`，可在「系统设置 → 市场」换成其它部署地址。首次进入会展示第三方模组说明，同意后才会连接市场服务；关闭说明只对本次生效，下次进入会再次询问。模组包可能由作者托管、也可能由市场直接保存，工具箱只负责下载、校验 SHA-256 并安装；随附的内置模组不能从市场安装或覆盖。安装时勾选注册 `aspatoys://` 协议后，网页可通过 `aspatoys://install-mod?id=<模组ID>&version=<版本>`（版本可省略）唤起工具箱打开对应模组详情，由用户确认后再安装；单文件版和便携版不注册该协议。工具箱对外打开的网页链接会带上 `?from=app.aspatoys.hiynet.localhost` 标识来源。
-
-### 模组方案
-
-「模组方案」把当前状态存成一套可切换的组合：哪些模组启用、每个模组的 `config.json` 内容、加载器设置（倍速、控制台、Steam / TapTap 绕过、日志与排查开关等；不含随加载器版本走的 `sdkVersion`，也不含加载器停用开关与多开档案）。方案保存在数据文件夹里、全局共享，可以套用到任意游戏目录；方案里没有装上的模组会被跳过，没记录在当前状态里的新模组不会被改动。
-
-在模组页「保存当前为新方案」；「概览 → 模组方案」和模组页的下拉都能**选中即套用**，套用前会列出会启用 / 停用哪些模组、改写几份配置、加载器有哪些项会变，确认后才执行，重启游戏生效。方案不包含模组本体（DLL 与资源），换机或重装后需要先装好模组再套用。「游戏多开」页只切换账号档案，不提供模组方案入口——模组状态是所有账号共用的一份。
-
-所有方案操作（保存、更新、改名、删除、套用）、多开页切换当前档案、保存加载器设置与变速，都会写一条「历史与回滚」记录。套用方案与加载器配置按操作前的原始字节还原（含注释与 BOM），会把模组目录位置、模组配置和加载器配置恢复到那一刻；保存、更新、改名、删除、备注这类只撤销这一条，不会影响之后新建的其它方案。套用方案的回滚不会改动多开档案选择，切档案的回滚也只还原加载器配置。操作之后被外部改过的文件会先提示冲突，确认后才覆盖；记录保留最近 20 条 / 30 天。
-
-### 动态卡面
-
-导入视频/GIF 后，先裁切预览，再转换为 **404 × 400、15 fps** 的 PNG 序列帧；最长 20 秒，无音频。普通卡牌与异画分别绑定，动态卡面使用普通卡框。需要 CardSkinMod 1.2.0 或更新版本，应用方案后重启游戏生效。
-
-转换使用 FFmpeg，可通过 `ASTRAL_FFMPEG_PATH` 或本机 PATH 指定；未找到时从 [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) 下载并缓存，素材在本机转换。
-
-## 数据与配置
+## 数据与目录
 
 | 内容 | 默认位置 |
 | --- | --- |
-| 数据文件夹（配置、缓存、日志、回放） | `%USERPROFILE%\Documents\AstralParty.Toys` |
+| 工具箱数据（配置、回放归档、缓存、日志） | `%USERPROFILE%\Documents\AstralParty.Toys` |
 | 游戏回放缓存（国服） | `%USERPROFILE%\AppData\LocalLow\feimo\AstralParty_CN\Temp\Replay` |
-| 账号档案（游戏多开） | `%USERPROFILE%\AppData\LocalLow\feimo\AstralParty_CN_profiles\<档案名>` |
-| 多开实例外壳（硬链接/联接） | `%LOCALAPPDATA%\AstralParty.Toys\instances` |
-| WebView2 数据 | `%LOCALAPPDATA%\AstralParty.Toys\WebView2` |
-| 加载器、模组与日志 | 游戏目录下的 `version.dll`、`CesiumLoader.dll` 与 `AstralParty_ModLoader\` |
-| 模组方案与回滚记录 | 数据文件夹下的 `state\mod-profiles.json` 与 `state\rollback\` |
-| 资源模组与工作区 | 游戏目录下的 `AstralParty_ResourceMods\` 与 `AstralParty_ModLoader\prism\` |
+| 多开账号档案 | `%USERPROFILE%\AppData\LocalLow\feimo\AstralParty_CN_profiles\<档案名>` |
+| 多开实例外壳 / WebView2 数据 | `%LOCALAPPDATA%\AstralParty.Toys\instances` · `WebView2` |
+| 加载器、模组与 Prism 工作区 | 游戏目录下的 `version.dll`、`CesiumLoader.dll` 与 `AstralParty_ModLoader\` |
 
-数据文件夹里包含统一配置 `AstralParty.Toys.Config.json`、回放归档 `replays\`、可随时删除的缓存 `cache\`、运行日志 `logs\`（按天分文件，默认保留 7 天，单文件上限 10 MB）、内置工具 `tools\`、自定义背景 `backgrounds\` 以及安装历史 `install-history\`。在「设置 → 存储与清理」可查看全部目录占用饼状图并按需勾选清理，或通过目录联接将游戏本地数据目录迁移至其他磁盘；在设置页也可以把整个数据文件夹换到任意空目录，现有内容会先复制校验、再删除源目录，搬完立刻生效。
-
-**归档会移动回放，放回游戏会复制并保留库内副本。** 自动整理需要在设置中开启；安装器卸载不会删除回放库或游戏目录中的模组。
-
-数据文件夹不可写时会回退到 `%LOCALAPPDATA%\AstralParty.Toys\data`；首次运行会把旧的 `文档\AstralPartyReplays` 与 `%APPDATA%\AstralParty.Toys` 配置迁移进来，不覆盖已有设置。
+- **回放归档**会移动文件，**放回游戏**会复制并保留库内副本；安装器卸载不会删除回放库与游戏内模组。
+- 可在「系统设置 → 存储与清理」查看各目录占用、清理缓存或迁移数据目录；数据目录不可写时回退至 `%LOCALAPPDATA%\AstralParty.Toys\data`。
 
 ## 开发
 
-技术栈：**.NET 8 · WPF · WebView2 · React · TypeScript · Vite**。前端页面、配表与展示素材内嵌分发。
+技术栈：**.NET 8 · WPF · WebView2 · React · TypeScript · Vite**。
 
-在本仓库根目录执行，需要 **.NET 8 SDK** 与 **Node.js + pnpm**：
+在 `replaytool` 根目录执行（需 **.NET 8 SDK** 与 **Node.js + pnpm**）：
 
 ```powershell
 pnpm --dir frontend install
@@ -143,21 +86,14 @@ pnpm --dir frontend test
 dotnet publish src/AstralParty.Toys/AstralParty.Toys.csproj -c Release -r win-x64 --self-contained false
 ```
 
-`dotnet build` 会自动构建前端资源并嵌入程序集；Debug 构建还支持加载输出目录下的 `WebUI/`（`pnpm --dir frontend build:debug`）以便本地热更新调试。内置单元套件包含合成回放；依赖真实回放或在线下载、移动真机的用例默认跳过，可通过相应环境变量按需启用。
+`dotnet build` 会自动构建并内嵌前端资源；Debug 构建支持读取输出目录下的 `WebUI/`（`pnpm --dir frontend build:debug`）。
 
-- [回放格式与解析口径](docs/replay-format.md)
-- [角色皮肤方案](docs/character-skin-schemes.md)
-- [资源模组安装与恢复](docs/resource-mods.md)
-- [加载器恢复与排障](docs/loader-recovery.md)
-- [安装器构建](installer/README.md)
+相关文档：[回放格式](docs/replay-format.md) · [角色皮肤方案](docs/character-skin-schemes.md) · [资源模组](docs/resource-mods.md) · [加载器恢复](docs/loader-recovery.md) · [安装器构建](installer/README.md)
 
 ## 交流与许可
 
-企鹅：**1132381330** ／ Discord：<https://discord.gg/SZaYSwGX94>。反馈问题时可在程序「版本信息」中复制构建与环境信息。
+企鹅群：**1132381330** ｜ Discord：<https://discord.gg/SZaYSwGX94>（反馈时可在程序「版本信息」中复制环境信息）。
 
 原创代码以 [GNU AGPL-3.0](LICENSE) 发布。Copyright © 2026 Yume Higashitani。
 
 内嵌的 Astral Party 协议程序集、配表与游戏素材归原权利人所有，不属于本项目的授权范围。CesiumLoader 各组件遵循其自身许可，详见 [加载器许可说明](https://github.com/higashitaniyume/CesiumLoader#许可)。
-
-
-
