@@ -16,7 +16,11 @@ internal static class ReflectionValue
     public static string Text(object? target, string name) => Get(target, name)?.ToString() ?? "";
 
     public static int Int(object? target, string name)
-        => int.TryParse(Text(target, name), out var value) ? value : 0;
+    {
+        var raw = Get(target, name);
+        if (raw is Enum) return Convert.ToInt32(raw);
+        return int.TryParse(raw?.ToString(), out var value) ? value : 0;
+    }
 
     public static long Long(object? target, string name)
         => long.TryParse(Text(target, name), out var value) ? value : 0L;

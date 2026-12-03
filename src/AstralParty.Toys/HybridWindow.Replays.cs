@@ -1002,6 +1002,34 @@ public partial class HybridWindow
             x.RefreshText, image = AssetUrl(x.ImagePath), sourceIcon = AssetUrl(x.SourceIconPath),
             options = x.Options.Select(BuildClientRelic)
         }),
+        timeline = new
+        {
+            frameCount = report.Timeline.FrameCount,
+            matchStartUnix = report.Timeline.MatchStartUnix,
+            matchFinishUnix = report.Timeline.MatchFinishUnix,
+            rounds = report.Timeline.Rounds,
+            spans = report.Timeline.Spans.Select(s => new
+            {
+                s.Id, s.Level, s.Lane, s.PlayerId, s.Round, s.StartFrame, s.EndFrame,
+                s.Category, s.Title, s.Subtitle, s.TimerSeconds, s.TargetId, s.TargetHeroId,
+                targetAvatar = AssetUrl(s.TargetAvatarPath),
+                icon = AssetUrl(s.IconPath),
+                s.IconKey
+            }),
+            events = report.Timeline.Events.Select(ev => new
+            {
+                ev.Id, ev.FrameIndex, ev.CmdId, ev.MessageName, ev.Round, ev.Lane,
+                ev.PlayerId, ev.PlayerName, ev.TargetId, ev.TargetName, ev.TargetHeroId,
+                targetAvatar = AssetUrl(ev.TargetAvatarPath),
+                ev.Category, ev.IsRoutine, ev.Title, ev.Detail,
+                icon = AssetUrl(ev.IconPath),
+                ev.IconKey, ev.SpanId,
+                ev.DamageDealt, ev.EffectiveDamageDealt, ev.DamageTaken,
+                ev.HealAmount, ev.GoldDelta, ev.TransferAmount, ev.DiceValues,
+                ev.CardId, ev.SkillId, ev.RelicId, ev.BuffId, ev.LandType
+            }),
+            snapshots = report.Timeline.Snapshots
+        },
         shops = report.Shops.Select(x => new
         {
             x.FrameIndex, x.Round, x.PlayerId, x.PlayerName, x.HeroName, x.ShopType,

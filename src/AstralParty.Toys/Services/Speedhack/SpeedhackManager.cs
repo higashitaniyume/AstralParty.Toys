@@ -219,7 +219,7 @@ public sealed partial class SpeedhackManager
 
     public static bool IsGameRunning()
     {
-        foreach (var name in new[] { "AstralParty_CN", "AstralParty" })
+        foreach (var name in new[] { "AstralParty_CN", "AstralParty", "AstralParty_INT", "吉星派对" })
         {
             try
             {

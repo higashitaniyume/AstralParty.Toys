@@ -409,4 +409,69 @@ public sealed class ReplayLibraryTests
 
         public void Dispose() => Sandbox.Dispose();
     }
+
+    [Fact]
+    public void ResolveGameReplayDirectory_UsesAppInfoFromChannelGameInstall()
+    {
+        using var sandbox = new TestSandbox("ap-replay-channel-appinfo");
+        var localLow = sandbox.EnsureDirectory("LocalLow");
+        sandbox.EnsureDirectory("LocalLow", "feimo", "AstralParty_CN", "Temp", "Replay");
+        var channelGame = sandbox.EnsureDirectory("ChannelGame");
+        sandbox.EnsureDirectory("ChannelGame", "吉星派对_Data");
+        File.WriteAllText(sandbox.Combine("ChannelGame", "吉星派对_Data", "app.info"), "feimo\n吉星派对\n");
+
+        var resolved = ReplayLibraryService.ResolveGameReplayDirectory(channelGame, localLow);
+
+        Assert.Equal(
+            Path.Combine(localLow, "feimo", "吉星派对", "Temp", "Replay"),
+            resolved);
+    }
+
+    [Fact]
+    public void ResolveGameReplayDirectory_DetectsChannelDirectoryWithoutGameInstall()
+    {
+        using var sandbox = new TestSandbox("ap-replay-channel-autodetect");
+        var localLow = sandbox.EnsureDirectory("LocalLow");
+        sandbox.EnsureDirectory("LocalLow", "feimo", "AstralParty_CN", "Temp", "Replay");
+        var channelReplay = sandbox.EnsureDirectory("LocalLow", "feimo", "吉星派对", "Temp", "Replay");
+        sandbox.EnsureDirectory("LocalLow", "feimo", "吉星派对", "Temp", "Replay", "1760000000001");
+        File.WriteAllText(sandbox.Combine("LocalLow", "feimo", "吉星派对", "Temp", "Replay", "1760000000001", "1760000000001"), "stub");
+
+        var resolved = ReplayLibraryService.ResolveGameReplayDirectory(null, localLow);
+
+        Assert.Equal(channelReplay, resolved);
+    }
+
+    [Fact]
+    public void ResolveGameReplayDirectory_IgnoresProfilesFolderAndSupportsCustomChannelProduct()
+    {
+        using var sandbox = new TestSandbox("ap-replay-channel-custom");
+        var localLow = sandbox.EnsureDirectory("LocalLow");
+        sandbox.EnsureDirectory("LocalLow", "feimo", "AstralParty_CN_profiles", "alt1", "Temp", "Replay");
+        var customReplay = sandbox.EnsureDirectory("LocalLow", "feimo", "吉星派对_Bili", "Temp", "Replay");
+
+        var resolved = ReplayLibraryService.ResolveGameReplayDirectory(null, localLow);
+
+        Assert.Equal(customReplay, resolved);
+    }
+
+    [Fact]
+    public void SetGameInstallDirectory_SwitchesReplayDirectoryDynamically()
+    {
+        using var sandbox = new TestSandbox("ap-replay-switch-install");
+        var profileRoot = sandbox.EnsureDirectory("profile");
+        var service = new ReplayLibraryService(TestPaths.AppDirectory, gameReplayDirectory: null, profileDirectory: profileRoot);
+
+        var gameDir = sandbox.EnsureDirectory("CustomChannel");
+        sandbox.EnsureDirectory("CustomChannel", "渠道端_Data");
+        File.WriteAllText(sandbox.Combine("CustomChannel", "渠道端_Data", "app.info"), "channel_pub\n吉星派对_渠道\n");
+
+        service.SetGameInstallDirectory(gameDir);
+
+        var expectedSuffix = Path.Combine("AppData", "LocalLow", "channel_pub", "吉星派对_渠道", "Temp", "Replay");
+        Assert.EndsWith(expectedSuffix, service.GameDirectory, StringComparison.OrdinalIgnoreCase);
+
+        service.SetGameInstallDirectory(null);
+        Assert.Null(service.GameInstallDirectory);
+    }
 }

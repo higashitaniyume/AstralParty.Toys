@@ -9,10 +9,10 @@
     <AssemblyName>AstralParty.Toys</AssemblyName>
     <RootNamespace>AstralParty.Toys</RootNamespace>
     <StartupObject>AstralParty.Toys.App</StartupObject>
-    <!-- v2.6.1，程序与安装器数字版本为 2.6.1。 -->
-    <Version>2.6.1</Version>
-    <AssemblyVersion>2.6.1.0</AssemblyVersion>
-    <FileVersion>2.6.1.0</FileVersion>
+    <!-- v2.6.2，程序与安装器数字版本为 2.6.2。 -->
+    <Version>2.6.2</Version>
+    <AssemblyVersion>2.6.2.0</AssemblyVersion>
+    <FileVersion>2.6.2.0</FileVersion>
     <ApplicationIcon>WebUI\images\UT_AccountHeadShot_70902.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -67,7 +67,7 @@
     <Content Include="Protocol\*.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="GameData\Version.bin;GameData\Skin.bin;GameData\STRSkin.bin;GameData\Character.bin;GameData\STRCharacter.bin;GameData\Map.bin;GameData\STRMap.bin;GameData\Monster.bin;GameData\STRMonster.bin;GameData\Relic.bin;GameData\STRRelic.bin;GameData\Item.bin;GameData\STRItem.bin;GameData\Card.bin;GameData\STRCard.bin;GameData\Event.bin;GameData\STREvent.bin;GameData\Destiny.bin;GameData\STRDestiny.bin;GameData\MapEvent.bin;GameData\STRMapEvent.bin;GameData\Achieve.bin;GameData\STRAchieve.bin;GameData\Player.bin">
+    <Content Include="GameData\Version.bin;GameData\Skin.bin;GameData\STRSkin.bin;GameData\Character.bin;GameData\STRCharacter.bin;GameData\Map.bin;GameData\STRMap.bin;GameData\Monster.bin;GameData\STRMonster.bin;GameData\Relic.bin;GameData\STRRelic.bin;GameData\Item.bin;GameData\STRItem.bin;GameData\Card.bin;GameData\STRCard.bin;GameData\Event.bin;GameData\STREvent.bin;GameData\Destiny.bin;GameData\STRDestiny.bin;GameData\MapEvent.bin;GameData\STRMapEvent.bin;GameData\Achieve.bin;GameData\STRAchieve.bin;GameData\Player.bin;GameData\Skill.bin;GameData\STRSkill.bin;GameData\Buff.bin;GameData\STRBuff.bin;GameData\Land.bin;GameData\STRLand.bin">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="WebUI\images\UT_AccountHeadShot_70902.ico" />

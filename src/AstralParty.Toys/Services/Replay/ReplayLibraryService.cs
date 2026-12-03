@@ -7,6 +7,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using AstralParty.Toys.Services.Game;
+using AstralParty.Toys.Services.Speedhack;
 
 namespace AstralParty.Toys.Services.Replay;
 
@@ -43,6 +45,7 @@ public sealed partial class ReplayLibraryService
     private string? _configStoreRoot;
     private ToysConfigStore? _configStore;
     private readonly string? _gameDirectoryOverride;
+    private string? _gameInstallDirectory;
     private readonly Dictionary<string, CacheEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
     private GameProtocolContext? _protocol;
     private ConfigCatalog? _config;
@@ -88,9 +91,21 @@ public sealed partial class ReplayLibraryService
     /// <summary>库根目录：固定为「数据根\replays」，不再单独配置。</summary>
     public string LibraryRoot => Path.Combine(DataRoot, ToysPaths.ReplaysFolderName);
 
+    /// <summary>当前绑定的游戏安装目录（用于通过 <c>*_Data\app.info</c> 精确识别渠道服与区服的 LocalLow 回放目录）。</summary>
+    public string? GameInstallDirectory => _gameInstallDirectory;
+
+    /// <summary>绑定当前激活的游戏安装目录；传空表示退回按 LocalLow 已知产品目录自动探测。</summary>
+    public void SetGameInstallDirectory(string? gameInstallDirectory)
+    {
+        var normalized = SpeedhackManager.NormalizeDirectoryPath(gameInstallDirectory);
+        _gameInstallDirectory = normalized.Length == 0 ? null : normalized;
+    }
+
     /// <summary>游戏的本地回放热位目录。</summary>
     public string GameDirectory
-        => string.IsNullOrWhiteSpace(_gameDirectoryOverride) ? ResolveGameReplayDirectory() : _gameDirectoryOverride!;
+        => string.IsNullOrWhiteSpace(_gameDirectoryOverride)
+            ? ResolveGameReplayDirectory(_gameInstallDirectory)
+            : _gameDirectoryOverride!;
 
     /// <summary>统一配置文件路径。</summary>
     public string SettingsPath => ConfigStore.FilePath;
@@ -158,18 +173,83 @@ public sealed partial class ReplayLibraryService
 
     // ============================== 目录定位 ==============================
 
-    /// <summary>%LocalLow%\feimo\AstralParty_CN\Temp\Replay（兼容国际服目录名）。</summary>
-    public static string ResolveGameReplayDirectory()
+    /// <summary>已知游戏产品名（按常用优先级顺序：Steam 国服、渠道服「吉星派对」、Steam 国际服、旧版/通用名）。</summary>
+    private static readonly string[] KnownLocalLowProducts =
+    [
+        "AstralParty_CN",
+        "吉星派对",
+        "AstralParty_INT",
+        "AstralParty"
+    ];
+
+    /// <summary>解析游戏的本地回放目录（%LocalLow%\&lt;公司&gt;\&lt;产品&gt;\Temp\Replay）。</summary>
+    public static string ResolveGameReplayDirectory() => ResolveGameReplayDirectory(null);
+
+    /// <summary>
+    /// 优先依据游戏安装目录里的 <c>*_Data\app.info</c> 定位对应区服/渠道的 <c>Temp\Replay</c>；
+    /// 未选择游戏目录或读取失败时，再按 <c>feimo</c> 下已知及已存在的子目录自动探测。
+    /// </summary>
+    public static string ResolveGameReplayDirectory(string? gameInstallDirectory, string? localLowOverride = null)
     {
-        var localLow = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "AppData", "LocalLow", "feimo");
-        var candidates = new[]
+        var localLowRoot = !string.IsNullOrWhiteSpace(localLowOverride)
+            ? localLowOverride
+            : AccountProfileService.LocalLowRoot() ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "AppData", "LocalLow");
+
+        if (!string.IsNullOrWhiteSpace(gameInstallDirectory) &&
+            AccountProfileService.TryReadAppInfo(gameInstallDirectory, out var company, out var product))
         {
-            Path.Combine(localLow, "AstralParty_CN", "Temp", "Replay"),
-            Path.Combine(localLow, "AstralParty", "_CN", "Temp", "Replay")
-        };
-        return candidates.FirstOrDefault(Directory.Exists) ?? candidates[0];
+            return Path.Combine(localLowRoot, company, product, "Temp", "Replay");
+        }
+
+        var feimoRoot = Path.Combine(localLowRoot, "feimo");
+        var products = new List<string>(KnownLocalLowProducts);
+        if (Directory.Exists(feimoRoot))
+        {
+            try
+            {
+                foreach (var dir in Directory.EnumerateDirectories(feimoRoot, "*", SearchOption.TopDirectoryOnly)
+                             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+                {
+                    var name = Path.GetFileName(dir);
+                    if (string.IsNullOrWhiteSpace(name) ||
+                        name.EndsWith("_profiles", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    if (!products.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        products.Add(name);
+                    }
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        var replayCandidates = products
+            .Select(name => Path.Combine(feimoRoot, name, "Temp", "Replay"))
+            .ToList();
+
+        // 1. 若用户只玩过其中一个版本，优先命中确实存有回放文件的目录；
+        // 2. 否则命中已存在的 Temp\Replay 目录；
+        // 3. 若游戏尚未保存过回放，命中已存在的游戏产品数据目录；
+        // 4. 兼容历史拼接目录（仅当真实存在时）。
+        var withReplays = replayCandidates.FirstOrDefault(dir => Directory.Exists(dir) && EnumerateReplays(dir).Any());
+        if (withReplays is not null) return withReplays;
+
+        var existingReplayDir = replayCandidates.FirstOrDefault(Directory.Exists);
+        if (existingReplayDir is not null) return existingReplayDir;
+
+        var existingProduct = products.FirstOrDefault(name => Directory.Exists(Path.Combine(feimoRoot, name)));
+        if (existingProduct is not null)
+            return Path.Combine(feimoRoot, existingProduct, "Temp", "Replay");
+
+        var legacyUnderscore = Path.Combine(feimoRoot, "AstralParty", "_CN", "Temp", "Replay");
+        if (Directory.Exists(legacyUnderscore)) return legacyUnderscore;
+
+        return Path.Combine(feimoRoot, "AstralParty_CN", "Temp", "Replay");
     }
 
     /// <summary>默认回放库目录：数据根下的 replays\。</summary>

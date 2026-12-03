@@ -14,11 +14,12 @@ public partial class HybridWindow
 {
     // ============================== 游戏档案（多位置管理） ==============================
 
-    /// <summary>把「当前游戏」目录写进两个管理器各自的状态文件，让模组页 / 变速器页看到的是同一个游戏。</summary>
+    /// <summary>把「当前游戏」目录同步给各管理器，让模组 / 变速器 / 回放库看到的是同一个游戏。</summary>
     private void SyncActiveGameToManagers()
     {
         // 同步已保存的选择无需探测目录；离线网络路径的存在检查会等待系统超时。
         var dir = _gameLibrary.GetActive()?.Directory;
+        _libraryService.SetGameInstallDirectory(dir);
         if (string.IsNullOrWhiteSpace(dir)) return;
         _modManager.SaveStoredGameDirectory(dir);
         _speedhackManager.SaveStoredGameDirectory(dir);
@@ -244,6 +245,7 @@ public partial class HybridWindow
             _ = PushGameProfilesAsync();
             _ = PushModStatusAsync();
             _ = PushSpeedhackStatusAsync();
+            ObserveTask(SendReplayLibraryAsync(runMaintain: false), _replayLogger, "刷新回放列表");
             PostTargetChanged();
         }
         catch (Exception ex)
@@ -271,6 +273,7 @@ public partial class HybridWindow
         {
             _ = PushModStatusAsync();
             _ = PushSpeedhackStatusAsync();
+            ObserveTask(SendReplayLibraryAsync(runMaintain: false), _replayLogger, "刷新回放列表");
             PostTargetChanged();
         }
     }
@@ -283,6 +286,7 @@ public partial class HybridWindow
         _ = PushGameProfilesAsync();
         _ = PushModStatusAsync();
         _ = PushSpeedhackStatusAsync();
+        ObserveTask(SendReplayLibraryAsync(runMaintain: false), _replayLogger, "刷新回放列表");
         PostTargetChanged();
     }
 

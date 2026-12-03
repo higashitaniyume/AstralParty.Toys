@@ -285,6 +285,7 @@ public partial class HybridWindow
                         ObserveTask(PushGameProfilesAsync(), _gameLogger, "刷新游戏档案");
                         ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
                         ObserveTask(PushSpeedhackStatusAsync(), _modLogger, "刷新变速状态");
+                        ObserveTask(SendReplayLibraryAsync(runMaintain: false), _replayLogger, "刷新回放列表");
                     }
                     break;
                 case "gameProfileOpen":

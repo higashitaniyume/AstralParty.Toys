@@ -107,325 +107,329 @@ public sealed partial class ReplayAnalyzer
         SeedPlayerNodes(initialRoom, lastPlayerNodes);
         TrackMonsters(initialRoom, runningFrame.Index, initialRound, landTypes, monsters, report);
 
+        var timelineBuilder = new ReplayTimelineBuilder(
+            this,
+            frames.Count,
+            ReflectionValue.Long(initialRoom, "StartTime"),
+            ReflectionValue.Long(finish, "FinishTime"),
+            players,
+            landTypes);
+        timelineBuilder.SeedInitialRoom(runningFrame, initialRoom, initialRound);
+
         foreach (var frame in frames)
         {
+            object? decodedForTimeline = null;
             if (frame.Index > runningFrame.Index && frame.CmdId == 1007)
             {
-                var battle = _protocol.TryDecode(1007, frame.Payload);
-                if (battle is not null) frameMetrics.RecordBattle(battle);
-                continue;
+                decodedForTimeline = _protocol.TryDecode(1007, frame.Payload);
+                if (decodedForTimeline is not null) frameMetrics.RecordBattle(decodedForTimeline);
             }
-
-            if (frame.Index > runningFrame.Index && frame.CmdId is 1040 or 1096)
+            else if (frame.Index > runningFrame.Index && frame.CmdId is 1040 or 1096)
             {
-                var decoded = _protocol.TryDecode(frame.CmdId, frame.Payload);
-                if (decoded is not null)
-                    frameMetrics.RecordAttrMessage(frame.CmdId, decoded, Math.Max(initialRound, currentRound));
-                continue;
+                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                if (decodedForTimeline is not null)
+                    frameMetrics.RecordAttrMessage(frame.CmdId, decodedForTimeline, Math.Max(initialRound, currentRound));
             }
-
-            if (frame.CmdId == 5022)
+            else if (frame.CmdId == 5022)
             {
-                var roll = _protocol.TryDecode(5022, frame.Payload);
-                if (roll is null) continue;
-                var playerId = ReflectionValue.Long(roll, "PlayerId");
-                if (performanceByPlayer.TryGetValue(playerId, out var performance))
+                decodedForTimeline = _protocol.TryDecode(5022, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    performance.Dice.Add(new DiceRoll
+                    var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    if (performanceByPlayer.TryGetValue(playerId, out var performance))
                     {
-                        Round = currentRound,
-                        Kind = "move",
-                        Values = ReflectionValue.Items(ReflectionValue.Get(roll, "Vals"))
-                            .Select(x => Convert.ToInt32(x)).ToArray(),
-                        MovePoint = ReflectionValue.Int(roll, "MovePoint"),
-                        Controlled = ReflectionValue.Bool(roll, "IsControlMovePoint")
-                    });
+                        performance.Dice.Add(new DiceRoll
+                        {
+                            Round = currentRound,
+                            Kind = "move",
+                            Values = ReflectionValue.Items(ReflectionValue.Get(decodedForTimeline, "Vals"))
+                                .Select(x => Convert.ToInt32(x)).ToArray(),
+                            MovePoint = ReflectionValue.Int(decodedForTimeline, "MovePoint"),
+                            Controlled = ReflectionValue.Bool(decodedForTimeline, "IsControlMovePoint")
+                        });
+                    }
                 }
-                continue;
             }
-
-            if (frame.CmdId is 5038 or 5040)
+            else if (frame.CmdId is 5038 or 5040)
             {
-                var roll = _protocol.TryDecode(frame.CmdId, frame.Payload);
-                if (roll is null) continue;
-                var playerId = ReflectionValue.Long(roll, "PlayerId");
-                var val = ReflectionValue.Int(roll, "Val");
-                if (val > 0 && performanceByPlayer.TryGetValue(playerId, out var performance))
+                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    performance.Dice.Add(new DiceRoll
+                    var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    var val = ReflectionValue.Int(decodedForTimeline, "Val");
+                    if (val > 0 && performanceByPlayer.TryGetValue(playerId, out var performance))
                     {
-                        Round = currentRound,
-                        Kind = frame.CmdId == 5038 ? "battle_attack" : "battle_defense",
-                        Values = [val]
-                    });
+                        performance.Dice.Add(new DiceRoll
+                        {
+                            Round = currentRound,
+                            Kind = frame.CmdId == 5038 ? "battle_attack" : "battle_defense",
+                            Values = [val]
+                        });
+                    }
                 }
-                continue;
             }
-
-            if (frame.CmdId is 5052 or 5060 or 5084)
+            else if (frame.CmdId is 5052 or 5060 or 5084)
             {
-                var roll = _protocol.TryDecode(frame.CmdId, frame.Payload);
-                if (roll is null) continue;
-                var playerId = ReflectionValue.Long(roll, "PlayerId");
-                var point = ReflectionValue.Int(roll, "Point");
-                if (point > 0 && performanceByPlayer.TryGetValue(playerId, out var performance))
+                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    performance.Dice.Add(new DiceRoll
+                    var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    var point = ReflectionValue.Int(decodedForTimeline, "Point");
+                    if (point > 0 && performanceByPlayer.TryGetValue(playerId, out var performance))
                     {
-                        Round = currentRound,
-                        Kind = "event",
-                        Values = [point]
-                    });
+                        performance.Dice.Add(new DiceRoll
+                        {
+                            Round = currentRound,
+                            Kind = "event",
+                            Values = [point]
+                        });
+                    }
                 }
-                continue;
             }
-
-            if (frame.CmdId == 1113)
+            else if (frame.CmdId == 1113)
             {
-                var snapshot = _protocol.TryDecode(1113, frame.Payload);
-                if (snapshot is null) continue;
-                currentPlayer = ReflectionValue.Long(snapshot, "PlayerId");
-                var room = ReflectionValue.Get(snapshot, "Room");
-                currentRound = ReflectionValue.Int(room, "Round");
-                ReadLandTypes(room, landTypes);
-                var steps = TrackMonsterTileSteps(room, frame.Index, currentRound, landTypes, lastPlayerNodes, playerNames, report);
-                var spawnedMonsters = TrackMonsters(room, frame.Index, currentRound, landTypes, monsters, report);
-                AttributeTileSpawns(steps, spawnedMonsters, currentPlayer, report);
-                if (frame.Index != lastSnapshotFrame)
+                decodedForTimeline = _protocol.TryDecode(1113, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    report.Events.Add(new TimelineEvent
+                    currentPlayer = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    var room = ReflectionValue.Get(decodedForTimeline, "Room");
+                    currentRound = ReflectionValue.Int(room, "Round");
+                    ReadLandTypes(room, landTypes);
+                    var steps = TrackMonsterTileSteps(room, frame.Index, currentRound, landTypes, lastPlayerNodes, playerNames, report);
+                    var spawnedMonsters = TrackMonsters(room, frame.Index, currentRound, landTypes, monsters, report);
+                    AttributeTileSpawns(steps, spawnedMonsters, currentPlayer, report);
+                    if (frame.Index != lastSnapshotFrame)
                     {
-                        FrameIndex = frame.Index,
-                        Round = currentRound,
-                        PlayerId = currentPlayer,
-                        PlayerName = PlayerName(playerNames, currentPlayer),
-                        Type = "回合",
-                        Title = "行动回合开始",
-                        Description = $"{PlayerName(playerNames, currentPlayer)} 的行动快照",
-                        IconPath = EventIcon("turn")
-                    });
+                        report.Events.Add(new TimelineEvent
+                        {
+                            FrameIndex = frame.Index,
+                            Round = currentRound,
+                            PlayerId = currentPlayer,
+                            PlayerName = PlayerName(playerNames, currentPlayer),
+                            Type = "回合",
+                            Title = "行动回合开始",
+                            Description = $"{PlayerName(playerNames, currentPlayer)} 的行动快照",
+                            IconPath = EventIcon("turn")
+                        });
+                    }
                 }
-                continue;
             }
-
-            if (frame.CmdId == 1002)
+            else if (frame.CmdId == 1002)
             {
+                decodedForTimeline = _protocol.TryDecode(1002, frame.Payload);
                 ParseActions(frame, currentRound, playerNames, playerHeroes, seenActions, pendingRelicOffers,
                     pendingRelicPurchaseCosts, confirmedRelicPurchases, pendingShopVisits, pendingEventSelections,
                     actionCounts, report);
-                continue;
             }
-
-            if (frame.CmdId == 5318)
+            else if (frame.CmdId == 5318)
             {
-                var selectEvent = _protocol.TryDecode(5318, frame.Payload);
-                if (selectEvent is null) continue;
-                var playerId = ReflectionValue.Long(selectEvent, "PlayerId");
-                var selectedEventId = ReflectionValue.Int(selectEvent, "EventId");
-                pendingEventSelections.Remove(playerId, out var pendingSelection);
-                var candidateIds = pendingSelection?.CandidateIds ?? [];
-                if (selectedEventId > 0 && !candidateIds.Contains(selectedEventId))
+                decodedForTimeline = _protocol.TryDecode(5318, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    candidateIds = [.. candidateIds, selectedEventId];
-                }
-                var options = candidateIds.Select(id => BuildEventOption(id, id == selectedEventId)).ToArray();
-                var (selectedName, _) = selectedEventId > 0 ? _config.EventDetail(selectedEventId) : ("未知事件", "");
-                var playerName = PlayerName(playerNames, playerId);
-                var heroName = playerHeroes.GetValueOrDefault(playerId, "");
-                var skillLabel = heroName.Length > 0 ? $"{heroName}主动技能" : "主动技能";
-                var candidatesSummary = options.Length > 0
-                    ? string.Join(" / ", options.Select(o => $"「{o.Name}」"))
-                    : "候选未记录";
-                report.Events.Add(new TimelineEvent
-                {
-                    FrameIndex = frame.Index,
-                    Round = currentRound > 0 ? currentRound : (pendingSelection?.Round ?? 0),
-                    PlayerId = playerId,
-                    PlayerName = playerName,
-                    Type = "技能",
-                    Title = $"{skillLabel} · 触发「{selectedName}」",
-                    Description = $"{playerName}发动{skillLabel}，从 {candidatesSummary} 中选择了「{selectedName}」",
-                    IconPath = _assets.Skill(10202) is { Length: > 0 } skillIcon ? skillIcon : EventIcon("event"),
-                    EventSelection = new EventSelectionRecord
+                    var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    var selectedEventId = ReflectionValue.Int(decodedForTimeline, "EventId");
+                    pendingEventSelections.Remove(playerId, out var pendingSelection);
+                    var candidateIds = pendingSelection?.CandidateIds ?? [];
+                    if (selectedEventId > 0 && !candidateIds.Contains(selectedEventId))
                     {
-                        SkillName = skillLabel,
-                        SelectedId = selectedEventId,
-                        SelectedName = selectedName,
-                        Options = options
+                        candidateIds = [.. candidateIds, selectedEventId];
                     }
-                });
-                continue;
-            }
-
-            if (frame.CmdId == 5212)
-            {
-                var message = _protocol.TryDecode(5212, frame.Payload);
-                if (message is null) continue;
-                var playerId = ReflectionValue.Long(message, "PlayerId");
-                var relicId = ReflectionValue.Int(message, "RelicId");
-                var reroll = ReflectionValue.Bool(message, "IsReroll");
-                var relicName = relicId > 0 ? _config.Relic(relicId) : "—";
-                var quality = relicId > 0 ? _config.RelicQuality(relicId) : "—";
-                pendingRelicOffers.TryGetValue(playerId, out var pendingOffer);
-                var refreshNumber = pendingOffer?.RefreshCount ?? 0;
-                if (reroll)
-                {
+                    var options = candidateIds.Select(id => BuildEventOption(id, id == selectedEventId)).ToArray();
+                    var (selectedName, _) = selectedEventId > 0 ? _config.EventDetail(selectedEventId) : ("未知事件", "");
+                    var playerName = PlayerName(playerNames, playerId);
+                    var heroName = playerHeroes.GetValueOrDefault(playerId, "");
+                    var skillLabel = heroName.Length > 0 ? $"{heroName}主动技能" : "主动技能";
+                    var candidatesSummary = options.Length > 0
+                        ? string.Join(" / ", options.Select(o => $"「{o.Name}」"))
+                        : "候选未记录";
                     report.Events.Add(new TimelineEvent
                     {
                         FrameIndex = frame.Index,
-                        Round = currentRound,
+                        Round = currentRound > 0 ? currentRound : (pendingSelection?.Round ?? 0),
                         PlayerId = playerId,
-                        PlayerName = PlayerName(playerNames, playerId),
-                        Type = "筹码",
-                        Title = "请求刷新筹码",
-                        Description = $"{PlayerName(playerNames, playerId)}请求更换这一组三个候选筹码",
-                        IconPath = pendingOffer?.SourceIconPath ?? EventIcon("relic")
-                    });
-                    continue;
-                }
-                pendingRelicOffers.Remove(playerId);
-
-                report.Relics.Add(new RelicRecord
-                {
-                    FrameIndex = frame.Index,
-                    Round = currentRound,
-                    PlayerId = playerId,
-                    PlayerName = PlayerName(playerNames, playerId),
-                    HeroName = playerHeroes.GetValueOrDefault(playerId, "未知角色"),
-                    Kind = "选择",
-                    RelicId = relicId,
-                    RelicName = relicName,
-                    Quality = quality,
-                    ImagePath = relicId > 0 ? _assets.Relic(relicId, _config.RelicAssets(relicId)) : "",
-                    Level = pendingOffer?.Level ?? 0,
-                    Source = pendingOffer?.Source ?? "来源未记录",
-                    SourceIconPath = pendingOffer?.SourceIconPath ?? "",
-                    RefreshNumber = refreshNumber,
-                    IsRefresh = false
-                });
-                report.Events.Add(new TimelineEvent
-                {
-                    FrameIndex = frame.Index,
-                    Round = currentRound,
-                    PlayerId = playerId,
-                    PlayerName = PlayerName(playerNames, playerId),
-                    Type = "筹码",
-                    Title = $"获得筹码 · {relicName}",
-                    Description = $"{PlayerName(playerNames, playerId)}通过{pendingOffer?.Source ?? "未知途径"}获得了{relicName}，此前刷新 {refreshNumber} 次",
-                    IconPath = EventIcon("relic")
-                });
-
-                if (!reroll && relicId > 0)
-                {
-                    if (!selectedByPlayer.TryGetValue(playerId, out var selected)) selectedByPlayer[playerId] = selected = [];
-                    selected.Add(relicId);
-                    qualityCounts[quality] = qualityCounts.GetValueOrDefault(quality) + 1;
-                }
-                continue;
-            }
-
-            if (frame.CmdId == 5250)
-            {
-                var purchase = _protocol.TryDecode(5250, frame.Payload);
-                if (purchase is null) continue;
-                var playerId = ReflectionValue.Long(purchase, "PlayerId");
-                if (ReflectionValue.Int(purchase, "Select") > 0)
-                {
-                    confirmedRelicPurchases.Add(playerId);
-                }
-                else if (ReflectionValue.Bool(purchase, "Exit"))
-                {
-                    pendingRelicPurchaseCosts.Remove(playerId);
-                    report.Events.Add(new TimelineEvent
-                    {
-                        FrameIndex = frame.Index,
-                        Round = currentRound,
-                        PlayerId = playerId,
-                        PlayerName = PlayerName(playerNames, playerId),
-                        Type = "筹码",
-                        Title = "离开筹码地块",
-                        Description = $"{PlayerName(playerNames, playerId)}没有购买筹码",
-                        IconPath = EventIcon("relic")
+                        PlayerName = playerName,
+                        Type = "技能",
+                        Title = $"{skillLabel} · 触发「{selectedName}」",
+                        Description = $"{playerName}发动{skillLabel}，从 {candidatesSummary} 中选择了「{selectedName}」",
+                        IconPath = _assets.Skill(10202) is { Length: > 0 } skillIcon ? skillIcon : EventIcon("event"),
+                        EventSelection = new EventSelectionRecord
+                        {
+                            SkillName = skillLabel,
+                            SelectedId = selectedEventId,
+                            SelectedName = selectedName,
+                            Options = options
+                        }
                     });
                 }
-                continue;
             }
-
-            if (frame.CmdId == 1115)
+            else if (frame.CmdId == 5212)
             {
-                var message = _protocol.TryDecode(1115, frame.Payload);
-                if (message is null) continue;
-                var heroId = ReflectionValue.Int(message, "HeroId");
-                var killerId = ReflectionValue.Long(message, "KillerId");
-                var dyingId = ReflectionValue.Long(message, "PlayerId");
-                if (!playerNames.ContainsKey(dyingId))
+                decodedForTimeline = _protocol.TryDecode(5212, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    if (monsters.TryGetValue(dyingId, out var defeated))
+                    var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    var relicId = ReflectionValue.Int(decodedForTimeline, "RelicId");
+                    var reroll = ReflectionValue.Bool(decodedForTimeline, "IsReroll");
+                    var relicName = relicId > 0 ? _config.Relic(relicId) : "—";
+                    var quality = relicId > 0 ? _config.RelicQuality(relicId) : "—";
+                    pendingRelicOffers.TryGetValue(playerId, out var pendingOffer);
+                    var refreshNumber = pendingOffer?.RefreshCount ?? 0;
+                    if (reroll)
                     {
-                        defeated.DeathFrameIndex = frame.Index;
-                        defeated.DeathRound = currentRound;
-                        defeated.KillerId = killerId;
-                        defeated.KillerName = PlayerName(playerNames, killerId);
+                        report.Events.Add(new TimelineEvent
+                        {
+                            FrameIndex = frame.Index,
+                            Round = currentRound,
+                            PlayerId = playerId,
+                            PlayerName = PlayerName(playerNames, playerId),
+                            Type = "筹码",
+                            Title = "请求刷新筹码",
+                            Description = $"{PlayerName(playerNames, playerId)}请求更换这一组三个候选筹码",
+                            IconPath = pendingOffer?.SourceIconPath ?? EventIcon("relic")
+                        });
                     }
                     else
                     {
-                        var deathOnly = new MonsterRecord
+                        pendingRelicOffers.Remove(playerId);
+                        report.Relics.Add(new RelicRecord
                         {
-                            Id = dyingId,
-                            HeroId = heroId,
-                            MonsterName = _config.Monster(heroId),
-                            ImagePath = _assets.Monster(heroId, _config.MonsterAssets(heroId)),
-                            SpawnFrameIndex = -1,
-                            SpawnRound = 0,
-                            SpawnNodeId = 0,
-                            SpawnLandType = 0,
-                            DeathFrameIndex = frame.Index,
-                            DeathRound = currentRound,
-                            KillerId = killerId,
-                            KillerName = PlayerName(playerNames, killerId)
-                        };
-                        monsters[dyingId] = deathOnly;
-                        report.Monsters.Add(deathOnly);
+                            FrameIndex = frame.Index,
+                            Round = currentRound,
+                            PlayerId = playerId,
+                            PlayerName = PlayerName(playerNames, playerId),
+                            HeroName = playerHeroes.GetValueOrDefault(playerId, "未知角色"),
+                            Kind = "选择",
+                            RelicId = relicId,
+                            RelicName = relicName,
+                            Quality = quality,
+                            ImagePath = relicId > 0 ? _assets.Relic(relicId, _config.RelicAssets(relicId)) : "",
+                            Level = pendingOffer?.Level ?? 0,
+                            Source = pendingOffer?.Source ?? "来源未记录",
+                            SourceIconPath = pendingOffer?.SourceIconPath ?? "",
+                            RefreshNumber = refreshNumber,
+                            IsRefresh = false
+                        });
+                        report.Events.Add(new TimelineEvent
+                        {
+                            FrameIndex = frame.Index,
+                            Round = currentRound,
+                            PlayerId = playerId,
+                            PlayerName = PlayerName(playerNames, playerId),
+                            Type = "筹码",
+                            Title = $"获得筹码 · {relicName}",
+                            Description = $"{PlayerName(playerNames, playerId)}通过{pendingOffer?.Source ?? "未知途径"}获得了{relicName}，此前刷新 {refreshNumber} 次",
+                            IconPath = EventIcon("relic")
+                        });
+
+                        if (relicId > 0)
+                        {
+                            if (!selectedByPlayer.TryGetValue(playerId, out var selected)) selectedByPlayer[playerId] = selected = [];
+                            selected.Add(relicId);
+                            qualityCounts[quality] = qualityCounts.GetValueOrDefault(quality) + 1;
+                        }
                     }
                 }
-                report.Events.Add(new TimelineEvent
-                {
-                    FrameIndex = frame.Index,
-                    Round = currentRound,
-                    PlayerId = killerId,
-                    PlayerName = PlayerName(playerNames, killerId),
-                    Type = "击败",
-                    Title = $"击败 {_config.Monster(heroId)}",
-                    Description = $"目标 ID {heroId} · 击杀者 {PlayerName(playerNames, killerId)}",
-                    IconPath = _assets.Monster(heroId, _config.MonsterAssets(heroId)) is { Length: > 0 } monsterImage ? monsterImage : EventIcon("monster")
-                });
-                continue;
             }
-
-            if (frame.CmdId is 5030 or 5216)
+            else if (frame.CmdId == 5250)
             {
-                var message = _protocol.TryDecode(frame.CmdId, frame.Payload);
-                if (message is null) continue;
-                var playerId = ReflectionValue.Long(message, "PlayerId");
-                var buyIndices = ReflectionValue.Items(ReflectionValue.Get(message, "BuyCards"))
-                    .Select(x => Convert.ToInt32(x)).ToArray();
-                // PVE 回执带 IsClose；PVP 回执（5030）没有该字段，无购买即视为本次进店结束
-                var isClose = frame.CmdId == 5216
-                    ? ReflectionValue.Bool(message, "IsClose")
-                    : buyIndices.Length == 0;
-
-                if (pendingShopVisits.TryGetValue(playerId, out var visit))
+                decodedForTimeline = _protocol.TryDecode(5250, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    foreach (var index in buyIndices)
+                    var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    if (ReflectionValue.Int(decodedForTimeline, "Select") > 0)
                     {
-                        if (index >= 0 && !visit.BuyIndices.Contains(index)) visit.BuyIndices.Add(index);
+                        confirmedRelicPurchases.Add(playerId);
                     }
-                    if (isClose) visit.IsClosed = true;
+                    else if (ReflectionValue.Bool(decodedForTimeline, "Exit"))
+                    {
+                        pendingRelicPurchaseCosts.Remove(playerId);
+                        report.Events.Add(new TimelineEvent
+                        {
+                            FrameIndex = frame.Index,
+                            Round = currentRound,
+                            PlayerId = playerId,
+                            PlayerName = PlayerName(playerNames, playerId),
+                            Type = "筹码",
+                            Title = "离开筹码地块",
+                            Description = $"{PlayerName(playerNames, playerId)}没有购买筹码",
+                            IconPath = EventIcon("relic")
+                        });
+                    }
                 }
-                else
+            }
+            else if (frame.CmdId == 1115)
+            {
+                decodedForTimeline = _protocol.TryDecode(1115, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    // 没有对应进店记录（如回执先于 Action 或数据不全）：仍记一条购买事件
-                    if (buyIndices.Length > 0)
+                    var heroId = ReflectionValue.Int(decodedForTimeline, "HeroId");
+                    var killerId = ReflectionValue.Long(decodedForTimeline, "KillerId");
+                    var dyingId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    if (!playerNames.ContainsKey(dyingId))
+                    {
+                        if (monsters.TryGetValue(dyingId, out var defeated))
+                        {
+                            defeated.DeathFrameIndex = frame.Index;
+                            defeated.DeathRound = currentRound;
+                            defeated.KillerId = killerId;
+                            defeated.KillerName = PlayerName(playerNames, killerId);
+                        }
+                        else
+                        {
+                            var deathOnly = new MonsterRecord
+                            {
+                                Id = dyingId,
+                                HeroId = heroId,
+                                MonsterName = _config.Monster(heroId),
+                                ImagePath = _assets.Monster(heroId, _config.MonsterAssets(heroId)),
+                                SpawnFrameIndex = -1,
+                                SpawnRound = 0,
+                                SpawnNodeId = 0,
+                                SpawnLandType = 0,
+                                DeathFrameIndex = frame.Index,
+                                DeathRound = currentRound,
+                                KillerId = killerId,
+                                KillerName = PlayerName(playerNames, killerId)
+                            };
+                            monsters[dyingId] = deathOnly;
+                            report.Monsters.Add(deathOnly);
+                        }
+                    }
+                    report.Events.Add(new TimelineEvent
+                    {
+                        FrameIndex = frame.Index,
+                        Round = currentRound,
+                        PlayerId = killerId,
+                        PlayerName = PlayerName(playerNames, killerId),
+                        Type = "击败",
+                        Title = $"击败 {_config.Monster(heroId)}",
+                        Description = $"目标 ID {heroId} · 击杀者 {PlayerName(playerNames, killerId)}",
+                        IconPath = _assets.Monster(heroId, _config.MonsterAssets(heroId)) is { Length: > 0 } monsterImage ? monsterImage : EventIcon("monster")
+                    });
+                }
+            }
+            else if (frame.CmdId is 5030 or 5216)
+            {
+                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                if (decodedForTimeline is not null)
+                {
+                    var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    var buyIndices = ReflectionValue.Items(ReflectionValue.Get(decodedForTimeline, "BuyCards"))
+                        .Select(x => Convert.ToInt32(x)).ToArray();
+                    // PVE 回执带 IsClose；PVP 回执（5030）没有该字段，无购买即视为本次进店结束
+                    var isClose = frame.CmdId == 5216
+                        ? ReflectionValue.Bool(decodedForTimeline, "IsClose")
+                        : buyIndices.Length == 0;
+
+                    if (pendingShopVisits.TryGetValue(playerId, out var visit))
+                    {
+                        foreach (var index in buyIndices)
+                        {
+                            if (index >= 0 && !visit.BuyIndices.Contains(index)) visit.BuyIndices.Add(index);
+                        }
+                        if (isClose) visit.IsClosed = true;
+                    }
+                    else if (buyIndices.Length > 0)
                     {
                         report.Events.Add(new TimelineEvent
                         {
@@ -440,35 +444,33 @@ public sealed partial class ReplayAnalyzer
                         });
                     }
                 }
-                continue;
             }
-
-            if (frame.CmdId == 5324)
+            else if (frame.CmdId == 5324)
             {
-                var message = _protocol.TryDecode(5324, frame.Payload);
-                if (message is null) continue;
-                var playerId = ReflectionValue.Long(message, "PlayerId");
-                var isBuy = ReflectionValue.Bool(message, "IsBuy");
-                if (pendingShopVisits.TryGetValue(playerId, out var visit))
+                decodedForTimeline = _protocol.TryDecode(5324, frame.Payload);
+                if (decodedForTimeline is not null)
                 {
-                    visit.IsClosed = true;
-                    if (isBuy && visit.BuyIndices.Count == 0 && visit.Cards.Length > 0) visit.BuyIndices.Add(0);
+                    var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
+                    var isBuy = ReflectionValue.Bool(decodedForTimeline, "IsBuy");
+                    if (pendingShopVisits.TryGetValue(playerId, out var visit))
+                    {
+                        visit.IsClosed = true;
+                        if (isBuy && visit.BuyIndices.Count == 0 && visit.Cards.Length > 0) visit.BuyIndices.Add(0);
+                    }
+                    report.Events.Add(new TimelineEvent
+                    {
+                        FrameIndex = frame.Index,
+                        Round = currentRound,
+                        PlayerId = playerId,
+                        PlayerName = PlayerName(playerNames, playerId),
+                        Type = "商店",
+                        Title = isBuy ? "商人买卡" : "商人未买卡",
+                        Description = $"{PlayerName(playerNames, playerId)}{(isBuy ? "从商人处购买了一张卡牌" : "没有从商人处买卡")}",
+                        IconPath = EventIcon("shop")
+                    });
                 }
-                report.Events.Add(new TimelineEvent
-                {
-                    FrameIndex = frame.Index,
-                    Round = currentRound,
-                    PlayerId = playerId,
-                    PlayerName = PlayerName(playerNames, playerId),
-                    Type = "商店",
-                    Title = isBuy ? "商人买卡" : "商人未买卡",
-                    Description = $"{PlayerName(playerNames, playerId)}{(isBuy ? "从商人处购买了一张卡牌" : "没有从商人处买卡")}",
-                    IconPath = EventIcon("shop")
-                });
-                continue;
             }
-
-            if (frame.CmdId == 5214)
+            else if (frame.CmdId == 5214)
             {
                 report.Events.Add(new TimelineEvent
                 {
@@ -482,7 +484,15 @@ public sealed partial class ReplayAnalyzer
                     IconPath = EventIcon("monster")
                 });
             }
+
+            if (frame.Index > runningFrame.Index)
+            {
+                timelineBuilder.OnFrame(frame, currentRound, currentPlayer, decodedForTimeline, frame.Index == lastSnapshotFrame);
+            }
         }
+
+        timelineBuilder.FinalizeTimeline(frames.Count);
+        report.Timeline = timelineBuilder.Timeline;
 
         FinalizeMonsters(report, snapshots.Count > 0 ? snapshots[^1].Frame.Index : -1);
         PopulatePerformancePoints(players, initialRoom, finalRoom, snapshots, frameMetrics, performanceByPlayer);

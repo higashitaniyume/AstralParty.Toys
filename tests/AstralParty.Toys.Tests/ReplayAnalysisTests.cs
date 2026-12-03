@@ -674,5 +674,18 @@ public sealed class ReplayAnalysisTests
         Assert.Equal(9, finalPt.DamageTaken);
         Assert.Equal(4, finalPt.DamageTakenSources.Skill);
         Assert.Equal(2, finalPt.DamageTakenSources.Card);
+
+        // Timeline 构建验证：回合边界、子阶段片段、伤害/转账事件及前后状态快照
+        Assert.NotEmpty(report.Timeline.Rounds);
+        Assert.Contains(report.Timeline.Rounds, r => r.Round == 1);
+        Assert.Contains(report.Timeline.Rounds, r => r.Round == 2);
+        Assert.Contains(report.Timeline.Spans, s => s.Level == 0 && s.PlayerId == p1);
+        Assert.Contains(report.Timeline.Spans, s => s.Level == 1 && s.Category == "battle");
+        Assert.Contains(report.Timeline.Events, ev => ev.Category == "damage" && ev.EffectiveDamageDealt == 6);
+        Assert.Contains(report.Timeline.Events, ev => ev.Category == "transfer" && ev.PlayerId == p1 && ev.TransferAmount == 5);
+        Assert.True(report.Timeline.Snapshots.Count >= 2);
+        var p1Snap = report.Timeline.Snapshots[1].Players.Single(p => p.PlayerId == p1);
+        Assert.Equal(47, p1Snap.Attack);
+        Assert.NotEqual("技能 10801", SharedAnalyzer.Value.Config.Skill(10801));
     }
 }

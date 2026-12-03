@@ -42,7 +42,7 @@ const DETAIL_TABS: Array<{ id: ReplayDetailTab; key: string; fallback: string }>
   { id: 'summary', key: 'replay.tab_summary', fallback: '对局总览' },
   { id: 'performance', key: 'replay.tab_performance', fallback: '表现分析' },
   { id: 'players', key: 'replay.tab_players', fallback: '玩家统计' },
-  { id: 'timeline', key: 'replay.tab_timeline', fallback: '战局时间线' },
+  { id: 'timeline', key: 'replay.tab_timeline', fallback: 'Timeline' },
   { id: 'relics', key: 'replay.tab_relics', fallback: '筹码详情' },
   { id: 'shops', key: 'replay.tab_shops', fallback: '商店记录' },
   { id: 'technical', key: 'replay.tab_technical', fallback: '技术细节' },

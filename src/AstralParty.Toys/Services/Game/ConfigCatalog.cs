@@ -11,6 +11,9 @@ public sealed class ConfigCatalog
     private readonly Dictionary<int, string> _items = [];
     private readonly Dictionary<int, string> _cards = [];
     private readonly Dictionary<int, (string Name, string Description)> _events = [];
+    private readonly Dictionary<int, (string Name, string Description)> _skills = [];
+    private readonly Dictionary<int, (string Name, string Description, string Icon)> _buffs = [];
+    private readonly Dictionary<int, (string Name, string Description, string Icon)> _lands = [];
     private readonly Dictionary<int, string> _achievements = [];
     private readonly Dictionary<int, int> _playerLevels = [];
     private readonly Dictionary<int, (string Name, string Quality)> _relics = [];
@@ -42,6 +45,9 @@ public sealed class ConfigCatalog
         _items.Clear();
         _cards.Clear();
         _events.Clear();
+        _skills.Clear();
+        _buffs.Clear();
+        _lands.Clear();
         _achievements.Clear();
         _playerLevels.Clear();
         _relics.Clear();
@@ -116,6 +122,46 @@ public sealed class ConfigCatalog
     public (string Name, string Description) EventDetail(int id) => _events.TryGetValue(id, out var detail)
         ? detail
         : (Card(id), "");
+
+    public string Skill(int id) => _skills.TryGetValue(id, out var detail) && detail.Name.Length > 0
+        ? detail.Name
+        : _language switch
+        {
+            AppLanguage.English => $"Skill {id}",
+            AppLanguage.Japanese => $"スキル {id}",
+            _ => $"技能 {id}"
+        };
+
+    public (string Name, string Description) SkillDetail(int id) => _skills.TryGetValue(id, out var detail)
+        ? detail
+        : (Skill(id), "");
+
+    public string Buff(int id) => _buffs.TryGetValue(id, out var detail) && detail.Name.Length > 0
+        ? detail.Name
+        : _language switch
+        {
+            AppLanguage.English => $"Buff {id}",
+            AppLanguage.Japanese => $"バフ {id}",
+            _ => $"状态 {id}"
+        };
+
+    public (string Name, string Description, string Icon) BuffDetail(int id) => _buffs.TryGetValue(id, out var detail)
+        ? detail
+        : (Buff(id), "", "");
+
+    public string Land(int landType) => _lands.TryGetValue(landType, out var detail) && detail.Name.Length > 0
+        ? detail.Name
+        : _language switch
+        {
+            AppLanguage.English => $"Tile {landType}",
+            AppLanguage.Japanese => $"マス {landType}",
+            AppLanguage.TraditionalChinese => $"地塊 {landType}",
+            _ => $"地块 {landType}"
+        };
+
+    public (string Name, string Description, string Icon) LandDetail(int landType) => _lands.TryGetValue(landType, out var detail)
+        ? detail
+        : (Land(landType), "", "");
 
     public string Achievement(int id) => _achievements.GetValueOrDefault(id, id == 0 ? "" : _language switch
     {
@@ -199,6 +245,13 @@ public sealed class ConfigCatalog
             }
         }
 
+        if (File.Exists(Path.Combine(_dataDirectory, "Skill.bin")) && File.Exists(Path.Combine(_dataDirectory, "STRSkill.bin")))
+            LoadSkillDetails();
+        if (File.Exists(Path.Combine(_dataDirectory, "Buff.bin")) && File.Exists(Path.Combine(_dataDirectory, "STRBuff.bin")))
+            LoadBuffDetails();
+        if (File.Exists(Path.Combine(_dataDirectory, "Land.bin")) && File.Exists(Path.Combine(_dataDirectory, "STRLand.bin")))
+            LoadLandDetails();
+
         var local = LoadLocalization("STRRelicConfigure", "STRRelic.bin");
         var config = DecodeFile("RelicConfigure", "Relic.bin");
         var defaultRelicPrefix = _language switch
@@ -242,6 +295,56 @@ public sealed class ConfigCatalog
             var name = local.GetValueOrDefault(nameId, $"{id}");
             var desc = descId > 0 ? local.GetValueOrDefault(descId, "") : "";
             _events[id] = (name, desc);
+        }
+    }
+
+    private void LoadSkillDetails()
+    {
+        var local = LoadLocalization("STRSkillConfigure", "STRSkill.bin");
+        var config = DecodeFile("SkillConfigure", "Skill.bin");
+        foreach (var info in ReflectionValue.Items(ReflectionValue.Get(config, "Infos")))
+        {
+            var id = ReflectionValue.Int(info, "Id");
+            if (id <= 0) continue;
+            var nameId = ReflectionValue.Int(info, "NameID");
+            var descId = ReflectionValue.Int(info, "DescID");
+            var name = local.GetValueOrDefault(nameId, $"{id}");
+            var desc = descId > 0 ? local.GetValueOrDefault(descId, "") : "";
+            _skills[id] = (name, desc);
+        }
+    }
+
+    private void LoadBuffDetails()
+    {
+        var local = LoadLocalization("STRBuffConfigure", "STRBuff.bin");
+        var config = DecodeFile("BuffConfigure", "Buff.bin");
+        foreach (var info in ReflectionValue.Items(ReflectionValue.Get(config, "Infos")))
+        {
+            var id = ReflectionValue.Int(info, "Id");
+            if (id <= 0) continue;
+            var nameId = ReflectionValue.Int(info, "NameId");
+            var descId = ReflectionValue.Int(info, "DescId");
+            var icon = ReflectionValue.Text(info, "Icon");
+            var name = local.GetValueOrDefault(nameId, $"{id}");
+            var desc = descId > 0 ? local.GetValueOrDefault(descId, "") : "";
+            _buffs[id] = (name, desc, icon);
+        }
+    }
+
+    private void LoadLandDetails()
+    {
+        var local = LoadLocalization("STRLandConfigure", "STRLand.bin");
+        var config = DecodeFile("LandConfigure", "Land.bin");
+        foreach (var info in ReflectionValue.Items(ReflectionValue.Get(config, "Infos")))
+        {
+            var landType = ReflectionValue.Int(info, "LandType");
+            if (landType <= 0) continue;
+            var nameId = ReflectionValue.Int(info, "NameID");
+            var descId = ReflectionValue.Int(info, "DescriptionID");
+            var icon = ReflectionValue.Text(info, "LandIcon");
+            var name = local.GetValueOrDefault(nameId, $"{landType}");
+            var desc = descId > 0 ? local.GetValueOrDefault(descId, "") : "";
+            _lands[landType] = (name, desc, icon);
         }
     }
 

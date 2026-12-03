@@ -61,6 +61,7 @@ export interface ReplayLibraryPayload {
 export interface ReplayRelicItem {
   relicId?: number;
   id?: number;
+  playerId?: number | string;
   name?: string;
   relicName?: string;
   quality?: string;
@@ -239,11 +240,114 @@ export interface ReplayStatItem {
   percent: number;
 }
 
+export interface ReplayTimelineRound {
+  round: number;
+  startFrame: number;
+  endFrame: number;
+  turnCount: number;
+  eventCount: number;
+  battleCount: number;
+  killCount: number;
+  damageTotal: number;
+}
+
+export interface ReplayTimelineSpan {
+  id: string;
+  level: number;
+  lane: 'system' | 'player' | 'monster' | string;
+  playerId: number | string;
+  round: number;
+  startFrame: number;
+  endFrame: number;
+  category: string;
+  title: string;
+  subtitle?: string;
+  timerSeconds?: number | null;
+  targetId?: number | string;
+  targetHeroId?: number;
+  targetAvatar?: string;
+  icon?: string;
+  iconKey?: string;
+}
+
+export interface ReplayTimelineEvent {
+  id: number;
+  frameIndex: number;
+  cmdId: number;
+  messageName: string;
+  round: number;
+  lane: 'system' | 'player' | 'monster' | string;
+  playerId: number | string;
+  playerName?: string;
+  targetId?: number | string;
+  targetName?: string;
+  targetHeroId?: number;
+  targetAvatar?: string;
+  category: string;
+  isRoutine?: boolean;
+  title: string;
+  detail: string;
+  icon?: string;
+  iconKey?: string;
+  spanId?: string | null;
+  damageDealt?: number;
+  effectiveDamageDealt?: number;
+  damageTaken?: number;
+  healAmount?: number;
+  goldDelta?: number;
+  transferAmount?: number;
+  diceValues?: number[];
+  cardId?: number;
+  skillId?: number;
+  relicId?: number;
+  buffId?: number;
+  landType?: number;
+}
+
+export interface ReplayTimelinePlayerState {
+  playerId: number | string;
+  hp: number;
+  maxHp: number;
+  gold: number;
+  attack: number;
+  baseAttack: number;
+  relicAttackBonus: number;
+  defense: number;
+  nodeId: number;
+  landType: number;
+  landName?: string;
+  handCardCount: number;
+  relicCount: number;
+  kills: number;
+  deaths: number;
+  buffIds?: number[];
+  buffNames?: string[];
+}
+
+export interface ReplayTimelineSnapshot {
+  frameIndex: number;
+  round: number;
+  activePlayerId: number | string;
+  aliveMonsters: number;
+  players: ReplayTimelinePlayerState[];
+}
+
+export interface ReplayTimelinePayload {
+  frameCount?: number;
+  matchStartUnix?: number;
+  matchFinishUnix?: number;
+  rounds?: ReplayTimelineRound[];
+  spans?: ReplayTimelineSpan[];
+  events?: ReplayTimelineEvent[];
+  snapshots?: ReplayTimelineSnapshot[];
+}
+
 export interface ReplayReportPayload {
   file?: {
     fileName?: string;
     fileSizeText?: string;
   };
+  assets?: Record<string, string>;
   match?: {
     frameCount?: number;
     mapImage?: string;
@@ -275,6 +379,7 @@ export interface ReplayReportPayload {
   events?: ReplayEvent[];
   relics?: ReplayRelicItem[];
   shops?: ReplayShopVisit[];
+  timeline?: ReplayTimelinePayload;
   frames?: ReplayFrameSummary[];
   statistics?: {
     commands?: ReplayStatItem[];

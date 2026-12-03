@@ -48,6 +48,8 @@ public sealed class ReplayReport
     public ObservableCollection<StatItem> RelicQualityStats { get; } = [];
     public ObservableCollection<string> Warnings { get; } = [];
     public Dictionary<string, string> UiAssets { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>帧级全量时间轴：回合边界、行动/战斗/商店等语义片段、全量帧事件与回合快照。</summary>
+    public ReplayTimeline Timeline { get; set; } = new();
 
     public string ProgressText => GameMaxProgress > 0 ? $"{GameProgress} / {GameMaxProgress}" : "—";
     public string RoomText => RoomId == 0 ? "—" : $"{RoomId} · 服务器 {RoomServerId}";
@@ -312,6 +314,117 @@ public sealed class StatItem
     public double Percent { get; init; }
     public double BarWidth { get; init; }
     public string Detail => $"{Count:N0} · {Percent:P1}";
+}
+
+public sealed class ReplayTimeline
+{
+    public int FrameCount { get; set; }
+    public long MatchStartUnix { get; set; }
+    public long MatchFinishUnix { get; set; }
+    public List<TimelineRoundSegment> Rounds { get; } = [];
+    public List<TimelineActionSpan> Spans { get; } = [];
+    public List<TimelineFrameEvent> Events { get; } = [];
+    public List<TimelineSnapshotState> Snapshots { get; } = [];
+}
+
+public sealed class TimelineRoundSegment
+{
+    public int Round { get; init; }
+    public int StartFrame { get; set; }
+    public int EndFrame { get; set; }
+    public int TurnCount { get; set; }
+    public int EventCount { get; set; }
+    public int BattleCount { get; set; }
+    public int KillCount { get; set; }
+    public int DamageTotal { get; set; }
+}
+
+public sealed class TimelineActionSpan
+{
+    public string Id { get; init; } = "";
+    /// <summary>0 = 行动回合（Turn），1 = 子阶段片段（战斗/商店/筹码/技能/出牌/移动等）。</summary>
+    public int Level { get; init; }
+    /// <summary>system | player | monster</summary>
+    public string Lane { get; init; } = "player";
+    public long PlayerId { get; init; }
+    public int Round { get; set; }
+    public int StartFrame { get; set; }
+    public int EndFrame { get; set; }
+    public string Category { get; init; } = "turn";
+    public string Title { get; init; } = "";
+    public string Subtitle { get; set; } = "";
+    public int? TimerSeconds { get; set; }
+    public long TargetId { get; set; }
+    public int TargetHeroId { get; set; }
+    public string TargetAvatarPath { get; set; } = "";
+    public string IconPath { get; set; } = "";
+    public string IconKey { get; set; } = "";
+}
+
+public sealed class TimelineFrameEvent
+{
+    public int Id { get; init; }
+    public int FrameIndex { get; init; }
+    public int CmdId { get; init; }
+    public string MessageName { get; init; } = "";
+    public int Round { get; init; }
+    /// <summary>system | player | monster</summary>
+    public string Lane { get; init; } = "system";
+    public long PlayerId { get; init; }
+    public string PlayerName { get; init; } = "";
+    public long TargetId { get; init; }
+    public string TargetName { get; init; } = "";
+    public int TargetHeroId { get; init; }
+    public string TargetAvatarPath { get; init; } = "";
+    public string Category { get; init; } = "system";
+    public bool IsRoutine { get; init; }
+    public string Title { get; init; } = "";
+    public string Detail { get; init; } = "";
+    public string IconPath { get; init; } = "";
+    public string IconKey { get; init; } = "";
+    public string? SpanId { get; set; }
+    public int DamageDealt { get; init; }
+    public int EffectiveDamageDealt { get; init; }
+    public int DamageTaken { get; init; }
+    public int HealAmount { get; init; }
+    public int GoldDelta { get; init; }
+    public int TransferAmount { get; init; }
+    public int[] DiceValues { get; init; } = [];
+    public int CardId { get; init; }
+    public int SkillId { get; init; }
+    public int RelicId { get; init; }
+    public int BuffId { get; init; }
+    public int LandType { get; init; }
+}
+
+public sealed class TimelineSnapshotState
+{
+    public int FrameIndex { get; init; }
+    public int Round { get; init; }
+    public long ActivePlayerId { get; init; }
+    public int AliveMonsters { get; init; }
+    public List<TimelinePlayerState> Players { get; } = [];
+}
+
+public sealed class TimelinePlayerState
+{
+    public long PlayerId { get; init; }
+    public int Hp { get; init; }
+    public int MaxHp { get; init; }
+    public int Gold { get; init; }
+    public int Attack { get; init; }
+    public int BaseAttack { get; init; }
+    public int RelicAttackBonus { get; init; }
+    public int Defense { get; init; }
+    public int NodeId { get; init; }
+    public int LandType { get; init; }
+    public string LandName { get; init; } = "";
+    public int HandCardCount { get; init; }
+    public int RelicCount { get; init; }
+    public int Kills { get; init; }
+    public int Deaths { get; init; }
+    public int[] BuffIds { get; init; } = [];
+    public string[] BuffNames { get; init; } = [];
 }
 
 
