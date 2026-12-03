@@ -21,10 +21,22 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, 'src'),
       },
     },
+    ...(isDebugDisk
+      ? {
+          define: {
+            'process.env.NODE_ENV': JSON.stringify('development'),
+          },
+          esbuild: {
+            jsxDev: true,
+          },
+        }
+      : {}),
     build: {
       outDir,
       emptyOutDir: true,
       target: 'esnext',
+      minify: isDebugDisk ? false : 'esbuild',
+      cssMinify: !isDebugDisk,
       sourcemap: isDebugDisk,
       assetsInlineLimit: 0,
       rollupOptions: {
