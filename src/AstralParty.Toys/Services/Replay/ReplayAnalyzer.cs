@@ -76,8 +76,9 @@ public sealed partial class ReplayAnalyzer
 
         FillMatchSummary(report, initialRoom, finalRoom, finish, snapshots);
         var players = FillPlayers(report, initialRoom, finalRoom);
-        foreach (var performance in FillPerformance(players, initialRoom, snapshots)) report.Performance.Add(performance);
+        foreach (var player in players) report.Performance.Add(new PlayerPerformance { PlayerId = player.Id });
         var performanceByPlayer = report.Performance.ToDictionary(x => x.PlayerId);
+        var frameMetrics = new ReplayFrameMetricsAccumulator(players.Select(p => p.Id));
         var playerNames = players.ToDictionary(x => x.Id, x => x.Nickname);
         var playerHeroes = players.ToDictionary(x => x.Id, x => x.HeroName);
         report.BossName = FindBossName(finalRoom);
@@ -108,6 +109,21 @@ public sealed partial class ReplayAnalyzer
 
         foreach (var frame in frames)
         {
+            if (frame.Index > runningFrame.Index && frame.CmdId == 1007)
+            {
+                var battle = _protocol.TryDecode(1007, frame.Payload);
+                if (battle is not null) frameMetrics.RecordBattle(battle);
+                continue;
+            }
+
+            if (frame.Index > runningFrame.Index && frame.CmdId is 1040 or 1096)
+            {
+                var decoded = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                if (decoded is not null)
+                    frameMetrics.RecordAttrMessage(frame.CmdId, decoded, Math.Max(initialRound, currentRound));
+                continue;
+            }
+
             if (frame.CmdId == 5022)
             {
                 var roll = _protocol.TryDecode(5022, frame.Payload);
@@ -469,6 +485,7 @@ public sealed partial class ReplayAnalyzer
         }
 
         FinalizeMonsters(report, snapshots.Count > 0 ? snapshots[^1].Frame.Index : -1);
+        PopulatePerformancePoints(players, initialRoom, finalRoom, snapshots, frameMetrics, performanceByPlayer);
 
         if (finishFrame is not null)
         {

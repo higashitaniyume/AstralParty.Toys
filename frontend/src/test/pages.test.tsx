@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
@@ -811,7 +811,7 @@ describe('Full React WebUI page coverage & store flows', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders tiled performance charts, all dice histograms, and Fanny skill event choices in replay detail', () => {
+  it('renders tiled performance charts, all dice histograms, and Fanny skill event choices in replay detail', async () => {
     useReplaysStore.getState().setReport({
       file: { fileName: '1795183491887857', fileSizeText: '1.02 MB' },
       match: { roundCount: 2, frameCount: 120 },
@@ -821,9 +821,12 @@ describe('Full React WebUI page coverage & store flows', () => {
           nickname: '企鹅鹅大魔王',
           heroName: '芬妮',
           damage: 42,
+          effectiveDamage: 34,
           injured: 10,
+          damageTakenSources: { battle: 6, skill: 3, card: 1, landEvent: 0, other: 0 },
           healing: 6,
           transferGold: 15,
+          receivedTransferGold: 10,
           kills: 3,
           movePoints: 18,
           usedCards: 9,
@@ -834,9 +837,12 @@ describe('Full React WebUI page coverage & store flows', () => {
           nickname: '测试帕露南',
           heroName: '帕露南',
           damage: 25,
+          effectiveDamage: 20,
           injured: 14,
+          damageTakenSources: { battle: 8, skill: 4, card: 0, landEvent: 2, other: 0 },
           healing: 2,
           transferGold: 5,
+          receivedTransferGold: 10,
           kills: 1,
           movePoints: 14,
           usedCards: 7,
@@ -851,13 +857,25 @@ describe('Full React WebUI page coverage & store flows', () => {
               round: 1,
               damage: 18,
               damageDelta: 18,
+              effectiveDamage: 15,
+              effectiveDamageDelta: 15,
               transfer: 5,
               transferDelta: 5,
+              receivedTransfer: 5,
+              receivedTransferDelta: 5,
               cards: 4,
               cardsDelta: 4,
               earnedGold: 10,
               earnedGoldDelta: 10,
               currentGold: 12,
+              attack: 12,
+              baseAttack: 4,
+              relicAttackBonus: 8,
+              attackBonusItems: [{ relicId: 50043, name: '星币锤', value: 8 }],
+              damageTaken: 4,
+              damageTakenDelta: 4,
+              damageTakenSources: { battle: 4, skill: 0, card: 0, landEvent: 0, other: 0 },
+              damageTakenDeltaSources: { battle: 4, skill: 0, card: 0, landEvent: 0, other: 0 },
               kills: 1,
               killsDelta: 1,
               deaths: 0,
@@ -867,13 +885,28 @@ describe('Full React WebUI page coverage & store flows', () => {
               round: 2,
               damage: 42,
               damageDelta: 24,
+              effectiveDamage: 34,
+              effectiveDamageDelta: 19,
               transfer: 15,
               transferDelta: 10,
+              receivedTransfer: 10,
+              receivedTransferDelta: 5,
               cards: 9,
               cardsDelta: 5,
               earnedGold: 22,
               earnedGoldDelta: 12,
               currentGold: 18,
+              attack: 18,
+              baseAttack: 6,
+              relicAttackBonus: 12,
+              attackBonusItems: [
+                { relicId: 50010, name: '美工刀-初级', value: 6 },
+                { relicId: 50011, name: '美工刀-锋利', value: 6 },
+              ],
+              damageTaken: 10,
+              damageTakenDelta: 6,
+              damageTakenSources: { battle: 6, skill: 3, card: 1, landEvent: 0, other: 0 },
+              damageTakenDeltaSources: { battle: 2, skill: 3, card: 1, landEvent: 0, other: 0 },
               kills: 3,
               killsDelta: 2,
               deaths: 0,
@@ -945,10 +978,14 @@ describe('Full React WebUI page coverage & store flows', () => {
 
     render(<App />);
 
-    // All 7 metric charts are tiled directly without dropdown selection
+    // All 11 metric charts are tiled directly without dropdown selection
     for (const label of [
       '造成伤害',
+      '有效伤害',
+      '攻击成长',
+      '受到伤害',
       '星币转账',
+      '收到转账',
       '手牌使用数',
       '累计获得星币',
       '当前持有星币',
@@ -957,6 +994,25 @@ describe('Full React WebUI page coverage & store flows', () => {
     ]) {
       expect(screen.getByRole('heading', { level: 4, name: label })).toBeInTheDocument();
     }
+
+    // Hovering one trend chart synchronously highlights crosshairs across all 11 charts
+    const damageChart = screen.getByRole('img', { name: '造成伤害 · 累计' });
+    Object.defineProperty(damageChart, 'getBoundingClientRect', {
+      value: () => ({ left: 0, width: 456, top: 0, height: 214, right: 456, bottom: 214 }),
+    });
+    fireEvent.mouseEnter(damageChart);
+    fireEvent.mouseMove(damageChart, { clientX: 44 });
+    await waitFor(() => {
+      expect(document.querySelectorAll('.performance-crosshair-rail')).toHaveLength(11);
+      expect(screen.getByText('当前正在同步对照第 1 回合的所有图表纵坐标数值。')).toBeInTheDocument();
+    });
+    fireEvent.mouseLeave(damageChart);
+
+    // Damage-taken source filter pills & stacked source breakdown chart
+    expect(screen.getByRole('heading', { level: 4, name: '玩家承受伤害来源构成' })).toBeInTheDocument();
+    const skillSourceBtn = screen.getByRole('button', { name: '技能' });
+    fireEvent.click(skillSourceBtn);
+    expect(skillSourceBtn).toHaveAttribute('aria-pressed', 'true');
 
     // Removed per-player summary card block ("平均每回合")
     expect(screen.queryByText(/平均每回合/)).not.toBeInTheDocument();

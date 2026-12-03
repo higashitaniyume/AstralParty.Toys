@@ -317,6 +317,25 @@ public sealed class ReplayAnalysisTests
         });
         Assert.All(report.Monsters.Where(monster => monster.SpawnedByMonsterTile), monster =>
             Assert.Contains(report.MonsterTileSteps, step => step.MonsterIds.Contains(monster.Id)));
+
+        Assert.Equal(
+            report.Players.Sum(p => p.TransferGold),
+            report.Players.Sum(p => p.ReceivedTransferGold));
+        Assert.Contains(report.Players, p => p.EffectiveDamage > 0);
+        Assert.All(report.Players, p =>
+        {
+            Assert.True(p.EffectiveDamage <= p.Damage, $"{p.Nickname} 有效伤害不应超过总伤害");
+            Assert.Equal(p.Injured, p.DamageTakenSources.Total);
+        });
+        Assert.All(report.Performance, perf =>
+        {
+            Assert.All(perf.Points, pt =>
+            {
+                Assert.True(pt.Attack >= pt.BaseAttack);
+                Assert.True(pt.EffectiveDamage <= pt.Damage);
+                Assert.Equal(pt.DamageTaken, pt.DamageTakenSources.Total);
+            });
+        });
     }
 
     [RealReplayFact]
@@ -418,5 +437,242 @@ public sealed class ReplayAnalysisTests
         Assert.False(skillEvent.EventSelection.Options[1].Selected);
         Assert.False(string.IsNullOrWhiteSpace(skillEvent.EventSelection.Options[0].Name));
         Assert.False(string.IsNullOrWhiteSpace(skillEvent.EventSelection.Options[0].Description));
+    }
+
+    [Fact]
+    public void ReplayRelicAtkBonus_MatchesCombatOddsFormulas()
+    {
+        var eval = ReplayRelicAtkBonus.Evaluate(6, new ReplayRelicAtkBonus.Input(
+            HasCoinHammer: true,
+            HasFlashlight: true,
+            HasKnifeBasic: true,
+            HasKnifeSharp: true,
+            Gold: 106,
+            CureLayers: 7,
+            SalaryLayers: 11,
+            Hp: 11,
+            MaxHp: 11));
+
+        Assert.Equal(6, eval.BaseAttack);
+        // 星币锤 round(106*0.3)=32 + 手电筒 floor(11/4)=2 + 初级美工刀 7 + 锋利美工刀 7 = 48
+        Assert.Equal(48, eval.BonusAttack);
+        Assert.Equal(54, eval.TotalAttack);
+        Assert.Equal(4, eval.Items.Count);
+
+        // 星币<=20 且未满血时：星币锤与双美工刀均不触发，仅保留手电筒
+        var partial = ReplayRelicAtkBonus.Evaluate(6, new ReplayRelicAtkBonus.Input(
+            HasCoinHammer: true,
+            HasFlashlight: true,
+            HasKnifeBasic: true,
+            HasKnifeSharp: true,
+            Gold: 20,
+            CureLayers: 7,
+            SalaryLayers: 11,
+            Hp: 10,
+            MaxHp: 11));
+        Assert.Equal(2, partial.BonusAttack);
+        Assert.Equal(8, partial.TotalAttack);
+    }
+
+    [Fact]
+    public void Analyze_ComputesEffectiveDamageReceivedTransferOwnTurnAttackAndDamageTakenSources()
+    {
+        using var sandbox = new TestSandbox("ap-analysis-extended-metrics");
+        var game = new GameProtocolTypes();
+        var config = SharedAnalyzer.Value.Config;
+        var mapId = config.MapIds.First();
+        var monsterId = config.MonsterIds.First();
+        var itemId = config.ItemIds.First();
+        var heroIds = config.CharacterIds.Take(2).ToArray();
+        const long p1 = 101L;
+        const long p2 = 202L;
+        const long monsterEntityId = 9001L;
+
+        object BuildCustomRoom(int round, int p1Atk, int p1Gold, int p1Hp, int p1MaxHp, int p1Cure, int p1Salary, bool withRelics)
+        {
+            var room = game.New("party.model.Room");
+            game.SetNumber(room, "Id", 99001);
+            game.SetText(room, "Name", "扩展指标测试");
+            game.SetNumber(room, "MapId", mapId);
+            game.SetNumber(room, "State", 25);
+            game.SetNumber(room, "Round", round);
+            game.SetNumber(room, "StartTime", 1_760_000_000);
+
+            foreach (var (id, nick, slot, heroId, atk, gold, hp, maxHp, cure, salary, relics) in new[]
+            {
+                (p1, "一号", 0, heroIds[0], p1Atk, p1Gold, p1Hp, p1MaxHp, p1Cure, p1Salary, withRelics),
+                (p2, "二号", 1, heroIds[1], 2, 10, 10, 10, 0, 0, false)
+            })
+            {
+                var pl = game.New("party.model.Player");
+                game.SetNumber(pl, "Id", id);
+                game.SetText(pl, "Nick", nick);
+                game.SetNumber(pl, "Slot", slot);
+                var h = game.New("party.model.Hero");
+                game.SetNumber(h, "PlayerId", id);
+                game.SetNumber(h, "HeroId", heroId);
+                game.SetNumber(h, "Attack", atk);
+                game.SetNumber(h, "Defense", 1);
+                game.SetNumber(h, "Gold", gold);
+                game.SetNumber(h, "Hp", hp);
+                game.SetNumber(h, "MaxHp", maxHp);
+                game.SetNumber(h, "CureNum", cure);
+                game.SetNumber(h, "SalaryNum", salary);
+                if (relics)
+                {
+                    var map = h.GetType().GetProperty("SelectRelics")!.GetValue(h)!;
+                    var add = map.GetType().GetMethod("Add", [typeof(int), typeof(bool)])!;
+                    add.Invoke(map, [ReplayRelicAtkBonus.CoinHammerId, true]);
+                    add.Invoke(map, [ReplayRelicAtkBonus.FlashlightId, true]);
+                    add.Invoke(map, [ReplayRelicAtkBonus.KnifeBasicId, true]);
+                    add.Invoke(map, [ReplayRelicAtkBonus.KnifeSharpId, true]);
+                }
+                game.SetMessage(pl, "Hero", h);
+                game.Add(room, "Players", pl);
+            }
+
+            var mon = game.New("party.model.Player");
+            game.SetNumber(mon, "Id", monsterEntityId);
+            var mh = game.New("party.model.Hero");
+            game.SetNumber(mh, "HeroId", monsterId);
+            game.SetNumber(mh, "Hp", 20);
+            game.SetNumber(mh, "MaxHp", 20);
+            game.SetNumber(mh, "MonsterType", 2);
+            game.SetMessage(mon, "Hero", mh);
+            game.Add(room, "Monsters", mon);
+            return room;
+        }
+
+        object BuildHpAttr(long actorId, int causeSource, long causeId, long targetId, int oriHp, int realChangeHp, long killerId)
+        {
+            var msg = game.New("party.protocol.UpdateHeroAttrS2C");
+            game.SetNumber(msg, "PlayerId", actorId);
+            var cause = game.New("party.protocol.CauseOrigin");
+            game.SetNumber(cause, "S", causeSource);
+            game.SetNumber(cause, "Id", causeId);
+            game.SetMessage(msg, "Cause", cause);
+
+            var eff = game.New("party.protocol.HeroAttrEffect");
+            game.SetNumber(eff, "PlayerId", targetId);
+            var hp = game.New("party.protocol.HeroHpChangeS2C");
+            game.SetNumber(hp, "PlayerId", targetId);
+            game.SetNumber(hp, "OriHp", oriHp);
+            game.SetNumber(hp, "ChangeHp", realChangeHp);
+            game.SetNumber(hp, "RealChangeHp", realChangeHp);
+            game.SetNumber(hp, "Killer", killerId);
+            game.SetMessage(eff, "Hp", hp);
+            game.Add(msg, "EffectDatas", eff);
+            return msg;
+        }
+
+        var frames = new List<(int CmdId, byte[] Payload)>();
+        var running = game.New("party.protocol.RunningGameS2C");
+        game.SetMessage(running, "Room", BuildCustomRoom(1, p1Atk: 3, p1Gold: 10, p1Hp: 10, p1MaxHp: 10, p1Cure: 0, p1Salary: 0, withRelics: false));
+        frames.Add((1003, game.Serialize(running)));
+
+        // Round 1: p1 自己行动快照（持星币锤+手电筒+双美工刀，106币、4治愈、8星光、满血）=> 5 + 32 + 2 + 4 + 4 = 47
+        var snap1 = game.New("party.protocol.ReplaySnapshotS2C");
+        game.SetNumber(snap1, "PlayerId", p1);
+        game.SetMessage(snap1, "Room", BuildCustomRoom(1, p1Atk: 5, p1Gold: 106, p1Hp: 10, p1MaxHp: 10, p1Cure: 4, p1Salary: 8, withRelics: true));
+        frames.Add((1113, game.Serialize(snap1)));
+
+        // p1 用 30 点伤害打 6 血怪（有效伤害 6）+ p2 援护 -5 打 2 血怪（有效伤害 2 归 p2）
+        var battleEnd = game.New("party.protocol.BattleS2C");
+        var battle = game.New("party.model.Battle");
+        game.SetNumber(battle, "BattleId", 77701);
+        game.SetFlag(battle, "IsEnd", true);
+        var bAtk = game.New("party.model.BattleRole");
+        game.SetNumber(bAtk, "PlayerId", p1);
+        var bDef = game.New("party.model.BattleRole");
+        game.SetNumber(bDef, "PlayerId", monsterEntityId);
+        game.SetNumber(bDef, "ChainAttacker", p2);
+        game.SetNumber(bDef, "ChainAttackDamage", -5);
+        game.SetMessage(battle, "Attacker", bAtk);
+        game.SetMessage(battle, "Defender", bDef);
+        game.SetMessage(battleEnd, "Battle", battle);
+        frames.Add((1007, game.Serialize(battleEnd)));
+
+        var hitMsg = BuildHpAttr(monsterEntityId, 12 /* Battle */, 77701, monsterEntityId, oriHp: 6, realChangeHp: -30, killerId: p1);
+        var chainEff = game.New("party.protocol.HeroAttrEffect");
+        game.SetNumber(chainEff, "PlayerId", monsterEntityId);
+        var chainHp = game.New("party.protocol.HeroHpChangeS2C");
+        game.SetNumber(chainHp, "PlayerId", monsterEntityId);
+        game.SetNumber(chainHp, "OriHp", 2);
+        game.SetNumber(chainHp, "ChangeHp", -5);
+        game.SetNumber(chainHp, "RealChangeHp", -5);
+        game.SetNumber(chainHp, "Killer", p1);
+        game.SetMessage(chainEff, "Hp", chainHp);
+        game.Add(hitMsg, "EffectDatas", chainEff);
+        frames.Add((1040, game.Serialize(hitMsg)));
+
+        // p2 通过 ATM 转给 p1 5 星币（ShopBuy = 14）
+        var transferMsg = game.New("party.protocol.UpdateHeroAttrS2C");
+        game.SetNumber(transferMsg, "PlayerId", p2);
+        var tCause = game.New("party.protocol.CauseOrigin");
+        game.SetNumber(tCause, "S", 14);
+        game.SetMessage(transferMsg, "Cause", tCause);
+        var tEff = game.New("party.protocol.HeroAttrEffect");
+        game.SetNumber(tEff, "PlayerId", p1);
+        var tGold = game.New("party.protocol.HeroGoldChangeS2C");
+        game.SetNumber(tGold, "PlayerId", p1);
+        game.SetNumber(tGold, "ChangeGold", 5);
+        game.SetMessage(tEff, "Gold", tGold);
+        game.Add(transferMsg, "EffectDatas", tEff);
+        frames.Add((1040, game.Serialize(transferMsg)));
+
+        // p1 在 Round 1 结束前被怪打 3 点（Battle=12），又在 Round 2 吃技能 4 点（Skill=1）和卡牌 2 点（Card=2）
+        frames.Add((1040, game.Serialize(BuildHpAttr(p1, 12, 888, p1, 10, -3, monsterEntityId))));
+
+        // Round 1 结束 / Round 2 开始前先抓一个快照，使 Points 产生 Round=1 节点（p1 自己在 Round 1 行动过）
+        var snap2P2 = game.New("party.protocol.ReplaySnapshotS2C");
+        game.SetNumber(snap2P2, "PlayerId", p2);
+        game.SetMessage(snap2P2, "Room", BuildCustomRoom(2, p1Atk: 5, p1Gold: 111, p1Hp: 7, p1MaxHp: 10, p1Cure: 4, p1Salary: 8, withRelics: true));
+        frames.Add((1113, game.Serialize(snap2P2)));
+
+        frames.Add((1040, game.Serialize(BuildHpAttr(p1, 1, 107201, p1, 7, -4, monsterEntityId))));
+        frames.Add((1040, game.Serialize(BuildHpAttr(p1, 2, 20029, p1, 3, -2, 0))));
+
+        var snap3Final = game.New("party.protocol.ReplaySnapshotS2C");
+        game.SetNumber(snap3Final, "PlayerId", p2);
+        game.SetMessage(snap3Final, "Room", BuildCustomRoom(3, p1Atk: 5, p1Gold: 111, p1Hp: 1, p1MaxHp: 10, p1Cure: 4, p1Salary: 8, withRelics: true));
+        frames.Add((1113, game.Serialize(snap3Final)));
+
+        var finish = game.New("party.protocol.GameFinishS2C");
+        game.SetNumber(finish, "RoomId", 99001);
+        game.SetNumber(finish, "Winer", p1);
+        game.SetNumber(finish, "FinishTime", 1_760_000_900);
+        game.SetEntry(finish, "Awards", itemId, 1);
+        game.SetText(finish, "ReplayId", "ext-metrics");
+        game.SetText(finish, "Version", "0.0.0-test");
+        game.SetNumber(finish, "MapType", 1);
+        frames.Add((1016, game.Serialize(finish)));
+
+        var path = sandbox.WriteFile("ext", ReplayFixture.FrameStream(frames));
+        var report = SharedAnalyzer.Value.Analyze(path);
+
+        var s1 = report.Players.Single(p => p.Id == p1);
+        var s2 = report.Players.Single(p => p.Id == p2);
+        Assert.Equal(6, s1.EffectiveDamage);
+        Assert.Equal(2, s2.EffectiveDamage);
+        Assert.Equal(5, s1.ReceivedTransferGold);
+        Assert.Equal(3, s1.DamageTakenSources.Battle);
+        Assert.Equal(4, s1.DamageTakenSources.Skill);
+        Assert.Equal(2, s1.DamageTakenSources.Card);
+        Assert.Equal(9, s1.DamageTakenSources.Total);
+
+        var perf1 = report.Performance.Single(p => p.PlayerId == p1);
+        var r1Pt = perf1.Points.Single(pt => pt.Round == 1);
+        // Round 1 自己行动回合：5 + 32 + 2 + 4 + 4 = 47
+        Assert.Equal(47, r1Pt.Attack);
+        Assert.Equal(5, r1Pt.BaseAttack);
+        Assert.Equal(42, r1Pt.RelicAttackBonus);
+        Assert.Equal(6, r1Pt.EffectiveDamageDelta);
+        Assert.Equal(5, r1Pt.ReceivedTransferDelta);
+        Assert.Equal(3, r1Pt.DamageTakenDeltaSources.Battle);
+
+        var finalPt = perf1.Points[^1];
+        Assert.Equal(9, finalPt.DamageTaken);
+        Assert.Equal(4, finalPt.DamageTakenSources.Skill);
+        Assert.Equal(2, finalPt.DamageTakenSources.Card);
     }
 }

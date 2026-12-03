@@ -942,8 +942,8 @@ public partial class HybridWindow
         {
             x.Id, x.Nickname, x.Slot, x.AccountLevel, x.HeroId, x.HeroName,
             avatar = AssetUrl(x.AvatarPath), x.FinalStatus, x.Hp, x.MaxHp, x.HpText,
-            x.Gold, x.Attack, x.Defense, x.Damage, x.Injured, x.Kills, x.Healing,
-            x.MovePoints, x.UsedCards, x.UsedSkills, x.TransferGold, x.BoughtRelics,
+            x.Gold, x.Attack, x.Defense, x.Damage, x.EffectiveDamage, x.Injured, x.DamageTakenSources, x.Kills, x.Healing,
+            x.MovePoints, x.UsedCards, x.UsedSkills, x.TransferGold, x.ReceivedTransferGold, x.BoughtRelics,
             x.FinalBossKill, x.SelectedRelicCount, x.SelectedRelicsText,
             selectedRelics = x.SelectedRelics.Select(BuildClientRelic)
         }),

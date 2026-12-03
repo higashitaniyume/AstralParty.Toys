@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Area,
   AreaChart,
@@ -13,10 +13,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { create } from 'zustand';
 import { useI18n } from '@/i18n/context';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { fmtNum } from './replayHelpers';
 import type {
+  ReplayDamageSources,
   ReplayDiceRoll,
   ReplayPerformancePlayer,
   ReplayPerformancePoint,
@@ -44,7 +46,52 @@ const DICE_KIND_COLORS = {
   event: '#a855f7',
 } as const;
 
-type PointNumericKey = keyof Omit<ReplayPerformancePoint, 'round'>;
+const DAMAGE_SOURCE_COLORS = {
+  battle: '#f43f7e',
+  skill: '#a855f7',
+  card: '#38bdf8',
+  landEvent: '#f5b942',
+  other: '#94a3b8',
+} as const;
+
+type DamageSourceFilter = 'all' | 'battle' | 'skill' | 'card' | 'landEvent' | 'other';
+
+const DAMAGE_SOURCE_OPTIONS: ReadonlyArray<{
+  key: DamageSourceFilter;
+  label: string;
+  color?: string;
+}> = [
+  { key: 'all', label: '全部来源' },
+  { key: 'battle', label: '战斗', color: DAMAGE_SOURCE_COLORS.battle },
+  { key: 'skill', label: '技能', color: DAMAGE_SOURCE_COLORS.skill },
+  { key: 'card', label: '卡牌', color: DAMAGE_SOURCE_COLORS.card },
+  { key: 'landEvent', label: '地块/事件', color: DAMAGE_SOURCE_COLORS.landEvent },
+  { key: 'other', label: 'Buff/其他', color: DAMAGE_SOURCE_COLORS.other },
+];
+
+type PointNumericKey = keyof Pick<
+  ReplayPerformancePoint,
+  | 'damage'
+  | 'damageDelta'
+  | 'effectiveDamage'
+  | 'effectiveDamageDelta'
+  | 'transfer'
+  | 'transferDelta'
+  | 'receivedTransfer'
+  | 'receivedTransferDelta'
+  | 'cards'
+  | 'cardsDelta'
+  | 'earnedGold'
+  | 'earnedGoldDelta'
+  | 'currentGold'
+  | 'attack'
+  | 'damageTaken'
+  | 'damageTakenDelta'
+  | 'kills'
+  | 'killsDelta'
+  | 'deaths'
+  | 'deathsDelta'
+>;
 
 interface MetricConfig {
   key: string;
@@ -53,11 +100,42 @@ interface MetricConfig {
   total: PointNumericKey;
   delta: PointNumericKey;
   snapshotOnly?: boolean;
+  snapshotLabel?: string;
 }
 
 const METRICS: readonly MetricConfig[] = [
   { key: 'damage', label: '造成伤害', tag: '输出', total: 'damage', delta: 'damageDelta' },
-  { key: 'transfer', label: '星币转账', tag: '支援', total: 'transfer', delta: 'transferDelta' },
+  {
+    key: 'effectiveDamage',
+    label: '有效伤害',
+    tag: '有效输出',
+    total: 'effectiveDamage',
+    delta: 'effectiveDamageDelta',
+  },
+  {
+    key: 'attack',
+    label: '攻击成长',
+    tag: '攻击',
+    total: 'attack',
+    delta: 'attack',
+    snapshotOnly: true,
+    snapshotLabel: '行动回合含筹码',
+  },
+  {
+    key: 'damageTaken',
+    label: '受到伤害',
+    tag: '承伤',
+    total: 'damageTaken',
+    delta: 'damageTakenDelta',
+  },
+  { key: 'transfer', label: '星币转账', tag: '转出', total: 'transfer', delta: 'transferDelta' },
+  {
+    key: 'receivedTransfer',
+    label: '收到转账',
+    tag: '受援',
+    total: 'receivedTransfer',
+    delta: 'receivedTransferDelta',
+  },
   { key: 'cards', label: '手牌使用数', tag: '手牌', total: 'cards', delta: 'cardsDelta' },
   { key: 'earnedGold', label: '累计获得星币', tag: '经济', total: 'earnedGold', delta: 'earnedGoldDelta' },
   {
@@ -71,6 +149,23 @@ const METRICS: readonly MetricConfig[] = [
   { key: 'kills', label: '击破怪物数', tag: '击破', total: 'kills', delta: 'killsDelta' },
   { key: 'deaths', label: '倒地次数', tag: '生存', total: 'deaths', delta: 'deathsDelta' },
 ];
+
+// 独立微状态：鼠标横向移动仅通知轻量同步条与 CSS 准星线，不触发 11 张 Recharts SVG 重绘
+interface PerfHoverState {
+  round: number | null;
+  sourceKey: string | null;
+  setHover: (round: number | null, sourceKey: string | null) => void;
+}
+
+const usePerfHoverStore = create<PerfHoverState>((set, get) => ({
+  round: null,
+  sourceKey: null,
+  setHover: (round, sourceKey) => {
+    const cur = get();
+    if (cur.round === round && cur.sourceKey === sourceKey) return;
+    set({ round, sourceKey });
+  },
+}));
 
 type DiceScope = 'all' | 'move' | 'battle';
 
@@ -94,6 +189,20 @@ interface DiceSummaryStats {
   controlledCount: number;
   hasEventDice: boolean;
   rows: DiceHistogramRow[];
+}
+
+function readDamageSource(sources: ReplayDamageSources | undefined, key: DamageSourceFilter): number {
+  if (!sources) return 0;
+  if (key === 'all') {
+    return (
+      (sources.battle ?? 0) +
+      (sources.skill ?? 0) +
+      (sources.card ?? 0) +
+      (sources.landEvent ?? 0) +
+      (sources.other ?? 0)
+    );
+  }
+  return Number(sources[key] ?? 0) || 0;
 }
 
 function normalizeDiceKind(roll: ReplayDiceRoll): 'move' | 'battle_attack' | 'battle_defense' | 'event' {
@@ -172,43 +281,347 @@ function buildDiceStats(dice: ReplayDiceRoll[], scope: DiceScope): DiceSummarySt
   };
 }
 
-function MetricTrendCard({
+const NICE_STEPS = [1, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
+
+function calcNiceYScale(rawMax: number): { yMax: number; yTicks: number[] } {
+  const safeMax = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 1;
+  const roughStep = safeMax / 4;
+  const power = Math.pow(10, Math.floor(Math.log10(roughStep)));
+  const fraction = roughStep / power;
+  const niceFraction = NICE_STEPS.find((candidate) => candidate >= fraction) ?? 10;
+  const step = Math.max(1, niceFraction * power);
+  const yMax = step * 4;
+  return {
+    yMax,
+    yTicks: [0, step, step * 2, step * 3, yMax],
+  };
+}
+
+interface SyncRoundPlayerEntry {
+  id: string;
+  name: string;
+  color: string;
+  val: number | null;
+  pt: ReplayPerformancePoint | undefined;
+}
+
+const SyncSectionSubtitle = memo(function SyncSectionSubtitle() {
+  const { ts } = useI18n();
+  const hoveredRound = usePerfHoverStore((s) => s.round);
+  return (
+    <p>
+      {hoveredRound != null
+        ? ts(`当前正在同步对照第 ${hoveredRound} 回合的所有图表纵坐标数值。`)
+        : ts('悬停任意图表即可联动高亮所有图表同回合的纵坐标数值；攻击成长按各玩家自己行动回合含星币锤/手电筒/美工刀计算。')}
+    </p>
+  );
+});
+
+const SyncPlotOverlay = memo(function SyncPlotOverlay({
+  metric,
+  modeText,
+  rounds,
+  roundIndexMap,
+  rowsByRound,
+  yMax,
+  renderTooltipRowDetail,
+}: {
+  metric: MetricConfig;
+  modeText: string;
+  rounds: number[];
+  roundIndexMap: Map<number, number>;
+  rowsByRound: Map<number, SyncRoundPlayerEntry[]>;
+  yMax: number;
+  renderTooltipRowDetail: (pt: ReplayPerformancePoint | undefined) => ReactNode;
+}) {
+  const { ts } = useI18n();
+  const hoveredRound = usePerfHoverStore((s) => s.round);
+  const sourceKey = usePerfHoverStore((s) => s.sourceKey);
+
+  if (hoveredRound == null) return null;
+  const idx = roundIndexMap.get(hoveredRound);
+  if (idx == null) return null;
+
+  const ratio = rounds.length > 1 ? idx / (rounds.length - 1) : 0.5;
+  const entries = rowsByRound.get(hoveredRound) ?? [];
+  const isSource = sourceKey === metric.key;
+  const tipFlipLeft = ratio > 0.54;
+
+  return (
+    <div className="performance-plot-overlay" aria-hidden="true">
+      <div
+        className="performance-crosshair-rail"
+        style={{ transform: `translate3d(${ratio * 100}%, 0, 0)` }}
+      >
+        {entries.map((entry) => {
+          if (entry.val == null) return null;
+          const yRatio = Math.min(1, Math.max(0, 1 - entry.val / yMax));
+          return (
+            <span
+              key={entry.id}
+              className="performance-crosshair-dot"
+              style={{
+                top: `${yRatio * 100}%`,
+                background: entry.color,
+              }}
+            />
+          );
+        })}
+      </div>
+
+      {isSource && entries.length > 0 ? (
+        <div
+          className={`performance-tooltip performance-floating-tip${tipFlipLeft ? ' is-left' : ''}`}
+          style={{ left: `${ratio * 100}%` }}
+        >
+          <strong>
+            第 {hoveredRound} 回合 · {ts(metric.label)}（{modeText}）
+          </strong>
+          {entries.map((entry) => (
+            <span
+              key={entry.id}
+              style={{ '--player-color': entry.color } as React.CSSProperties}
+            >
+              {entry.name}：{entry.val != null ? fmtNum(entry.val) : ts('未记录')}
+              {renderTooltipRowDetail(entry.pt)}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+});
+
+const SyncValueStrip = memo(function SyncValueStrip({
+  metricKey,
+  rounds,
+  rowsByRound,
+  fallbackEntries,
+}: {
+  metricKey: string;
+  rounds: number[];
+  rowsByRound: Map<number, SyncRoundPlayerEntry[]>;
+  fallbackEntries: SyncRoundPlayerEntry[];
+}) {
+  const { ts } = useI18n();
+  const hoveredRound = usePerfHoverStore((s) => s.round);
+  const lastRound = rounds.length > 0 ? rounds[rounds.length - 1] : null;
+  const activeRound = hoveredRound ?? lastRound;
+  const entries = (activeRound != null ? rowsByRound.get(activeRound) : undefined) ?? fallbackEntries;
+
+  return (
+    <div
+      className={`performance-sync-strip${hoveredRound != null ? ' is-live' : ''}`}
+      aria-live="off"
+    >
+      <span className="performance-sync-round">
+        {hoveredRound != null
+          ? `R${hoveredRound}`
+          : activeRound != null
+            ? `${ts('末')} R${activeRound}`
+            : '—'}
+      </span>
+      <div className="performance-sync-values">
+        {entries.map((entry) => (
+          <span key={entry.id} className="performance-sync-chip">
+            <i style={{ background: entry.color }} aria-hidden="true" />
+            <span className="performance-sync-name">{entry.name}</span>
+            <strong>
+              {entry.val != null ? fmtNum(entry.val) : '—'}
+              {metricKey === 'attack' && entry.pt && (entry.pt.relicAttackBonus ?? 0) > 0
+                ? ` (+${entry.pt.relicAttackBonus})`
+                : ''}
+            </strong>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+});
+
+const PureMetricAreaChart = memo(function PureMetricAreaChart({
+  chartData,
+  visible,
+  colorOf,
+  playerName,
+  yMax,
+  yTicks,
+}: {
+  chartData: Array<Record<string, number>>;
+  visible: ReplayPerformancePlayer[];
+  colorOf: (id: string | number) => string;
+  playerName: (id: string | number) => string;
+  yMax: number;
+  yTicks: number[];
+}) {
+  return (
+    <div className="performance-chart-svg-layer">
+      <ResponsiveContainer
+        width="100%"
+        height="100%"
+        minHeight={214}
+        debounce={120}
+        initialDimension={{ width: 380, height: 214 }}
+      >
+        <AreaChart
+          data={chartData}
+          margin={{ top: 10, right: 12, bottom: 4, left: 0 }}
+        >
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--v2-border)" vertical={false} />
+          <XAxis
+            dataKey="round"
+            stroke="var(--gp-text-muted)"
+            tick={{ fill: 'var(--gp-text-muted)', fontSize: 11 }}
+            tickLine={false}
+            axisLine={{ stroke: 'var(--v2-border)' }}
+            tickFormatter={(val) => `R${val}`}
+          />
+          <YAxis
+            width={44}
+            domain={[0, yMax]}
+            ticks={yTicks}
+            stroke="var(--gp-text-muted)"
+            tick={{ fill: 'var(--gp-text-muted)', fontSize: 11 }}
+            tickLine={false}
+            axisLine={false}
+            tickFormatter={(val) => fmtNum(Number(val))}
+          />
+          {visible.map((item) => {
+            const idStr = String(item.playerId);
+            const color = colorOf(item.playerId);
+            return (
+              <Area
+                key={idStr}
+                type="monotone"
+                dataKey={idStr}
+                name={playerName(item.playerId)}
+                stroke={color}
+                strokeWidth={2.2}
+                fill={color}
+                fillOpacity={0.07}
+                dot={false}
+                activeDot={false}
+                connectNulls
+                isAnimationActive={false}
+              />
+            );
+          })}
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+});
+
+const MetricTrendCard = memo(function MetricTrendCard({
   metric,
   cumulative,
+  damageSource,
+  onDamageSourceChange,
   rounds,
   visible,
   players,
   colorOf,
   playerName,
-  reduceMotion,
 }: {
   metric: MetricConfig;
   cumulative: boolean;
+  damageSource: DamageSourceFilter;
+  onDamageSourceChange: (next: DamageSourceFilter) => void;
   rounds: number[];
   visible: ReplayPerformancePlayer[];
   players: ReplayPlayer[];
   colorOf: (id: string | number) => string;
   playerName: (id: string | number) => string;
-  reduceMotion: boolean;
 }) {
   const { ts } = useI18n();
-  const gradPrefix = useId().replace(/:/g, '');
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const rectRef = useRef<{ left: number; width: number } | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const pendingRoundRef = useRef<number | null | undefined>(undefined);
+  const setHover = usePerfHoverStore((s) => s.setHover);
   const isSnapshot = Boolean(metric.snapshotOnly);
   const field = (isSnapshot || cumulative ? metric.total : metric.delta) as PointNumericKey;
-  const modeText = isSnapshot ? ts('回合末快照') : cumulative ? ts('累计') : ts('单回合增量');
+  const modeText = metric.snapshotLabel
+    ? ts(metric.snapshotLabel)
+    : isSnapshot
+      ? ts('回合末快照')
+      : cumulative
+        ? ts('累计')
+        : ts('单回合增量');
 
-  const chartData = useMemo(
-    () =>
-      rounds.map((r) => {
-        const row: Record<string, number> = { round: r };
-        for (const item of visible) {
-          const pt = (item.points ?? []).find((p) => p.round === r);
-          if (pt) row[String(item.playerId)] = Number(pt[field]) || 0;
-        }
-        return row;
-      }),
-    [field, rounds, visible],
+  const getValue = useCallback(
+    (pt: ReplayPerformancePoint | undefined): number => {
+      if (!pt) return 0;
+      if (metric.key === 'damageTaken' && damageSource !== 'all') {
+        const src = cumulative ? pt.damageTakenSources : pt.damageTakenDeltaSources;
+        return readDamageSource(src, damageSource);
+      }
+      return Number(pt[field]) || 0;
+    },
+    [cumulative, damageSource, field, metric.key],
   );
+
+  const roundIndexMap = useMemo(() => {
+    const map = new Map<number, number>();
+    rounds.forEach((r, idx) => map.set(r, idx));
+    return map;
+  }, [rounds]);
+
+  const { chartData, rowsByRound, fallbackEntries, yMax, yTicks } = useMemo(() => {
+    const rows: Array<Record<string, number>> = [];
+    const roundMap = new Map<number, SyncRoundPlayerEntry[]>();
+    const playerPointMaps = visible.map((item) => {
+      const ptsByRound = new Map<number, ReplayPerformancePoint>();
+      for (const pt of item.points ?? []) {
+        ptsByRound.set(pt.round, pt);
+      }
+      return {
+        id: String(item.playerId),
+        name: playerName(item.playerId),
+        color: colorOf(item.playerId),
+        ptsByRound,
+      };
+    });
+
+    let maxVal = 0;
+    for (const r of rounds) {
+      const chartRow: Record<string, number> = { round: r };
+      const syncEntries: SyncRoundPlayerEntry[] = [];
+      for (const p of playerPointMaps) {
+        const pt = p.ptsByRound.get(r);
+        const val = pt ? getValue(pt) : null;
+        if (val != null) {
+          chartRow[p.id] = val;
+          if (val > maxVal) maxVal = val;
+        }
+        syncEntries.push({
+          id: p.id,
+          name: p.name,
+          color: p.color,
+          val,
+          pt,
+        });
+      }
+      syncEntries.sort((a, b) => (b.val ?? -Infinity) - (a.val ?? -Infinity));
+      rows.push(chartRow);
+      roundMap.set(r, syncEntries);
+    }
+
+    const scale = calcNiceYScale(maxVal);
+    return {
+      chartData: rows,
+      rowsByRound: roundMap,
+      fallbackEntries: playerPointMaps.map((p) => ({
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        val: null,
+        pt: undefined,
+      })),
+      yMax: scale.yMax,
+      yTicks: scale.yTicks,
+    };
+  }, [colorOf, getValue, playerName, rounds, visible]);
 
   const leaderSummary = useMemo(() => {
     if (!visible.length) return null;
@@ -218,9 +631,11 @@ function MetricTrendCard({
       const pts = item.points ?? [];
       if (!pts.length) continue;
       const value =
-        isSnapshot || cumulative
-          ? Number(pts[pts.length - 1]?.[field]) || 0
-          : Math.max(...pts.map((p) => Number(p[field]) || 0));
+        metric.key === 'attack'
+          ? Math.max(...pts.map((p) => getValue(p)))
+          : isSnapshot || cumulative
+            ? getValue(pts[pts.length - 1])
+            : Math.max(...pts.map((p) => getValue(p)));
       if (value > bestValue) {
         bestValue = value;
         bestId = item.playerId;
@@ -235,7 +650,128 @@ function MetricTrendCard({
       value: bestValue,
       color: colorOf(bestId),
     };
-  }, [colorOf, cumulative, field, isSnapshot, playerName, players, visible]);
+  }, [colorOf, cumulative, getValue, isSnapshot, metric.key, playerName, players, visible]);
+
+  const renderTooltipRowDetail = useCallback(
+    (pt: ReplayPerformancePoint | undefined): ReactNode => {
+      if (!pt) return null;
+      if (metric.key === 'attack') {
+        const bonusItems = pt.attackBonusItems ?? [];
+        const base = pt.baseAttack ?? pt.attack ?? 0;
+        if (!bonusItems.length) {
+          return <em className="performance-tip-sub">（{ts('基础')} {fmtNum(base)}）</em>;
+        }
+        return (
+          <em className="performance-tip-sub">
+            （{ts('基础')} {fmtNum(base)}
+            {bonusItems.map((b) => ` + ${b.name ?? ts('筹码')} ${fmtNum(b.value ?? 0)}`).join('')}）
+          </em>
+        );
+      }
+      if (metric.key === 'effectiveDamage') {
+        const raw = Number(cumulative ? pt.damage : pt.damageDelta) || 0;
+        const eff = getValue(pt);
+        if (raw > 0) {
+          const pct = Math.min(100, Math.round((eff / raw) * 100));
+          return (
+            <em className="performance-tip-sub">
+              （{ts('总伤害')} {fmtNum(raw)} · {pct}%）
+            </em>
+          );
+        }
+        return null;
+      }
+      if (metric.key === 'damageTaken') {
+        const src = cumulative ? pt.damageTakenSources : pt.damageTakenDeltaSources;
+        if (!src) return null;
+        const parts = [
+          src.battle ? `${ts('战斗')}${src.battle}` : '',
+          src.skill ? `${ts('技能')}${src.skill}` : '',
+          src.card ? `${ts('卡牌')}${src.card}` : '',
+          src.landEvent ? `${ts('地块/事件')}${src.landEvent}` : '',
+          src.other ? `${ts('其他')}${src.other}` : '',
+        ].filter(Boolean);
+        return parts.length ? <em className="performance-tip-sub">（{parts.join(' · ')}）</em> : null;
+      }
+      return null;
+    },
+    [cumulative, getValue, metric.key, ts],
+  );
+
+  useEffect(() => {
+    const invalidate = () => {
+      rectRef.current = null;
+    };
+    window.addEventListener('resize', invalidate);
+    return () => {
+      window.removeEventListener('resize', invalidate);
+      if (rafRef.current != null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleHover = useCallback(
+    (nextRound: number | null) => {
+      if (pendingRoundRef.current === nextRound && rafRef.current != null) return;
+      pendingRoundRef.current = nextRound;
+      if (rafRef.current != null) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        const targetRound = pendingRoundRef.current;
+        pendingRoundRef.current = undefined;
+        if (targetRound === undefined) return;
+        setHover(targetRound, targetRound == null ? null : metric.key);
+      });
+    },
+    [metric.key, setHover],
+  );
+
+  const handleMouseEnter = useCallback(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    rectRef.current = { left: rect.left, width: rect.width };
+  }, []);
+
+  const handleMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!rounds.length || !Number.isFinite(e.clientX)) return;
+      let box = rectRef.current;
+      if (!box) {
+        const el = wrapRef.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        box = { left: rect.left, width: rect.width };
+        rectRef.current = box;
+      }
+      const plotWidth = Math.max(1, box.width - 56);
+      const ratio = Math.min(1, Math.max(0, (e.clientX - box.left - 44) / plotWidth));
+      const idx = rounds.length > 1 ? Math.round(ratio * (rounds.length - 1)) : 0;
+      const round = rounds[idx];
+      if (round != null) {
+        const cur = usePerfHoverStore.getState();
+        if (cur.round === round && cur.sourceKey === metric.key && pendingRoundRef.current === undefined) {
+          return;
+        }
+        scheduleHover(round);
+      }
+    },
+    [metric.key, rounds, scheduleHover],
+  );
+
+  const handleMouseLeave = useCallback(() => {
+    rectRef.current = null;
+    if (rafRef.current != null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    pendingRoundRef.current = undefined;
+    const cur = usePerfHoverStore.getState();
+    if (cur.sourceKey === metric.key || cur.round != null) {
+      setHover(null, null);
+    }
+  }, [metric.key, setHover]);
 
   return (
     <article className="performance-chart-card performance-metric-card">
@@ -256,120 +792,74 @@ function MetricTrendCard({
           >
             <i style={{ background: leaderSummary.color }} aria-hidden="true" />
             <span>
-              {isSnapshot || cumulative ? ts('最高') : ts('单回合峰值')} {fmtNum(leaderSummary.value)}
+              {metric.key === 'attack' || (!isSnapshot && !cumulative)
+                ? ts('峰值')
+                : ts('最高')}{' '}
+              {fmtNum(leaderSummary.value)}
             </span>
           </div>
         ) : null}
       </header>
 
+      {metric.key === 'damageTaken' ? (
+        <div className="performance-source-filters" role="group" aria-label={ts('承伤来源筛选')}>
+          {DAMAGE_SOURCE_OPTIONS.map((opt) => {
+            const active = damageSource === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                className={`performance-source-pill${active ? ' is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => onDamageSourceChange(opt.key)}
+              >
+                {opt.color ? <i style={{ background: opt.color }} aria-hidden="true" /> : null}
+                <span>{ts(opt.label)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      <SyncValueStrip
+        metricKey={metric.key}
+        rounds={rounds}
+        rowsByRound={rowsByRound}
+        fallbackEntries={fallbackEntries}
+      />
+
       <div
-        className="performance-chart"
+        ref={wrapRef}
+        className="performance-chart performance-chart-synced-wrap"
         role="img"
         aria-label={`${ts(metric.label)} · ${modeText}`}
-        style={{ width: '100%', height: 224 }}
+        onMouseEnter={handleMouseEnter}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
       >
-        <ResponsiveContainer
-          width="100%"
-          height={224}
-          initialDimension={{ width: 380, height: 224 }}
-        >
-          <AreaChart data={chartData} margin={{ top: 10, right: 12, bottom: 4, left: 0 }}>
-            <defs>
-              {visible.map((item) => {
-                const idStr = String(item.playerId);
-                const color = colorOf(item.playerId);
-                return (
-                  <linearGradient
-                    key={idStr}
-                    id={`${gradPrefix}-${metric.key}-${idStr}`}
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop offset="5%" stopColor={color} stopOpacity={0.24} />
-                    <stop offset="95%" stopColor={color} stopOpacity={0.01} />
-                  </linearGradient>
-                );
-              })}
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--v2-border)" vertical={false} />
-            <XAxis
-              dataKey="round"
-              stroke="var(--gp-text-muted)"
-              tick={{ fill: 'var(--gp-text-muted)', fontSize: 11 }}
-              tickLine={false}
-              axisLine={{ stroke: 'var(--v2-border)' }}
-              tickFormatter={(val) => `R${val}`}
-            />
-            <YAxis
-              width={44}
-              stroke="var(--gp-text-muted)"
-              tick={{ fill: 'var(--gp-text-muted)', fontSize: 11 }}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={(val) => fmtNum(Number(val))}
-            />
-            <Tooltip
-              content={({ active, label }) => {
-                if (!active || label == null) return null;
-                const r = Number(label);
-                const entries = visible
-                  .map((item) => {
-                    const pt = (item.points ?? []).find((v) => v.round === r);
-                    return {
-                      id: String(item.playerId),
-                      name: playerName(item.playerId),
-                      color: colorOf(item.playerId),
-                      val: pt ? Number(pt[field]) || 0 : null,
-                    };
-                  })
-                  .sort((a, b) => (b.val ?? -Infinity) - (a.val ?? -Infinity));
-                return (
-                  <div className="performance-tooltip" style={{ marginTop: 0 }}>
-                    <strong>
-                      第 {r} 回合 · {ts(metric.label)}（{modeText}）
-                    </strong>
-                    {entries.map((entry) => (
-                      <span
-                        key={entry.id}
-                        style={{ '--player-color': entry.color } as React.CSSProperties}
-                      >
-                        {entry.name}：{entry.val != null ? fmtNum(entry.val) : ts('未记录')}
-                      </span>
-                    ))}
-                  </div>
-                );
-              }}
-            />
-            {visible.map((item) => {
-              const idStr = String(item.playerId);
-              const color = colorOf(item.playerId);
-              return (
-                <Area
-                  key={idStr}
-                  type="monotone"
-                  dataKey={idStr}
-                  name={playerName(item.playerId)}
-                  stroke={color}
-                  strokeWidth={2.2}
-                  fill={`url(#${gradPrefix}-${metric.key}-${idStr})`}
-                  fillOpacity={1}
-                  dot={{ r: 2.5, fill: color, strokeWidth: 0 }}
-                  activeDot={{ r: 4.5, fill: color, stroke: 'var(--v2-panel-solid)', strokeWidth: 2 }}
-                  connectNulls
-                  isAnimationActive={!reduceMotion}
-                />
-              );
-            })}
-          </AreaChart>
-        </ResponsiveContainer>
+        <PureMetricAreaChart
+          chartData={chartData}
+          visible={visible}
+          colorOf={colorOf}
+          playerName={playerName}
+          yMax={yMax}
+          yTicks={yTicks}
+        />
+        <SyncPlotOverlay
+          metric={metric}
+          modeText={modeText}
+          rounds={rounds}
+          roundIndexMap={roundIndexMap}
+          rowsByRound={rowsByRound}
+          yMax={yMax}
+          renderTooltipRowDetail={renderTooltipRowDetail}
+        />
       </div>
     </article>
   );
-}
+});
 
-function PlayerDiceHistogramCard({
+const PlayerDiceHistogramCard = memo(function PlayerDiceHistogramCard({
   playerId,
   name,
   heroName,
@@ -432,6 +922,7 @@ function PlayerDiceHistogramCard({
           <ResponsiveContainer
             width="100%"
             height={196}
+            debounce={120}
             initialDimension={{ width: 340, height: 196 }}
           >
             <BarChart
@@ -456,6 +947,7 @@ function PlayerDiceHistogramCard({
                 axisLine={false}
               />
               <Tooltip
+                isAnimationActive={false}
                 cursor={{ fill: 'rgba(255,255,255,0.05)' }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
@@ -589,7 +1081,7 @@ function PlayerDiceHistogramCard({
       )}
     </article>
   );
-}
+});
 
 export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload }) {
   const { ts } = useI18n();
@@ -598,13 +1090,23 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
 
   const [cumulative, setCumulative] = useState(true);
   const [hiddenPlayers, setHiddenPlayers] = useState<Set<string>>(() => new Set());
+  const [damageSource, setDamageSource] = useState<DamageSourceFilter>('all');
 
-  const playerIndex = (id: string | number) =>
-    Math.max(0, players.findIndex((p) => String(p.id) === String(id)));
-  const colorOf = (id: string | number): string =>
-    COLOR_LIST[playerIndex(id) % COLOR_LIST.length] ?? '#38bdf8';
-  const playerMeta = (id: string | number) => players.find((p) => String(p.id) === String(id));
-  const playerName = (id: string | number) => playerMeta(id)?.nickname || `玩家 ${id}`;
+  const colorOf = useCallback(
+    (id: string | number): string => {
+      const idx = Math.max(0, players.findIndex((p) => String(p.id) === String(id)));
+      return COLOR_LIST[idx % COLOR_LIST.length] ?? '#38bdf8';
+    },
+    [players],
+  );
+  const playerMeta = useCallback(
+    (id: string | number) => players.find((p) => String(p.id) === String(id)),
+    [players],
+  );
+  const playerName = useCallback(
+    (id: string | number) => playerMeta(id)?.nickname || `玩家 ${id}`,
+    [playerMeta],
+  );
 
   const rounds = useMemo(
     () =>
@@ -617,6 +1119,32 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
   const visible = useMemo(
     () => data.filter((item) => !hiddenPlayers.has(String(item.playerId))),
     [data, hiddenPlayers],
+  );
+
+  const damageTakenOverviewData = useMemo(
+    () =>
+      visible.map((item) => {
+        const meta = playerMeta(item.playerId);
+        const lastPt = item.points?.[item.points.length - 1];
+        const src = meta?.damageTakenSources ?? lastPt?.damageTakenSources;
+        return {
+          playerId: String(item.playerId),
+          name: playerName(item.playerId),
+          heroName: meta?.heroName ?? '',
+          battle: src?.battle ?? 0,
+          skill: src?.skill ?? 0,
+          card: src?.card ?? 0,
+          landEvent: src?.landEvent ?? 0,
+          other: src?.other ?? 0,
+          total: readDamageSource(src, 'all'),
+        };
+      }),
+    [playerMeta, playerName, visible],
+  );
+
+  const hasDamageTakenSources = useMemo(
+    () => damageTakenOverviewData.some((row) => row.total > 0),
+    [damageTakenOverviewData],
   );
 
   const diceOverviewData = useMemo(
@@ -638,7 +1166,7 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
           battleCount: battleStats.dieCount,
         };
       }),
-    [visible, players],
+    [playerMeta, playerName, visible],
   );
 
   const totalDiceCount = useMemo(
@@ -673,6 +1201,7 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
   }
 
   const totalTransfer = players.reduce((sum, p) => sum + (p.transferGold ?? 0), 0);
+  const totalEffectiveDamage = players.reduce((sum, p) => sum + (p.effectiveDamage ?? 0), 0);
   const reduceMotion =
     typeof document !== 'undefined' && document.body.classList.contains('reduce-motion');
 
@@ -685,11 +1214,16 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
             <h3>{ts('对局表现与骰运分析')}</h3>
             <p>
               {ts(
-                '逐回合平铺展示输出、星币转账、手牌节奏、经济与击破走势；不同角色定位各异，不以单一数值评定表现。',
+                '逐回合平铺展示输出与有效伤害、行动回合含筹码攻击力成长、多来源承伤、转账往来、手牌与经济走势；鼠标移到任意图表上，所有回合图将同步高亮对应回合的数值。',
               )}
             </p>
           </div>
           <div className="performance-hero-stats">
+            <div className="performance-total">
+              <small>{ts('有效伤害')}</small>
+              <strong>{fmtNum(totalEffectiveDamage)}</strong>
+              <span>{ts('点')}</span>
+            </div>
             <div className="performance-total">
               <small>{ts('全队转账')}</small>
               <strong>{fmtNum(totalTransfer)}</strong>
@@ -762,7 +1296,7 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
 
         <div className="performance-section-head">
           <h4>{ts('逐回合核心指标走势')}</h4>
-          <p>{ts('所有战局指标已平铺展示，支持按窗口宽度自动排版与悬停查看各玩家回合数值。')}</p>
+          <SyncSectionSubtitle />
         </div>
 
         <div className="performance-charts-grid">
@@ -771,19 +1305,147 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
               key={metric.key}
               metric={metric}
               cumulative={cumulative}
+              damageSource={damageSource}
+              onDamageSourceChange={setDamageSource}
               rounds={rounds}
               visible={visible}
               players={players}
               colorOf={colorOf}
               playerName={playerName}
-              reduceMotion={reduceMotion}
             />
           ))}
         </div>
 
         <div className="performance-section-head">
+          <h4>{ts('玩家承受伤害来源构成')}</h4>
+          <p>
+            {hasDamageTakenSources
+              ? ts('按战斗、技能、卡牌、地块/事件与 Buff/其他拆分每位玩家整局承受的实际伤害。')
+              : ts('本局回放未记录到逐帧扣血来源数据。')}
+          </p>
+        </div>
+        {hasDamageTakenSources ? (
+          <div className="performance-chart-card">
+            <div
+              className="performance-chart"
+              role="img"
+              aria-label={ts('玩家承受伤害来源构成')}
+              style={{ width: '100%', height: 240 }}
+            >
+              <ResponsiveContainer
+                width="100%"
+                height={240}
+                initialDimension={{ width: 640, height: 240 }}
+              >
+                <BarChart
+                  data={damageTakenOverviewData}
+                  margin={{ top: 12, right: 20, bottom: 4, left: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--v2-border)" vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    stroke="var(--gp-text-muted)"
+                    tick={{ fill: 'var(--gp-text-sub)', fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={{ stroke: 'var(--v2-border)' }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    width={42}
+                    stroke="var(--gp-text-muted)"
+                    tick={{ fill: 'var(--gp-text-muted)', fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: 12, color: 'var(--gp-text-sub)' }}
+                    iconType="circle"
+                  />
+                  <Tooltip
+                    isAnimationActive={false}
+                    cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                    content={({ active, payload }) => {
+                      if (!active || !payload?.length) return null;
+                      const row = payload[0]?.payload as
+                        | (typeof damageTakenOverviewData)[number]
+                        | undefined;
+                      if (!row) return null;
+                      return (
+                        <div className="performance-tooltip" style={{ marginTop: 0 }}>
+                          <strong>
+                            {row.name}
+                            {row.heroName ? ` · ${row.heroName}` : ''}（{ts('总承伤')}{' '}
+                            {fmtNum(row.total)}）
+                          </strong>
+                          <span style={{ '--player-color': DAMAGE_SOURCE_COLORS.battle } as React.CSSProperties}>
+                            {ts('战斗伤害')}：{fmtNum(row.battle)}
+                          </span>
+                          <span style={{ '--player-color': DAMAGE_SOURCE_COLORS.skill } as React.CSSProperties}>
+                            {ts('技能伤害')}：{fmtNum(row.skill)}
+                          </span>
+                          <span style={{ '--player-color': DAMAGE_SOURCE_COLORS.card } as React.CSSProperties}>
+                            {ts('卡牌伤害')}：{fmtNum(row.card)}
+                          </span>
+                          <span style={{ '--player-color': DAMAGE_SOURCE_COLORS.landEvent } as React.CSSProperties}>
+                            {ts('地块 / 事件')}：{fmtNum(row.landEvent)}
+                          </span>
+                          <span style={{ '--player-color': DAMAGE_SOURCE_COLORS.other } as React.CSSProperties}>
+                            {ts('Buff / 其他')}：{fmtNum(row.other)}
+                          </span>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Bar
+                    dataKey="battle"
+                    name={ts('战斗伤害')}
+                    stackId="taken-src"
+                    fill={DAMAGE_SOURCE_COLORS.battle}
+                    maxBarSize={42}
+                    isAnimationActive={!reduceMotion}
+                  />
+                  <Bar
+                    dataKey="skill"
+                    name={ts('技能伤害')}
+                    stackId="taken-src"
+                    fill={DAMAGE_SOURCE_COLORS.skill}
+                    maxBarSize={42}
+                    isAnimationActive={!reduceMotion}
+                  />
+                  <Bar
+                    dataKey="card"
+                    name={ts('卡牌伤害')}
+                    stackId="taken-src"
+                    fill={DAMAGE_SOURCE_COLORS.card}
+                    maxBarSize={42}
+                    isAnimationActive={!reduceMotion}
+                  />
+                  <Bar
+                    dataKey="landEvent"
+                    name={ts('地块 / 事件')}
+                    stackId="taken-src"
+                    fill={DAMAGE_SOURCE_COLORS.landEvent}
+                    maxBarSize={42}
+                    isAnimationActive={!reduceMotion}
+                  />
+                  <Bar
+                    dataKey="other"
+                    name={ts('Buff / 其他')}
+                    stackId="taken-src"
+                    fill={DAMAGE_SOURCE_COLORS.other}
+                    radius={[5, 5, 0, 0]}
+                    maxBarSize={42}
+                    isAnimationActive={!reduceMotion}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="performance-section-head">
           <h4>{ts('参战角色结算数据对照')}</h4>
-          <p>{ts('结算快照中的总伤害、承伤、恢复、星币转账、击破数与行动统计。')}</p>
+          <p>{ts('结算快照中的总伤害、有效伤害、承伤、恢复、转出/收到转账、击破数与行动统计。')}</p>
         </div>
         <div
           className="table-scroll-wrap performance-table-wrap"
@@ -796,9 +1458,11 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
               <tr>
                 <th scope="col">{ts('玩家 / 角色')}</th>
                 <th scope="col">{ts('造成伤害')}</th>
+                <th scope="col">{ts('有效伤害')}</th>
                 <th scope="col">{ts('承受伤害')}</th>
                 <th scope="col">{ts('恢复生命')}</th>
-                <th scope="col">{ts('星币转账')}</th>
+                <th scope="col">{ts('转出星币')}</th>
+                <th scope="col">{ts('收到转账')}</th>
                 <th scope="col">{ts('击破怪物')}</th>
                 <th scope="col">{ts('累计步数')}</th>
                 <th scope="col">{ts('手牌 / 技能')}</th>
@@ -815,10 +1479,14 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
                     </span>
                   </td>
                   <td>{fmtNum(p.damage)}</td>
+                  <td style={{ color: '#38bdf8', fontWeight: 700 }}>{fmtNum(p.effectiveDamage ?? 0)}</td>
                   <td>{fmtNum(p.injured)}</td>
                   <td>{fmtNum(p.healing)}</td>
                   <td style={{ color: 'var(--gp-gold)', fontWeight: 800 }}>
                     {fmtNum(p.transferGold ?? 0)}
+                  </td>
+                  <td style={{ color: '#4ade80', fontWeight: 800 }}>
+                    {fmtNum(p.receivedTransferGold ?? 0)}
                   </td>
                   <td>{fmtNum(p.kills)}</td>
                   <td>{fmtNum(p.movePoints)}</td>
@@ -882,6 +1550,7 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
                   iconType="circle"
                 />
                 <Tooltip
+                  isAnimationActive={false}
                   cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                   content={({ active, payload }) => {
                     if (!active || !payload?.length) return null;
@@ -1020,15 +1689,22 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
             role="region"
             aria-label={ts('逐回合原始明细表')}
           >
-            <table className="light-table" style={{ minWidth: 820 }}>
+            <table className="light-table" style={{ minWidth: 1120 }}>
               <thead>
                 <tr>
                   <th scope="col">{ts('玩家')}</th>
                   <th scope="col">{ts('回合')}</th>
                   <th scope="col">{ts('新增伤害')}</th>
                   <th scope="col">{ts('累计伤害')}</th>
-                  <th scope="col">{ts('新增转账')}</th>
-                  <th scope="col">{ts('累计转账')}</th>
+                  <th scope="col">{ts('新增有效伤害')}</th>
+                  <th scope="col">{ts('累计有效伤害')}</th>
+                  <th scope="col">{ts('攻击力(含筹码)')}</th>
+                  <th scope="col">{ts('新增承伤')}</th>
+                  <th scope="col">{ts('累计承伤')}</th>
+                  <th scope="col">{ts('新增转出')}</th>
+                  <th scope="col">{ts('累计转出')}</th>
+                  <th scope="col">{ts('新增收到转账')}</th>
+                  <th scope="col">{ts('累计收到转账')}</th>
                   <th scope="col">{ts('当前星币')}</th>
                   <th scope="col">{ts('新增击破')}</th>
                   <th scope="col">{ts('累计倒地')}</th>
@@ -1042,8 +1718,20 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
                       <td>{pt.round}</td>
                       <td>{fmtNum(pt.damageDelta)}</td>
                       <td>{fmtNum(pt.damage)}</td>
+                      <td>{fmtNum(pt.effectiveDamageDelta ?? 0)}</td>
+                      <td>{fmtNum(pt.effectiveDamage ?? 0)}</td>
+                      <td>
+                        {fmtNum(pt.attack ?? 0)}
+                        {(pt.relicAttackBonus ?? 0) > 0
+                          ? ` (${fmtNum(pt.baseAttack ?? 0)}+${fmtNum(pt.relicAttackBonus ?? 0)})`
+                          : ''}
+                      </td>
+                      <td>{fmtNum(pt.damageTakenDelta ?? 0)}</td>
+                      <td>{fmtNum(pt.damageTaken ?? 0)}</td>
                       <td>{fmtNum(pt.transferDelta)}</td>
                       <td>{fmtNum(pt.transfer)}</td>
+                      <td>{fmtNum(pt.receivedTransferDelta ?? 0)}</td>
+                      <td>{fmtNum(pt.receivedTransfer ?? 0)}</td>
                       <td>{fmtNum(pt.currentGold)}</td>
                       <td>{fmtNum(pt.killsDelta)}</td>
                       <td>{fmtNum(pt.deaths)}</td>

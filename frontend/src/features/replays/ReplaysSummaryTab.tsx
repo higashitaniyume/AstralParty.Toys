@@ -118,7 +118,7 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
         <header>
           <div>
             <h3>{ts('玩家转账贡献')}</h3>
-            <p>{ts('来自回合快照中的累计转账；未记录收款对象时不做推断。')}</p>
+            <p>{ts('同时统计回合快照中的累计转出与商店 ATM 帧记录到的实际收到转账。')}</p>
           </div>
           <span>
             {ts('合计')} <strong>{fmtNum(totalTransfer)}</strong> {ts('星币')}
@@ -126,12 +126,16 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
         </header>
         <div className="transfer-player-grid">
           {players.map((p) => (
-            <article key={p.id} title={`${p.nickname} · 累计转账 ${fmtNum(p.transferGold ?? 0)} 星币`}>
+            <article
+              key={p.id}
+              title={`${p.nickname} · 转出 ${fmtNum(p.transferGold ?? 0)} 星币 · 收到 ${fmtNum(p.receivedTransferGold ?? 0)} 星币`}
+            >
               {p.avatar ? <img src={p.avatar} alt="" /> : null}
               <div>
                 <strong>{p.nickname}</strong>
                 <p>
-                  {ts('转出')} <b>{fmtNum(p.transferGold ?? 0)}</b> {ts('星币')}
+                  {ts('转出')} <b>{fmtNum(p.transferGold ?? 0)}</b> · {ts('收到')}{' '}
+                  <b>{fmtNum(p.receivedTransferGold ?? 0)}</b> {ts('星币')}
                 </p>
               </div>
             </article>
@@ -254,6 +258,10 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
                 <b>{fmtNum(p.damage)}</b>
               </div>
               <div className="stat-badge-item">
+                <small>{ts('有效伤害')}</small>
+                <b>{fmtNum(p.effectiveDamage ?? 0)}</b>
+              </div>
+              <div className="stat-badge-item">
                 <small>{ts('击杀')}</small>
                 <b>{fmtNum(p.kills)}</b>
               </div>
@@ -263,7 +271,8 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
               </div>
             </div>
             <p className="player-transfer-line">
-              {ts('转账贡献')} <b>{fmtNum(p.transferGold ?? 0)}</b> {ts('星币')}
+              {ts('转出')} <b>{fmtNum(p.transferGold ?? 0)}</b> · {ts('收到')}{' '}
+              <b>{fmtNum(p.receivedTransferGold ?? 0)}</b> {ts('星币')}
             </p>
           </article>
         ))}

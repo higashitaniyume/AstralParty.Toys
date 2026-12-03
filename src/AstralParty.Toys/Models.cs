@@ -77,6 +77,9 @@ public sealed class PlayerSummary
     public int UsedCards { get; set; }
     public int UsedSkills { get; set; }
     public int TransferGold { get; set; }
+    public int ReceivedTransferGold { get; set; }
+    public int EffectiveDamage { get; set; }
+    public DamageSourceBreakdown DamageTakenSources { get; set; } = new();
     public int BoughtRelics { get; set; }
     public bool FinalBossKill { get; set; }
     public int SelectedRelicCount { get; set; }
@@ -85,6 +88,23 @@ public sealed class PlayerSummary
     public string HpText => MaxHp > 0 ? $"{Hp} / {MaxHp}" : "—";
     public string CombatText => MaxHp > 0 ? $"{Attack} / {Defense}" : "—";
     public string IdentityText => $"ID {Id} · 槽位 {Slot + 1} · 账号等级 {AccountLevel}";
+}
+
+public sealed class DamageSourceBreakdown
+{
+    public int Battle { get; init; }
+    public int Skill { get; init; }
+    public int Card { get; init; }
+    public int LandEvent { get; init; }
+    public int Other { get; init; }
+    public int Total => Battle + Skill + Card + LandEvent + Other;
+}
+
+public sealed class AttackBonusDetail
+{
+    public int RelicId { get; init; }
+    public string Name { get; init; } = "";
+    public int Value { get; init; }
 }
 
 public sealed class PlayerPerformance
@@ -99,17 +119,29 @@ public sealed class PerformancePoint
 {
     public int Round { get; init; }
     public int Damage { get; init; }
+    public int EffectiveDamage { get; init; }
     public int Transfer { get; init; }
+    public int ReceivedTransfer { get; init; }
     public int Cards { get; init; }
     public int EarnedGold { get; init; }
     public int CurrentGold { get; init; }
+    public int Attack { get; init; }
+    public int BaseAttack { get; init; }
+    public int RelicAttackBonus { get; init; }
+    public AttackBonusDetail[] AttackBonusItems { get; init; } = [];
+    public int DamageTaken { get; init; }
+    public DamageSourceBreakdown DamageTakenSources { get; init; } = new();
     public int Deaths { get; init; }
     public int Kills { get; init; }
     public int DamageDelta { get; init; }
+    public int EffectiveDamageDelta { get; init; }
     public int TransferDelta { get; init; }
+    public int ReceivedTransferDelta { get; init; }
     public int CardsDelta { get; init; }
     public int EarnedGoldDelta { get; init; }
     public int CurrentGoldDelta { get; init; }
+    public int DamageTakenDelta { get; init; }
+    public DamageSourceBreakdown DamageTakenDeltaSources { get; init; } = new();
     public int DeathsDelta { get; init; }
     public int KillsDelta { get; init; }
 }

@@ -49,9 +49,9 @@ export function ReplaysPlayersTab({ report }: { report: ReplayReportPayload }) {
                 <div style={{ fontWeight: 700, color: 'var(--gp-gold)' }}>{fmtNum(p.gold)}</div>
               </div>
               <div>
-                <small style={{ color: 'var(--gp-text-muted)', fontSize: 11 }}>{ts('转账星币')}</small>
+                <small style={{ color: 'var(--gp-text-muted)', fontSize: 11 }}>{ts('转出 / 收到星币')}</small>
                 <div style={{ fontWeight: 700, color: 'var(--gp-gold)' }}>
-                  {fmtNum(p.transferGold ?? 0)}
+                  {fmtNum(p.transferGold ?? 0)} / {fmtNum(p.receivedTransferGold ?? 0)}
                 </div>
               </div>
               <div>
@@ -61,8 +61,10 @@ export function ReplaysPlayersTab({ report }: { report: ReplayReportPayload }) {
                 </div>
               </div>
               <div>
-                <small style={{ color: 'var(--gp-text-muted)', fontSize: 11 }}>{ts('输出伤害')}</small>
-                <div style={{ fontWeight: 700, color: '#f87171' }}>{fmtNum(p.damage)}</div>
+                <small style={{ color: 'var(--gp-text-muted)', fontSize: 11 }}>{ts('输出 / 有效伤害')}</small>
+                <div style={{ fontWeight: 700, color: '#f87171' }}>
+                  {fmtNum(p.damage)} / {fmtNum(p.effectiveDamage ?? 0)}
+                </div>
               </div>
               <div>
                 <small style={{ color: 'var(--gp-text-muted)', fontSize: 11 }}>{ts('承受伤害')}</small>

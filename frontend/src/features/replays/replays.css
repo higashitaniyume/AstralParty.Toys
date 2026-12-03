@@ -669,7 +669,7 @@
 
 .player-stat-badges {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1278,6 +1278,12 @@
   border-radius: var(--gp-radius-lg);
   box-shadow: var(--gp-shadow-sm);
   overflow: clip;
+  contain: layout style paint;
+}
+
+.performance-metric-card {
+  display: flex;
+  flex-direction: column;
 }
 
 .performance-card-head {
@@ -1403,6 +1409,217 @@
   background: var(--player-color, var(--gp-blue));
 }
 
+.performance-tip-sub {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--gp-text-muted);
+  margin-left: 4px;
+}
+
+.performance-chart-card.is-synced,
+.performance-chart-card.is-hover-source {
+  border-color: rgba(250, 204, 21, 0.34);
+}
+
+.performance-chart-card.is-hover-source {
+  border-color: rgba(56, 189, 248, 0.52);
+}
+
+.performance-source-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.performance-source-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 24px;
+  padding: 2px 9px;
+  border-radius: var(--gp-radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--gp-text-sub);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.performance-source-pill:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.performance-source-pill.is-active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #ffffff;
+}
+
+.performance-source-pill:focus-visible {
+  outline: 2px solid var(--gp-blue);
+  outline-offset: 2px;
+}
+
+.performance-source-pill i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.performance-sync-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  min-height: 30px;
+  max-height: 30px;
+  margin-bottom: 6px;
+  padding: 0 8px;
+  border-radius: var(--gp-radius-sm);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: var(--gp-text-muted);
+  overflow: hidden;
+  contain: layout style paint;
+}
+
+.performance-sync-strip.is-live {
+  background: rgba(250, 204, 21, 0.08);
+  border-color: rgba(250, 204, 21, 0.34);
+  color: var(--gp-text-sub);
+}
+
+.performance-sync-round {
+  flex: 0 0 auto;
+  min-width: 32px;
+  text-align: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gp-gold);
+  font-weight: 800;
+  font-family: 'Fira Code', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+}
+
+.performance-sync-values {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.performance-sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.performance-sync-chip i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 7px;
+}
+
+.performance-sync-name {
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--gp-text-muted);
+}
+
+.performance-sync-chip strong {
+  color: #ffffff;
+  font-weight: 800;
+  font-family: 'Fira Code', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.performance-chart-synced-wrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 214px;
+  width: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.performance-chart-svg-layer {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 214px;
+  width: 100%;
+  pointer-events: none;
+  contain: layout style paint;
+  transform: translateZ(0);
+}
+
+.performance-plot-overlay {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  bottom: 34px;
+  left: 44px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.performance-crosshair-rail {
+  position: absolute;
+  inset: 0;
+  border-left: 1.5px dashed rgba(250, 204, 21, 0.85);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.performance-crosshair-dot {
+  position: absolute;
+  left: -4.5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--v2-panel-solid, #0b101d);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.performance-floating-tip {
+  position: absolute;
+  top: 2px;
+  margin-top: 0;
+  padding: 7px 10px;
+  gap: 3px 12px;
+  font-size: 11.5px;
+  width: max-content;
+  max-width: min(260px, 85%);
+  max-height: 164px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+  transform: translate3d(10px, 0, 0);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.performance-floating-tip.is-left {
+  transform: translate3d(calc(-100% - 10px), 0, 0);
+}
+
 .performance-dice-grid {
   display: grid;
   inline-size: 100%;
@@ -1419,6 +1636,7 @@
   border-radius: var(--gp-radius-lg);
   box-shadow: var(--gp-shadow-sm);
   overflow: clip;
+  contain: layout style paint;
 }
 
 .performance-dice-head {
@@ -1823,6 +2041,37 @@
 :root[data-theme='light'] .performance-tooltip {
   background: rgba(255, 255, 255, 0.95);
   border-color: rgba(31, 34, 51, 0.14);
+}
+
+:root[data-theme='light'] .performance-source-pill {
+  background: rgba(31, 34, 51, 0.05);
+  border-color: rgba(31, 34, 51, 0.14);
+  color: var(--gp-text-sub);
+}
+
+:root[data-theme='light'] .performance-source-pill.is-active {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.45);
+  color: var(--gp-text-main);
+}
+
+:root[data-theme='light'] .performance-sync-strip {
+  background: rgba(31, 34, 51, 0.04);
+  border-color: rgba(31, 34, 51, 0.1);
+}
+
+:root[data-theme='light'] .performance-sync-strip.is-live {
+  background: rgba(245, 185, 66, 0.14);
+  border-color: rgba(161, 98, 7, 0.38);
+}
+
+:root[data-theme='light'] .performance-sync-round {
+  background: rgba(31, 34, 51, 0.08);
+  color: rgb(146, 64, 14);
+}
+
+:root[data-theme='light'] .performance-sync-chip strong {
+  color: var(--gp-text-main);
 }
 
 @media (max-width: 900px) {

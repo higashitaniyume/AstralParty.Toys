@@ -14,6 +14,7 @@ public sealed class GameProtocolContext
     {
         [1002] = "party.protocol.PredictActionS2C",
         [1003] = "party.protocol.RunningGameS2C",
+        [1007] = "party.protocol.BattleS2C",
         [1016] = "party.protocol.GameFinishS2C",
         [1040] = "party.protocol.UpdateHeroAttrS2C",
         [1096] = "party.protocol.HeroSkillMoveEffectS2C",

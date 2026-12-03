@@ -76,6 +76,20 @@ export interface ReplayRelicItem {
   options?: ReplayRelicItem[];
 }
 
+export interface ReplayDamageSources {
+  battle?: number;
+  skill?: number;
+  card?: number;
+  landEvent?: number;
+  other?: number;
+}
+
+export interface ReplayAttackBonusItem {
+  relicId?: number;
+  name?: string;
+  value?: number;
+}
+
 export interface ReplayPlayer {
   id: string | number;
   nickname: string;
@@ -87,10 +101,13 @@ export interface ReplayPlayer {
   hpText?: string;
   gold?: number;
   transferGold?: number;
+  receivedTransferGold?: number;
   attack?: number;
   defense?: number;
   damage?: number;
+  effectiveDamage?: number;
   injured?: number;
+  damageTakenSources?: ReplayDamageSources;
   healing?: number;
   kills?: number;
   movePoints?: number;
@@ -104,13 +121,25 @@ export interface ReplayPerformancePoint {
   round: number;
   damage?: number;
   damageDelta?: number;
+  effectiveDamage?: number;
+  effectiveDamageDelta?: number;
   transfer?: number;
   transferDelta?: number;
+  receivedTransfer?: number;
+  receivedTransferDelta?: number;
   cards?: number;
   cardsDelta?: number;
   earnedGold?: number;
   earnedGoldDelta?: number;
   currentGold?: number;
+  attack?: number;
+  baseAttack?: number;
+  relicAttackBonus?: number;
+  attackBonusItems?: ReplayAttackBonusItem[];
+  damageTaken?: number;
+  damageTakenDelta?: number;
+  damageTakenSources?: ReplayDamageSources;
+  damageTakenDeltaSources?: ReplayDamageSources;
   deaths?: number;
   deathsDelta?: number;
   kills?: number;
