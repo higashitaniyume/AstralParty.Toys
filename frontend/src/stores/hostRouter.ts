@@ -15,6 +15,8 @@ import {
   type ModImportDowngradePackage,
   type ModLoaderProgress,
   type ModProfileApplyResult,
+  type ModProfilePackageImportResult,
+  type ModProfilePackageInspection,
   type ModProfilePlan,
   type ModRollbackVersion,
   useModsStore,
@@ -587,6 +589,28 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
           .getState()
           .setProfileApplyResultModal(msg.payload as unknown as ModProfileApplyResult);
         break;
+      case 'modProfilePackageExportResult':
+        useModsStore.getState().setProfileBusy(false);
+        break;
+      case 'modProfilePackageInspection':
+        useModsStore
+          .getState()
+          .setProfilePackageInspectionModal(msg.payload as unknown as ModProfilePackageInspection);
+        break;
+      case 'modProfilePackageImportResult': {
+        const res = msg.payload as unknown as ModProfilePackageImportResult;
+        const hasDetails =
+          !res?.ok ||
+          (res?.skipped?.length ?? 0) > 0 ||
+          (res?.warnings?.length ?? 0) > 0 ||
+          (res?.keptFiles?.length ?? 0) > 0;
+        if (hasDetails) {
+          useModsStore.getState().setProfilePackageImportResultModal(res ?? null);
+        } else {
+          useModsStore.getState().setProfilePackageImportResultModal(null);
+        }
+        break;
+      }
       case 'modHistoryEntries':
         useModsStore.getState().setHistoryModal({
           entries: (msg.payload?.entries as ModHistoryEntry[]) ?? [],

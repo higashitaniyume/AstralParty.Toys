@@ -4,6 +4,7 @@ import type { ClientMessage } from '@/bridge/protocol';
 import { HubGlobalModals } from '@/features/hub/HubDialogs';
 import { useHubStore } from '@/features/hub/hubStore';
 import { ModProfilesCard } from '@/features/mods/ModProfilesCard';
+import { useModsStore } from '@/features/mods/modsStore';
 import { WorkshopPage } from '@/features/workshop/WorkshopPage';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { I18nProvider } from '@/i18n/context';
@@ -189,6 +190,87 @@ describe('Modern desktop form primitives & modal forms', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '改名…' }));
     expect(useAppStore.getState().contextMenu.open).toBe(false);
     expect(screen.getByText('重命名方案')).toBeInTheDocument();
+  });
+
+  it('renders ModProfilesCard .mp export modal and import modal with install-loader CTA', () => {
+    useAppStore.setState({
+      modProfiles: {
+        profiles: [
+          {
+            id: 'coop',
+            name: '联机套组',
+            note: '带面板',
+            modCount: 2,
+            enabledCount: 2,
+            updatedAtUtc: '2026-12-01T00:00:00Z',
+            active: true,
+            dirty: false,
+            missingCount: 0,
+          },
+        ],
+        nameMaxLength: 32,
+        maxNoteLength: 256,
+      },
+    });
+    useModsStore.setState({
+      profilePackageInspectionModal: null,
+      profilePackageImportResultModal: null,
+    });
+
+    render(
+      <I18nProvider>
+        <ModProfilesCard />
+      </I18nProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '导出方案包 (.mp)…' }));
+    expect(screen.getByText('导出模组方案包 (.mp)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '选择位置并导出…' }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'modProfileExportPackage',
+        profileName: '联机套组',
+        includeBuiltInBinaries: true,
+      }),
+    );
+
+    act(() => {
+      useModsStore.getState().setProfilePackageInspectionModal({
+        sourcePath: 'C:\\temp\\coop.mp',
+        sourceName: 'coop.mp',
+        profileName: '联机套组',
+        needsLoaderInstall: true,
+        canInstallEmbeddedLoader: true,
+        embeddedLoaderVersion: '4.1.1',
+        includesLoader: true,
+        includesBootOverlay: true,
+        totalDeclaredBytes: 2048,
+        mods: [
+          {
+            modId: 'ModA',
+            displayName: '模组 A',
+            packageVersion: '1.0.0',
+            action: 'install',
+            targetEnabled: true,
+            hasConfig: true,
+          },
+        ],
+      });
+    });
+
+    const installAndImportBtn = screen.getByRole('button', { name: '安装内置加载器并导入' });
+    expect(installAndImportBtn).toBeEnabled();
+    fireEvent.click(installAndImportBtn);
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'modProfileImportPackage',
+        sourcePath: 'C:\\temp\\coop.mp',
+        installEmbeddedLoader: true,
+        overwriteConfigs: true,
+        applyLoaderConfig: true,
+        applyBootOverlay: true,
+      }),
+    );
   });
 
   it('renders WorkshopPage search input with single custom clear button', () => {

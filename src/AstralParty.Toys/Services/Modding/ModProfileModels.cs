@@ -95,6 +95,10 @@ public sealed class ModProfileLoaderSettings
     public bool TapTapBypassEnabled { get; set; }
     public bool TapTapBypassRestartCheck { get; set; }
     public bool TapTapBypassLogin { get; set; }
+    public bool UpdateCheckEnabled { get; set; } = true;
+    public string UpdateCheckUrl { get; set; } = "";
+    public string UpdateCheckMirror { get; set; } = "auto";
+    public int UpdateCheckTimeoutSec { get; set; } = 8;
 
     public static ModProfileLoaderSettings From(LoaderConfig config) => new()
     {
@@ -129,7 +133,11 @@ public sealed class ModProfileLoaderSettings
         SteamBypassTaskCtorMode = config.SteamBypassTaskCtorMode,
         TapTapBypassEnabled = config.TapTapBypassEnabled,
         TapTapBypassRestartCheck = config.TapTapBypassRestartCheck,
-        TapTapBypassLogin = config.TapTapBypassLogin
+        TapTapBypassLogin = config.TapTapBypassLogin,
+        UpdateCheckEnabled = config.UpdateCheckEnabled,
+        UpdateCheckUrl = config.UpdateCheckUrl ?? "",
+        UpdateCheckMirror = string.IsNullOrWhiteSpace(config.UpdateCheckMirror) ? "auto" : config.UpdateCheckMirror,
+        UpdateCheckTimeoutSec = config.UpdateCheckTimeoutSec
     };
 
     /// <summary>
@@ -173,6 +181,11 @@ public sealed class ModProfileLoaderSettings
         target.TapTapBypassEnabled = TapTapBypassEnabled;
         target.TapTapBypassRestartCheck = TapTapBypassRestartCheck;
         target.TapTapBypassLogin = TapTapBypassLogin;
+        target.UpdateCheckEnabled = UpdateCheckEnabled;
+        target.UpdateCheckUrl = UpdateCheckUrl ?? "";
+        target.UpdateCheckMirror = string.IsNullOrWhiteSpace(UpdateCheckMirror) ? "auto" : UpdateCheckMirror.Trim();
+        target.UpdateCheckTimeoutSec = Math.Clamp(
+            UpdateCheckTimeoutSec, ModManager.MinUpdateCheckTimeoutSec, ModManager.MaxUpdateCheckTimeoutSec);
         // sdkVersion 属于加载器安装元数据（随加载器版本走），不纳入方案：
         // 否则套用旧方案会把 SDK 版本写回旧值，影响模组的版本协商。
     }
@@ -237,7 +250,11 @@ public sealed class ModProfileLoaderSettings
         ["steamBypassTaskCtorMode"] = "Steam Task 构造方式",
         ["tapTapBypassEnabled"] = "TapTap 绕过",
         ["tapTapBypassRestartCheck"] = "TapTap 重启检查",
-        ["tapTapBypassLogin"] = "TapTap 登录"
+        ["tapTapBypassLogin"] = "TapTap 登录",
+        ["updateCheckEnabled"] = "启动时检查加载器更新",
+        ["updateCheckUrl"] = "加载器更新清单地址",
+        ["updateCheckMirror"] = "加载器更新镜像策略",
+        ["updateCheckTimeoutSec"] = "加载器更新检查超时"
     };
 }
 

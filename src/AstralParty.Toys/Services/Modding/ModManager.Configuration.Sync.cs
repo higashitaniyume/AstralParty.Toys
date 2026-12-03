@@ -73,7 +73,7 @@ public sealed partial class ModManager
     }
 
     /// <summary>SemVer（主.次.修订）比较：a&gt;b 返回正数、相等 0、a&lt;b 负数；解析不出的段按 0 算。</summary>
-    private static int CompareSemVer(string a, string b)
+    internal static int CompareSemVer(string a, string b)
     {
         static int[] Parts(string value)
         {

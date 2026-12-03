@@ -184,7 +184,7 @@ public sealed partial class ModManager
         return list;
     }
 
-    private static ModEntryInfo ScanModEntry(string file, string? directoryName, bool disabled = false)
+    internal static ModEntryInfo ScanModEntry(string file, string? directoryName, bool disabled = false)
     {
         var info = new FileInfo(file);
         var entry = new ModEntryInfo

@@ -185,7 +185,7 @@ public sealed partial class ModManager
     /// <c>modDirectory\config.json</c> 落盘/读取的, 所以这里必须同名同目录 —— 否则 mod 读的
     /// 和 Toys 写的是两个文件, 界面上改了配置游戏里根本不生效。
     /// </summary>
-    private const string ModConfigFileName = "config.json";
+    internal const string ModConfigFileName = "config.json";
 
     /// <summary>
     /// mod 玩家配置的落盘位置：模组目录里的 <c>config.json</c>（启用 → <c>mods\{ModId}</c>，
@@ -231,7 +231,16 @@ public sealed partial class ModManager
 
     /// <summary>写 mod 配置（文本; <paramref name="bom"/> 为 true 时带 UTF-8 BOM）。返回落盘路径。</summary>
     public string WriteModConfigText(string gameDirectory, string fileName, string text, bool bom)
-        => WriteModConfigBytes(gameDirectory, fileName, new System.Text.UTF8Encoding(bom).GetBytes(text));
+    {
+        var body = new System.Text.UTF8Encoding(false).GetBytes(text);
+        if (!bom) return WriteModConfigBytes(gameDirectory, fileName, body);
+        var withBom = new byte[3 + body.Length];
+        withBom[0] = 0xEF;
+        withBom[1] = 0xBB;
+        withBom[2] = 0xBF;
+        Buffer.BlockCopy(body, 0, withBom, 3, body.Length);
+        return WriteModConfigBytes(gameDirectory, fileName, withBom);
+    }
 
     /// <summary>
     /// mod 配置文件路径（<c>mods\{ModId}\config.json</c>；停用模组取它当前所在的目录）。
@@ -279,7 +288,7 @@ public sealed partial class ModManager
     }
 
     /// <summary>在 JSON 文本里设置一个布尔字段(保留其它字段与格式; 无该字段则追加)。极简实现, 不做完整 JSON 解析。</summary>
-    private static string SetJsonBool(string json, string key, bool value)
+    internal static string SetJsonBool(string json, string key, bool value)
     {
         var needle = "\"" + key + "\"";
         var colon = json.IndexOf(needle, StringComparison.Ordinal);

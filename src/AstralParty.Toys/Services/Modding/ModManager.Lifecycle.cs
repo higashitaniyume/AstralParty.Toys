@@ -157,7 +157,7 @@ public sealed partial class ModManager
     /// <summary>按文件名定位 mod（DLL 路径 + 文件夹名 + 所在根目录）。
     /// 新布局: {root}\{FolderName}\{FolderName}.dll; 旧布局: {root}\{FileName}.dll。
     /// 先找 <c>mods</c>（启用的），再找同级的 <c>disabled_mods</c>（停用的）。</summary>
-    private static (string? Dll, string? DirectoryName, string Root) ResolveModPath(string modsDir, string fileName)
+    internal static (string? Dll, string? DirectoryName, string Root) ResolveModPath(string modsDir, string fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName)) return (null, null, modsDir);
         var loaderRoot = Path.GetDirectoryName(modsDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))

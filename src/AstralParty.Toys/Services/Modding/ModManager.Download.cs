@@ -103,7 +103,7 @@ public sealed partial class ModManager
     ///   猜测出来的版本号会被界面当成权威值显示给用户，而"版本"恰恰是 mod 管理器最不能含糊的信息 ——
     ///   读不到就返回空串，由界面如实显示「版本未知，重新安装一次即可记录」。
     ///   0.4.7 之前装的加载器没有这份清单，重新安装（或点「从 GitHub 更新」）一次就会补上。</summary>
-    private static string ReadInstalledVersion(string gameDirectory)
+    internal static string ReadInstalledVersion(string gameDirectory)
     {
         try
         {

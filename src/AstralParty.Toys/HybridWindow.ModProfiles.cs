@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using AstralParty.Toys.Models;
+using Microsoft.Win32;
 
 namespace AstralParty.Toys;
 
@@ -18,13 +19,25 @@ public partial class HybridWindow
 
     private ModProfileService CreateModProfileService()
     {
+        var gameDirectory = ResolveModProfileGameDirectory();
+        return new ModProfileService(_modManager, gameDirectory);
+    }
+
+    private ModProfilePackageService CreateModProfilePackageService()
+    {
+        var gameDirectory = ResolveModProfileGameDirectory();
+        return new ModProfilePackageService(_modManager, gameDirectory);
+    }
+
+    private string? ResolveModProfileGameDirectory()
+    {
         string? gameDirectory = null;
         try { gameDirectory = _modManager.GetStoredGameDirectory(); } catch { /* 读不到按未选 */ }
         if (string.IsNullOrWhiteSpace(gameDirectory))
         {
             try { gameDirectory = _gameLibrary.GetActive()?.Directory; } catch { /* 没有档案 */ }
         }
-        return new ModProfileService(_modManager, gameDirectory);
+        return gameDirectory;
     }
 
     private ModRollbackJournal CreateRollbackJournal() => new(_modManager);
@@ -255,6 +268,188 @@ public partial class HybridWindow
         {
             _modProfileRunning = false;
             ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");      // 会顺带回推 modProfiles
+            ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");
+        }
+    }
+
+    // ============================== .mp 方案包导出 / 导入 ==============================
+
+    private void HandleModProfileExportPackage(JsonElement root)
+    {
+        if (RejectWhenProfilesBusy()) return;
+        var profileName = ReadString(root, "profileName").Trim();
+        var exportName = ReadString(root, "exportName").Trim();
+        var note = ReadString(root, "note").Trim();
+        var includeBuiltInBinaries = ReadBool(root, "includeBuiltInBinaries", true);
+
+        var service = CreateModProfilePackageService();
+        if (string.IsNullOrWhiteSpace(service.GameDirectory) || !Directory.Exists(service.GameDirectory))
+        {
+            Post(new { type = "toast", message = "还没有选择有效的游戏目录，无法导出方案包。" });
+            return;
+        }
+
+        var suggestedStem = profileName.Length > 0
+            ? profileName
+            : exportName.Length > 0 ? exportName : "mod-profile";
+        foreach (var ch in Path.GetInvalidFileNameChars())
+            suggestedStem = suggestedStem.Replace(ch, '_');
+        if (string.IsNullOrWhiteSpace(suggestedStem)) suggestedStem = "mod-profile";
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "导出模组方案包 (.mp)",
+            Filter = "模组方案包 (*.mp)|*.mp|所有文件|*.*",
+            DefaultExt = ".mp",
+            AddExtension = true,
+            FileName = suggestedStem + ModProfilePackageService.PackageExtension
+        };
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FileName))
+            return;
+
+        _modProfileRunning = true;
+        var options = new ModProfilePackageExportOptions
+        {
+            ProfileName = profileName.Length > 0 ? profileName : null,
+            ExportName = exportName.Length > 0 ? exportName : null,
+            Note = note,
+            IncludeBuiltInBinaries = includeBuiltInBinaries
+        };
+        ObserveTask(ExportModProfilePackageAsync(service, dialog.FileName, options), _modLogger, "导出模组方案包", notifyUser: true);
+    }
+
+    private async Task ExportModProfilePackageAsync(
+        ModProfilePackageService service,
+        string destinationPath,
+        ModProfilePackageExportOptions options)
+    {
+        try
+        {
+            var outcome = await Task.Run(() =>
+            {
+                try { return (Result: service.Export(destinationPath, options), Error: (Exception?)null); }
+                catch (Exception ex) { return (Result: (ModProfilePackageExportResult?)null, Error: ex); }
+            }).ConfigureAwait(true);
+
+            if (outcome.Error is not null)
+            {
+                ToysLog.Error("mods", "导出模组方案包失败", outcome.Error);
+                Post(new { type = "toast", message = $"导出方案包失败：{outcome.Error.Message}" });
+            }
+            else
+            {
+                var res = outcome.Result!;
+                Post(new { type = "modProfilePackageExportResult", payload = res });
+                var msg = $"已导出方案包「{Path.GetFileName(res.DestinationPath)}」（{res.ModCount} 个模组，{AstralParty.Toys.Services.Common.ImportLimits.FormatSize(res.PackageBytes)}）";
+                if (res.MissingBinaries.Count > 0)
+                    msg += $"；另有 {res.MissingBinaries.Count} 个模组未装在本机，仅导出配置与状态";
+                Post(new { type = "toast", message = msg });
+            }
+        }
+        finally
+        {
+            _modProfileRunning = false;
+        }
+    }
+
+    private void HandleModProfilePickPackage()
+    {
+        if (RejectWhenProfilesBusy()) return;
+        var dialog = new OpenFileDialog
+        {
+            Title = "选择要导入的模组方案包（.mp 或 .zip）",
+            Filter = "模组方案包 (*.mp;*.zip)|*.mp;*.zip|所有文件|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FileName))
+            return;
+        ObserveTask(InspectModProfilePackageAsync(dialog.FileName), _modLogger, "预检模组方案包", notifyUser: true);
+    }
+
+    private async Task InspectModProfilePackageAsync(string sourcePath)
+    {
+        try
+        {
+            var service = CreateModProfilePackageService();
+            var outcome = await Task.Run(() =>
+            {
+                try { return (Result: service.Inspect(sourcePath), Error: (Exception?)null); }
+                catch (Exception ex) { return (Result: (ModProfilePackageInspection?)null, Error: ex); }
+            }).ConfigureAwait(true);
+
+            if (outcome.Error is not null)
+            {
+                ToysLog.Warn("mods", $"预检模组方案包失败：{outcome.Error.Message}");
+                Post(new { type = "toast", message = $"无法读取方案包：{outcome.Error.Message}" });
+                return;
+            }
+            Post(new { type = "modProfilePackageInspection", payload = outcome.Result });
+        }
+        catch (Exception ex)
+        {
+            Post(new { type = "toast", message = $"预检方案包失败：{ex.Message}" });
+        }
+    }
+
+    private void HandleModProfileImportPackage(JsonElement root)
+    {
+        if (RejectWhenProfilesBusy()) return;
+        var options = new ModProfilePackageImportOptions
+        {
+            SourcePath = ReadString(root, "sourcePath"),
+            InstallEmbeddedLoader = ReadBool(root, "installEmbeddedLoader", false),
+            OverwriteUnmanagedDll = ReadBool(root, "overwriteUnmanagedDll", false),
+            AllowDowngrade = ReadBool(root, "allowDowngrade", false),
+            OverwriteConfigs = ReadBool(root, "overwriteConfigs", true),
+            ApplyLoaderConfig = ReadBool(root, "applyLoaderConfig", true),
+            ApplyBootOverlay = ReadBool(root, "applyBootOverlay", true),
+            DisableExtraMods = ReadBool(root, "disableExtraMods", false),
+            ProfileConflictMode = ReadString(root, "profileConflictMode") is { Length: > 0 } mode ? mode : "rename"
+        };
+        _modProfileRunning = true;
+        ObserveTask(ImportModProfilePackageAsync(options), _modLogger, "导入模组方案包", notifyUser: true);
+    }
+
+    private async Task ImportModProfilePackageAsync(ModProfilePackageImportOptions options)
+    {
+        try
+        {
+            var service = CreateModProfilePackageService();
+            var reporter = LoaderProgressReporter();
+            var outcome = await Task.Run(() =>
+            {
+                try { return (Result: service.Import(options, reporter), Error: (Exception?)null); }
+                catch (Exception ex) { return (Result: (ModProfilePackageImportResult?)null, Error: ex); }
+            }).ConfigureAwait(true);
+
+            if (outcome.Error is not null)
+            {
+                ToysLog.Error("mods", "导入模组方案包失败", outcome.Error);
+                Post(new
+                {
+                    type = "modProfilePackageImportResult",
+                    payload = new ModProfilePackageImportResult
+                    {
+                        Ok = false,
+                        Message = $"导入失败：{outcome.Error.Message}",
+                        Failed = new List<string> { outcome.Error.Message }
+                    }
+                });
+                Post(new { type = "modLoaderProgress", payload = new { phase = "error", percent = -1, message = outcome.Error.Message, active = false } });
+                Post(new { type = "toast", message = $"导入方案包失败：{outcome.Error.Message}" });
+            }
+            else
+            {
+                var res = outcome.Result!;
+                Post(new { type = "modProfilePackageImportResult", payload = res });
+                Post(new { type = "toast", message = res.Message });
+            }
+        }
+        finally
+        {
+            _modProfileRunning = false;
+            ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
             ObserveTask(PostSteamBypassSyncAsync(), _modLogger, "同步启动方式");
         }
     }

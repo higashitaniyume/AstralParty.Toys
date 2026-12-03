@@ -41,7 +41,7 @@ public sealed partial class ModManager
     private const int MaxModPackageEntries = 8192;
 
     /// <summary>解包工具留下的、与模组无关的文件名。</summary>
-    private static readonly HashSet<string> ModPackageJunkFileNames = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> ModPackageJunkFileNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ".DS_Store", "Thumbs.db", "desktop.ini"
     };
@@ -49,7 +49,7 @@ public sealed partial class ModManager
     /// <summary>
     /// 没有安装清单（手动解压装的旧版）时的清理范围：只认这些构建产物，不碰玩家的图片/文档。
     /// </summary>
-    private static readonly HashSet<string> ModPackageArtifactExtensions = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> ModPackageArtifactExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".dll", ".pdb", ".json", ".xml"
     };
@@ -384,7 +384,7 @@ public sealed partial class ModManager
     }
 
     /// <summary>与模组无关的解包残留（macOS 的 <c>__MACOSX</c> / <c>._*</c>、Windows 的缩略图缓存等）。</summary>
-    private static bool IsModPackageJunk(string[] segments)
+    internal static bool IsModPackageJunk(string[] segments)
         => segments.Any(segment => segment.StartsWith("._", StringComparison.Ordinal))
            || segments.Any(segment => segment.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
            || ModPackageJunkFileNames.Contains(segments[^1]);

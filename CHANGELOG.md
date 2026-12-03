@@ -2,6 +2,19 @@
 
 欢迎您使用 **AstralParty.Toys**（吉星派对工具箱）与 **CesiumLoader** 模组加载器，衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
+## [v2.6.3] - 2026-12-03
+
+### 新增与改进
+
+- **模组方案包导出与导入（`.mp`）**：
+  - 在「模组与工具 → 模组方案」新增 **「导出方案包 (.mp)…」** 与 **「导入方案包…」**（已保存方案的「更多」菜单中亦可直接导出为 `.mp` 包），方便在不同电脑间一键同步整套模组与配置；导出产物为 ZIP 结构的 `.mp` 文件，导入时同时兼容 `.mp` 与 `.zip` 后缀。
+  - **完整打包与配置同步**：支持导出当前游戏目录状态或已保存方案，打包全部模组本体（DLL、sidecar 与资源文件，可选是否包含内置模组本体）、全部模组配置文件（`config.json`，保留 UTF-8 BOM 与注释）、加载器设置（`doorstop_config.json` 子集，含更新检查配置，并自动排除本机多开档案与 `sdkVersion`）以及加载界面配置（`boot-overlay.json`）；方案包不设固定文件大小上限，导出与导入前仅校验磁盘剩余空间。
+  - **导入预检与一键安装加载器**：导入前弹出预览窗口展示新装 / 升级 / 降级 / 启停与配置覆盖明细、SDK 兼容检查、同名方案冲突处理（自动改名 / 覆盖 / 跳过）以及是否停用方案外其它模组；若目标游戏目录尚未安装 CesiumLoader，弹窗内可直接选择 **「安装内置加载器并导入」** 一步完成部署。导入过程记录至「历史与回滚」，支持撤销配置、启用状态、加载器设置与方案列表改动。
+
+### 修复
+
+- 修复保存带 UTF-8 BOM 的模组 `config.json` 时未保留 BOM 字节头的问题。
+
 ## [v2.6.2] - 2026-12-03
 
 ### 新增与改进

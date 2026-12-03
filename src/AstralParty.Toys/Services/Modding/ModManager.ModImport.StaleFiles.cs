@@ -56,7 +56,7 @@ public sealed partial class ModManager
     }
 
     /// <summary>递归删掉空子目录（新版本不再带的资源目录别留一堆空文件夹）。</summary>
-    private static void RemoveEmptyDirectories(string root)
+    internal static void RemoveEmptyDirectories(string root)
     {
         try
         {
@@ -93,7 +93,7 @@ public sealed partial class ModManager
     private string ModPackageManifestPath(string gameDirectory, string modId)
         => Path.Combine(GameHistoryDirectory(gameDirectory), "packages", modId + ".json");
 
-    private HashSet<string>? ReadModPackageManifest(string gameDirectory, string modId)
+    internal HashSet<string>? ReadModPackageManifest(string gameDirectory, string modId)
     {
         try
         {
@@ -112,7 +112,7 @@ public sealed partial class ModManager
         }
     }
 
-    private void SaveModPackageManifest(string gameDirectory, string modId, IEnumerable<string> files)
+    internal void SaveModPackageManifest(string gameDirectory, string modId, IEnumerable<string> files)
     {
         try
         {
@@ -144,7 +144,7 @@ public sealed partial class ModManager
     }
 
     /// <summary>从 JSON 文本里读一个字符串字段（容忍注释与 BOM）；读不到返回空串，不猜。</summary>
-    private static string ReadJsonString(string json, string field)
+    internal static string ReadJsonString(string json, string field)
     {
         if (string.IsNullOrWhiteSpace(json)) return "";
         try
@@ -163,7 +163,7 @@ public sealed partial class ModManager
     }
 
     /// <summary>从 JSON 文本里读字符串数组字段（<c>platforms</c>）；读不到返回空列表，不猜。</summary>
-    private static List<string> ReadJsonPlatforms(string json)
+    internal static List<string> ReadJsonPlatforms(string json)
     {
         if (string.IsNullOrWhiteSpace(json)) return new List<string>();
         try
@@ -190,7 +190,7 @@ public sealed partial class ModManager
 
     /// <summary>沿用已有的文件夹写法（Windows 不区分大小写：已存在 <c>mods\handviewermod</c> 时用它），
     /// 避免同一个模组出现两个只差大小写的目录。停用目录也一起看。</summary>
-    private static string ResolveModFolderName(string modsDir, string modId, string? disabledDir = null)
+    internal static string ResolveModFolderName(string modsDir, string modId, string? disabledDir = null)
     {
         foreach (var root in disabledDir is null ? new[] { modsDir } : new[] { modsDir, disabledDir })
         {
@@ -211,12 +211,25 @@ public sealed partial class ModManager
     }
 
     /// <summary>sidecar 里的 enabled 字段：true / false / null（没有 sidecar 或不认识）。</summary>
-    private static bool? ReadSidecarEnabled(string sidecarPath)
+    internal static bool? ReadSidecarEnabled(string sidecarPath)
     {
         try
         {
-            if (!File.Exists(sidecarPath)) return null;
-            using var document = JsonDocument.Parse(StripJsonComments(File.ReadAllText(sidecarPath)));
+            return File.Exists(sidecarPath) ? ReadSidecarEnabledText(File.ReadAllText(sidecarPath)) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>从 sidecar JSON 文本里读 enabled 字段。</summary>
+    internal static bool? ReadSidecarEnabledText(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(StripJsonComments(json.TrimStart('\uFEFF')));
             if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
             if (!document.RootElement.TryGetProperty("enabled", out var enabled)) return null;
             return enabled.ValueKind switch
@@ -233,7 +246,7 @@ public sealed partial class ModManager
     }
 
     /// <summary><paramref name="target"/> 是否确实位于 <paramref name="root"/> 之内（防 zip 路径穿越）。</summary>
-    private static bool IsInside(string root, string target)
+    internal static bool IsInside(string root, string target)
     {
         try
         {

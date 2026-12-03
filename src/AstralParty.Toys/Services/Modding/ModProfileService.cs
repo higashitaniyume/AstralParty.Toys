@@ -101,6 +101,109 @@ public sealed class ModProfileService
         }
     }
 
+    internal ModProfile? GetProfileCopy(string name)
+    {
+        lock (Gate)
+        {
+            var store = LoadCore();
+            var profile = FindCore(store, name);
+            if (profile is null) return null;
+            return JsonSerializer.Deserialize<ModProfile>(SerializeProfile(profile), ModProfileJson.Options);
+        }
+    }
+
+    internal ModProfile BuildCurrentSnapshot(string name, string? note = "")
+    {
+        if (string.IsNullOrWhiteSpace(GameDirectory) || !Directory.Exists(GameDirectory))
+            throw new InvalidOperationException("还没有选择有效的游戏目录，无法导出方案。");
+        var cleanName = SanitizeProfileName(name, "当前方案");
+        lock (Gate)
+        {
+            var profile = BuildProfile(cleanName, includeConfigs: true, includeLoader: true);
+            profile.Note = ClampNote(note);
+            return profile;
+        }
+    }
+
+    internal (bool HasConflict, string SuggestedName) CheckImportedProfileName(string? desiredName)
+    {
+        var clean = SanitizeProfileName(desiredName, "导入方案");
+        lock (Gate)
+        {
+            var store = LoadCore();
+            if (FindCore(store, clean) is null)
+                return (false, clean);
+            return (true, NextAvailableName(store, clean));
+        }
+    }
+
+    internal string UpsertImportedProfile(
+        ModProfile incoming,
+        string conflictMode,
+        bool setActive,
+        ModRollbackJournal.RollbackOperation? externalOp = null)
+    {
+        var mode = (conflictMode ?? "rename").Trim().ToLowerInvariant();
+        if (mode == "skip") return "";
+
+        lock (Gate)
+        {
+            var store = LoadCore();
+            var clean = SanitizeProfileName(incoming.Name, "导入方案");
+            var existing = FindCore(store, clean);
+            var targetName = existing is not null && mode != "overwrite"
+                ? NextAvailableName(store, clean)
+                : clean;
+
+            var clone = JsonSerializer.Deserialize<ModProfile>(SerializeProfile(incoming), ModProfileJson.Options)
+                        ?? new ModProfile();
+            clone.Name = targetName;
+            clone.Note = ClampNote(clone.Note);
+            clone.UpdatedAtUtc = Now();
+            if (string.IsNullOrWhiteSpace(clone.CreatedAtUtc)) clone.CreatedAtUtc = clone.UpdatedAtUtc;
+            clone.CapturedFrom = GameDirectory;
+
+            var ownOp = externalOp is null
+                ? ProfilesOperation("modProfileImport", $"导入方案「{targetName}」")
+                : null;
+            var op = externalOp ?? ownOp!;
+            try
+            {
+                var previousActive = store.Active;
+                var overwriteExisting = existing is not null && mode == "overwrite";
+                var previousJson = overwriteExisting ? SerializeProfile(existing!) : null;
+                if (overwriteExisting)
+                {
+                    var index = store.Profiles.IndexOf(existing!);
+                    store.Profiles[index] = clone;
+                }
+                else
+                {
+                    store.Profiles.Add(clone);
+                }
+                if (setActive) store.Active = targetName;
+                Save(store);
+
+                op.SetProfileEdit(new RollbackProfileEdit
+                {
+                    Kind = overwriteExisting ? "update" : "capture",
+                    Name = targetName,
+                    PreviousJson = previousJson,
+                    ResultJson = SerializeProfile(clone),
+                    PreviousActive = previousActive,
+                    ResultActive = store.Active
+                });
+                ownOp?.Commit();
+                return targetName;
+            }
+            catch
+            {
+                ownOp?.Dispose();
+                throw;
+            }
+        }
+    }
+
     // ============================== 定义类操作（只改方案文件） ==============================
 
     public ModProfileSummary Capture(string name, string? note, bool includeConfigs, bool includeLoader)
@@ -724,5 +827,33 @@ public sealed class ModProfileService
     {
         var text = (note ?? "").Trim();
         return text.Length <= MaxNoteLength ? text : text[..MaxNoteLength];
+    }
+
+    public static string SanitizeProfileName(string? rawName, string fallback = "导入方案")
+    {
+        var sb = new StringBuilder();
+        foreach (var ch in (rawName ?? "").Trim())
+        {
+            if (char.IsLetterOrDigit(ch) || ch is ' ' or '_' or '-') sb.Append(ch);
+        }
+        var cleaned = Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+        if (cleaned.Length == 0) cleaned = fallback;
+        if (cleaned.Length > MaxNameLength) cleaned = cleaned[..MaxNameLength].TrimEnd();
+        if (cleaned.Length == 0) cleaned = "profile";
+        return cleaned;
+    }
+
+    private static string NextAvailableName(ModProfileStore store, string baseName)
+    {
+        for (var i = 2; i < 1000; i++)
+        {
+            var suffix = $" {i}";
+            var maxBase = MaxNameLength - suffix.Length;
+            var stem = baseName.Length > maxBase ? baseName[..maxBase].TrimEnd() : baseName;
+            var candidate = stem + suffix;
+            if (FindCore(store, candidate) is null && IsValidName(candidate, out _))
+                return candidate;
+        }
+        return SanitizeProfileName(Guid.NewGuid().ToString("N")[..8], "profile");
     }
 }

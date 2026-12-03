@@ -54,6 +54,68 @@ export interface ModProfileApplyResult {
   skipped?: string[];
 }
 
+export interface ModProfilePackageInspectMod {
+  modId: string;
+  displayName?: string;
+  packageVersion?: string;
+  installedVersion?: string;
+  sdkVersion?: string;
+  targetEnabled?: boolean;
+  installed?: boolean;
+  installedEnabled?: boolean;
+  action?: 'install' | 'upgrade' | 'same' | 'downgrade' | 'metadataOnly' | string;
+  isUpgrade?: boolean;
+  isDowngrade?: boolean;
+  sdkIncompatible?: boolean;
+  hasConfig?: boolean;
+  configWillOverwrite?: boolean;
+  isBuiltIn?: boolean;
+  missingBinary?: boolean;
+  totalBytes?: number;
+}
+
+export interface ModProfilePackageInspection {
+  sourcePath: string;
+  sourceName: string;
+  profileName: string;
+  note?: string;
+  exportedAtUtc?: string;
+  sourceLoaderVersion?: string;
+  sourceSdkVersion?: string;
+  targetSdkVersion?: string;
+  includesLoader?: boolean;
+  includesBootOverlay?: boolean;
+  totalDeclaredBytes?: number;
+  blocked?: boolean;
+  blockReason?: string;
+  needsLoaderInstall?: boolean;
+  canInstallEmbeddedLoader?: boolean;
+  embeddedLoaderVersion?: string;
+  hasUnmanagedVersionDll?: boolean;
+  loaderDisabledWarning?: boolean;
+  hasDowngrade?: boolean;
+  hasSdkIncompatible?: boolean;
+  hasProfileNameConflict?: boolean;
+  suggestedProfileName?: string;
+  mods?: ModProfilePackageInspectMod[];
+  extraLocalMods?: string[];
+  warnings?: string[];
+}
+
+export interface ModProfilePackageImportResult {
+  ok?: boolean;
+  message?: string;
+  savedProfileName?: string;
+  installedLoader?: boolean;
+  installedLoaderVersion?: string;
+  applied?: string[];
+  skipped?: string[];
+  failed?: string[];
+  warnings?: string[];
+  removedFiles?: string[];
+  keptFiles?: string[];
+}
+
 export interface ModHistoryEntry {
   id: string;
   title: string;
@@ -111,6 +173,8 @@ interface ModsState {
   profileBusy: boolean;
   profilePlanModal: ModProfilePlan | null;
   profileApplyResultModal: ModProfileApplyResult | null;
+  profilePackageInspectionModal: ModProfilePackageInspection | null;
+  profilePackageImportResultModal: ModProfilePackageImportResult | null;
   historyModal: { entries: ModHistoryEntry[]; gameRunning?: boolean } | null;
   rollbackConflictModal: ModHistoryRollbackResult | null;
 
@@ -135,6 +199,8 @@ interface ModsState {
   setProfileBusy: (busy: boolean) => void;
   setProfilePlanModal: (plan: ModProfilePlan | null) => void;
   setProfileApplyResultModal: (res: ModProfileApplyResult | null) => void;
+  setProfilePackageInspectionModal: (inspection: ModProfilePackageInspection | null) => void;
+  setProfilePackageImportResultModal: (res: ModProfilePackageImportResult | null) => void;
   setHistoryModal: (data: ModsState['historyModal']) => void;
   setRollbackConflictModal: (res: ModHistoryRollbackResult | null) => void;
 }
@@ -169,6 +235,8 @@ export const useModsStore = create<ModsState>((set) => ({
   profileBusy: false,
   profilePlanModal: null,
   profileApplyResultModal: null,
+  profilePackageInspectionModal: null,
+  profilePackageImportResultModal: null,
   historyModal: null,
   rollbackConflictModal: null,
 
@@ -234,6 +302,10 @@ export const useModsStore = create<ModsState>((set) => ({
   setProfilePlanModal: (profilePlanModal) => set({ profilePlanModal }),
   setProfileApplyResultModal: (profileApplyResultModal) =>
     set({ profileBusy: false, profileApplyResultModal }),
+  setProfilePackageInspectionModal: (profilePackageInspectionModal) =>
+    set({ profilePackageInspectionModal }),
+  setProfilePackageImportResultModal: (profilePackageImportResultModal) =>
+    set({ profileBusy: false, profilePackageImportResultModal }),
   setHistoryModal: (historyModal) => set({ historyModal }),
   setRollbackConflictModal: (rollbackConflictModal) =>
     set({ profileBusy: false, rollbackConflictModal }),

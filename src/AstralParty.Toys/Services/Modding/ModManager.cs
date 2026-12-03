@@ -134,7 +134,7 @@ public sealed partial class ModManager
     ///   点「从 GitHub 更新」装的是比本程序内置更新的发布包，磁盘上的文件当然和内置的不同 ——
     ///   只比内置哈希，就会把本工具自己刚装上去的加载器说成"别人的文件"，小白用户看不懂，
     ///   老用户还会因此以为更新失败了。判据换成「内置哈希 **或** 清单哈希」之后，两者都算自己人。</summary>
-    private string ClassifyLoaderOrigin(string gameDirectory, string dllPath)
+    internal string ClassifyLoaderOrigin(string gameDirectory, string dllPath)
     {
         if (MatchesEmbeddedLoader(dllPath)) return "bundle";
         var manifestHash = CurrentLoaderHash(gameDirectory, ReadRetainedInstallation(gameDirectory));
@@ -218,7 +218,7 @@ public sealed partial class ModManager
         }
     }
 
-    private static void WriteAllBytesProtected(string path, byte[] bytes)
+    internal static void WriteAllBytesProtected(string path, byte[] bytes)
     {
         if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
         File.WriteAllBytes(path, bytes);

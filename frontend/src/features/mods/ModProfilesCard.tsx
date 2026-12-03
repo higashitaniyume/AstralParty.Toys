@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { post } from '@/bridge/host';
 import type { ModProfileItem } from '@/bridge/protocol';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
-import { CloseIcon, InfoIcon, RefreshIcon, SlidersIcon, TrashIcon } from '@/ui/icons';
+import { CloseIcon, DownloadIcon, InfoIcon, RefreshIcon, SlidersIcon, TrashIcon, UpgradeIcon } from '@/ui/icons';
 import { useModsStore } from './modsStore';
 
 function fmtTime(iso?: string): string {
@@ -13,6 +13,15 @@ function fmtTime(iso?: string): string {
   const d = new Date(t);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fmtBytes(bytes?: number): string {
+  const n = Number(bytes ?? 0);
+  if (!Number.isFinite(n) || n <= 0) return '0 B';
+  if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MiB`;
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KiB`;
+  return `${n} B`;
 }
 
 export function ModProfilesCard() {
@@ -24,12 +33,16 @@ export function ModProfilesCard() {
   const profileBusy = useModsStore((s) => s.profileBusy);
   const profilePlanModal = useModsStore((s) => s.profilePlanModal);
   const profileApplyResultModal = useModsStore((s) => s.profileApplyResultModal);
+  const profilePackageInspectionModal = useModsStore((s) => s.profilePackageInspectionModal);
+  const profilePackageImportResultModal = useModsStore((s) => s.profilePackageImportResultModal);
   const historyModal = useModsStore((s) => s.historyModal);
   const rollbackConflictModal = useModsStore((s) => s.rollbackConflictModal);
 
   const setProfileBusy = useModsStore((s) => s.setProfileBusy);
   const setProfilePlanModal = useModsStore((s) => s.setProfilePlanModal);
   const setProfileApplyResultModal = useModsStore((s) => s.setProfileApplyResultModal);
+  const setProfilePackageInspectionModal = useModsStore((s) => s.setProfilePackageInspectionModal);
+  const setProfilePackageImportResultModal = useModsStore((s) => s.setProfilePackageImportResultModal);
   const setHistoryModal = useModsStore((s) => s.setHistoryModal);
   const setRollbackConflictModal = useModsStore((s) => s.setRollbackConflictModal);
 
@@ -38,6 +51,35 @@ export function ModProfilesCard() {
   const [capNote, setCapNote] = useState('');
   const [capCfg, setCapCfg] = useState(true);
   const [capLdr, setCapLdr] = useState(true);
+
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportSource, setExportSource] = useState<'current' | 'saved'>('current');
+  const [exportSavedName, setExportSavedName] = useState('');
+  const [exportName, setExportName] = useState('');
+  const [exportNote, setExportNote] = useState('');
+  const [exportIncludeBuiltIn, setExportIncludeBuiltIn] = useState(true);
+
+  const [impInstallLoader, setImpInstallLoader] = useState(false);
+  const [impOverwriteDll, setImpOverwriteDll] = useState(false);
+  const [impAllowDowngrade, setImpAllowDowngrade] = useState(false);
+  const [impOverwriteConfigs, setImpOverwriteConfigs] = useState(true);
+  const [impApplyLoader, setImpApplyLoader] = useState(true);
+  const [impApplyBootOverlay, setImpApplyBootOverlay] = useState(true);
+  const [impDisableExtra, setImpDisableExtra] = useState(false);
+  const [impConflictMode, setImpConflictMode] = useState<'rename' | 'overwrite' | 'skip'>('rename');
+
+  useEffect(() => {
+    const ins = profilePackageInspectionModal;
+    if (!ins) return;
+    setImpInstallLoader(Boolean(ins.needsLoaderInstall && ins.canInstallEmbeddedLoader));
+    setImpOverwriteDll(false);
+    setImpAllowDowngrade(false);
+    setImpOverwriteConfigs(true);
+    setImpApplyLoader(Boolean(ins.includesLoader));
+    setImpApplyBootOverlay(Boolean(ins.includesBootOverlay));
+    setImpDisableExtra(false);
+    setImpConflictMode('rename');
+  }, [profilePackageInspectionModal]);
 
   const [managerOpen, setManagerOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<ModProfileItem | null>(null);
@@ -127,6 +169,19 @@ export function ModProfilesCard() {
         onSelect: () => {
           setManagerOpen(false);
           confirmUpdate(profile);
+        },
+      },
+      {
+        label: ts('导出为 .mp 包…'),
+        icon: <DownloadIcon />,
+        onSelect: () => {
+          setManagerOpen(false);
+          setExportSource('saved');
+          setExportSavedName(profile.name);
+          setExportName(profile.name);
+          setExportNote(profile.note ?? '');
+          setExportIncludeBuiltIn(true);
+          setExportOpen(true);
         },
       },
       {
@@ -299,6 +354,38 @@ export function ModProfilesCard() {
             onClick={() => active && confirmUpdate(active)}
           >
             {ts('更新当前方案')}
+          </button>
+          <button
+            type="button"
+            className="v2-btn line"
+            disabled={!modProfiles || profileBusy || Boolean(modProfiles.error)}
+            title={ts('把全部模组本体、模组配置与加载器设置打包导出为 .mp 文件，可在别的电脑一键还原')}
+            onClick={() => {
+              if (active && !active.dirty) {
+                setExportSource('saved');
+                setExportSavedName(active.name);
+                setExportName(active.name);
+                setExportNote(active.note ?? '');
+              } else {
+                setExportSource('current');
+                setExportSavedName(active?.name ?? profiles[0]?.name ?? '');
+                setExportName(active?.name ?? '');
+                setExportNote(active?.note ?? '');
+              }
+              setExportIncludeBuiltIn(true);
+              setExportOpen(true);
+            }}
+          >
+            {ts('导出方案包 (.mp)…')}
+          </button>
+          <button
+            type="button"
+            className="v2-btn line"
+            disabled={!modProfiles || profileBusy || Boolean(modProfiles.error)}
+            title={ts('从 .mp 或 .zip 方案包安装全部模组、模组配置与加载器设置')}
+            onClick={() => post({ type: 'modProfilePickPackage' })}
+          >
+            {ts('导入方案包…')}
           </button>
           <button
             type="button"
@@ -497,6 +584,17 @@ export function ModProfilesCard() {
         </div>
         <div className="v2-modal-foot">
           <span className="v2-top-spacer" />
+          <button
+            type="button"
+            className="v2-btn line"
+            disabled={!modProfiles || profileBusy || Boolean(modProfiles.error)}
+            onClick={() => {
+              setManagerOpen(false);
+              post({ type: 'modProfilePickPackage' });
+            }}
+          >
+            {ts('导入方案包…')}
+          </button>
           <button
             type="button"
             className="v2-btn line"
@@ -913,6 +1011,517 @@ export function ModProfilesCard() {
                 onClick={() => setRollbackConflictModal(null)}
               >
                 {ts('关闭')}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </Dialog>
+
+      {/* Export .mp Package Modal */}
+      <Dialog
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        closedby="any"
+        size="narrow"
+        label={ts('导出模组方案包')}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setExportOpen(false);
+            post({
+              type: 'modProfileExportPackage',
+              profileName: exportSource === 'saved' ? exportSavedName : '',
+              exportName: exportSource === 'current' ? exportName.trim() : '',
+              note: exportSource === 'current' ? exportNote.trim() : '',
+              includeBuiltInBinaries: exportIncludeBuiltIn,
+            });
+          }}
+        >
+          <div className="v2-modal-head">
+            <b>{ts('导出模组方案包 (.mp)')}</b>
+            <button
+              type="button"
+              className="v2-icon-btn"
+              aria-label={ts('关闭')}
+              onClick={() => setExportOpen(false)}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+          <div className="v2-modal-body v2-modal-form-body">
+            {profiles.length > 0 ? (
+              <div className="v2-field">
+                <label htmlFor="modProfileExportSource">
+                  <span className="v2-field-title">{ts('导出内容来源')}</span>
+                </label>
+                <select
+                  id="modProfileExportSource"
+                  className="v2-select"
+                  value={exportSource}
+                  onChange={(e) => setExportSource(e.target.value === 'saved' ? 'saved' : 'current')}
+                >
+                  <option value="current">{ts('当前游戏目录状态（全部已装模组与配置）')}</option>
+                  <option value="saved">{ts('已保存方案')}</option>
+                </select>
+              </div>
+            ) : null}
+
+            {exportSource === 'saved' && profiles.length > 0 ? (
+              <div className="v2-field">
+                <label htmlFor="modProfileExportSaved">
+                  <span className="v2-field-title">{ts('选择已保存方案')}</span>
+                </label>
+                <select
+                  id="modProfileExportSaved"
+                  className="v2-select"
+                  value={exportSavedName}
+                  onChange={(e) => setExportSavedName(e.target.value)}
+                >
+                  {profiles.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <>
+                <div className="v2-field">
+                  <label htmlFor="modProfileExportName">
+                    <span className="v2-field-title">{ts('包内方案名称')}</span>
+                    <span className="v2-field-count">
+                      {exportName.length}/{nameRule.maxLength}
+                    </span>
+                  </label>
+                  <input
+                    id="modProfileExportName"
+                    type="text"
+                    className="v2-input"
+                    maxLength={nameRule.maxLength}
+                    spellCheck={false}
+                    placeholder={ts('留空则使用导出文件名')}
+                    value={exportName}
+                    onChange={(e) => setExportName(e.target.value)}
+                  />
+                </div>
+                <div className="v2-field">
+                  <label htmlFor="modProfileExportNote">
+                    <span className="v2-field-title">{ts('备注（可选）')}</span>
+                    <span className="v2-field-count">
+                      {exportNote.length}/{maxNoteLength}
+                    </span>
+                  </label>
+                  <input
+                    id="modProfileExportNote"
+                    type="text"
+                    className="v2-input"
+                    maxLength={maxNoteLength}
+                    spellCheck={false}
+                    placeholder={ts('例如：给朋友联机用的一套模组')}
+                    value={exportNote}
+                    onChange={(e) => setExportNote(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            <label className="util-check-row">
+              <input
+                type="checkbox"
+                checked={exportIncludeBuiltIn}
+                onChange={(e) => setExportIncludeBuiltIn(e.target.checked)}
+              />
+              <span>{ts('包含内置模组本体（推荐，确保其它电脑版本一致）')}</span>
+            </label>
+            <p className="v2-field-hint">
+              {ts('将完整导出模组本体（DLL 与资源）、全部模组配置（config.json）以及加载器设置（doorstop_config.json、boot-overlay.json），不限制包大小。')}
+            </p>
+          </div>
+          <div className="v2-modal-foot">
+            <button type="button" className="v2-btn ghost" onClick={() => setExportOpen(false)}>
+              {ts('取消')}
+            </button>
+            <button
+              type="submit"
+              className="v2-btn primary"
+              disabled={exportSource === 'saved' && !exportSavedName}
+            >
+              {ts('选择位置并导出…')}
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Import .mp / .zip Preview Modal */}
+      <Dialog
+        open={Boolean(profilePackageInspectionModal)}
+        onClose={() => setProfilePackageInspectionModal(null)}
+        closedby="any"
+        size="wide"
+        label={ts('导入模组方案包')}
+      >
+        {profilePackageInspectionModal?.blocked ? (
+          <>
+            <div className="v2-confirm">
+              <div className="v2-confirm-icon" style={{ background: 'rgba(250,204,21,.12)', color: 'var(--gp-gold)' }}>
+                <InfoIcon />
+              </div>
+              <div>
+                <b className="v2-confirm-title">{ts('现在不能导入这个方案包')}</b>
+                <ul className="v2-confirm-lines">
+                  <li>{profilePackageInspectionModal.blockReason}</li>
+                </ul>
+              </div>
+            </div>
+            <div className="v2-modal-foot">
+              <span className="v2-top-spacer" />
+              <button
+                type="button"
+                className="v2-btn ghost"
+                onClick={() => setProfilePackageInspectionModal(null)}
+              >
+                {ts('知道了')}
+              </button>
+            </div>
+          </>
+        ) : profilePackageInspectionModal ? (
+          <>
+            <div className="v2-modal-head">
+              <b>
+                {ts('导入模组方案包')} · {profilePackageInspectionModal.profileName || profilePackageInspectionModal.sourceName}
+              </b>
+              <button
+                type="button"
+                className="v2-icon-btn"
+                aria-label={ts('关闭')}
+                onClick={() => setProfilePackageInspectionModal(null)}
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="v2-modal-body v2-modal-form-body">
+              <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+                <b>{profilePackageInspectionModal.sourceName}</b>{' '}
+                <span className="v2-muted">
+                  · {(profilePackageInspectionModal.mods ?? []).length} 个模组 · 约{' '}
+                  {fmtBytes(profilePackageInspectionModal.totalDeclaredBytes)}
+                  {profilePackageInspectionModal.sourceLoaderVersion
+                    ? ` · 导出自加载器 v${profilePackageInspectionModal.sourceLoaderVersion}`
+                    : ''}
+                  {profilePackageInspectionModal.targetSdkVersion
+                    ? ` · 目标 SDK ${profilePackageInspectionModal.targetSdkVersion}`
+                    : ''}
+                </span>
+                {profilePackageInspectionModal.note ? (
+                  <div className="v2-muted" style={{ marginTop: 4 }}>
+                    {profilePackageInspectionModal.note}
+                  </div>
+                ) : null}
+              </div>
+
+              {profilePackageInspectionModal.needsLoaderInstall ? (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: 'rgba(56,189,248,.1)',
+                    border: '1px solid rgba(56,189,248,.28)',
+                    fontSize: 12,
+                    lineHeight: 1.6,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                    <UpgradeIcon />
+                    <span>{ts('当前游戏目录尚未安装 CesiumLoader 加载器')}</span>
+                  </div>
+                  <label className="util-check-row" style={{ marginTop: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={impInstallLoader}
+                      disabled={!profilePackageInspectionModal.canInstallEmbeddedLoader}
+                      onChange={(e) => setImpInstallLoader(e.target.checked)}
+                    />
+                    <span>
+                      先安装内置加载器（v{profilePackageInspectionModal.embeddedLoaderVersion || '内置'}）并导入
+                    </span>
+                  </label>
+                  {profilePackageInspectionModal.hasUnmanagedVersionDll ? (
+                    <label className="util-check-row" style={{ marginTop: 4 }}>
+                      <input
+                        type="checkbox"
+                        checked={impOverwriteDll}
+                        onChange={(e) => setImpOverwriteDll(e.target.checked)}
+                      />
+                      <span>{ts('允许覆盖游戏目录中来源不明的 version.dll')}</span>
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {profilePackageInspectionModal.loaderDisabledWarning ? (
+                <div className="v2-field-hint" style={{ color: 'var(--gp-gold)' }}>
+                  {ts('当前加载器处于停用或缺少 version.dll 状态，导入后需要恢复加载器才会生效。')}
+                </div>
+              ) : null}
+
+              <div
+                style={{
+                  maxHeight: 220,
+                  overflowY: 'auto',
+                  border: '1px solid var(--gp-border)',
+                  borderRadius: 10,
+                  padding: '6px 10px',
+                }}
+              >
+                {(profilePackageInspectionModal.mods ?? []).map((m) => {
+                  const actionText =
+                    m.action === 'install'
+                      ? `新装${m.packageVersion ? ` v${m.packageVersion}` : ''}`
+                      : m.action === 'upgrade'
+                        ? `升级 v${m.installedVersion} → v${m.packageVersion}`
+                        : m.action === 'downgrade'
+                          ? `降级 v${m.installedVersion} → v${m.packageVersion}`
+                          : m.action === 'metadataOnly'
+                            ? ts('仅状态与配置')
+                            : `同版本${m.packageVersion ? ` v${m.packageVersion}` : ''}`;
+                  return (
+                    <div
+                      key={m.modId}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '5px 0',
+                        borderBottom: '1px solid var(--gp-border-soft, rgba(255,255,255,.06))',
+                        fontSize: 12,
+                      }}
+                    >
+                      <span>
+                        <b>{m.displayName || m.modId}</b>{' '}
+                        {m.displayName && m.displayName !== m.modId ? (
+                          <span className="v2-muted">({m.modId})</span>
+                        ) : null}
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span className={m.isDowngrade ? 'v2-badge warn' : 'v2-badge'}>{actionText}</span>
+                        <span className={m.targetEnabled ? 'v2-tag blue' : 'v2-badge'}>
+                          {m.targetEnabled ? ts('启用') : ts('停用')}
+                        </span>
+                        {m.hasConfig ? (
+                          <span className="v2-badge">
+                            {m.configWillOverwrite && impOverwriteConfigs ? ts('覆盖配置') : ts('含配置')}
+                          </span>
+                        ) : null}
+                        {m.sdkIncompatible ? (
+                          <span className="v2-badge warn">需 SDK {m.sdkVersion}</span>
+                        ) : null}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <label className="util-check-row">
+                <input
+                  type="checkbox"
+                  checked={impOverwriteConfigs}
+                  onChange={(e) => setImpOverwriteConfigs(e.target.checked)}
+                />
+                <span>{ts('覆盖本机已有模组配置（config.json）')}</span>
+              </label>
+
+              {profilePackageInspectionModal.includesLoader ? (
+                <label className="util-check-row">
+                  <input
+                    type="checkbox"
+                    checked={impApplyLoader}
+                    onChange={(e) => setImpApplyLoader(e.target.checked)}
+                  />
+                  <span>{ts('套用加载器设置（doorstop_config.json，保留本机多开档案）')}</span>
+                </label>
+              ) : null}
+
+              {profilePackageInspectionModal.includesBootOverlay ? (
+                <label className="util-check-row">
+                  <input
+                    type="checkbox"
+                    checked={impApplyBootOverlay}
+                    onChange={(e) => setImpApplyBootOverlay(e.target.checked)}
+                  />
+                  <span>{ts('套用加载界面配置（boot-overlay.json）')}</span>
+                </label>
+              ) : null}
+
+              {(profilePackageInspectionModal.extraLocalMods ?? []).length > 0 ? (
+                <div>
+                  <label className="util-check-row">
+                    <input
+                      type="checkbox"
+                      checked={impDisableExtra}
+                      onChange={(e) => setImpDisableExtra(e.target.checked)}
+                    />
+                    <span>
+                      停用方案外的本机其它模组（共 {profilePackageInspectionModal.extraLocalMods!.length} 个）
+                    </span>
+                  </label>
+                  <div className="v2-field-hint" style={{ marginLeft: 24 }}>
+                    {profilePackageInspectionModal.extraLocalMods!.slice(0, 6).join('、')}
+                    {profilePackageInspectionModal.extraLocalMods!.length > 6
+                      ? ` 等 ${profilePackageInspectionModal.extraLocalMods!.length} 个`
+                      : ''}
+                  </div>
+                </div>
+              ) : null}
+
+              {profilePackageInspectionModal.hasDowngrade ? (
+                <label className="util-check-row" style={{ color: 'var(--gp-gold)' }}>
+                  <input
+                    type="checkbox"
+                    checked={impAllowDowngrade}
+                    onChange={(e) => setImpAllowDowngrade(e.target.checked)}
+                  />
+                  <span>{ts('允许用包内较旧版本覆盖本机已装的较新模组（必须勾选才能继续）')}</span>
+                </label>
+              ) : null}
+
+              {profilePackageInspectionModal.hasProfileNameConflict ? (
+                <div className="v2-field">
+                  <label htmlFor="modProfileImportConflict">
+                    <span className="v2-field-title">
+                      本地已有同名方案「{profilePackageInspectionModal.profileName}」
+                    </span>
+                  </label>
+                  <select
+                    id="modProfileImportConflict"
+                    className="v2-select"
+                    value={impConflictMode}
+                    onChange={(e) =>
+                      setImpConflictMode(
+                        e.target.value === 'overwrite'
+                          ? 'overwrite'
+                          : e.target.value === 'skip'
+                            ? 'skip'
+                            : 'rename',
+                      )
+                    }
+                  >
+                    <option value="rename">
+                      自动改名为「{profilePackageInspectionModal.suggestedProfileName}」
+                    </option>
+                    <option value="overwrite">{ts('覆盖同名本地方案')}</option>
+                    <option value="skip">{ts('仅安装模组与配置，不保存到方案列表')}</option>
+                  </select>
+                </div>
+              ) : null}
+
+              {profilePackageInspectionModal.hasSdkIncompatible ? (
+                <p className="v2-field-error">
+                  {ts('包内存在要求更高 SDK 版本的模组，请先更新本机加载器后再导入。')}
+                </p>
+              ) : null}
+            </div>
+            <div className="v2-modal-foot">
+              <span className="v2-top-spacer" />
+              <button
+                type="button"
+                className="v2-btn ghost"
+                onClick={() => setProfilePackageInspectionModal(null)}
+              >
+                {ts('取消')}
+              </button>
+              <button
+                type="button"
+                className="v2-btn primary"
+                disabled={
+                  Boolean(profilePackageInspectionModal.hasSdkIncompatible) ||
+                  (Boolean(profilePackageInspectionModal.needsLoaderInstall) &&
+                    (!profilePackageInspectionModal.canInstallEmbeddedLoader || !impInstallLoader)) ||
+                  (Boolean(profilePackageInspectionModal.hasDowngrade) && !impAllowDowngrade)
+                }
+                onClick={() => {
+                  const ins = profilePackageInspectionModal;
+                  setProfilePackageInspectionModal(null);
+                  setProfileBusy(true);
+                  post({
+                    type: 'modProfileImportPackage',
+                    sourcePath: ins.sourcePath,
+                    installEmbeddedLoader: Boolean(ins.needsLoaderInstall && impInstallLoader),
+                    overwriteUnmanagedDll: impOverwriteDll,
+                    allowDowngrade: impAllowDowngrade,
+                    overwriteConfigs: impOverwriteConfigs,
+                    applyLoaderConfig: impApplyLoader,
+                    applyBootOverlay: impApplyBootOverlay,
+                    disableExtraMods: impDisableExtra,
+                    profileConflictMode: impConflictMode,
+                  });
+                }}
+              >
+                {profilePackageInspectionModal.needsLoaderInstall
+                  ? ts('安装内置加载器并导入')
+                  : ts('确认并导入')}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </Dialog>
+
+      {/* Import .mp Package Result Modal */}
+      <Dialog
+        open={Boolean(profilePackageImportResultModal)}
+        onClose={() => setProfilePackageImportResultModal(null)}
+        closedby="any"
+        size="narrow"
+        label={ts('方案包导入结果')}
+      >
+        {profilePackageImportResultModal ? (
+          <>
+            <div className="v2-confirm">
+              <div className="v2-confirm-icon" style={{ background: 'rgba(250,204,21,.12)', color: 'var(--gp-gold)' }}>
+                <InfoIcon />
+              </div>
+              <div>
+                <b className="v2-confirm-title">
+                  {profilePackageImportResultModal.ok ? ts('方案包导入完成（含提示）') : ts('方案包没有完全导入')}
+                </b>
+                <p className="v2-muted" style={{ margin: '0 0 6px', fontSize: 12 }}>
+                  {profilePackageImportResultModal.message || ''}
+                </p>
+                <ul className="v2-confirm-lines">
+                  {(profilePackageImportResultModal.failed ?? []).map((f, i) => (
+                    <li key={`f-${i}`}>{f}</li>
+                  ))}
+                  {(profilePackageImportResultModal.skipped ?? []).map((s, i) => (
+                    <li key={`s-${i}`}>{s}</li>
+                  ))}
+                  {(profilePackageImportResultModal.warnings ?? []).map((w, i) => (
+                    <li key={`w-${i}`}>{w}</li>
+                  ))}
+                  {(profilePackageImportResultModal.keptFiles ?? []).map((k, i) => (
+                    <li key={`k-${i}`}>旧文件未移入回收站，已保留：{k}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <div className="v2-modal-foot">
+              <span className="v2-top-spacer" />
+              <button
+                type="button"
+                className="v2-btn ghost"
+                onClick={() => setProfilePackageImportResultModal(null)}
+              >
+                {ts('关闭')}
+              </button>
+              <button
+                type="button"
+                className="v2-btn line"
+                onClick={() => {
+                  setProfilePackageImportResultModal(null);
+                  post({ type: 'modHistoryList' });
+                }}
+              >
+                {ts('历史与回滚')}
               </button>
             </div>
           </>

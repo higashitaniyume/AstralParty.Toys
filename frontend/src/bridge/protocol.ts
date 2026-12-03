@@ -356,6 +356,9 @@ export type HostMessage =
   | { type: 'modProfiles'; payload: ModProfilesPayload }
   | { type: 'modProfilePlan'; payload: Record<string, unknown> }
   | { type: 'modProfileApplyResult'; payload: Record<string, unknown> }
+  | { type: 'modProfilePackageExportResult'; payload: Record<string, unknown> }
+  | { type: 'modProfilePackageInspection'; payload: Record<string, unknown> }
+  | { type: 'modProfilePackageImportResult'; payload: Record<string, unknown> }
   | { type: 'modHistoryEntries'; payload: Record<string, unknown> }
   | { type: 'modHistoryRollbackResult'; payload: Record<string, unknown> }
   | { type: 'speedhackStatus'; payload: SpeedhackStatusPayload }
@@ -548,6 +551,9 @@ export type ClientMessage =
   | { type: 'modProfileUpdate'; [key: string]: unknown }
   | { type: 'modProfilePlan'; [key: string]: unknown }
   | { type: 'modProfileApply'; [key: string]: unknown }
+  | { type: 'modProfileExportPackage'; [key: string]: unknown }
+  | { type: 'modProfilePickPackage' }
+  | { type: 'modProfileImportPackage'; [key: string]: unknown }
   | { type: 'modProfileRename'; [key: string]: unknown }
   | { type: 'modProfileDelete'; [key: string]: unknown }
   | { type: 'modProfileSetNote'; [key: string]: unknown }

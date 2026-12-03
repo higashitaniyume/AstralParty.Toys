@@ -37,7 +37,7 @@ public partial class HybridWindow
                 && type is "modInstall" or "modUninstall" or "modDisableLoader" or "modRestoreLoader"
                     or "modRollbackApply" or "modDownloadUpdate" or "modImportPackage" or "modImport" or "modPickImport" or "modDelete" or "modToggle"
                     or "modToggleBatch" or "modDeleteBatch"
-                    or "modProfileApply" or "modHistoryRollback"
+                    or "modProfileApply" or "modProfileImportPackage" or "modProfileExportPackage" or "modHistoryRollback"
                     or "accountProfileActivate" or "accountProfileLaunch" or "accountProfileRename"
                     or "accountProfileDelete" or "accountProfileSetWindowTitle"
                     or "speedhackInstall" or "speedhackUninstall" or "workshopInstall" or "appUninstall"
@@ -677,6 +677,15 @@ public partial class HybridWindow
                     break;
                 case "modProfileApply":
                     HandleModProfileApply(root);
+                    break;
+                case "modProfileExportPackage":
+                    HandleModProfileExportPackage(root);
+                    break;
+                case "modProfilePickPackage":
+                    HandleModProfilePickPackage();
+                    break;
+                case "modProfileImportPackage":
+                    HandleModProfileImportPackage(root);
                     break;
                 case "modHistoryList":
                     HandleModHistoryList();
