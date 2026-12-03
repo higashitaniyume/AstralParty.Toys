@@ -82,7 +82,7 @@ public sealed partial class WorkshopService
             resumeCacheDirectory: null);
 
     /// <summary>
-    /// 支持指定包体积上限、并发线程数与期望 SHA-256 的下载入口（支持 HTTP Range 多线程与断点续传）。
+    /// 支持指定包体积上限、并发线程数与期望 SHA-256 的下载入口（支持 HTTP Range 多线程、断点续传与 GitHub 加速改写）。
     /// </summary>
     public async Task<(string Sha256, long SizeBytes)> DownloadPackageAsync(
         string url,
@@ -92,10 +92,16 @@ public sealed partial class WorkshopService
         long maxPackageBytes,
         int maxThreads = WorkshopDownloadEngine.DefaultThreads,
         string? expectedSha256 = null,
-        string? resumeCacheDirectory = null)
+        string? resumeCacheDirectory = null,
+        string? mirrorType = null,
+        string? customMirrorUrl = null)
     {
-        _logger.LogInformation("开始下载市场包：url={Url}, threads={Threads}, maxBytes={MaxBytes}",
-            url, maxThreads, maxPackageBytes);
+        Func<string, string>? urlRewriter = string.IsNullOrWhiteSpace(mirrorType)
+            ? null
+            : candidate => GitHubMirrorHelper.ApplyMirror(candidate, mirrorType, customMirrorUrl);
+
+        _logger.LogInformation("开始下载市场包：url={Url}, threads={Threads}, maxBytes={MaxBytes}, mirror={Mirror}",
+            url, maxThreads, maxPackageBytes, string.IsNullOrWhiteSpace(mirrorType) ? "(none)" : mirrorType);
         try
         {
             var result = await WorkshopDownloadEngine.DownloadAsync(
@@ -108,7 +114,8 @@ public sealed partial class WorkshopService
                 maxPackageBytes,
                 maxThreads,
                 expectedSha256,
-                _logger);
+                _logger,
+                urlRewriter);
             _logger.LogInformation("市场包下载完成：size={Bytes} B, sha256={Sha}", result.SizeBytes, result.Sha256);
             return result;
         }
@@ -230,7 +237,8 @@ public sealed partial class WorkshopService
         {
             var sockets = new SocketsHttpHandler
             {
-                AllowAutoRedirect = true,
+                // 重定向由 WorkshopDownloadEngine 手动跟踪，以便在 302 跳转到 GitHub / 第三方加速地址时改写为当前设置。
+                AllowAutoRedirect = false,
                 MaxAutomaticRedirections = 8,
                 MaxConnectionsPerServer = 32,
                 AutomaticDecompression = DecompressionMethods.None,

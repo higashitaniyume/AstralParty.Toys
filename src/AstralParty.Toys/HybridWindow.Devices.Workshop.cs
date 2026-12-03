@@ -56,7 +56,9 @@ public partial class HybridWindow
                 CancellationToken.None,
                 WorkshopService.MaxPackageBytes,
                 _libraryService.Settings.WorkshopDownloadThreads,
-                selected.Sha256);
+                selected.Sha256,
+                mirrorType: _libraryService.Settings.GitHubMirrorType,
+                customMirrorUrl: _libraryService.Settings.CustomGitHubMirrorUrl);
             if (!sha256.Equals(selected.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     "下载到的文件与市场登记的 SHA-256 不一致，已拒绝安装。可能是作者替换了同版本文件。");

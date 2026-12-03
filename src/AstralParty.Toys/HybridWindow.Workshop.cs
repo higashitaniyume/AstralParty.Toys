@@ -436,7 +436,9 @@ public partial class HybridWindow
                 token,
                 WorkshopService.MaxPackageBytes,
                 _libraryService.Settings.WorkshopDownloadThreads,
-                selected.Sha256);
+                selected.Sha256,
+                mirrorType: _libraryService.Settings.GitHubMirrorType,
+                customMirrorUrl: _libraryService.Settings.CustomGitHubMirrorUrl);
 
             if (!sha256.Equals(selected.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new WorkshopException(

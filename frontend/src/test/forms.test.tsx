@@ -4,8 +4,11 @@ import type { ClientMessage } from '@/bridge/protocol';
 import { HubGlobalModals } from '@/features/hub/HubDialogs';
 import { useHubStore } from '@/features/hub/hubStore';
 import { ModProfilesCard } from '@/features/mods/ModProfilesCard';
+import { WorkshopPage } from '@/features/workshop/WorkshopPage';
+import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { I18nProvider } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
+import { ContextMenu } from '@/ui/ContextMenu';
 import { PasswordInput } from '@/ui/PasswordInput';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 
@@ -141,5 +144,75 @@ describe('Modern desktop form primitives & modal forms', () => {
     expect(nameInput).toHaveClass('v2-input');
     fireEvent.change(nameInput, { target: { value: 'PVE 日常' } });
     expect(screen.getByText('6/32')).toBeInTheDocument();
+  });
+
+  it('portals ContextMenu into the active modal dialog when opened from ModProfilesCard manager', () => {
+    useAppStore.setState({
+      contextMenu: { open: false, x: 0, y: 0, items: [], restoreEl: null },
+      modProfiles: {
+        profiles: [
+          {
+            id: 'daily-set',
+            name: '日常套组',
+            note: '',
+            modCount: 3,
+            enabledCount: 2,
+            updatedAtUtc: '2026-12-01T00:00:00Z',
+            active: false,
+            dirty: false,
+            missingCount: 0,
+          },
+        ],
+        nameMaxLength: 32,
+        maxNoteLength: 256,
+      },
+    });
+
+    render(
+      <I18nProvider>
+        <ModProfilesCard />
+        <ContextMenu />
+      </I18nProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '管理…' }));
+    const moreBtn = screen.getByRole('button', { name: '更多' });
+    const managerDialog = moreBtn.closest('dialog');
+    expect(managerDialog).toBeInTheDocument();
+
+    fireEvent.click(moreBtn);
+    const menu = document.getElementById('v2Menu');
+    expect(menu).toBeInTheDocument();
+    expect(menu).toHaveClass('show');
+    expect(menu?.closest('dialog')).toBe(managerDialog);
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '改名…' }));
+    expect(useAppStore.getState().contextMenu.open).toBe(false);
+    expect(screen.getByText('重命名方案')).toBeInTheDocument();
+  });
+
+  it('renders WorkshopPage search input with single custom clear button', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      query: 'hand',
+      items: [],
+      total: 0,
+    });
+
+    render(
+      <I18nProvider>
+        <WorkshopPage />
+      </I18nProvider>,
+    );
+
+    const searchInput = screen.getByRole('searchbox') as HTMLInputElement;
+    expect(searchInput).toHaveAttribute('autocomplete', 'off');
+    expect(searchInput).toHaveAttribute('spellcheck', 'false');
+    const clearBtn = screen.getByRole('button', { name: '清空搜索' });
+    expect(clearBtn).toBeInTheDocument();
+    fireEvent.click(clearBtn);
+    expect(useWorkshopStore.getState().query).toBe('');
   });
 });

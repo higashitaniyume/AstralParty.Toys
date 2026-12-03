@@ -599,6 +599,96 @@ public sealed class WorkshopServiceTests
         Assert.Equal(100, reports[^1].Percent);
     }
 
+    [Theory]
+    [InlineData("https://gh-proxy.com/https://github.com/a/b/releases/download/v1/mod.zip", "direct", null, "https://github.com/a/b/releases/download/v1/mod.zip")]
+    [InlineData("https://gh-proxy.com/https://github.com/a/b/releases/download/v1/mod.zip", "ghfast", null, "https://ghfast.top/https://github.com/a/b/releases/download/v1/mod.zip")]
+    [InlineData("https://ghfast.top/https://github.com/a/b/releases/download/v1/mod.zip", "custom", "https://my.mirror.test/proxy", "https://my.mirror.test/proxy/https://github.com/a/b/releases/download/v1/mod.zip")]
+    [InlineData("https://cdn.example.com/proxy/https://raw.githubusercontent.com/a/b/main/x.zip", "gh-proxy", null, "https://gh-proxy.com/https://raw.githubusercontent.com/a/b/main/x.zip")]
+    [InlineData("https://gh-proxy.com/https:/github.com/a/b/releases/download/v1/mod.zip", "ghfast", null, "https://ghfast.top/https://github.com/a/b/releases/download/v1/mod.zip")]
+    [InlineData("https://gh-proxy.com/github.com/a/b/releases/download/v1/mod.zip", "direct", null, "https://github.com/a/b/releases/download/v1/mod.zip")]
+    [InlineData("https://a.test/https://b.test/https://github.com/a/b/mod.zip", "custom", "my.mirror.test", "https://my.mirror.test/https://github.com/a/b/mod.zip")]
+    [InlineData("https://forge.hiynet.com/api/mods/a/download?next=https://github.com/a/b/mod.zip", "ghfast", null, "https://forge.hiynet.com/api/mods/a/download?next=https://github.com/a/b/mod.zip")]
+    public void GitHubMirrorHelper_UnwrapsExistingMirrorBeforeApplyingConfiguredMirror(
+        string inputUrl, string mirrorType, string? customUrl, string expected)
+    {
+        Assert.Equal(expected, GitHubMirrorHelper.ApplyMirror(inputUrl, mirrorType, customUrl));
+    }
+
+    [Fact]
+    public async Task DownloadPackageAsync_RewritesRedirectedMirrorUrlToConfiguredMirror()
+    {
+        using var harness = new Harness();
+        var payload = "zip-payload-from-user-mirror"u8.ToArray();
+        harness.Handler.ResponseFor = req =>
+        {
+            var uri = req.RequestUri!.AbsoluteUri;
+            if (uri == Forge + "/api/mods/TestMod/download?v=1.0.0")
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri("https://gh-proxy.com/https://github.com/author/TestMod/releases/download/v1.0.0/TestMod.zip");
+                return redirect;
+            }
+
+            if (uri == "https://my-mirror.example/https://github.com/author/TestMod/releases/download/v1.0.0/TestMod.zip")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(payload)
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+
+        var target = harness.Sandbox.Combine("package.zip");
+        var (sha, size) = await harness.Service.DownloadPackageAsync(
+            Forge + "/api/mods/TestMod/download?v=1.0.0",
+            target,
+            null,
+            CancellationToken.None,
+            WorkshopService.MaxPackageBytes,
+            maxThreads: 4,
+            expectedSha256: null,
+            resumeCacheDirectory: null,
+            mirrorType: GitHubMirrorHelper.TypeCustom,
+            customMirrorUrl: "https://my-mirror.example/");
+
+        Assert.Equal(payload.Length, size);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant(), sha);
+        Assert.Equal(
+            [
+                Forge + "/api/mods/TestMod/download?v=1.0.0",
+                "https://my-mirror.example/https://github.com/author/TestMod/releases/download/v1.0.0/TestMod.zip"
+            ],
+            harness.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task DownloadPackageAsync_DirectMirrorStripsExistingAccelerationPrefix()
+    {
+        using var harness = new Harness();
+        var payload = "zip-payload-direct"u8.ToArray();
+        harness.Handler.Payload = payload;
+        var target = harness.Sandbox.Combine("direct.zip");
+
+        var (_, size) = await harness.Service.DownloadPackageAsync(
+            "https://ghfast.top/https://github.com/author/TestMod/releases/download/v1.0.0/TestMod.zip",
+            target,
+            null,
+            CancellationToken.None,
+            WorkshopService.MaxPackageBytes,
+            maxThreads: 4,
+            expectedSha256: null,
+            resumeCacheDirectory: null,
+            mirrorType: GitHubMirrorHelper.TypeDirect,
+            customMirrorUrl: null);
+
+        Assert.Equal(payload.Length, size);
+        Assert.Equal(
+            "https://github.com/author/TestMod/releases/download/v1.0.0/TestMod.zip",
+            Assert.Single(harness.Handler.Requests));
+    }
+
     [Fact]
     public async Task DownloadPackageAsync_ReportsMissingVersionAsReadableError()
     {

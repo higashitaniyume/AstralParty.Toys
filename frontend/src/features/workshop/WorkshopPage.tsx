@@ -292,10 +292,12 @@ export function WorkshopPage() {
           <SearchIcon />
           <input
             type="search"
+            autoComplete="off"
+            spellCheck={false}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') requestPage(1);
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) requestPage(1);
             }}
             placeholder={
               catalog === 'resources'

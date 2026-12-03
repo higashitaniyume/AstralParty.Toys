@@ -28,6 +28,7 @@ internal static class WorkshopDownloadEngine
     private const long LargePackageThreshold = 32L * 1024 * 1024;
     private const int StreamBufferBytes = 128 * 1024;
     private const int MaxSegmentRetries = 3;
+    private const int MaxRedirects = 8;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -46,7 +47,8 @@ internal static class WorkshopDownloadEngine
         long maxPackageBytes,
         int maxThreads,
         string? expectedSha256,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        Func<string, string>? urlRewriter = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -70,11 +72,12 @@ internal static class WorkshopDownloadEngine
             logger?.LogDebug("命中断点续传状态：key={Key}, total={Total} B, segments={Segments}",
                 cacheKey, existing.TotalBytes, existing.Segments.Count);
             ImportLimits.EnsureFreeSpace(targetPath, existing.TotalBytes);
+            var resumeEffectiveUrl = RewriteUrl(existing.EffectiveUrl ?? url, urlRewriter);
             try
             {
                 return await RunMultiSegmentAsync(
-                    http, url, existing.EffectiveUrl ?? url, targetPath, partPath, metaPath,
-                    existing, threads, resumed: true, progress, cancellationToken);
+                    http, url, resumeEffectiveUrl, targetPath, partPath, metaPath,
+                    existing, threads, resumed: true, progress, urlRewriter, cancellationToken);
             }
             catch (RangeResetException)
             {
@@ -88,49 +91,58 @@ internal static class WorkshopDownloadEngine
         // 2. 发起首包请求（带 Range: bytes=0-524287）：
         //    - 若服务端返回 200 OK：说明不支持 Range，直接复用此响应流单线程写完；
         //    - 若服务端返回 206 Partial Content：若已涵盖整文件直接写完，否则进入多线程续传。
-        using var initialRequest = new HttpRequestMessage(HttpMethod.Get, url);
-        initialRequest.Headers.Range = new RangeHeaderValue(0, InitialProbeChunkBytes - 1);
+        var (initialResponse, effectiveUrl) = await SendWithRedirectsAsync(
+            http,
+            url,
+            target =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, target);
+                req.Headers.Range = new RangeHeaderValue(0, InitialProbeChunkBytes - 1);
+                return req;
+            },
+            urlRewriter,
+            cancellationToken);
 
-        using var initialResponse = await http.SendAsync(
-            initialRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        EnsureDownloadStatus(initialResponse);
-
-        if (initialResponse.StatusCode == HttpStatusCode.PartialContent
-            && TryGetTotalLength(initialResponse, out var totalBytes))
+        using (initialResponse)
         {
-            if (totalBytes <= 0)
+            EnsureDownloadStatus(initialResponse);
+
+            if (initialResponse.StatusCode == HttpStatusCode.PartialContent
+                && TryGetTotalLength(initialResponse, out var totalBytes))
             {
-                return await DownloadSingleStreamAsync(
-                    initialResponse, targetPath, maxPackageBytes, progress, cancellationToken);
+                if (totalBytes <= 0)
+                {
+                    return await DownloadSingleStreamAsync(
+                        initialResponse, targetPath, maxPackageBytes, progress, cancellationToken);
+                }
+
+                if (totalBytes > maxPackageBytes)
+                {
+                    throw new WorkshopException(
+                        $"模组包有 {totalBytes / 1024d / 1024d:0.0} MB，超过 {maxPackageBytes / 1024 / 1024} MB 上限。");
+                }
+
+                ImportLimits.EnsureFreeSpace(targetPath, totalBytes);
+
+                var etag = initialResponse.Headers.ETag?.Tag;
+                var lastModified = initialResponse.Content.Headers.LastModified?.ToString("R");
+
+                var state = CreateInitialState(url, effectiveUrl, totalBytes, normalizedExpectedSha, etag, lastModified, threads);
+                TryDeleteFile(partPath);
+                PreallocatePartFile(partPath, totalBytes);
+                SaveStateAtomic(metaPath, state);
+
+                // 首包响应本身可能包含多于/等于第一片的数据（Range 响应范围 [from..to]）
+                var (rangeFrom, rangeTo) = GetResponseRangeBounds(initialResponse, totalBytes);
+                return await RunMultiSegmentWithInitialStreamAsync(
+                    http, url, effectiveUrl, targetPath, partPath, metaPath,
+                    state, initialResponse, rangeFrom, rangeTo, threads, progress, urlRewriter, cancellationToken);
             }
 
-            if (totalBytes > maxPackageBytes)
-            {
-                throw new WorkshopException(
-                    $"模组包有 {totalBytes / 1024d / 1024d:0.0} MB，超过 {maxPackageBytes / 1024 / 1024} MB 上限。");
-            }
-
-            ImportLimits.EnsureFreeSpace(targetPath, totalBytes);
-
-            var effectiveUrl = initialResponse.RequestMessage?.RequestUri?.AbsoluteUri ?? url;
-            var etag = initialResponse.Headers.ETag?.Tag;
-            var lastModified = initialResponse.Content.Headers.LastModified?.ToString("R");
-
-            var state = CreateInitialState(url, effectiveUrl, totalBytes, normalizedExpectedSha, etag, lastModified, threads);
-            TryDeleteFile(partPath);
-            PreallocatePartFile(partPath, totalBytes);
-            SaveStateAtomic(metaPath, state);
-
-            // 首包响应本身可能包含多于/等于第一片的数据（Range 响应范围 [from..to]）
-            var (rangeFrom, rangeTo) = GetResponseRangeBounds(initialResponse, totalBytes);
-            return await RunMultiSegmentWithInitialStreamAsync(
-                http, url, effectiveUrl, targetPath, partPath, metaPath,
-                state, initialResponse, rangeFrom, rangeTo, threads, progress, cancellationToken);
+            // 非 206（常见于 200 OK）：单线程流式写入，保证仅发出这一次 HTTP 请求。
+            return await DownloadSingleStreamAsync(
+                initialResponse, targetPath, maxPackageBytes, progress, cancellationToken);
         }
-
-        // 非 206（常见于 200 OK）：单线程流式写入，保证仅发出这一次 HTTP 请求。
-        return await DownloadSingleStreamAsync(
-            initialResponse, targetPath, maxPackageBytes, progress, cancellationToken);
     }
 
     private static async Task<(string Sha256, long SizeBytes)> RunMultiSegmentWithInitialStreamAsync(
@@ -146,6 +158,7 @@ internal static class WorkshopDownloadEngine
         long initialTo,
         int threads,
         IProgress<WorkshopDownloadProgress>? progress,
+        Func<string, string>? urlRewriter,
         CancellationToken cancellationToken)
     {
         var tracker = new SpeedTracker(state.TotalBytes, state.TotalDownloaded(), threads, resumable: true, resumed: false);
@@ -206,7 +219,7 @@ internal static class WorkshopDownloadEngine
             {
                 await ExecuteWorkersAsync(
                     http, originalUrl, effectiveUrl, fileHandle, state, stateGate,
-                    threads, tracker, MaybeReport, MaybeSaveState, cancellationToken);
+                    threads, tracker, MaybeReport, MaybeSaveState, urlRewriter, cancellationToken);
             }
         }
         catch
@@ -229,6 +242,7 @@ internal static class WorkshopDownloadEngine
         int threads,
         bool resumed,
         IProgress<WorkshopDownloadProgress>? progress,
+        Func<string, string>? urlRewriter,
         CancellationToken cancellationToken)
     {
         var tracker = new SpeedTracker(state.TotalBytes, state.TotalDownloaded(), threads, resumable: true, resumed);
@@ -267,7 +281,7 @@ internal static class WorkshopDownloadEngine
             {
                 await ExecuteWorkersAsync(
                     http, originalUrl, effectiveUrl, fileHandle, state, stateGate,
-                    threads, tracker, MaybeReport, MaybeSaveState, cancellationToken);
+                    threads, tracker, MaybeReport, MaybeSaveState, urlRewriter, cancellationToken);
             }
         }
         catch
@@ -290,6 +304,7 @@ internal static class WorkshopDownloadEngine
         SpeedTracker tracker,
         Action<bool> maybeReport,
         Action<bool> maybeSaveState,
+        Func<string, string>? urlRewriter,
         CancellationToken cancellationToken)
     {
         var pending = new ConcurrentQueue<ResumeSegment>(
@@ -310,7 +325,7 @@ internal static class WorkshopDownloadEngine
                 {
                     await DownloadSegmentWithRetryAsync(
                         http, originalUrl, effectiveUrl, fileHandle, state, segment, buffer,
-                        stateGate, tracker, maybeReport, maybeSaveState, cancellationToken);
+                        stateGate, tracker, maybeReport, maybeSaveState, urlRewriter, cancellationToken);
                 }
             }, cancellationToken);
         }
@@ -330,6 +345,7 @@ internal static class WorkshopDownloadEngine
         SpeedTracker tracker,
         Action<bool> maybeReport,
         Action<bool> maybeSaveState,
+        Func<string, string>? urlRewriter,
         CancellationToken cancellationToken)
     {
         var targetUrl = effectiveUrl;
@@ -349,69 +365,78 @@ internal static class WorkshopDownloadEngine
             var rangeEnd = segment.End;
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, targetUrl);
-                request.Headers.Range = new RangeHeaderValue(offset, rangeEnd);
-                if (!string.IsNullOrWhiteSpace(state.ETag))
-                    request.Headers.TryAddWithoutValidation("If-Range", state.ETag);
-
-                using var response = await http.SendAsync(
-                    request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-
-                // 如果重定向后的直链签名失效，回退到原始下载地址重走跳转
-                if (targetUrl != originalUrl &&
-                    response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Gone)
-                {
-                    targetUrl = originalUrl;
-                    continue;
-                }
-
-                if (response.StatusCode == HttpStatusCode.PreconditionFailed
-                    || response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable
-                    || response.StatusCode == HttpStatusCode.OK)
-                {
-                    throw new RangeResetException();
-                }
-
-                if ((int)response.StatusCode is 429 or >= 500 && attempt < MaxSegmentRetries)
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(350 * (1 << attempt)), cancellationToken);
-                    continue;
-                }
-
-                EnsureDownloadStatus(response);
-
-                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                while (remaining > 0)
-                {
-                    var read = await stream.ReadAsync(buffer, cancellationToken);
-                    if (read == 0) break;
-
-                    var toWrite = (int)Math.Min(read, remaining);
-                    await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, toWrite), offset, cancellationToken);
-                    lock (stateGate)
+                var (response, _) = await SendWithRedirectsAsync(
+                    http,
+                    targetUrl,
+                    target =>
                     {
-                        segment.Downloaded += toWrite;
+                        var request = new HttpRequestMessage(HttpMethod.Get, target);
+                        request.Headers.Range = new RangeHeaderValue(offset, rangeEnd);
+                        if (!string.IsNullOrWhiteSpace(state.ETag))
+                            request.Headers.TryAddWithoutValidation("If-Range", state.ETag);
+                        return request;
+                    },
+                    urlRewriter,
+                    cancellationToken);
+
+                using (response)
+                {
+                    // 如果重定向后的直链签名失效，回退到原始下载地址重走跳转
+                    if (targetUrl != originalUrl &&
+                        response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Gone)
+                    {
+                        targetUrl = originalUrl;
+                        continue;
                     }
-                    offset += toWrite;
-                    remaining -= toWrite;
-                    tracker.AddBytes(toWrite);
-                    maybeReport(false);
-                    maybeSaveState(false);
-                }
 
-                if (remaining == 0)
-                {
-                    maybeSaveState(false);
-                    return;
-                }
+                    if (response.StatusCode == HttpStatusCode.PreconditionFailed
+                        || response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable
+                        || response.StatusCode == HttpStatusCode.OK)
+                    {
+                        throw new RangeResetException();
+                    }
 
-                if (attempt < MaxSegmentRetries)
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(300 * (1 << attempt)), cancellationToken);
-                    continue;
-                }
+                    if ((int)response.StatusCode is 429 or >= 500 && attempt < MaxSegmentRetries)
+                    {
+                        await Task.Delay(TimeSpan.FromMilliseconds(350 * (1 << attempt)), cancellationToken);
+                        continue;
+                    }
 
-                throw new WorkshopException("分片下载未完成：连接意外中断。");
+                    EnsureDownloadStatus(response);
+
+                    await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                    while (remaining > 0)
+                    {
+                        var read = await stream.ReadAsync(buffer, cancellationToken);
+                        if (read == 0) break;
+
+                        var toWrite = (int)Math.Min(read, remaining);
+                        await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, toWrite), offset, cancellationToken);
+                        lock (stateGate)
+                        {
+                            segment.Downloaded += toWrite;
+                        }
+                        offset += toWrite;
+                        remaining -= toWrite;
+                        tracker.AddBytes(toWrite);
+                        maybeReport(false);
+                        maybeSaveState(false);
+                    }
+
+                    if (remaining == 0)
+                    {
+                        maybeSaveState(false);
+                        return;
+                    }
+
+                    if (attempt < MaxSegmentRetries)
+                    {
+                        await Task.Delay(TimeSpan.FromMilliseconds(300 * (1 << attempt)), cancellationToken);
+                        continue;
+                    }
+
+                    throw new WorkshopException("分片下载未完成：连接意外中断。");
+                }
             }
             catch (HttpRequestException) when (attempt < MaxSegmentRetries)
             {
@@ -423,6 +448,60 @@ internal static class WorkshopDownloadEngine
             }
         }
     }
+
+    private static string RewriteUrl(string url, Func<string, string>? urlRewriter)
+    {
+        if (urlRewriter is null || string.IsNullOrWhiteSpace(url)) return url;
+        var rewritten = urlRewriter(url);
+        return string.IsNullOrWhiteSpace(rewritten) ? url : rewritten;
+    }
+
+    private static async Task<(HttpResponseMessage Response, string EffectiveUrl)> SendWithRedirectsAsync(
+        HttpClient http,
+        string initialUrl,
+        Func<string, HttpRequestMessage> createRequest,
+        Func<string, string>? urlRewriter,
+        CancellationToken cancellationToken)
+    {
+        var currentUrl = RewriteUrl(initialUrl, urlRewriter);
+        for (var hop = 0; hop <= MaxRedirects; hop++)
+        {
+            using var request = createRequest(currentUrl);
+            var response = await http.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+            if (!IsRedirectStatus(response.StatusCode) || response.Headers.Location is null)
+            {
+                var finalUrl = response.RequestMessage?.RequestUri?.AbsoluteUri ?? currentUrl;
+                return (response, finalUrl);
+            }
+
+            var location = response.Headers.Location;
+            response.Dispose();
+
+            var resolved = location.IsAbsoluteUri
+                ? location.AbsoluteUri
+                : Uri.TryCreate(currentUrl, UriKind.Absolute, out var baseUri)
+                  && Uri.TryCreate(baseUri, location, out var combined)
+                    ? combined.AbsoluteUri
+                    : location.ToString();
+
+            var nextUrl = RewriteUrl(resolved, urlRewriter);
+            if (hop == MaxRedirects)
+                throw new WorkshopException("下载重定向次数过多。");
+
+            currentUrl = nextUrl;
+        }
+
+        throw new WorkshopException("下载重定向次数过多。");
+    }
+
+    private static bool IsRedirectStatus(HttpStatusCode statusCode)
+        => statusCode is HttpStatusCode.MovedPermanently
+            or HttpStatusCode.Found
+            or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect
+            or HttpStatusCode.PermanentRedirect;
 
     private static async Task<(string Sha256, long SizeBytes)> FinalizeCompletedPartAsync(
         SafeFileHandle fileHandle,

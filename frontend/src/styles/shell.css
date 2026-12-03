@@ -1145,9 +1145,11 @@ body.v2-has-bg .v2-tabs:not(.v2-cl-tabs) {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
-/* Floating Context Menu (z-index 600 above modals 400) */
+/* Floating Context Menu (z-index 600 above modals 400; [popover] promotes to Top Layer above <dialog>) */
 .v2-menu {
   position: fixed;
+  inset: auto;
+  margin: 0;
   z-index: 600;
   min-width: 210px;
   padding: 5px;
@@ -1155,6 +1157,7 @@ body.v2-has-bg .v2-tabs:not(.v2-cl-tabs) {
   border: 1px solid var(--v2-border-strong);
   border-radius: 11px;
   box-shadow: var(--ui-float-shadow);
+  color: var(--v2-text);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   visibility: hidden;
@@ -1167,7 +1170,8 @@ body.v2-has-bg .v2-tabs:not(.v2-cl-tabs) {
     visibility 0s var(--ui-motion-fast);
 }
 
-.v2-menu.show {
+.v2-menu.show,
+.v2-menu:popover-open {
   visibility: visible;
   opacity: 1;
   translate: 0 0;

@@ -185,6 +185,11 @@
   font-family: inherit;
 }
 
+.workshop-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .workshop-select {
   min-width: 100px;
   max-width: 175px;

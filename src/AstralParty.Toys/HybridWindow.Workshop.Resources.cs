@@ -383,7 +383,9 @@ public partial class HybridWindow
                 token,
                 WorkshopService.MaxResourcePackageBytes,
                 _libraryService.Settings.WorkshopDownloadThreads,
-                selected.Sha256);
+                selected.Sha256,
+                mirrorType: _libraryService.Settings.GitHubMirrorType,
+                customMirrorUrl: _libraryService.Settings.CustomGitHubMirrorUrl);
 
             Post(new { type = "workshopResourceProgress", payload = new { id, phase = "verify", percent = (int?)null } });
 
@@ -486,7 +488,9 @@ public partial class HybridWindow
                 token,
                 WorkshopService.MaxResourcePackageBytes,
                 _libraryService.Settings.WorkshopDownloadThreads,
-                selected.Sha256);
+                selected.Sha256,
+                mirrorType: _libraryService.Settings.GitHubMirrorType,
+                customMirrorUrl: _libraryService.Settings.CustomGitHubMirrorUrl);
 
             Post(new { type = "workshopResourceProgress", payload = new { id, phase = "verify", percent = (int?)null } });
 
