@@ -285,6 +285,15 @@ public sealed class BundleMerger
                     modNameTypeCounts[key] = modNameTypeCounts.TryGetValue(key, out var c) ? c + 1 : 1;
                 }
 
+                var pathIdMap = new Dictionary<long, long>();
+                var pendingOps = new List<(
+                    AssetFileInfo ModInfo,
+                    AssetTypeValueField ModField,
+                    string ModAssetName,
+                    (AssetFileInfo Info, AssetTypeValueField Field, string Name)? MatchedBase,
+                    AssetFileInfo? ExistingFallback,
+                    TypeTreeType? MatchedTt)>();
+
                 foreach (var modInfo in modAf.file.AssetInfos)
                 {
                     if (modInfo.TypeId == (int)AssetClassID.AssetBundle) continue;
@@ -335,64 +344,21 @@ public sealed class BundleMerger
                         }
                     }
 
-                    bool needCreate = true;
                     if (matchedBase is { } target)
                     {
-                        var baseInfo = target.Info;
-                        var baseField = target.Field;
-                        if (!AreFieldsEqual(modField, baseField))
-                        {
-                            if (patchedOwners[ai].TryGetValue(baseInfo.PathId, out var prevOwner))
-                            {
-                                conflicts.Add(new MergeConflictRecord(modAssetName, modBundlePath, prevOwner));
-                                needCreate = false;
-                                continue;
-                            }
-
-                            if (specialAssetMerger is not null && specialAssetMerger(modInfo, modField, baseField))
-                            {
-                                baseInfo.SetNewData(baseField);
-                                entries.Add(new PatchEntry { FileIndex = ai, PathId = baseInfo.PathId });
-                                patchedOwners[ai][baseInfo.PathId] = modBundlePath;
-                                needCreate = false;
-                                continue;
-                            }
-
-                            // MonoBehaviour 或跨 Unity 版本 / TypeTree 差异：按字段名迁移到目标 TypeTree，避免原生字节错位
-                            if (modInfo.TypeId == (int)AssetClassID.MonoBehaviour
-                                || !sameUnityVersion
-                                || !IsTypeTreeMatch(modInfo, modAf.file, baseInfo, baseAf.file))
-                            {
-                                CopyFieldValues(modField, baseField);
-                                baseInfo.SetNewData(baseField);
-                                entries.Add(new PatchEntry { FileIndex = ai, PathId = baseInfo.PathId });
-                            }
-                            else
-                            {
-                                entries.Add(ReadRawEntry(modInfo, modAf.file, ai, baseInfo.PathId, null, null));
-                            }
-                            patchedOwners[ai][baseInfo.PathId] = modBundlePath;
-                        }
-
-                        needCreate = false;
+                        pathIdMap[modInfo.PathId] = target.Info.PathId;
+                        pendingOps.Add((modInfo, modField, modAssetName, target, null, null));
                     }
-
-                    if (needCreate)
+                    else
                     {
-                        if (patchedOwners[ai].TryGetValue(modInfo.PathId, out var prevOwner))
-                        {
-                            conflicts.Add(new MergeConflictRecord(modAssetName, modBundlePath, prevOwner));
-                            continue;
-                        }
-
                         var existing = baseAf.file.GetAssetInfo(modInfo.PathId);
                         if (existing is null)
                         {
                             var matchedTt = GetMatchedTypeTree(modInfo, modAf.file, baseAf.file);
                             if (matchedTt is not null)
                             {
-                                entries.Add(ReadRawEntry(modInfo, modAf.file, ai, modInfo.PathId, modInfo.TypeId, matchedTt.ScriptTypeIndex));
-                                patchedOwners[ai][modInfo.PathId] = modBundlePath;
+                                pathIdMap[modInfo.PathId] = modInfo.PathId;
+                                pendingOps.Add((modInfo, modField, modAssetName, null, null, matchedTt));
                             }
                             else
                             {
@@ -406,13 +372,120 @@ public sealed class BundleMerger
                         }
                         else if (existing.TypeId == modInfo.TypeId)
                         {
-                            entries.Add(ReadRawEntry(modInfo, modAf.file, ai, modInfo.PathId, null, null));
-                            patchedOwners[ai][modInfo.PathId] = modBundlePath;
+                            pathIdMap[modInfo.PathId] = modInfo.PathId;
+                            pendingOps.Add((modInfo, modField, modAssetName, null, existing, null));
                         }
                         else
                         {
                             conflicts.Add(new MergeConflictRecord(modAssetName, modBundlePath, $"PathId {modInfo.PathId}"));
                         }
+                    }
+                }
+
+                // 第二阶段：完整 PathID 映射表就绪后，再执行跨版本字段迁移与 PPtr 重映射
+                foreach (var (modInfo, modField, modAssetName, matchedBase, existingFallback, matchedTt) in pendingOps)
+                {
+                    if (matchedBase is { } target)
+                    {
+                        var baseInfo = target.Info;
+                        var baseField = target.Field;
+                        bool hasRemap = ContainsRemappablePPtr(modField, pathIdMap);
+                        if (!AreFieldsEqual(modField, baseField) || hasRemap)
+                        {
+                            if (patchedOwners[ai].TryGetValue(baseInfo.PathId, out var prevOwner))
+                            {
+                                conflicts.Add(new MergeConflictRecord(modAssetName, modBundlePath, prevOwner));
+                                continue;
+                            }
+
+                            if (specialAssetMerger is not null && specialAssetMerger(modInfo, modField, baseField))
+                            {
+                                baseInfo.SetNewData(baseField);
+                                entries.Add(new PatchEntry { FileIndex = ai, PathId = baseInfo.PathId });
+                                patchedOwners[ai][baseInfo.PathId] = modBundlePath;
+                                continue;
+                            }
+
+                            // MonoBehaviour、跨 Unity 版本、TypeTree 差异或需要重映射 PPtr 时走结构化字段迁移
+                            if (modInfo.TypeId == (int)AssetClassID.MonoBehaviour
+                                || !sameUnityVersion
+                                || !IsTypeTreeMatch(modInfo, modAf.file, baseInfo, baseAf.file)
+                                || hasRemap)
+                            {
+                                CopyAssetFieldsForUpgrade(modInfo.TypeId, modField, baseField, preserveMonoBehaviourHeader: true);
+                                RemapPPtrs(baseField, pathIdMap);
+                                baseInfo.SetNewData(baseField);
+                                entries.Add(new PatchEntry { FileIndex = ai, PathId = baseInfo.PathId });
+                            }
+                            else
+                            {
+                                entries.Add(ReadRawEntry(modInfo, modAf.file, ai, baseInfo.PathId, null, null));
+                            }
+                            patchedOwners[ai][baseInfo.PathId] = modBundlePath;
+                        }
+                    }
+                    else if (matchedTt is not null)
+                    {
+                        if (patchedOwners[ai].TryGetValue(modInfo.PathId, out var prevOwner))
+                        {
+                            conflicts.Add(new MergeConflictRecord(modAssetName, modBundlePath, prevOwner));
+                            continue;
+                        }
+
+                        bool hasRemap = ContainsRemappablePPtr(modField, pathIdMap);
+                        if (!sameUnityVersion
+                            || modInfo.TypeId == (int)AssetClassID.MonoBehaviour
+                            || !IsTypeTreeMatch(modInfo, modAf.file, matchedTt)
+                            || hasRemap)
+                        {
+                            var tpl = new AssetTypeTemplateField();
+                            tpl.FromTypeTree(matchedTt);
+                            var newField = ValueBuilder.DefaultValueFieldFromTemplate(tpl);
+                            CopyAssetFieldsForUpgrade(modInfo.TypeId, modField, newField, preserveMonoBehaviourHeader: false);
+                            RemapPPtrs(newField, pathIdMap);
+                            entries.Add(new PatchEntry
+                            {
+                                FileIndex = ai,
+                                PathId = modInfo.PathId,
+                                Data = newField.WriteToByteArray(baseAf.file.Header.Endianness),
+                                TypeId = modInfo.TypeId,
+                                ScriptIndex = matchedTt.ScriptTypeIndex
+                            });
+                        }
+                        else
+                        {
+                            entries.Add(ReadRawEntry(modInfo, modAf.file, ai, modInfo.PathId, modInfo.TypeId, matchedTt.ScriptTypeIndex));
+                        }
+                        patchedOwners[ai][modInfo.PathId] = modBundlePath;
+                    }
+                    else if (existingFallback is not null)
+                    {
+                        if (patchedOwners[ai].TryGetValue(modInfo.PathId, out var prevOwner))
+                        {
+                            conflicts.Add(new MergeConflictRecord(modAssetName, modBundlePath, prevOwner));
+                            continue;
+                        }
+
+                        bool hasRemap = ContainsRemappablePPtr(modField, pathIdMap);
+                        if (!sameUnityVersion
+                            || modInfo.TypeId == (int)AssetClassID.MonoBehaviour
+                            || !IsTypeTreeMatch(modInfo, modAf.file, existingFallback, baseAf.file)
+                            || hasRemap)
+                        {
+                            var existingField = baseManager.GetBaseField(baseAf, existingFallback);
+                            if (existingField is not null)
+                            {
+                                CopyAssetFieldsForUpgrade(modInfo.TypeId, modField, existingField, preserveMonoBehaviourHeader: true);
+                                RemapPPtrs(existingField, pathIdMap);
+                                existingFallback.SetNewData(existingField);
+                                entries.Add(new PatchEntry { FileIndex = ai, PathId = modInfo.PathId });
+                                patchedOwners[ai][modInfo.PathId] = modBundlePath;
+                                continue;
+                            }
+                        }
+
+                        entries.Add(ReadRawEntry(modInfo, modAf.file, ai, modInfo.PathId, null, null));
+                        patchedOwners[ai][modInfo.PathId] = modBundlePath;
                     }
                 }
             }
@@ -598,9 +671,23 @@ public sealed class BundleMerger
 
     private static bool IsTypeTreeMatch(AssetFileInfo a, AssetsFile afA, AssetFileInfo b, AssetsFile afB)
     {
-        var ttA = afA.Metadata.FindTypeTreeTypeByScriptIndex(a.GetScriptIndex(afA));
-        var ttB = afB.Metadata.FindTypeTreeTypeByScriptIndex(b.GetScriptIndex(afB));
+        var ttA = FindTypeTree(a, afA);
+        var ttB = FindTypeTree(b, afB);
         return ttA is not null && ttB is not null && HashEquals(ttA.TypeHash, ttB.TypeHash);
+    }
+
+    private static bool IsTypeTreeMatch(AssetFileInfo a, AssetsFile afA, TypeTreeType ttB)
+    {
+        var ttA = FindTypeTree(a, afA);
+        return ttA is not null && HashEquals(ttA.TypeHash, ttB.TypeHash);
+    }
+
+    private static TypeTreeType? FindTypeTree(AssetFileInfo info, AssetsFile af)
+    {
+        var typeId = info.GetTypeId(af);
+        if (typeId == (int)AssetClassID.MonoBehaviour)
+            return af.Metadata.FindTypeTreeTypeByScriptIndex(info.GetScriptIndex(af));
+        return af.Metadata.TypeTreeTypes.FirstOrDefault(t => t.TypeId == typeId);
     }
 
     private static TypeTreeType? GetMatchedTypeTree(AssetFileInfo info, AssetsFile src, AssetsFile target)
@@ -617,7 +704,7 @@ public sealed class BundleMerger
             ?? candidates.FirstOrDefault(t => HashEquals(t.TypeHash, srcTt.TypeHash));
     }
 
-    private static bool AreFieldsEqual(AssetTypeValueField a, AssetTypeValueField b)
+    internal static bool AreFieldsEqual(AssetTypeValueField a, AssetTypeValueField b)
     {
         if (a.TypeName != b.TypeName) return false;
         if (a.Children.Count != b.Children.Count) return false;
@@ -631,6 +718,25 @@ public sealed class BundleMerger
                 var bb = b.AsByteArray;
                 if (ba is null && bb is null) return true;
                 if (ba is null || bb is null || !ba.AsSpan().SequenceEqual(bb)) return false;
+            }
+            else if (a.Value.ValueType == AssetValueType.ManagedReferencesRegistry)
+            {
+                var ra = a.AsManagedReferencesRegistry;
+                var rb = b.AsManagedReferencesRegistry;
+                if (ra is null && rb is null) return true;
+                if (ra is null || rb is null || ra.version != rb.version || ra.references.Count != rb.references.Count)
+                    return false;
+                for (int i = 0; i < ra.references.Count; i++)
+                {
+                    var oa = ra.references[i];
+                    var ob = rb.references[i];
+                    if (oa.rid != ob.rid
+                        || !string.Equals(oa.type.ClassName, ob.type.ClassName, StringComparison.Ordinal)
+                        || !string.Equals(oa.type.Namespace, ob.type.Namespace, StringComparison.Ordinal)
+                        || !string.Equals(oa.type.AsmName, ob.type.AsmName, StringComparison.Ordinal)
+                        || !AreFieldsEqual(oa.data, ob.data))
+                        return false;
+                }
             }
             else if (a.Value.AsObject?.ToString() != b.Value.AsObject?.ToString())
             {
@@ -646,15 +752,220 @@ public sealed class BundleMerger
         return true;
     }
 
+    internal static void CopyAssetFieldsForUpgrade(int typeId, AssetTypeValueField src, AssetTypeValueField dst, bool preserveMonoBehaviourHeader)
+    {
+        (int FileId, long PathId)? savedGameObject = null;
+        (int FileId, long PathId)? savedScript = null;
+        if (preserveMonoBehaviourHeader && typeId == (int)AssetClassID.MonoBehaviour)
+        {
+            savedGameObject = ClonePPtrValues(dst["m_GameObject"]);
+            savedScript = ClonePPtrValues(dst["m_Script"]);
+        }
+
+        CopyFieldValues(src, dst);
+        ApplyCrossVersionUpgrades(typeId, src, dst);
+
+        if (savedGameObject is not null)
+            RestorePPtrValues(dst["m_GameObject"], savedGameObject);
+        if (savedScript is not null)
+            RestorePPtrValues(dst["m_Script"], savedScript);
+    }
+
+    private static (int FileId, long PathId)? ClonePPtrValues(AssetTypeValueField field)
+    {
+        if (field.IsDummy) return null;
+        var f = field["m_FileID"];
+        var p = field["m_PathID"];
+        return !f.IsDummy && !p.IsDummy ? (f.AsInt, p.AsLong) : null;
+    }
+
+    private static void RestorePPtrValues(AssetTypeValueField field, (int FileId, long PathId)? saved)
+    {
+        if (saved is not { } v || field.IsDummy) return;
+        var f = field["m_FileID"];
+        var p = field["m_PathID"];
+        if (!f.IsDummy) f.AsInt = v.FileId;
+        if (!p.IsDummy) p.AsLong = v.PathId;
+    }
+
+    private static void ApplyCrossVersionUpgrades(int typeId, AssetTypeValueField src, AssetTypeValueField dst)
+    {
+        // Unity 2021 -> 2022+: AnimationClip.m_MuscleClip.m_Clip.data.m_StreamedClip 将 UInt32 curveCount 拆分为 UInt16 curveCount + UInt16 discreteCurveCount
+        if (typeId == (int)AssetClassID.AnimationClip)
+        {
+            var srcStreamed = src["m_MuscleClip"]["m_Clip"]["data"]["m_StreamedClip"];
+            var dstStreamed = dst["m_MuscleClip"]["m_Clip"]["data"]["m_StreamedClip"];
+            if (!srcStreamed.IsDummy && !dstStreamed.IsDummy
+                && srcStreamed["discreteCurveCount"].IsDummy
+                && !dstStreamed["discreteCurveCount"].IsDummy)
+            {
+                uint totalCurves = srcStreamed["curveCount"].IsDummy ? 0u : srcStreamed["curveCount"].AsUInt;
+                int discreteCount = 0;
+                var bindings = src["m_ClipBindingConstant"]["genericBindings"]["Array"];
+                if (!bindings.IsDummy)
+                {
+                    foreach (var b in bindings.Children)
+                    {
+                        var isPptr = b["isPPtrCurve"];
+                        var isInt = b["isIntCurve"];
+                        if ((!isPptr.IsDummy && isPptr.AsByte != 0) || (!isInt.IsDummy && isInt.AsByte != 0))
+                            discreteCount++;
+                    }
+                }
+                ushort discrete = (ushort)Math.Min(totalCurves, (uint)Math.Max(0, discreteCount));
+                ushort continuous = (ushort)Math.Max(0, (int)totalCurves - discrete);
+                dstStreamed["curveCount"].AsUShort = continuous;
+                dstStreamed["discreteCurveCount"].AsUShort = discrete;
+            }
+        }
+        // Unity 2021 -> 2022+: Texture2D.m_IgnoreMasterTextureLimit 重命名为 m_IgnoreMipmapLimit
+        else if (typeId == (int)AssetClassID.Texture2D)
+        {
+            var oldLimit = src["m_IgnoreMasterTextureLimit"];
+            var newLimit = dst["m_IgnoreMipmapLimit"];
+            if (!oldLimit.IsDummy && !newLimit.IsDummy)
+                newLimit.AsBool = oldLimit.AsBool;
+        }
+    }
+
+    private static bool ContainsRemappablePPtr(AssetTypeValueField field, IReadOnlyDictionary<long, long> pathIdMap)
+    {
+        if (field.IsDummy || pathIdMap.Count == 0) return false;
+        var fileId = field["m_FileID"];
+        var pathId = field["m_PathID"];
+        if (!fileId.IsDummy && !pathId.IsDummy)
+        {
+            if (fileId.AsInt == 0)
+            {
+                var oldPid = pathId.AsLong;
+                if (oldPid != 0 && pathIdMap.TryGetValue(oldPid, out var newPid) && newPid != oldPid)
+                    return true;
+            }
+            return false;
+        }
+
+        if (field.Value?.ValueType == AssetValueType.ManagedReferencesRegistry)
+        {
+            var reg = field.AsManagedReferencesRegistry;
+            if (reg is not null)
+            {
+                foreach (var r in reg.references)
+                {
+                    if (ContainsRemappablePPtr(r.data, pathIdMap))
+                        return true;
+                }
+            }
+        }
+
+        for (int i = 0; i < field.Children.Count; i++)
+        {
+            if (ContainsRemappablePPtr(field.Children[i], pathIdMap))
+                return true;
+        }
+        return false;
+    }
+
+    internal static void RemapPPtrs(AssetTypeValueField field, IReadOnlyDictionary<long, long> pathIdMap)
+    {
+        if (field.IsDummy || pathIdMap.Count == 0) return;
+        var fileId = field["m_FileID"];
+        var pathId = field["m_PathID"];
+        if (!fileId.IsDummy && !pathId.IsDummy)
+        {
+            if (fileId.AsInt == 0)
+            {
+                var oldPid = pathId.AsLong;
+                if (oldPid != 0 && pathIdMap.TryGetValue(oldPid, out var newPid) && newPid != oldPid)
+                    pathId.AsLong = newPid;
+            }
+            return;
+        }
+
+        if (field.Value?.ValueType == AssetValueType.ManagedReferencesRegistry)
+        {
+            var reg = field.AsManagedReferencesRegistry;
+            if (reg is not null)
+            {
+                foreach (var r in reg.references)
+                    RemapPPtrs(r.data, pathIdMap);
+            }
+        }
+
+        for (int i = 0; i < field.Children.Count; i++)
+            RemapPPtrs(field.Children[i], pathIdMap);
+    }
+
     private static void CopyFieldValues(AssetTypeValueField src, AssetTypeValueField dst)
     {
         if (src.IsDummy || dst.IsDummy) return;
-        if (src.Value is not null && dst.Value is not null && src.Value.ValueType == dst.Value.ValueType)
+
+        if (src.Value?.ValueType == AssetValueType.Array && dst.Value?.ValueType == AssetValueType.Array)
         {
-            if (src.Value.ValueType == AssetValueType.ByteArray)
-                dst.AsByteArray = src.AsByteArray;
-            else
-                dst.Value.AsObject = src.Value.AsObject;
+            dst.Children.Clear();
+            if (dst.TemplateField.Children.Count >= 2)
+            {
+                for (int i = 0; i < src.Children.Count; i++)
+                {
+                    var dstElem = ValueBuilder.DefaultValueFieldFromArrayTemplate(dst);
+                    CopyFieldValues(src.Children[i], dstElem);
+                    dst.Children.Add(dstElem);
+                }
+            }
+            var arrInfo = dst.AsArray;
+            arrInfo.size = dst.Children.Count;
+            dst.AsArray = arrInfo;
+            return;
+        }
+
+        if (src.Value is not null && dst.Value is not null)
+        {
+            if (src.Value.ValueType == dst.Value.ValueType)
+            {
+                if (src.Value.ValueType == AssetValueType.ByteArray)
+                {
+                    dst.AsByteArray = src.AsByteArray;
+                }
+                else if (src.Value.ValueType == AssetValueType.ManagedReferencesRegistry)
+                {
+                    var srcReg = src.AsManagedReferencesRegistry;
+                    var dstReg = dst.AsManagedReferencesRegistry;
+                    if (srcReg is not null && dstReg is not null)
+                    {
+                        dstReg.version = srcReg.version;
+                        var dstByRid = dstReg.references.ToDictionary(r => r.rid);
+                        var rebuilt = new List<AssetTypeReferencedObject>(srcReg.references.Count);
+                        foreach (var srcRef in srcReg.references)
+                        {
+                            if (dstByRid.TryGetValue(srcRef.rid, out var dstRef)
+                                && string.Equals(dstRef.type.ClassName, srcRef.type.ClassName, StringComparison.Ordinal)
+                                && string.Equals(dstRef.type.Namespace, srcRef.type.Namespace, StringComparison.Ordinal))
+                            {
+                                CopyFieldValues(srcRef.data, dstRef.data);
+                                rebuilt.Add(dstRef);
+                            }
+                            else
+                            {
+                                rebuilt.Add(new AssetTypeReferencedObject
+                                {
+                                    rid = srcRef.rid,
+                                    type = new AssetTypeReference(srcRef.type.ClassName, srcRef.type.Namespace, srcRef.type.AsmName),
+                                    data = srcRef.data
+                                });
+                            }
+                        }
+                        dstReg.references.Clear();
+                        dstReg.references.AddRange(rebuilt);
+                    }
+                }
+                else
+                {
+                    dst.Value.AsObject = src.Value.AsObject;
+                }
+            }
+            else if (TryCopyNumericAcrossWidth(src, dst))
+            {
+                // 跨 Unity 版本整数字宽变化（如 UInt32 -> UInt16）已转换赋值
+            }
         }
 
         for (int i = 0; i < src.Children.Count; i++)
@@ -665,4 +976,64 @@ public sealed class BundleMerger
                 CopyFieldValues(srcChild, dstChild);
         }
     }
+
+    private static bool TryCopyNumericAcrossWidth(AssetTypeValueField src, AssetTypeValueField dst)
+    {
+        var sType = src.Value.ValueType;
+        var dType = dst.Value.ValueType;
+        if (IsSignedIntType(sType) || IsUnsignedIntType(sType))
+        {
+            if (!IsSignedIntType(dType) && !IsUnsignedIntType(dType))
+                return false;
+
+            long signedVal = sType switch
+            {
+                AssetValueType.Int8 => src.AsSByte,
+                AssetValueType.UInt8 => src.AsByte,
+                AssetValueType.Int16 => src.AsShort,
+                AssetValueType.UInt16 => src.AsUShort,
+                AssetValueType.Int32 => src.AsInt,
+                AssetValueType.UInt32 => src.AsUInt,
+                AssetValueType.Int64 => src.AsLong,
+                AssetValueType.UInt64 => unchecked((long)src.AsULong),
+                _ => 0
+            };
+            ulong unsignedVal = IsUnsignedIntType(sType)
+                ? sType switch
+                {
+                    AssetValueType.UInt8 => src.AsByte,
+                    AssetValueType.UInt16 => src.AsUShort,
+                    AssetValueType.UInt32 => src.AsUInt,
+                    AssetValueType.UInt64 => src.AsULong,
+                    _ => 0
+                }
+                : unchecked((ulong)Math.Max(0L, signedVal));
+
+            switch (dType)
+            {
+                case AssetValueType.Int8: dst.AsSByte = (sbyte)Math.Clamp(signedVal, sbyte.MinValue, sbyte.MaxValue); return true;
+                case AssetValueType.UInt8: dst.AsByte = (byte)Math.Min(unsignedVal, byte.MaxValue); return true;
+                case AssetValueType.Int16: dst.AsShort = (short)Math.Clamp(signedVal, short.MinValue, short.MaxValue); return true;
+                case AssetValueType.UInt16: dst.AsUShort = (ushort)Math.Min(unsignedVal, ushort.MaxValue); return true;
+                case AssetValueType.Int32: dst.AsInt = (int)Math.Clamp(signedVal, int.MinValue, int.MaxValue); return true;
+                case AssetValueType.UInt32: dst.AsUInt = (uint)Math.Min(unsignedVal, uint.MaxValue); return true;
+                case AssetValueType.Int64: dst.AsLong = signedVal; return true;
+                case AssetValueType.UInt64: dst.AsULong = unsignedVal; return true;
+            }
+        }
+        else if (sType is AssetValueType.Float or AssetValueType.Double && dType is AssetValueType.Float or AssetValueType.Double)
+        {
+            double val = sType == AssetValueType.Float ? src.AsFloat : src.AsDouble;
+            if (dType == AssetValueType.Float) dst.AsFloat = (float)val;
+            else dst.AsDouble = val;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool IsSignedIntType(AssetValueType t) =>
+        t is AssetValueType.Int8 or AssetValueType.Int16 or AssetValueType.Int32 or AssetValueType.Int64;
+
+    private static bool IsUnsignedIntType(AssetValueType t) =>
+        t is AssetValueType.UInt8 or AssetValueType.UInt16 or AssetValueType.UInt32 or AssetValueType.UInt64;
 }

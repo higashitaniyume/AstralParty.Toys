@@ -1,4 +1,7 @@
 using System.IO.Compression;
+using AssetsTools.NET;
+using AssetsTools.NET.Extra;
+using AstralParty.Toys.AssetEngine.Bundles;
 using AstralParty.Toys.AssetEngine.Engine;
 using AstralParty.Toys.AssetEngine.Layout;
 using AstralParty.Toys.AssetEngine.Planners;
@@ -196,6 +199,233 @@ public sealed class AssetEngineTests
         {
             Cleanup(game, company, product);
         }
+    }
+
+    [Fact]
+    public void CopyAssetFieldsForUpgrade_ResizesArraysAndRemapsPPtrs()
+    {
+        static AssetTypeTemplateField Leaf(string name, string type, AssetValueType vt) =>
+            new() { Name = name, Type = type, ValueType = vt, Children = [] };
+
+        static AssetTypeTemplateField Node(string name, string type, params AssetTypeTemplateField[] children) =>
+            new() { Name = name, Type = type, ValueType = AssetValueType.None, Children = [.. children] };
+
+        static AssetTypeTemplateField Vec(string name, AssetTypeTemplateField elem) =>
+            Node(name, "vector", new AssetTypeTemplateField
+            {
+                Name = "Array",
+                Type = "Array",
+                ValueType = AssetValueType.Array,
+                IsArray = true,
+                Children = [Leaf("size", "int", AssetValueType.Int32), elem]
+            });
+
+        static AssetTypeTemplateField BuildClipTemplate(bool unity2022)
+        {
+            var streamed = unity2022
+                ? Node("m_StreamedClip", "StreamedClip",
+                    Vec("data", Leaf("data", "unsigned int", AssetValueType.UInt32)),
+                    Leaf("curveCount", "UInt16", AssetValueType.UInt16),
+                    Leaf("discreteCurveCount", "UInt16", AssetValueType.UInt16))
+                : Node("m_StreamedClip", "StreamedClip",
+                    Vec("data", Leaf("data", "unsigned int", AssetValueType.UInt32)),
+                    Leaf("curveCount", "unsigned int", AssetValueType.UInt32));
+
+            var gbElem = Node("data", "GenericBinding", Leaf("isPPtrCurve", "UInt8", AssetValueType.UInt8));
+            var pptrElem = Node("data", "PPtr<Object>",
+                Leaf("m_FileID", "int", AssetValueType.Int32),
+                Leaf("m_PathID", "SInt64", AssetValueType.Int64));
+
+            return Node("Base", "AnimationClip",
+                Node("m_MuscleClip", "ClipMuscleConstant",
+                    Node("m_Clip", "OffsetPtr",
+                        Node("data", "Clip", streamed))),
+                Node("m_ClipBindingConstant", "AnimationClipBindingConstant",
+                    Vec("genericBindings", gbElem),
+                    Vec("pptrCurveMapping", pptrElem)));
+        }
+
+        var src = ValueBuilder.DefaultValueFieldFromTemplate(BuildClipTemplate(unity2022: false));
+        var dst = ValueBuilder.DefaultValueFieldFromTemplate(BuildClipTemplate(unity2022: true));
+
+        var srcStreamArr = src["m_MuscleClip"]["m_Clip"]["data"]["m_StreamedClip"]["data"]["Array"];
+        foreach (uint val in new uint[] { 4286578687u, 1u, 99u, 2139095040u })
+        {
+            var item = ValueBuilder.DefaultValueFieldFromArrayTemplate(srcStreamArr);
+            item.AsUInt = val;
+            srcStreamArr.Children.Add(item);
+        }
+        src["m_MuscleClip"]["m_Clip"]["data"]["m_StreamedClip"]["curveCount"].AsUInt = 1u;
+
+        var srcGbArr = src["m_ClipBindingConstant"]["genericBindings"]["Array"];
+        var gbItem = ValueBuilder.DefaultValueFieldFromArrayTemplate(srcGbArr);
+        gbItem["isPPtrCurve"].AsByte = 1;
+        srcGbArr.Children.Add(gbItem);
+
+        var srcPptrArr = src["m_ClipBindingConstant"]["pptrCurveMapping"]["Array"];
+        foreach (var (fid, pid) in new[] { (0, 1001L), (0, 1002L), (1, 1001L) })
+        {
+            var p = ValueBuilder.DefaultValueFieldFromArrayTemplate(srcPptrArr);
+            p["m_FileID"].AsInt = fid;
+            p["m_PathID"].AsLong = pid;
+            srcPptrArr.Children.Add(p);
+        }
+
+        var dstPptrArr = dst["m_ClipBindingConstant"]["pptrCurveMapping"]["Array"];
+        for (int i = 0; i < 5; i++)
+        {
+            var oldP = ValueBuilder.DefaultValueFieldFromArrayTemplate(dstPptrArr);
+            oldP["m_PathID"].AsLong = 9999L + i;
+            dstPptrArr.Children.Add(oldP);
+        }
+
+        var remap = new Dictionary<long, long> { [1001L] = 5001L, [1002L] = 1002L };
+        BundleMerger.CopyAssetFieldsForUpgrade((int)AssetClassID.AnimationClip, src, dst, preserveMonoBehaviourHeader: false);
+        BundleMerger.RemapPPtrs(dst, remap);
+
+        var dstStream = dst["m_MuscleClip"]["m_Clip"]["data"]["m_StreamedClip"];
+        Assert.Equal(4, dstStream["data"]["Array"].Children.Count);
+        Assert.Equal(new uint[] { 4286578687u, 1u, 99u, 2139095040u }, dstStream["data"]["Array"].Children.Select(c => c.AsUInt).ToArray());
+        Assert.Equal((ushort)0, dstStream["curveCount"].AsUShort);
+        Assert.Equal((ushort)1, dstStream["discreteCurveCount"].AsUShort);
+
+        Assert.Equal(3, dstPptrArr.Children.Count);
+        Assert.Equal(5001L, dstPptrArr.Children[0]["m_PathID"].AsLong);
+        Assert.Equal(1002L, dstPptrArr.Children[1]["m_PathID"].AsLong);
+        Assert.Equal(1001L, dstPptrArr.Children[2]["m_PathID"].AsLong);
+    }
+
+    [Fact]
+    public void ManagedReferencesRegistry_DetectsByteDiffCopiesPayloadAndPreservesHeader()
+    {
+        static AssetTypeTemplateField Leaf(string name, string type, AssetValueType vt) =>
+            new() { Name = name, Type = type, ValueType = vt, Children = [] };
+
+        static AssetTypeTemplateField BuildMonoBehaviourTemplate() =>
+            new()
+            {
+                Name = "Base",
+                Type = "MonoBehaviour",
+                ValueType = AssetValueType.None,
+                Children =
+                [
+                    new AssetTypeTemplateField
+                    {
+                        Name = "m_GameObject",
+                        Type = "PPtr<GameObject>",
+                        ValueType = AssetValueType.None,
+                        Children = [Leaf("m_FileID", "int", AssetValueType.Int32), Leaf("m_PathID", "SInt64", AssetValueType.Int64)]
+                    },
+                    new AssetTypeTemplateField
+                    {
+                        Name = "m_Script",
+                        Type = "PPtr<MonoScript>",
+                        ValueType = AssetValueType.None,
+                        Children = [Leaf("m_FileID", "int", AssetValueType.Int32), Leaf("m_PathID", "SInt64", AssetValueType.Int64)]
+                    },
+                    Leaf("m_Name", "string", AssetValueType.String),
+                    Leaf("references", "ManagedReferencesRegistry", AssetValueType.ManagedReferencesRegistry)
+                ]
+            };
+
+        static AssetTypeValueField MakePayload(byte[] bytes)
+        {
+            var tpl = new AssetTypeTemplateField
+            {
+                Name = "data",
+                Type = "CriSerializedBytesAssetImpl",
+                ValueType = AssetValueType.None,
+                Children =
+                [
+                    new AssetTypeTemplateField
+                    {
+                        Name = "data",
+                        Type = "vector",
+                        ValueType = AssetValueType.None,
+                        Children =
+                        [
+                            new AssetTypeTemplateField { Name = "Array", Type = "Array", ValueType = AssetValueType.ByteArray, Children = [] }
+                        ]
+                    }
+                ]
+            };
+            var f = ValueBuilder.DefaultValueFieldFromTemplate(tpl);
+            f["data"]["Array"].AsByteArray = bytes;
+            return f;
+        }
+
+        var mbTpl = BuildMonoBehaviourTemplate();
+        var src = ValueBuilder.DefaultValueFieldFromTemplate(mbTpl);
+        var dst = ValueBuilder.DefaultValueFieldFromTemplate(mbTpl);
+
+        src["m_Name"].AsString = "VSkill_Hero115";
+        src["m_Script"]["m_FileID"].AsInt = 2;
+        src["m_Script"]["m_PathID"].AsLong = 111L;
+        src["references"].AsManagedReferencesRegistry = new ManagedReferencesRegistry
+        {
+            version = 2,
+            references =
+            [
+                new AssetTypeReferencedObject
+                {
+                    rid = 1,
+                    type = new AssetTypeReference("CriSerializedBytesAssetImpl", "CriWare.Assets", "CriMw.CriWare.Assets.Runtime"),
+                    data = MakePayload([0x43, 0x52, 0x49, 0x44, 1, 2, 3, 4])
+                }
+            ]
+        };
+
+        dst["m_Name"].AsString = "VSkill_Hero115";
+        dst["m_Script"]["m_FileID"].AsInt = 5;
+        dst["m_Script"]["m_PathID"].AsLong = 222L;
+        dst["references"].AsManagedReferencesRegistry = new ManagedReferencesRegistry
+        {
+            version = 2,
+            references =
+            [
+                new AssetTypeReferencedObject
+                {
+                    rid = 1,
+                    type = new AssetTypeReference("CriSerializedBytesAssetImpl", "CriWare.Assets", "CriMw.CriWare.Assets.Runtime"),
+                    data = MakePayload([0x00, 0x00, 0x00, 0x00])
+                }
+            ]
+        };
+
+        Assert.False(BundleMerger.AreFieldsEqual(src, dst));
+
+        BundleMerger.CopyAssetFieldsForUpgrade((int)AssetClassID.MonoBehaviour, src, dst, preserveMonoBehaviourHeader: true);
+
+        Assert.True(BundleMerger.AreFieldsEqual(src["references"], dst["references"]));
+        Assert.Equal(new byte[] { 0x43, 0x52, 0x49, 0x44, 1, 2, 3, 4 }, dst["references"].AsManagedReferencesRegistry.references[0].data["data"]["Array"].AsByteArray);
+        Assert.Equal(5, dst["m_Script"]["m_FileID"].AsInt);
+        Assert.Equal(222L, dst["m_Script"]["m_PathID"].AsLong);
+    }
+
+    [Fact]
+    public void UnityVersionMismatch_EmitsWarningAndPrioritizesItInApplyMessages()
+    {
+        Assert.False(AstralParty.Toys.AssetEngine.Engine.AssetEngine.IsUnityVersionMismatch("2022.3.62f3", "2022.3.62f3"));
+        Assert.False(AstralParty.Toys.AssetEngine.Engine.AssetEngine.IsUnityVersionMismatch("", "2022.3.62f3"));
+        Assert.True(AstralParty.Toys.AssetEngine.Engine.AssetEngine.IsUnityVersionMismatch("2021.3.45f2", "2022.3.62f3"));
+
+        var session = new EngineSession(Path.GetTempPath());
+        var stats = new Dictionary<string, (HashSet<string> ModVersions, HashSet<string> GameVersions, int Count)>(StringComparer.OrdinalIgnoreCase);
+        AstralParty.Toys.AssetEngine.Engine.AssetEngine.RecordUnityVersionMismatch(stats, "rm-1", "2021.3.45f2", "2022.3.62f3");
+        AstralParty.Toys.AssetEngine.Engine.AssetEngine.RecordUnityVersionMismatch(stats, "rm-1", "2021.3.45f2", "2022.3.62f3");
+
+        for (int i = 0; i < 60; i++)
+            session.AddDiagnostic(DiagnosticSeverity.Warning, $"缺少 TypeTree #{i}", code: "MERGE_MISSING_TYPETREE");
+
+        AstralParty.Toys.AssetEngine.Engine.AssetEngine.EmitUnityVersionMismatchWarnings(
+            stats,
+            new Dictionary<string, string> { ["rm-1"] = "太刀旧包" },
+            session,
+            isPlanOnly: false);
+
+        var formatted = ResourceModManager.FormatApplyMessages(session.SnapshotDiagnostics());
+        Assert.Equal(50, formatted.Length);
+        Assert.StartsWith("[W] 模组「太刀旧包」中有 2 个 Bundle 的 Unity 版本（2021.3.45f2）与当前游戏（2022.3.62f3）不一致", formatted[0]);
     }
 
     private static string CreateFakeGame(out string company, out string product, bool createDataCache)

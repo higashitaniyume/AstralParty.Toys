@@ -52,15 +52,18 @@ public sealed class AssetEngine
         var indexer = CatalogIndexer.LoadOrCreate(layout.Prism.IndexFilePath(layout.CatalogVersion), layout.CatalogVersion);
         indexer.EnsureSynchronized(officialBundles, scanContentsNow: false, session);
 
+        var modNames = enabledMods.ToDictionary(m => m.Id, m => m.Name, StringComparer.OrdinalIgnoreCase);
         var rawOps = CollectOperations(enabledMods, workspace, session);
         var planned = new List<EnginePlannedOperation>();
+        var mismatchStats = new Dictionary<string, (HashSet<string> ModVersions, HashSet<string> GameVersions, int Count)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var op in rawOps)
         {
             session.Checkpoint(op.SourceFile);
-            planned.Add(ResolveOperationForPlan(op, workspace, indexer, officialBundles, session));
+            planned.Add(ResolveOperationForPlan(op, workspace, indexer, officialBundles, session, mismatchStats));
         }
 
+        EmitUnityVersionMismatchWarnings(mismatchStats, modNames, session, isPlanOnly: true);
         indexer.SaveIfDirty();
         return new EnginePlanReport
         {
@@ -122,7 +125,9 @@ public sealed class AssetEngine
             var mergeCache = BundleMergeCache.LoadOrCreate(layout.Prism.MergeCachePath(layout.CatalogVersion));
 
             var plannedReportOps = new List<EnginePlannedOperation>();
-            var mergeGroups = new Dictionary<string, (OfficialBundleEntry Official, List<ModOperation> Mods, List<ModOperation> Patches)>(StringComparer.OrdinalIgnoreCase);
+            var mergeGroups = new Dictionary<string, (OfficialBundleEntry Official, List<ModOperation> Mods, List<ModOperation> Patches, bool HasUnityMismatch)>(StringComparer.OrdinalIgnoreCase);
+            var modNames = enabledMods.ToDictionary(m => m.Id, m => m.Name, StringComparer.OrdinalIgnoreCase);
+            var mismatchStats = new Dictionary<string, (HashSet<string> ModVersions, HashSet<string> GameVersions, int Count)>(StringComparer.OrdinalIgnoreCase);
             var directBundleOps = new List<ModOperation>();
             var patchOps = new List<ModOperation>();
             var redirectOps = new List<ModOperation>();
@@ -170,7 +175,7 @@ public sealed class AssetEngine
                 if (!mergeGroups.TryGetValue(resolved.PrimaryKey, out var group))
                 {
                     var off = officialBundles.First(o => o.PrimaryKey.Equals(resolved.PrimaryKey, StringComparison.OrdinalIgnoreCase));
-                    group = (off, new List<ModOperation>(), new List<ModOperation>());
+                    group = (off, new List<ModOperation>(), new List<ModOperation>(), false);
                     mergeGroups[resolved.PrimaryKey] = group;
                 }
                 group.Patches.Add(p);
@@ -254,13 +259,26 @@ public sealed class AssetEngine
                 }
 
                 matchedCount++;
+                bool unityMismatch = IsUnityVersionMismatch(match.ModUnityVersion, match.OfficialUnityVersion);
+                if (unityMismatch)
+                {
+                    RecordUnityVersionMismatch(mismatchStats, b.ModId, match.ModUnityVersion, match.OfficialUnityVersion);
+                    session.Report(EngineStage.Planning, pct, "检测到跨版本资源包",
+                        $"{fileName} ({match.ModUnityVersion} -> {match.OfficialUnityVersion})",
+                        logMessage: $"[版本警告] {fileName} Unity 版本（{match.ModUnityVersion}）与当前游戏（{match.OfficialUnityVersion}）不一致，将执行跨版本升级兼容合并");
+                }
+
                 var off = officialBundles.First(o => o.PrimaryKey.Equals(match.OfficialPrimaryKey, StringComparison.OrdinalIgnoreCase));
                 if (!mergeGroups.TryGetValue(off.PrimaryKey, out var group))
                 {
-                    group = (off, new List<ModOperation>(), new List<ModOperation>());
-                    mergeGroups[off.PrimaryKey] = group;
+                    group = (off, new List<ModOperation>(), new List<ModOperation>(), unityMismatch);
+                }
+                else if (unityMismatch && !group.HasUnityMismatch)
+                {
+                    group = (group.Official, group.Mods, group.Patches, true);
                 }
                 group.Mods.Add(b);
+                mergeGroups[off.PrimaryKey] = group;
 
                 plannedReportOps.Add(new EnginePlannedOperation
                 {
@@ -272,6 +290,8 @@ public sealed class AssetEngine
                     MatchReason = match.MatchMethod
                 });
             }
+
+            EmitUnityVersionMismatchWarnings(mismatchStats, modNames, session, isPlanOnly: false);
 
             session.Report(EngineStage.Planning, 50, "目标匹配完成", $"命中 {matchedCount}/{directBundleOps.Count} 个 Bundle，分组 {mergeGroups.Count} 个",
                 logMessage: $"[步骤 3/6 完成] 目标匹配完成：命中 {matchedCount}/{directBundleOps.Count} 个 Bundle，合并为 {mergeGroups.Count} 个官方 Bundle 分组（累计 {sw.ElapsedMilliseconds} ms）");
@@ -350,7 +370,7 @@ public sealed class AssetEngine
             // 4. 按官方 Bundle 分组合并（支持缓存命中 + 多核并发合并 + 单包失败隔离）
             int mergedBundles = 0;
             int cacheHitBundles = 0;
-            var directGroups = new List<(OfficialBundleEntry Official, List<ModOperation> Mods, List<ModOperation> Patches)>();
+            var directGroups = new List<(OfficialBundleEntry Official, List<ModOperation> Mods, List<ModOperation> Patches, bool HasUnityMismatch)>();
             var cachedGroups = new List<(OfficialBundleEntry Official, string OutputPath, IReadOnlyList<MergeConflictRecord> Conflicts)>();
             var pendingMerges = new List<(OfficialBundleEntry Official, List<string> ModInputs, List<ModOperation> Patches, string Signature, string OutputPath)>();
 
@@ -358,7 +378,8 @@ public sealed class AssetEngine
             {
                 if (group.Mods.Count == 1
                     && group.Patches.Count == 0
-                    && group.Mods[0].Kind == ModOperationKind.ReplaceBundle)
+                    && group.Mods[0].Kind == ModOperationKind.ReplaceBundle
+                    && !group.HasUnityMismatch)
                 {
                     directGroups.Add(group);
                     continue;
@@ -370,7 +391,7 @@ public sealed class AssetEngine
                 allInputs.AddRange(modInputs);
                 allInputs.AddRange(patchInputs);
 
-                var signature = BundleMergeCache.ComputeInputSignature(allInputs);
+                var signature = BundleMergeCache.ComputeInputSignature(allInputs, new[] { "merger:v2-cross-unity-upgrade" });
                 var outputPath = Path.Combine(mergedDir, group.Official.Stem + ".bundle");
 
                 if (group.Patches.All(p => !string.Equals(p.PatcherHint, "fgui", StringComparison.OrdinalIgnoreCase))
@@ -766,11 +787,14 @@ public sealed class AssetEngine
         CatalogWorkspace workspace,
         CatalogIndexer indexer,
         IReadOnlyList<OfficialBundleEntry> officialBundles,
-        EngineSession session)
+        EngineSession session,
+        Dictionary<string, (HashSet<string> ModVersions, HashSet<string> GameVersions, int Count)> mismatchStats)
     {
         if (op.Kind is ModOperationKind.MergeBundle or ModOperationKind.ReplaceBundle)
         {
             var match = indexer.MatchModBundle(op.SourceFile, op.TargetBundleHint, officialBundles, workspace, session);
+            if (match.Matched && IsUnityVersionMismatch(match.ModUnityVersion, match.OfficialUnityVersion))
+                RecordUnityVersionMismatch(mismatchStats, op.ModId, match.ModUnityVersion, match.OfficialUnityVersion);
             return new EnginePlannedOperation
             {
                 ModId = op.ModId,
@@ -945,6 +969,50 @@ public sealed class AssetEngine
                     }
                 }
             }
+        }
+    }
+
+    internal static bool IsUnityVersionMismatch(string? modVersion, string? officialVersion)
+    {
+        if (string.IsNullOrWhiteSpace(modVersion) || string.IsNullOrWhiteSpace(officialVersion))
+            return false;
+        return !string.Equals(modVersion.Trim(), officialVersion.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static void RecordUnityVersionMismatch(
+        Dictionary<string, (HashSet<string> ModVersions, HashSet<string> GameVersions, int Count)> stats,
+        string modId,
+        string modVersion,
+        string officialVersion)
+    {
+        if (!stats.TryGetValue(modId, out var entry))
+        {
+            entry = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0);
+        }
+        entry.ModVersions.Add(modVersion.Trim());
+        entry.GameVersions.Add(officialVersion.Trim());
+        stats[modId] = (entry.ModVersions, entry.GameVersions, entry.Count + 1);
+    }
+
+    internal static void EmitUnityVersionMismatchWarnings(
+        Dictionary<string, (HashSet<string> ModVersions, HashSet<string> GameVersions, int Count)> stats,
+        IReadOnlyDictionary<string, string> modNames,
+        EngineSession session,
+        bool isPlanOnly)
+    {
+        foreach (var (modId, entry) in stats)
+        {
+            var name = modNames.TryGetValue(modId, out var mn) && !string.IsNullOrWhiteSpace(mn) ? mn : modId;
+            var modVers = string.Join(" / ", entry.ModVersions.OrderBy(v => v, StringComparer.OrdinalIgnoreCase));
+            var gameVers = string.Join(" / ", entry.GameVersions.OrderBy(v => v, StringComparer.OrdinalIgnoreCase));
+            var actionText = isPlanOnly
+                ? "应用时将自动执行跨版本升级兼容合并"
+                : "已自动执行跨版本升级兼容合并";
+            session.AddDiagnostic(
+                DiagnosticSeverity.Warning,
+                $"模组「{name}」中有 {entry.Count} 个 Bundle 的 Unity 版本（{modVers}）与当前游戏（{gameVers}）不一致，{actionText}；官包新增或重构的资源结构将保留官方原版，请留意游戏内实际表现。",
+                code: "UNITY_VERSION_MISMATCH",
+                modId: modId);
         }
     }
 

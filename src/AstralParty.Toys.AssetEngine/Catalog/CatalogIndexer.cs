@@ -20,6 +20,7 @@ public sealed class IndexedOfficialBundle
     public long FileLength { get; set; }
     public long LastWriteUtcTicks { get; set; }
     public bool ContentScanned { get; set; }
+    public string UnityVersion { get; set; } = "";
     public List<string> CabNames { get; set; } = new();
     public List<string> Dependencies { get; set; } = new();
     public List<IndexedContainerAsset> Containers { get; set; } = new();
@@ -41,7 +42,9 @@ public sealed record BundleMatchResult(
     string ModBundleName,
     string MatchMethod,
     double Confidence,
-    IReadOnlyList<string> ChangedAssetKeys);
+    IReadOnlyList<string> ChangedAssetKeys,
+    string ModUnityVersion = "",
+    string OfficialUnityVersion = "");
 
 /// <summary>
 /// 持久化、增量式官方 AssetBundle 索引器。
@@ -297,9 +300,10 @@ public sealed class CatalogIndexer
 
         if (target is null || !File.Exists(target.DiskPath))
         {
-            return new BundleMatchResult(false, "", "", signature.BundleName, "unmatched", 0, Array.Empty<string>());
+            return new BundleMatchResult(false, "", "", signature.BundleName, "unmatched", 0, Array.Empty<string>(), signature.UnityVersion);
         }
 
+        var officialUnityVersion = EnsureUnityVersion(target, session.WorkDirectory);
         var changedKeys = includeChangedKeys
             ? CollectChangedAddressableKeys(modBundlePath, target.DiskPath, workspace, session.WorkDirectory)
             : new List<string>();
@@ -310,7 +314,9 @@ public sealed class CatalogIndexer
             signature.BundleName,
             method,
             confidence,
-            changedKeys);
+            changedKeys,
+            signature.UnityVersion,
+            officialUnityVersion);
     }
 
     public void SaveIfDirty()
@@ -613,6 +619,8 @@ public sealed class CatalogIndexer
                     if (assetInst is null) continue;
 
                     var assetsFile = assetInst.file;
+                    if (string.IsNullOrEmpty(sig.UnityVersion) && !string.IsNullOrWhiteSpace(assetsFile.Metadata.UnityVersion))
+                        sig.UnityVersion = assetsFile.Metadata.UnityVersion.Trim();
                     var containerByPathId = new Dictionary<long, string>();
                     var abInfos = assetsFile.GetAssetsOfType(AssetClassID.AssetBundle);
                     if (abInfos.Count > 0)
@@ -713,6 +721,43 @@ public sealed class CatalogIndexer
         var bf = am.GetBaseField(assetInst, info);
         var nameField = bf?["m_Name"];
         return nameField is not null && !nameField.IsDummy ? (nameField.AsString ?? "") : "";
+    }
+
+    public string EnsureUnityVersion(IndexedOfficialBundle bundle, string? workDirectory = null)
+    {
+        if (!string.IsNullOrWhiteSpace(bundle.UnityVersion))
+            return bundle.UnityVersion;
+        if (string.IsNullOrWhiteSpace(bundle.DiskPath) || !File.Exists(bundle.DiskPath))
+            return "";
+
+        var version = ReadBundleUnityVersion(bundle.DiskPath, workDirectory);
+        if (!string.IsNullOrWhiteSpace(version))
+        {
+            bundle.UnityVersion = version;
+            _dirty = true;
+        }
+        return version;
+    }
+
+    public static string ReadBundleUnityVersion(string bundlePath, string? workDirectory = null)
+    {
+        if (!File.Exists(bundlePath)) return "";
+        try
+        {
+            using var scope = BundleFileScope.Open(bundlePath, workDirectory);
+            var am = scope.Manager;
+            var bun = scope.Bundle;
+            for (int i = 0; i < bun.file.BlockAndDirInfo.DirectoryInfos.Count; i++)
+            {
+                if (!BundleFileScope.IsSerializedAssetsEntry(bun, i)) continue;
+                var assetInst = am.LoadAssetsFileFromBundle(bun, i);
+                var ver = assetInst?.file.Metadata.UnityVersion?.Trim();
+                if (!string.IsNullOrEmpty(ver))
+                    return ver;
+            }
+        }
+        catch { }
+        return "";
     }
 
     private static List<string> CollectChangedAddressableKeys(string modPath, string officialPath, CatalogWorkspace workspace, string? workDirectory)

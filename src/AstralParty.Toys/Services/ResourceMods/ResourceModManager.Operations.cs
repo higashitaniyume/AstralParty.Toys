@@ -141,12 +141,7 @@ public sealed partial class ResourceModManager
             if (redirects == 0)
                 redirects = result.Redirects;
 
-            var messages = result.Diagnostics
-                .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
-                .OrderBy(d => d.Severity == DiagnosticSeverity.Error ? 0 : 1)
-                .Select(d => $"[{(d.Severity == DiagnosticSeverity.Error ? "E" : "W")}] {d.Message}")
-                .Take(50)
-                .ToArray();
+            var messages = FormatApplyMessages(result.Diagnostics);
 
             if (redirects == 0)
             {
@@ -511,6 +506,15 @@ public sealed partial class ResourceModManager
             }
         }
     }
+
+    internal static string[] FormatApplyMessages(IEnumerable<EngineDiagnostic> diagnostics) =>
+        diagnostics
+            .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .OrderBy(d => d.Severity == DiagnosticSeverity.Error ? 0 : 1)
+            .ThenBy(d => string.Equals(d.Code, "UNITY_VERSION_MISMATCH", StringComparison.Ordinal) ? 0 : 1)
+            .Select(d => $"[{(d.Severity == DiagnosticSeverity.Error ? "E" : "W")}] {d.Message}")
+            .Take(50)
+            .ToArray();
 
     private static ResourcePackageMetadata ReadPackageMetadataSummary(string dir, ResourceModPackage mod)
     {
