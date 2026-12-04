@@ -282,6 +282,9 @@ public sealed class ModProfileSummary
     public int EnabledCount { get; set; }
     public int MissingCount { get; set; }
 
+    /// <summary>当前磁盘上已安装、但未记录在此方案里的新增模组数量。</summary>
+    public int ExtraCount { get; set; }
+
     /// <summary>和当前磁盘状态是否一致（启用集合 / 配置 / 加载器设置）。</summary>
     public bool Dirty { get; set; }
 

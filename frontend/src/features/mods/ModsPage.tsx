@@ -622,33 +622,41 @@ export function ModsPage() {
 
   if (!s) {
     return (
-      <div className="v2-page-wrap">
-        <div className="v2-page">
-          {headNode(true)}
-          <div className="v2-card" aria-hidden="true">
-            <div className="v2-skel-row" style={{ borderTop: 0 }}>
-              <div className="v2-skel" style={{ width: 40, height: 40, borderRadius: 10, flex: 'none' }} />
-              <div style={{ flex: 1, display: 'grid', gap: 6 }}>
-                <div className="v2-skel v2-skel-block" style={{ width: '30%' }} />
-                <div className="v2-skel v2-skel-block" style={{ width: '55%' }} />
-              </div>
-              <div className="v2-skel" style={{ width: 110, height: 34, borderRadius: 8 }} />
-            </div>
-          </div>
-          <div className="v2-card">
-            <div className="v2-card-title">
-              <span>{ts('已安装')}</span>
-            </div>
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="v2-skel-row" aria-hidden="true">
-                <div className="v2-skel" style={{ width: 36, height: 36, borderRadius: 8, flex: 'none' }} />
-                <div style={{ flex: 1, display: 'grid', gap: 6 }}>
-                  <div className="v2-skel v2-skel-block" style={{ width: '38%' }} />
-                  <div className="v2-skel v2-skel-block" style={{ width: '72%' }} />
+      <div className="v2-page-wrap v2-mods-wrap">
+        <div className="v2-page v2-page-wide v2-mods-page">
+          <div className="v2-mods-inner">
+            {headNode(true)}
+            <div className="v2-mods-layout">
+              <div className="v2-mods-ops">
+                <div className="v2-card" aria-hidden="true">
+                  <div className="v2-skel-row" style={{ borderTop: 0 }}>
+                    <div className="v2-skel" style={{ width: 40, height: 40, borderRadius: 10, flex: 'none' }} />
+                    <div style={{ flex: 1, display: 'grid', gap: 6 }}>
+                      <div className="v2-skel v2-skel-block" style={{ width: '30%' }} />
+                      <div className="v2-skel v2-skel-block" style={{ width: '55%' }} />
+                    </div>
+                    <div className="v2-skel" style={{ width: 110, height: 34, borderRadius: 8 }} />
+                  </div>
                 </div>
-                <div className="v2-skel" style={{ width: 36, height: 20, borderRadius: 999 }} />
               </div>
-            ))}
+              <div className="v2-mods-list">
+                <div className="v2-card">
+                  <div className="v2-card-title">
+                    <span>{ts('已安装')}</span>
+                  </div>
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <div key={i} className="v2-skel-row" aria-hidden="true">
+                      <div className="v2-skel" style={{ width: 36, height: 36, borderRadius: 8, flex: 'none' }} />
+                      <div style={{ flex: 1, display: 'grid', gap: 6 }}>
+                        <div className="v2-skel v2-skel-block" style={{ width: '38%' }} />
+                        <div className="v2-skel v2-skel-block" style={{ width: '72%' }} />
+                      </div>
+                      <div className="v2-skel" style={{ width: 36, height: 20, borderRadius: 999 }} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <ModsModals />
@@ -664,6 +672,8 @@ export function ModsPage() {
   const speedDisabled = !speedAvailable || isAnyBusy || speedPending;
   const speedOn = currentSpeed > 1.0001;
   const speedKey = String(activeSpeedSync?.settings?.toggleKey || 'Delete');
+  const speedUpKey = String(activeSpeedSync?.settings?.speedUpKey || 'Equals');
+  const speedDownKey = String(activeSpeedSync?.settings?.speedDownKey || 'Minus');
   const nativeSpeed = activeSpeedSync?.settings?.mode === 'native';
   const hotkeyReady = Boolean(speedMod && speedMod.enabled !== false);
   const enabledCount = allMods.filter((m) => m.enabled !== false).length;
@@ -679,285 +689,497 @@ export function ModsPage() {
       : -1;
 
   return (
-    <div className="v2-page-wrap">
-      <div className={`v2-page${validSelectedCount ? ' v2-has-float' : ''}`}>
-        {headNode(!loaderIsPrimary)}
+    <div className="v2-page-wrap v2-mods-wrap">
+      <div className={`v2-page v2-page-wide v2-mods-page${validSelectedCount ? ' v2-has-float' : ''}`}>
+        <div className="v2-mods-inner">
+          {headNode(!loaderIsPrimary)}
 
-        <GamePicker disabled={isAnyBusy} />
+          <GamePicker disabled={isAnyBusy} />
 
-        {s.gameRunning ? (
-          <div className="v2-notice">
-            <InfoIcon />
-            <span>{ts('游戏正在运行：改动会保存，重启游戏后生效')}</span>
-          </div>
-        ) : null}
-
-        {/* Loader Card + Speedhack */}
-        <div className="v2-card">
-          <div className="v2-hero" style={{ padding: '14px 18px' }}>
-            <div className="v2-hero-art" style={{ width: 40, height: 40 }}>
-              <SlidersIcon />
+          {s.gameRunning ? (
+            <div className="v2-notice">
+              <InfoIcon />
+              <span>{ts('游戏正在运行：改动会保存，重启游戏后生效')}</span>
             </div>
-            <div className="v2-hero-text">
-              <div className="v2-hero-title" style={{ fontSize: 15 }}>
-                CesiumLoader <span className={`v2-badge ${loaderInfo.cls}`}>{loaderInfo.badge}</span>
-                {isAnyBusy ? (
-                  <span className="v2-muted" style={{ fontSize: 12, fontWeight: 400, marginLeft: 6 }}>
-                    {ts('处理中…')}
-                  </span>
-                ) : null}
-              </div>
-              <div className="v2-hero-sub">{loaderInfo.text}</div>
-              <div className="v2-version-pills" aria-label={ts('当前安装的加载器与 SDK 版本')}>
-                <span className="v2-version-pill">
-                  <span className="k">{ts('加载器')}</span>
-                  <b>v{loaderVerText}</b>
-                </span>
-                <span className="v2-version-pill">
-                  <span className="k">SDK</span>
-                  <b>v{sdkVerText}</b>
-                  {s.embeddedSdkVersion ? (
-                    <span className="v2-muted"> · 内置 v{s.embeddedSdkVersion}</span>
-                  ) : null}
-                </span>
-                <span className="v2-version-pill">
-                  <span className="k">{ts('GitHub 最新')}</span>
-                  <b>
-                    {isChecking
-                      ? ts('检查中…')
-                      : latestVer
-                        ? `v${latestVer}`
-                        : updateInfo.error
-                          ? ts('检查失败')
-                          : ts('未检查')}
-                  </b>
-                  {latestVer && checkedAtLabel ? (
-                    <span className="v2-muted">{checkedAtLabel} 检查</span>
-                  ) : null}
-                </span>
-              </div>
-            </div>
+          ) : null}
 
-            {loaderInfo.act === 'install' ? (
-              <button
-                type="button"
-                className="v2-btn primary"
-                disabled={isAnyBusy}
-                onClick={() => post({ type: 'modInstall', overwriteDll: false, allowDowngrade: false })}
-              >
-                <DownloadIcon style={{ width: 15, height: 15 }} />
-                {ts('安装加载器')}
-              </button>
-            ) : loaderInfo.act === 'restore' ? (
-              <button
-                type="button"
-                className="v2-btn primary"
-                disabled={isAnyBusy || !s.canRestoreLoader}
-                onClick={() => startRecovery(true)}
-              >
-                {ts('恢复加载器')}
-              </button>
-            ) : loaderInfo.act === 'update' || loaderInfo.act === 'updateForeign' ? (
-              <button
-                type="button"
-                className="v2-btn primary"
-                disabled={isAnyBusy}
-                onClick={() => {
-                  const foreign = installedFlag && !s.loaderManaged;
-                  setBusy(true);
-                  post({ type: 'modDownloadUpdate', overwriteDll: foreign, allowDowngrade: false });
-                }}
-              >
-                <DownloadIcon style={{ width: 15, height: 15 }} />
-                {loaderInfo.act === 'updateForeign'
-                  ? `更新到 v${loaderInfo.newer}（覆盖）`
-                  : `更新到 v${loaderInfo.newer}`}
-              </button>
-            ) : loaderInfo.act === 'adv' ? (
-              <button
-                type="button"
-                className="v2-btn line"
-                onClick={() => setAdvOpen(true)}
-              >
-                {ts('查看处理办法')}
-              </button>
-            ) : null}
-
-            {loaderInfo.act === 'check' || loaderInfo.act === 'foreign' || loaderInfo.act === 'updateForeign' ? (
-              <button
-                type="button"
-                className="v2-btn ghost"
-                disabled={isAnyBusy || isChecking}
-                onClick={() => {
-                  setCheckingUpdate();
-                  post({ type: 'modCheckUpdate' });
-                }}
-              >
-                <RefreshIcon style={{ width: 15, height: 15 }} />
-                {isChecking ? ts('检查中…') : ts('检查更新')}
-              </button>
-            ) : null}
-
-            {loaderInfo.act === 'foreign' ? (
-              <button
-                type="button"
-                className="v2-btn line"
-                disabled={isAnyBusy}
-                onClick={openReinstallConfirm}
-              >
-                <DownloadIcon style={{ width: 15, height: 15 }} />
-                {ts('覆盖安装内置版本')}
-              </button>
-            ) : null}
-
-            {installedFlag && s.loaderManaged ? (
-              <button
-                type="button"
-                className="v2-btn line"
-                disabled={isAnyBusy}
-                title={ts('备份后只删除 version.dll，保留所有模组与配置，之后能恢复')}
-                onClick={() =>
-                  openConfirmDelete({
-                    title: ts('停用加载器？'),
-                    okLabel: ts('停用'),
-                    lines: [
-                      `只影响这个目录：${s.gameDirectory || ''}`,
-                      ts('会备份并删除游戏目录里的 version.dll，游戏就不再加载模组'),
-                      ts('模组、配置、日志都保留，之后点「恢复加载器」就回来了'),
-                      s.gameRunning ? ts('游戏正在运行，重启游戏后生效') : '',
-                    ].filter(Boolean),
-                    onConfirm: () => startRecovery(false),
-                  })
-                }
-              >
-                {ts('停用加载器')}
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              className="v2-icon-btn"
-              title={ts('加载器设置')}
-              disabled={!usable}
-              onClick={() => post({ type: 'modReadLoaderConfig' })}
+          {/* Loader Progress */}
+          {showProgress ? (
+            <div
+              className={`v2-card v2-modp${progress?.phase === 'error' ? ' is-error' : progress?.phase === 'done' ? ' is-done' : ''}${progressPct < 0 && progress?.active !== false && progress?.phase !== 'error' ? ' is-indeterminate' : ''}`}
             >
-              <SlidersIcon />
-            </button>
-          </div>
+              <div className="v2-modp-head">
+                <span className="msg">{progress?.message || ''}</span>
+                <span className="pct">{progressPct >= 0 ? `${progressPct}%` : ''}</span>
+              </div>
+              <div className="v2-modp-bar">
+                <i style={{ width: progressPct >= 0 ? `${progressPct}%` : '0%' }} />
+              </div>
+            </div>
+          ) : null}
 
-          <div className="v2-row">
-            <span className="k">{ts('游戏变速')}</span>
-            <span className="v">
-              {!speedAvailable ? (
-                <span className="v2-muted">
-                  {activeSpeedSync?.error ||
-                    (activeSpeedSync?.settings
-                      ? ts('请先选择变速模式')
-                      : installedFlag && !s.coreMissing
-                        ? ts('正在读取变速设置…')
-                        : ts('先安装可用的加载器'))}
-                </span>
-              ) : speedOn ? (
-                <>
-                  {ts('启动时')}{' '}
-                  <input
-                    type="number"
-                    className="v2-num"
-                    min={speedMin}
-                    max={speedMax}
-                    step="any"
-                    disabled={speedDisabled}
-                    value={speedInput}
-                    onChange={(e) => setSpeedInput(e.target.value)}
-                    onBlur={() => saveSpeed(Number(speedInput))}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveSpeed(Number(speedInput));
-                    }}
-                  />{' '}
-                  {ts('倍速')} <span className="v2-muted">{ts('重启游戏生效')}</span>
-                </>
-              ) : (
-                <span className="v2-muted">{ts('关闭（1.0 = 正常速度，不支持减速）')}</span>
-              )}
-            </span>
-            {activeSpeedSync?.settings && !activeSpeedSync.settings.mode ? (
-              <button type="button" className="v2-btn line" onClick={() => navigate('speedhack')}>
-                {ts('选择模式')}
-              </button>
-            ) : null}
-            <label className="v2-switch">
-              <input
-                type="checkbox"
-                aria-label={ts('游戏变速')}
-                checked={speedAvailable && speedOn}
-                disabled={speedMax === 1 || speedDisabled}
-                onChange={(e) =>
-                  saveSpeed(e.target.checked ? Math.max(speedMin, Math.min(speedMax, 2)) : 1)
-                }
-              />
-              <span />
-            </label>
-          </div>
+          <div className="v2-mods-layout">
+            {/* Left / Top Operations Column */}
+            <div className="v2-mods-ops">
+              {/* Loader Card + Speedhack */}
+              <div className="v2-card">
+                <div className="v2-hero v2-mods-hero" style={{ padding: '14px 18px' }}>
+                  <div className="v2-hero-art" style={{ width: 40, height: 40 }}>
+                    <SlidersIcon />
+                  </div>
+                  <div className="v2-hero-text">
+                    <div className="v2-hero-title" style={{ fontSize: 15 }}>
+                      CesiumLoader <span className={`v2-badge ${loaderInfo.cls}`}>{loaderInfo.badge}</span>
+                      {isAnyBusy ? (
+                        <span className="v2-muted" style={{ fontSize: 12, fontWeight: 400, marginLeft: 6 }}>
+                          {ts('处理中…')}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="v2-hero-sub">{loaderInfo.text}</div>
+                    <div className="v2-version-pills" aria-label={ts('当前安装的加载器与 SDK 版本')}>
+                      <span className="v2-version-pill">
+                        <span className="k">{ts('加载器')}</span>
+                        <b>v{loaderVerText}</b>
+                      </span>
+                      <span className="v2-version-pill">
+                        <span className="k">SDK</span>
+                        <b>v{sdkVerText}</b>
+                        {s.embeddedSdkVersion ? (
+                          <span className="v2-muted"> · 内置 v{s.embeddedSdkVersion}</span>
+                        ) : null}
+                      </span>
+                      <span className="v2-version-pill">
+                        <span className="k">{ts('GitHub 最新')}</span>
+                        <b>
+                          {isChecking
+                            ? ts('检查中…')
+                            : latestVer
+                              ? `v${latestVer}`
+                              : updateInfo.error
+                                ? ts('检查失败')
+                                : ts('未检查')}
+                        </b>
+                        {latestVer && checkedAtLabel ? (
+                          <span className="v2-muted">{checkedAtLabel} 检查</span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </div>
 
-          <div className="v2-row">
-            <span className="k">{ts('变速热键')}</span>
-            <span className="v">
-              {nativeSpeed ? (
-                <span className="v2-muted">{t('speedhack.native_hotkey', { key: speedKey })}</span>
-              ) : hotkeyReady ? (
-                <span className="v2-muted">
-                  {speedKey} 在 1.0x 和上次倍率间切换 · Alt+= / Alt+- 调倍率（由「变速」模组提供）
-                </span>
-              ) : speedMod ? (
-                <>
-                  <span style={{ color: 'var(--gp-gold)' }}>{ts('需要开启「变速」模组')}</span>
-                  {speedOn ? (
-                    <span className="v2-muted">
-                      　现在游戏会一直以 {currentSpeed}x 运行，没法切回 1.0x
-                    </span>
+                  <div className="v2-mods-hero-actions">
+                    {loaderInfo.act === 'install' ? (
+                      <button
+                        type="button"
+                        className="v2-btn primary"
+                        disabled={isAnyBusy}
+                        onClick={() => post({ type: 'modInstall', overwriteDll: false, allowDowngrade: false })}
+                      >
+                        <DownloadIcon style={{ width: 15, height: 15 }} />
+                        {ts('安装加载器')}
+                      </button>
+                    ) : loaderInfo.act === 'restore' ? (
+                      <button
+                        type="button"
+                        className="v2-btn primary"
+                        disabled={isAnyBusy || !s.canRestoreLoader}
+                        onClick={() => startRecovery(true)}
+                      >
+                        {ts('恢复加载器')}
+                      </button>
+                    ) : loaderInfo.act === 'update' || loaderInfo.act === 'updateForeign' ? (
+                      <button
+                        type="button"
+                        className="v2-btn primary"
+                        disabled={isAnyBusy}
+                        onClick={() => {
+                          const foreign = installedFlag && !s.loaderManaged;
+                          setBusy(true);
+                          post({ type: 'modDownloadUpdate', overwriteDll: foreign, allowDowngrade: false });
+                        }}
+                      >
+                        <DownloadIcon style={{ width: 15, height: 15 }} />
+                        {loaderInfo.act === 'updateForeign'
+                          ? `更新到 v${loaderInfo.newer}（覆盖）`
+                          : `更新到 v${loaderInfo.newer}`}
+                      </button>
+                    ) : loaderInfo.act === 'adv' ? (
+                      <button
+                        type="button"
+                        className="v2-btn line"
+                        onClick={() => setAdvOpen(true)}
+                      >
+                        {ts('查看处理办法')}
+                      </button>
+                    ) : null}
+
+                    {loaderInfo.act === 'check' || loaderInfo.act === 'foreign' || loaderInfo.act === 'updateForeign' ? (
+                      <button
+                        type="button"
+                        className="v2-btn ghost"
+                        disabled={isAnyBusy || isChecking}
+                        onClick={() => {
+                          setCheckingUpdate();
+                          post({ type: 'modCheckUpdate' });
+                        }}
+                      >
+                        <RefreshIcon style={{ width: 15, height: 15 }} />
+                        {isChecking ? ts('检查中…') : ts('检查更新')}
+                      </button>
+                    ) : null}
+
+                    {loaderInfo.act === 'foreign' ? (
+                      <button
+                        type="button"
+                        className="v2-btn line"
+                        disabled={isAnyBusy}
+                        onClick={openReinstallConfirm}
+                      >
+                        <DownloadIcon style={{ width: 15, height: 15 }} />
+                        {ts('覆盖安装内置版本')}
+                      </button>
+                    ) : null}
+
+                    {installedFlag && s.loaderManaged ? (
+                      <button
+                        type="button"
+                        className="v2-btn line"
+                        disabled={isAnyBusy}
+                        title={ts('备份后只删除 version.dll，保留所有模组与配置，之后能恢复')}
+                        onClick={() =>
+                          openConfirmDelete({
+                            title: ts('停用加载器？'),
+                            okLabel: ts('停用'),
+                            lines: [
+                              `只影响这个目录：${s.gameDirectory || ''}`,
+                              ts('会备份并删除游戏目录里的 version.dll，游戏就不再加载模组'),
+                              ts('模组、配置、日志都保留，之后点「恢复加载器」就回来了'),
+                              s.gameRunning ? ts('游戏正在运行，重启游戏后生效') : '',
+                            ].filter(Boolean),
+                            onConfirm: () => startRecovery(false),
+                          })
+                        }
+                      >
+                        {ts('停用加载器')}
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      className="v2-icon-btn"
+                      title={ts('加载器设置')}
+                      disabled={!usable}
+                      onClick={() => post({ type: 'modReadLoaderConfig' })}
+                    >
+                      <SlidersIcon />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="v2-row">
+                  <span className="k">{ts('游戏变速')}</span>
+                  <span className="v">
+                    {!speedAvailable ? (
+                      <span className="v2-muted">
+                        {activeSpeedSync?.error ||
+                          (activeSpeedSync?.settings
+                            ? ts('请先选择变速模式')
+                            : installedFlag && !s.coreMissing
+                              ? ts('正在读取变速设置…')
+                              : ts('先安装可用的加载器'))}
+                      </span>
+                    ) : speedOn ? (
+                      <>
+                        {ts('启动时')}{' '}
+                        <input
+                          type="number"
+                          className="v2-num"
+                          min={speedMin}
+                          max={speedMax}
+                          step="any"
+                          disabled={speedDisabled}
+                          value={speedInput}
+                          onChange={(e) => setSpeedInput(e.target.value)}
+                          onBlur={() => saveSpeed(Number(speedInput))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') saveSpeed(Number(speedInput));
+                          }}
+                        />{' '}
+                        {ts('倍速')} <span className="v2-muted">{ts('重启游戏生效')}</span>
+                      </>
+                    ) : (
+                      <span className="v2-muted">{ts('关闭（1.0 = 正常速度，不支持减速）')}</span>
+                    )}
+                  </span>
+                  {activeSpeedSync?.settings && !activeSpeedSync.settings.mode ? (
+                    <button type="button" className="v2-btn line" onClick={() => navigate('speedhack')}>
+                      {ts('选择模式')}
+                    </button>
                   ) : null}
-                </>
-              ) : (
-                <span className="v2-muted">{ts('没装「变速」模组，游戏里不能用热键变速')}</span>
-              )}
-            </span>
-            {nativeSpeed && activeSpeedSync?.settings?.canSelectUnity ? (
-              <button type="button" className="v2-btn line" onClick={() => navigate('speedhack')}>
-                {ts('切换 Unity')}
-              </button>
-            ) : speedMod && !hotkeyReady ? (
-              <button
-                type="button"
-                className="v2-btn line"
-                onClick={() => post({ type: 'modToggle', fileName: speedMod.fileName, enabled: true })}
+                  <label className="v2-switch">
+                    <input
+                      type="checkbox"
+                      aria-label={ts('游戏变速')}
+                      checked={speedAvailable && speedOn}
+                      disabled={speedMax === 1 || speedDisabled}
+                      onChange={(e) =>
+                        saveSpeed(e.target.checked ? Math.max(speedMin, Math.min(speedMax, 2)) : 1)
+                      }
+                    />
+                    <span />
+                  </label>
+                </div>
+
+                <div className="v2-row">
+                  <span className="k">{ts('变速热键')}</span>
+                  <span className="v">
+                    {nativeSpeed ? (
+                      <span className="v2-muted">
+                        {t('speedhack.native_hotkey', { key: speedKey })} · Alt+{speedUpKey} / Alt+{speedDownKey}
+                      </span>
+                    ) : hotkeyReady ? (
+                      <span className="v2-muted">
+                        {speedKey} 在 1.0x 和上次倍率间切换 · Alt+{speedUpKey} / Alt+{speedDownKey} 调倍率（由「变速」模组提供）
+                      </span>
+                    ) : speedMod ? (
+                      <>
+                        <span style={{ color: 'var(--gp-gold)' }}>{ts('需要开启「变速」模组')}</span>
+                        {speedOn ? (
+                          <span className="v2-muted">
+                            　现在游戏会一直以 {currentSpeed}x 运行，没法切回 1.0x
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="v2-muted">{ts('没装「变速」模组，游戏里不能用热键变速')}</span>
+                    )}
+                  </span>
+                  {nativeSpeed && activeSpeedSync?.settings?.canSelectUnity ? (
+                    <button type="button" className="v2-btn line" onClick={() => navigate('speedhack')}>
+                      {ts('切换 Unity')}
+                    </button>
+                  ) : speedMod && !hotkeyReady ? (
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      onClick={() => post({ type: 'modToggle', fileName: speedMod.fileName, enabled: true })}
+                    >
+                      {ts('开启模组')}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Mod Profiles Card */}
+              <ModProfilesCard />
+
+              {/* Advanced Operations */}
+              <details
+                className="v2-card"
+                open={advOpen}
+                onToggle={(e) => setAdvOpen(e.currentTarget.open)}
               >
-                {ts('开启模组')}
-              </button>
-            ) : null}
-          </div>
-        </div>
+                <summary>
+                  <div className="t">
+                    <b>{ts('高级操作')}</b>
+                    <small>{ts('版本、目录、发布包、停用与卸载')}</small>
+                  </div>
+                  <ChevronDownIcon />
+                </summary>
+                <div className="v2-adv">
+                  {installedFlag && !s.loaderManaged ? (
+                    <div className="v2-notice" style={{ margin: '0 18px 12px' }}>
+                      <InfoIcon />
+                      <span>
+                        {ts('游戏目录里的 version.dll 不是本工具装的。要换成 CesiumLoader，用下面的「覆盖安装」；只想清掉就用「强制卸载」。')}
+                      </span>
+                    </div>
+                  ) : null}
 
-        {/* Mod Profiles Card */}
-        <ModProfilesCard />
+                  <div className="v2-row">
+                    <span className="n">{ts('版本')}</span>
+                    <span className="d">
+                      已装 {s.installedVersion || '—'} · 程序内置 {s.embeddedVersion || '—'} · GitHub{' '}
+                      <b>
+                        {latestVer
+                          ? `v${latestVer}`
+                          : isChecking
+                            ? ts('检查中…')
+                            : updateInfo.error
+                              ? ts('检查失败')
+                              : ts('未检查')}
+                      </b>
+                      {latestVer && checkedAtLabel ? ` (${checkedAtLabel} 检查)` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      disabled={isAnyBusy || isChecking}
+                      onClick={() => {
+                        setCheckingUpdate();
+                        post({ type: 'modCheckUpdate' });
+                      }}
+                    >
+                      {ts('检查 GitHub 更新')}
+                    </button>
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      onClick={() => post({ type: 'openChangelogModal', tab: 'loader' })}
+                    >
+                      {ts('更新日志')}
+                    </button>
+                    <a
+                      className="v2-btn line"
+                      href={updateInfo.htmlUrl || 'https://github.com/higashitaniyume/CesiumLoader/releases/latest'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      GitHub ↗
+                    </a>
+                  </div>
 
-        {/* Loader Progress */}
-        {showProgress ? (
-          <div
-            className={`v2-card v2-modp${progress?.phase === 'error' ? ' is-error' : progress?.phase === 'done' ? ' is-done' : ''}${progressPct < 0 && progress?.active !== false && progress?.phase !== 'error' ? ' is-indeterminate' : ''}`}
-          >
-            <div className="v2-modp-head">
-              <span className="msg">{progress?.message || ''}</span>
-              <span className="pct">{progressPct >= 0 ? `${progressPct}%` : ''}</span>
+                  <div className="v2-row">
+                    <span className="n">{ts('回滚版本')}</span>
+                    <span className="d">{ts('从安装历史恢复之前用过的加载器（整包回滚，保留最近 20 次 / 30 天）')}</span>
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      disabled={isAnyBusy || !installedFlag}
+                      onClick={() => post({ type: 'modRollbackList' })}
+                    >
+                      {ts('选择…')}
+                    </button>
+                  </div>
+
+                  <div className="v2-row">
+                    <span className="n">{ts('游戏目录')}</span>
+                    <span className="d mono" style={{ fontSize: 12 }}>
+                      {s.gameDirectory || ts('未找到')}
+                    </span>
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      onClick={(e) =>
+                        openContextMenu(e.currentTarget, [
+                          { label: ts('自动检测'), icon: <SearchIcon />, onSelect: () => post({ type: 'modDetect' }) },
+                          { label: ts('手动选择游戏文件夹…'), icon: <FolderIcon />, onSelect: () => post({ type: 'modBrowse' }) },
+                          {
+                            label: ts('管理多个游戏目录…'),
+                            icon: <SlidersIcon />,
+                            onSelect: () => navigate('settings', { settingsTab: 'game' }),
+                          },
+                        ])
+                      }
+                    >
+                      {ts('更改…')}
+                    </button>
+                  </div>
+
+                  <div className="v2-row">
+                    <span className="n">{ts('打开文件夹')}</span>
+                    <span className="d">mods / SDK / 日志</span>
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      onClick={(e) =>
+                        openContextMenu(e.currentTarget, [
+                          { label: ts('mods 目录'), icon: <FolderIcon />, onSelect: () => post({ type: 'modOpenModsFolder' }) },
+                          { label: ts('SDK 目录'), icon: <FolderIcon />, onSelect: () => post({ type: 'modOpenSdkFolder' }) },
+                          { label: ts('日志目录'), icon: <FolderIcon />, onSelect: () => post({ type: 'modOpenLogsFolder' }) },
+                        ])
+                      }
+                    >
+                      {ts('选择…')}
+                    </button>
+                  </div>
+
+                  {s.sdk?.length ? (
+                    <div className="v2-row">
+                      <span className="n">SDK</span>
+                      <span className="d">
+                        {s.sdk.map((x, idx) => (
+                          <div key={idx}>{`${x.name || x.fileName}${x.version ? ` v${x.version}` : ''}`}</div>
+                        ))}
+                      </span>
+                    </div>
+                  ) : null}
+
+                  <div className="v2-row">
+                    <span className="n">
+                      {installedFlag && !s.loaderManaged ? ts('覆盖安装') : ts('重新安装内置版本')}
+                    </span>
+                    <span className="d">
+                      装回程序附带的 v{s.embeddedVersion || '?'}
+                      {s.installedVersion &&
+                      s.embeddedVersion &&
+                      cmpVer(s.installedVersion, s.embeddedVersion) > 0 ? (
+                        <>
+                          ，<span style={{ color: 'var(--gp-gold)' }}>{ts('比你现在的旧，属于降级')}</span>
+                        </>
+                      ) : null}
+                    </span>
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      disabled={isAnyBusy}
+                      onClick={openReinstallConfirm}
+                    >
+                      {ts('安装…')}
+                    </button>
+                  </div>
+
+                  <div className="v2-row">
+                    <span className="n">{ts('导入发布包')}</span>
+                    <span className="d">{ts('用本地的加载器发布 ZIP 安装或降级')}</span>
+                    <button type="button" className="v2-btn line" disabled={isAnyBusy} onClick={openPackageImport}>
+                      {ts('导入…')}
+                    </button>
+                  </div>
+
+                  <div className="v2-row">
+                    <span className="n">
+                      {installedFlag && !s.loaderManaged ? ts('强制卸载') : ts('完整卸载')}
+                    </span>
+                    <span className="d">
+                      删除加载器和整个 AstralParty_ModLoader 文件夹，
+                      <b style={{ color: '#f43f5e' }}>{ts('模组、配置、日志都会删掉')}</b>
+                    </span>
+                    <button
+                      type="button"
+                      className="v2-btn danger"
+                      disabled={isAnyBusy || !usable}
+                      onClick={() => {
+                        const foreign = installedFlag && !s.loaderManaged;
+                        openConfirmDelete({
+                          title: foreign
+                            ? ts('强制卸载游戏目录里的 version.dll？')
+                            : ts('完整卸载 CesiumLoader？'),
+                          okLabel: ts('卸载'),
+                          lines: [
+                            `只影响这个目录：${s.gameDirectory || ''}`,
+                            foreign ? ts('这个文件不是本工具装的，可能属于别的工具，删掉后那个工具也会失效') : '',
+                            ts('会删除加载器和整个 AstralParty_ModLoader 文件夹，包括所有模组、配置和日志，无法撤销'),
+                            installedFlag && s.loaderManaged ? ts('只是暂时不想用模组的话，用「停用加载器」更安全') : '',
+                            s.gameRunning ? ts('游戏正在运行，重启游戏后生效') : '',
+                          ].filter(Boolean),
+                          onConfirm: () => post({ type: 'modUninstall', force: foreign }),
+                        });
+                      }}
+                    >
+                      {ts('卸载…')}
+                    </button>
+                  </div>
+                </div>
+              </details>
             </div>
-            <div className="v2-modp-bar">
-              <i style={{ width: progressPct >= 0 ? `${progressPct}%` : '0%' }} />
-            </div>
-          </div>
-        ) : null}
 
-        {/* Installed Mods Card */}
-        <div className="v2-card">
-          <div className="v2-card-title">
+            {/* Right / Bottom Installed Mods List Column */}
+            <div className="v2-mods-list">
+              {/* Installed Mods Card */}
+              <div className="v2-card">
+                <div className="v2-card-title">
             <span>
               {ts('已安装')}{' '}
               <span className="v2-muted" style={{ fontWeight: 400 }}>
@@ -1265,207 +1487,9 @@ export function ModsPage() {
             </div>
           )}
         </div>
-
-        {/* Advanced Operations */}
-        <details
-          className="v2-card"
-          open={advOpen}
-          onToggle={(e) => setAdvOpen(e.currentTarget.open)}
-        >
-          <summary>
-            <div className="t">
-              <b>{ts('高级操作')}</b>
-              <small>{ts('版本、目录、发布包、停用与卸载')}</small>
-            </div>
-            <ChevronDownIcon />
-          </summary>
-          <div className="v2-adv">
-            {installedFlag && !s.loaderManaged ? (
-              <div className="v2-notice" style={{ margin: '0 18px 12px' }}>
-                <InfoIcon />
-                <span>
-                  {ts('游戏目录里的 version.dll 不是本工具装的。要换成 CesiumLoader，用下面的「覆盖安装」；只想清掉就用「强制卸载」。')}
-                </span>
-              </div>
-            ) : null}
-
-            <div className="v2-row">
-              <span className="n">{ts('版本')}</span>
-              <span className="d">
-                已装 {s.installedVersion || '—'} · 程序内置 {s.embeddedVersion || '—'} · GitHub{' '}
-                <b>
-                  {latestVer
-                    ? `v${latestVer}`
-                    : isChecking
-                      ? ts('检查中…')
-                      : updateInfo.error
-                        ? ts('检查失败')
-                        : ts('未检查')}
-                </b>
-                {latestVer && checkedAtLabel ? ` (${checkedAtLabel} 检查)` : ''}
-              </span>
-              <button
-                type="button"
-                className="v2-btn line"
-                disabled={isAnyBusy || isChecking}
-                onClick={() => {
-                  setCheckingUpdate();
-                  post({ type: 'modCheckUpdate' });
-                }}
-              >
-                {ts('检查 GitHub 更新')}
-              </button>
-              <button
-                type="button"
-                className="v2-btn line"
-                onClick={() => post({ type: 'openChangelogModal', tab: 'loader' })}
-              >
-                {ts('更新日志')}
-              </button>
-              <a
-                className="v2-btn line"
-                href={updateInfo.htmlUrl || 'https://github.com/higashitaniyume/CesiumLoader/releases/latest'}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ textDecoration: 'none' }}
-              >
-                GitHub ↗
-              </a>
-            </div>
-
-            <div className="v2-row">
-              <span className="n">{ts('回滚版本')}</span>
-              <span className="d">{ts('从安装历史恢复之前用过的加载器（整包回滚，保留最近 20 次 / 30 天）')}</span>
-              <button
-                type="button"
-                className="v2-btn line"
-                disabled={isAnyBusy || !installedFlag}
-                onClick={() => post({ type: 'modRollbackList' })}
-              >
-                {ts('选择…')}
-              </button>
-            </div>
-
-            <div className="v2-row">
-              <span className="n">{ts('游戏目录')}</span>
-              <span className="d mono" style={{ fontSize: 12 }}>
-                {s.gameDirectory || ts('未找到')}
-              </span>
-              <button
-                type="button"
-                className="v2-btn line"
-                onClick={(e) =>
-                  openContextMenu(e.currentTarget, [
-                    { label: ts('自动检测'), icon: <SearchIcon />, onSelect: () => post({ type: 'modDetect' }) },
-                    { label: ts('手动选择游戏文件夹…'), icon: <FolderIcon />, onSelect: () => post({ type: 'modBrowse' }) },
-                    {
-                      label: ts('管理多个游戏目录…'),
-                      icon: <SlidersIcon />,
-                      onSelect: () => navigate('settings', { settingsTab: 'game' }),
-                    },
-                  ])
-                }
-              >
-                {ts('更改…')}
-              </button>
-            </div>
-
-            <div className="v2-row">
-              <span className="n">{ts('打开文件夹')}</span>
-              <span className="d">mods / SDK / 日志</span>
-              <button
-                type="button"
-                className="v2-btn line"
-                onClick={(e) =>
-                  openContextMenu(e.currentTarget, [
-                    { label: ts('mods 目录'), icon: <FolderIcon />, onSelect: () => post({ type: 'modOpenModsFolder' }) },
-                    { label: ts('SDK 目录'), icon: <FolderIcon />, onSelect: () => post({ type: 'modOpenSdkFolder' }) },
-                    { label: ts('日志目录'), icon: <FolderIcon />, onSelect: () => post({ type: 'modOpenLogsFolder' }) },
-                  ])
-                }
-              >
-                {ts('选择…')}
-              </button>
-            </div>
-
-            {s.sdk?.length ? (
-              <div className="v2-row">
-                <span className="n">SDK</span>
-                <span className="d">
-                  {s.sdk.map((x, idx) => (
-                    <div key={idx}>{`${x.name || x.fileName}${x.version ? ` v${x.version}` : ''}`}</div>
-                  ))}
-                </span>
-              </div>
-            ) : null}
-
-            <div className="v2-row">
-              <span className="n">
-                {installedFlag && !s.loaderManaged ? ts('覆盖安装') : ts('重新安装内置版本')}
-              </span>
-              <span className="d">
-                装回程序附带的 v{s.embeddedVersion || '?'}
-                {s.installedVersion &&
-                s.embeddedVersion &&
-                cmpVer(s.installedVersion, s.embeddedVersion) > 0 ? (
-                  <>
-                    ，<span style={{ color: 'var(--gp-gold)' }}>{ts('比你现在的旧，属于降级')}</span>
-                  </>
-                ) : null}
-              </span>
-              <button
-                type="button"
-                className="v2-btn line"
-                disabled={isAnyBusy}
-                onClick={openReinstallConfirm}
-              >
-                {ts('安装…')}
-              </button>
-            </div>
-
-            <div className="v2-row">
-              <span className="n">{ts('导入发布包')}</span>
-              <span className="d">{ts('用本地的加载器发布 ZIP 安装或降级')}</span>
-              <button type="button" className="v2-btn line" disabled={isAnyBusy} onClick={openPackageImport}>
-                {ts('导入…')}
-              </button>
-            </div>
-
-            <div className="v2-row">
-              <span className="n">
-                {installedFlag && !s.loaderManaged ? ts('强制卸载') : ts('完整卸载')}
-              </span>
-              <span className="d">
-                删除加载器和整个 AstralParty_ModLoader 文件夹，
-                <b style={{ color: '#f43f5e' }}>{ts('模组、配置、日志都会删掉')}</b>
-              </span>
-              <button
-                type="button"
-                className="v2-btn danger"
-                disabled={isAnyBusy || !usable}
-                onClick={() => {
-                  const foreign = installedFlag && !s.loaderManaged;
-                  openConfirmDelete({
-                    title: foreign
-                      ? ts('强制卸载游戏目录里的 version.dll？')
-                      : ts('完整卸载 CesiumLoader？'),
-                    okLabel: ts('卸载'),
-                    lines: [
-                      `只影响这个目录：${s.gameDirectory || ''}`,
-                      foreign ? ts('这个文件不是本工具装的，可能属于别的工具，删掉后那个工具也会失效') : '',
-                      ts('会删除加载器和整个 AstralParty_ModLoader 文件夹，包括所有模组、配置和日志，无法撤销'),
-                      installedFlag && s.loaderManaged ? ts('只是暂时不想用模组的话，用「停用加载器」更安全') : '',
-                      s.gameRunning ? ts('游戏正在运行，重启游戏后生效') : '',
-                    ].filter(Boolean),
-                    onConfirm: () => post({ type: 'modUninstall', force: foreign }),
-                  });
-                }}
-              >
-                {ts('卸载…')}
-              </button>
             </div>
           </div>
-        </details>
+        </div>
       </div>
 
       {/* Floating batch action bar */}

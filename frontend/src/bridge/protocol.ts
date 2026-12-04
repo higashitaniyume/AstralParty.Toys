@@ -270,6 +270,7 @@ export interface ModProfileItem {
   active?: boolean;
   dirty?: boolean;
   missingCount?: number;
+  extraCount?: number;
   modCount?: number;
   enabledCount?: number;
   updatedAt?: string;
@@ -298,6 +299,11 @@ export interface SpeedhackStatusPayload {
   nativeMinSpeed?: number;
   nativeMaxSpeed?: number;
   toggleKey?: string;
+  speedUpKey?: string;
+  speedDownKey?: string;
+  useNumpadKeys?: boolean;
+  toggleRestoresSpeed?: boolean;
+  speedStep?: number;
   canSelectUnity?: boolean;
   canSelectNative?: boolean;
   config?: Record<string, unknown>;

@@ -1660,6 +1660,15 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
 
   receiveSkinChanceWorkshopEvent: (type, payload) => {
     const st = get();
+    if (type === 'workshopResult' && payload?.id === 'SkinChanceMod') {
+      if (st.tab === 'skinchance') {
+        set({ skinChanceInstall: null });
+        post({ type: 'skinChanceGet' });
+      } else if (st.skinChanceAsked || st.skinChanceInstall) {
+        set({ skinChanceInstall: null, skinChanceAsked: false });
+      }
+      return;
+    }
     if (st.tab !== 'skinchance') return;
     if (type === 'workshopProgress' && payload?.id === 'SkinChanceMod') {
       set({
@@ -1668,9 +1677,6 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
           percent: typeof payload.percent === 'number' ? payload.percent : null,
         },
       });
-    } else if (type === 'workshopResult' && payload?.id === 'SkinChanceMod') {
-      set({ skinChanceInstall: null });
-      post({ type: 'skinChanceGet' });
     } else if (type === 'workshopConsentRequired') {
       set({ skinChanceInstall: null });
     }

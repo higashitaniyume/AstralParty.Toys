@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
@@ -99,6 +99,14 @@ describe('Full React WebUI page coverage & store flows', () => {
     });
     render(<App />);
     expect(screen.getByText('Test Mod Alpha')).toBeInTheDocument();
+    const layout = document.querySelector('.v2-mods-layout');
+    expect(layout).toBeInTheDocument();
+    expect(layout?.querySelector('.v2-mods-ops')).toContainElement(
+      screen.getByText('CesiumLoader'),
+    );
+    expect(layout?.querySelector('.v2-mods-list')).toContainElement(
+      screen.getByText('Test Mod Alpha'),
+    );
   });
 
   it('switches Workshop consent and renders workshop catalog items', () => {
@@ -132,6 +140,7 @@ describe('Full React WebUI page coverage & store flows', () => {
         useSkinsStore.getState().setTab(tab);
       });
       expect(useSkinsStore.getState().tab).toBe(tab);
+      expect(document.querySelector('.v2-skins-page.v2-page-wide')).toBeInTheDocument();
     }
   });
 
@@ -200,6 +209,7 @@ describe('Full React WebUI page coverage & store flows', () => {
     });
     useAppStore.setState({ currentPage: 'devices' });
     render(<App />);
+    expect(document.querySelector('.dv-page.v2-page-wide')).toBeInTheDocument();
     expect(screen.getAllByText('Pixel 8').length).toBeGreaterThan(0);
     const modsTab = screen.getByRole('tab', { name: /模组管理/ });
     act(() => {
@@ -1422,6 +1432,271 @@ describe('Full React WebUI page coverage & store flows', () => {
 
     act(() => {
       useReplaysStore.getState().closeReport();
+    });
+  });
+
+  it('automatically updates workshop list and detail installed status on workshopResult and modStatus', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      catalog: 'mods',
+      viewMode: 'list',
+      items: [
+        { id: 'SampleMod', name: 'Sample Mod', latestVersion: '1.2.0', downloads: 10, installedVersion: '' },
+      ],
+      detailKind: 'mod',
+      detailId: 'SampleMod',
+      detail: { id: 'SampleMod', name: 'Sample Mod', latestVersion: '1.2.0', installedVersion: '' },
+      total: 1,
+    });
+    useAppStore.setState({ currentPage: 'workshop' });
+    render(<App />);
+
+    expect(screen.getByRole('button', { name: '安装 v1.2.0' })).toBeEnabled();
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopResult',
+        payload: {
+          success: true,
+          id: 'SampleMod',
+          version: '1.2.0',
+          name: 'Sample Mod',
+          message: 'Sample Mod v1.2.0 已安装',
+        },
+      });
+    });
+
+    expect(screen.queryByRole('button', { name: '安装 v1.2.0' })).not.toBeInTheDocument();
+    const installedBtn = screen.getByRole('button', { name: '已安装 v1.2.0' });
+    expect(installedBtn).toBeDisabled();
+    expect(useWorkshopStore.getState().detail?.installedVersion).toBe('1.2.0');
+
+    // Also syncs when modStatus reports removal or update on local Windows target
+    act(() => {
+      dispatchHostMessage({
+        type: 'modStatus',
+        payload: {
+          status: {
+            gameDirectory: 'D:/Game',
+            mods: [],
+          },
+        },
+      });
+    });
+    expect(screen.getByRole('button', { name: '安装 v1.2.0' })).toBeEnabled();
+    expect(useWorkshopStore.getState().detail?.installedVersion).toBe('');
+  });
+
+  it('invalidates skinChanceAsked when SkinChanceMod finishes installing off-tab', () => {
+    useSkinsStore.setState({
+      tab: 'cards',
+      skinChanceAsked: true,
+      skinChanceState: { gameDirectory: 'D:/Game', loaderInstalled: true, modInstalled: false },
+    });
+    render(<App />);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopResult',
+        payload: {
+          success: true,
+          id: 'SkinChanceMod',
+          version: '1.0.0',
+          name: 'SkinChanceMod',
+          message: 'SkinChanceMod v1.0.0 已安装',
+        },
+      });
+    });
+
+    expect(useSkinsStore.getState().skinChanceAsked).toBe(false);
+  });
+
+  it('renders Workshop install progress HUD inside Sonner corner-hud with semantic progressbar', async () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      catalog: 'mods',
+      items: [{ id: 'SampleMod', name: 'Sample Mod', latestVersion: '1.2.0', downloads: 10 }],
+      total: 1,
+      installStatus: '',
+      installingId: '',
+    });
+    useAppStore.setState({ currentPage: 'workshop' });
+    render(<App />);
+
+    act(() => {
+      useWorkshopStore.getState().startInstall('SampleMod', '1.2.0', 'mod', 'Sample Mod');
+      useWorkshopStore.getState().setProgress({
+        id: 'SampleMod',
+        phase: 'download',
+        percent: 42,
+        receivedBytes: 420 * 1024,
+        totalBytes: 1000 * 1024,
+        bytesPerSecond: 1536 * 1024,
+        resumable: true,
+      });
+    });
+
+    const bar = await screen.findByRole('progressbar', { name: '正在安装 Sample Mod' });
+    expect(bar).toHaveAttribute('value', '42');
+    expect(bar).toHaveAttribute('max', '100');
+    const card = bar.closest('.wit-card') as HTMLElement;
+    expect(within(card).getByText('42%')).toBeInTheDocument();
+    expect(within(card).getByText(/1\.5 MB\/s/)).toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole('button', { name: '取消' }));
+    expect(posted.some((m) => m.type === 'workshopCancelDownload')).toBe(true);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopResult',
+        payload: {
+          success: true,
+          id: 'SampleMod',
+          version: '1.2.0',
+          name: 'Sample Mod',
+          message: 'Sample Mod v1.2.0 已安装',
+        },
+      });
+    });
+
+    expect(await screen.findByText('100%')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: '正在安装 Sample Mod' })).toHaveAttribute(
+      'value',
+      '100',
+    );
+  });
+
+  it('shows unmanaged extra mods notice in ModProfilesCard when extraCount > 0', () => {
+    useAppStore.setState({
+      currentPage: 'mods',
+      modProfiles: {
+        profiles: [
+          {
+            id: 'Default',
+            name: 'Default',
+            active: true,
+            dirty: false,
+            missingCount: 0,
+            extraCount: 2,
+            modCount: 3,
+            enabledCount: 3,
+          },
+        ],
+      },
+    });
+    render(<App />);
+
+    expect(screen.getByText('+2 个未纳入方案')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '有 2 个新安装的模组未纳入此方案（套用不会改动它们），点「更新当前方案」可一并保存。',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('captures, toggles, and saves speedhack hotkeys and step settings', () => {
+    const posted: Record<string, unknown>[] = [];
+    (window as { chrome?: unknown }).chrome = {
+      webview: {
+        postMessage: (raw: unknown) => {
+          posted.push(typeof raw === 'string' ? JSON.parse(raw) : (raw as Record<string, unknown>));
+        },
+      },
+    };
+
+    useAppStore.setState({ currentPage: 'speedhack' });
+    render(<App />);
+
+    const readReq = posted.find((m) => m.type === 'speedModeRead');
+    expect(readReq).toBeDefined();
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'speedModeResult',
+        payload: {
+          requestId: readReq!.requestId,
+          gameDirectory: 'D:/Game/AstralParty',
+          settings: {
+            mode: 'unity',
+            speed: 2,
+            toggleKey: 'Delete',
+            speedUpKey: 'Equals',
+            speedDownKey: 'Minus',
+            useNumpadKeys: true,
+            toggleRestoresSpeed: true,
+            speedStep: 0.5,
+            canSelectUnity: true,
+            canSelectNative: true,
+            unityMinSpeed: 1,
+            unityMaxSpeed: 10,
+            nativeMinSpeed: 1,
+            nativeMaxSpeed: 100,
+          },
+        },
+      });
+    });
+
+    const toggleBtn = document.getElementById('speedhackToggleKeyBtn') as HTMLButtonElement;
+    const speedUpBtn = document.getElementById('speedhackSpeedUpKeyBtn') as HTMLButtonElement;
+    expect(toggleBtn).toHaveTextContent('Delete');
+    expect(speedUpBtn).toHaveTextContent('Equals');
+
+    // Capture F8 for speedUpKey
+    fireEvent.click(speedUpBtn);
+    expect(speedUpBtn).toHaveClass('capturing');
+    fireEvent.keyDown(document, { code: 'F8', key: 'F8' });
+
+    const keySave = [...posted].reverse().find((m) => m.type === 'speedModeSave');
+    expect(keySave).toMatchObject({
+      mode: 'unity',
+      speed: 2,
+      toggleKey: 'Delete',
+      speedUpKey: 'F8',
+      speedDownKey: 'Minus',
+      useNumpadKeys: true,
+      toggleRestoresSpeed: true,
+      speedStep: 0.5,
+    });
+
+    // Host confirms save
+    act(() => {
+      dispatchHostMessage({
+        type: 'speedModeResult',
+        payload: {
+          requestId: keySave!.requestId,
+          gameDirectory: 'D:/Game/AstralParty',
+          settings: {
+            mode: 'unity',
+            speed: 2,
+            toggleKey: 'Delete',
+            speedUpKey: 'F8',
+            speedDownKey: 'Minus',
+            useNumpadKeys: true,
+            toggleRestoresSpeed: true,
+            speedStep: 0.5,
+            canSelectUnity: true,
+            canSelectNative: true,
+            unityMinSpeed: 1,
+            unityMaxSpeed: 10,
+            nativeMinSpeed: 1,
+            nativeMaxSpeed: 100,
+          },
+        },
+      });
+    });
+
+    // Toggle useNumpadKeys off
+    const numpadSwitch = document.getElementById('speedhackUseNumpadSwitch') as HTMLInputElement;
+    fireEvent.click(numpadSwitch);
+
+    const numpadSave = [...posted].reverse().find((m) => m.type === 'speedModeSave');
+    expect(numpadSave).toMatchObject({
+      speedUpKey: 'F8',
+      useNumpadKeys: false,
     });
   });
 });

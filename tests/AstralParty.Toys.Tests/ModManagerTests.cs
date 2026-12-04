@@ -1166,6 +1166,67 @@ public sealed class ModManagerTests
         Assert.Contains("// keep mod comment", manager.ReadModConfig(harness.GameDirectory, ModManager.SpeedModeModFileName));
     }
 
+    [Fact]
+    public void SpeedModeSettings_SavesAndSyncsHotkeysAndStepAcrossModes()
+    {
+        using var harness = new ModHarness("ap-speed-mode-hotkeys");
+        var manager = harness.Manager;
+        harness.InstallFast();
+        manager.SaveStoredGameDirectory(harness.GameDirectory);
+        InstallNativeSpeedModeMod(harness);
+        manager.WriteModConfigText(harness.GameDirectory, ModManager.SpeedModeModFileName,
+            "{\n  // keep comment\n  \"_comments\": {\n    \"toggleKey\": \"doc only\"\n  },\n  \"speed\": 2\n}\n",
+            bom: false);
+
+        var status = manager.GetStatus();
+        var initial = manager.ReadSpeedModeSettings(status);
+        Assert.Equal("Delete", initial.ToggleKey);
+        Assert.Equal("Equals", initial.SpeedUpKey);
+        Assert.Equal("Minus", initial.SpeedDownKey);
+        Assert.True(initial.UseNumpadKeys);
+        Assert.True(initial.ToggleRestoresSpeed);
+        Assert.Equal(0.5, initial.SpeedStep);
+
+        Assert.Throws<InvalidOperationException>(() => manager.SaveSpeedModeSettings(
+            status, "unity", 2.5, new SpeedModeControlUpdates(SpeedStep: 0)));
+        Assert.Throws<InvalidOperationException>(() => manager.SaveSpeedModeSettings(
+            status, "unity", 2.5, new SpeedModeControlUpdates(ToggleKey: "bad key")));
+
+        manager.SaveSpeedModeSettings(
+            status,
+            "unity",
+            2.5,
+            new SpeedModeControlUpdates(
+                ToggleKey: "F8",
+                SpeedUpKey: "F9",
+                SpeedDownKey: "F10",
+                UseNumpadKeys: false,
+                ToggleRestoresSpeed: false,
+                SpeedStep: 1.25));
+
+        var unityRaw = manager.ReadModConfig(harness.GameDirectory, ModManager.SpeedModeModFileName);
+        Assert.Contains("// keep comment", unityRaw);
+        Assert.Contains("\"doc only\"", unityRaw);
+
+        var savedUnity = manager.ReadSpeedModeSettings(manager.GetStatus());
+        Assert.Equal("F8", savedUnity.ToggleKey);
+        Assert.Equal("F9", savedUnity.SpeedUpKey);
+        Assert.Equal("F10", savedUnity.SpeedDownKey);
+        Assert.False(savedUnity.UseNumpadKeys);
+        Assert.False(savedUnity.ToggleRestoresSpeed);
+        Assert.Equal(1.25, savedUnity.SpeedStep);
+
+        Assert.True(manager.SaveSpeedModeSettings(manager.GetStatus(), "native", 3.0));
+        var switchedNative = manager.ReadSpeedModeSettings(manager.GetStatus());
+        Assert.Equal("native", switchedNative.Mode);
+        Assert.Equal("F8", switchedNative.ToggleKey);
+        Assert.Equal("F9", switchedNative.SpeedUpKey);
+        Assert.Equal("F10", switchedNative.SpeedDownKey);
+        Assert.False(switchedNative.UseNumpadKeys);
+        Assert.False(switchedNative.ToggleRestoresSpeed);
+        Assert.Equal(1.25, switchedNative.SpeedStep);
+    }
+
     private static void InstallNativeSpeedModeMod(ModHarness harness, bool enabled = false)
     {
         var directory = Path.Combine(ModManager.ModsRoot(harness.GameDirectory), "NativeSpeedMod");

@@ -73,7 +73,7 @@ export function SkinsPage() {
   };
 
   return (
-    <div className={`v2-page ${tab === 'characters' ? 'v2-page-wide' : ''}`}>
+    <div className="v2-page v2-page-wide v2-skins-page">
       <div className="v2-settings-layout">
         <nav className="v2-settings-side" role="tablist" aria-orientation="vertical" aria-label="自定义分类">
           {OVERVIEW_TABS.map(renderTabButton)}

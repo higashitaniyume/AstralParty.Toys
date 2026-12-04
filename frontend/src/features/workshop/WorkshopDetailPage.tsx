@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { MarkdownView } from '@/ui/MarkdownView';
+import { ProgressBar } from '@/ui/ProgressBar';
 import { ArrowLeftIcon, CloseIcon, RefreshIcon, ShieldIcon } from '@/ui/icons';
 import { useSkinsStore, type SkinsTabId } from '@/features/skins/skinsStore';
 import { StickerBar } from './StickerBar';
@@ -287,11 +288,9 @@ export function WorkshopDetailPage() {
               {!isRes ? <StickerBar modId={detail.id} /> : null}
 
               {isInstallingThis ? (
-                <div style={{ marginTop: 6 }}>
-                  <div className="wit-bar">
-                    <span style={{ width: pct !== null ? `${pct}%` : '35%' }} />
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--gp-text-muted)', marginTop: 4 }}>
+                <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>
+                  <ProgressBar value={pct} label={detail.name || detail.id} />
+                  <div style={{ fontSize: 12, color: 'var(--gp-text-muted)' }}>
                     {formatProgressDetail(progress, t)}
                   </div>
                 </div>

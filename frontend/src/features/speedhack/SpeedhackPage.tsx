@@ -1,19 +1,60 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { post, subscribeHostMessage } from '@/bridge/host';
+import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
+import { KeyBindButton, useUnityKeyCapture } from '@/ui/KeyBindButton';
 import './speedhack.css';
+
+type SpeedHotkeyField = 'toggleKey' | 'speedUpKey' | 'speedDownKey';
 
 interface SpeedModeSettings {
   mode: 'unity' | 'native' | null;
   speed: number;
   toggleKey?: string;
+  speedUpKey?: string;
+  speedDownKey?: string;
+  useNumpadKeys?: boolean;
+  toggleRestoresSpeed?: boolean;
+  speedStep?: number;
   canSelectUnity?: boolean;
   canSelectNative?: boolean;
   unityMinSpeed: number;
   unityMaxSpeed: number;
   nativeMinSpeed: number;
   nativeMaxSpeed: number;
+}
+
+interface SpeedControlValues {
+  toggleKey: string;
+  speedUpKey: string;
+  speedDownKey: string;
+  useNumpadKeys: boolean;
+  toggleRestoresSpeed: boolean;
+  speedStep: number;
+}
+
+const DEFAULT_CONTROLS: SpeedControlValues = {
+  toggleKey: 'Delete',
+  speedUpKey: 'Equals',
+  speedDownKey: 'Minus',
+  useNumpadKeys: true,
+  toggleRestoresSpeed: true,
+  speedStep: 0.5,
+};
+
+function normalizeControls(cfg?: SpeedModeSettings | null): SpeedControlValues {
+  return {
+    toggleKey: cfg?.toggleKey?.trim() || DEFAULT_CONTROLS.toggleKey,
+    speedUpKey: cfg?.speedUpKey?.trim() || DEFAULT_CONTROLS.speedUpKey,
+    speedDownKey: cfg?.speedDownKey?.trim() || DEFAULT_CONTROLS.speedDownKey,
+    useNumpadKeys: cfg?.useNumpadKeys ?? DEFAULT_CONTROLS.useNumpadKeys,
+    toggleRestoresSpeed: cfg?.toggleRestoresSpeed ?? DEFAULT_CONTROLS.toggleRestoresSpeed,
+    speedStep:
+      typeof cfg?.speedStep === 'number' && Number.isFinite(cfg.speedStep) && cfg.speedStep > 0
+        ? cfg.speedStep
+        : DEFAULT_CONTROLS.speedStep,
+  };
 }
 
 interface PendingReq {
@@ -32,6 +73,10 @@ export function SpeedhackPage() {
   const [mode, setMode] = useState<'unity' | 'native' | null>(null);
   const [speedText, setSpeedText] = useState('');
   const [invalidInput, setInvalidInput] = useState(false);
+  const [stepText, setStepText] = useState(String(DEFAULT_CONTROLS.speedStep));
+  const [invalidStepInput, setInvalidStepInput] = useState(false);
+  const [controls, setControls] = useState<SpeedControlValues>(DEFAULT_CONTROLS);
+  const [capturingField, setCapturingField] = useState<SpeedHotkeyField | null>(null);
   const [pending, setPending] = useState(false);
   const [statusLabel, setStatusLabel] = useState(() => t('speedhack.reading'));
   const [feedback, setFeedback] = useState<{ message: string; kind: '' | 'error' | 'success' }>({
@@ -42,14 +87,20 @@ export function SpeedhackPage() {
   const reqIdRef = useRef(0);
   const pendingRef = useRef<PendingReq | null>(null);
   const inputTimerRef = useRef<number | undefined>(undefined);
+  const stepTimerRef = useRef<number | undefined>(undefined);
   const savedRef = useRef<SpeedModeSettings | null>(null);
   const gameDirRef = useRef('');
   const modeRef = useRef<'unity' | 'native' | null>(null);
+  const speedTextRef = useRef('');
+  const stepTextRef = useRef(String(DEFAULT_CONTROLS.speedStep));
+  const controlsRef = useRef<SpeedControlValues>(DEFAULT_CONTROLS);
 
   const modeTitleId = useId();
   const unityTitleId = useId();
   const nativeTitleId = useId();
   const enabledLabelId = useId();
+  const toggleRestoresLabelId = useId();
+  const numpadLabelId = useId();
 
   const rangeFor = useCallback(
     (selectedMode: 'unity' | 'native' | null, cfg: SpeedModeSettings | null): [number, number] => {
@@ -60,6 +111,50 @@ export function SpeedhackPage() {
     },
     [],
   );
+
+  const parseInput = useCallback(
+    (raw: string): { speed?: number; error?: string } => {
+      const trimmed = raw.trim();
+      if (trimmed === '' || /^\d+\.$/.test(trimmed)) return {};
+      if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return { error: t('speedhack.invalid_speed') };
+      const speed = Number(trimmed);
+      const [min, max] = rangeFor(modeRef.current, savedRef.current);
+      if (!Number.isFinite(speed) || speed < min || speed > max) {
+        return { error: t('speedhack.out_of_range', { min, max }) };
+      }
+      return { speed };
+    },
+    [rangeFor, t],
+  );
+
+  const parseStepInput = useCallback(
+    (raw: string): { step?: number; error?: string } => {
+      const trimmed = raw.trim();
+      if (trimmed === '' || /^\d+\.$/.test(trimmed)) return {};
+      if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return { error: t('speedhack.invalid_step') };
+      const step = Number(trimmed);
+      if (!Number.isFinite(step) || step <= 0 || step > 100) {
+        return { error: t('speedhack.invalid_step') };
+      }
+      return { step };
+    },
+    [t],
+  );
+
+  const restoreSavedDraft = useCallback((cfg: SpeedModeSettings) => {
+    const nextControls = normalizeControls(cfg);
+    modeRef.current = cfg.mode;
+    speedTextRef.current = String(cfg.speed);
+    stepTextRef.current = String(nextControls.speedStep);
+    controlsRef.current = nextControls;
+    setMode(cfg.mode);
+    setSpeedText(speedTextRef.current);
+    setInvalidInput(false);
+    setStepText(stepTextRef.current);
+    setInvalidStepInput(false);
+    setControls(nextControls);
+    setCapturingField(null);
+  }, []);
 
   const sendRequest = useCallback(
     (kind: 'read' | 'save', details: Record<string, unknown> = {}, recovering = false) => {
@@ -76,10 +171,7 @@ export function SpeedhackPage() {
           pendingRef.current = null;
           setPending(false);
           if (savedRef.current) {
-            setMode(savedRef.current.mode);
-            modeRef.current = savedRef.current.mode;
-            setSpeedText(String(savedRef.current.speed));
-            setInvalidInput(false);
+            restoreSavedDraft(savedRef.current);
           } else {
             setStatusLabel(t('speedhack.read_failed'));
           }
@@ -98,42 +190,94 @@ export function SpeedhackPage() {
           : { type: 'speedModeRead', requestId: id, ...details },
       );
     },
-    [t],
+    [restoreSavedDraft, t],
   );
 
   const commitSave = useCallback(
-    (nextMode: 'unity' | 'native' | null, speed: number) => {
+    (
+      overrides: Partial<
+        {
+          mode: 'unity' | 'native' | null;
+          speed: number;
+        } & SpeedControlValues
+      >,
+    ) => {
       window.clearTimeout(inputTimerRef.current);
+      window.clearTimeout(stepTimerRef.current);
       const curSaved = savedRef.current;
-      if (!curSaved || !nextMode) return;
-      if (nextMode === curSaved.mode && speed === curSaved.speed) {
+      if (!curSaved) return;
+      const nextMode = overrides.mode !== undefined ? overrides.mode : modeRef.current;
+      if (!nextMode) return;
+
+      const savedControls = normalizeControls(curSaved);
+      const curControls = controlsRef.current;
+      const nextSpeed = overrides.speed ?? parseInput(speedTextRef.current).speed ?? curSaved.speed;
+      const nextControls: SpeedControlValues = {
+        toggleKey: overrides.toggleKey ?? curControls.toggleKey,
+        speedUpKey: overrides.speedUpKey ?? curControls.speedUpKey,
+        speedDownKey: overrides.speedDownKey ?? curControls.speedDownKey,
+        useNumpadKeys: overrides.useNumpadKeys ?? curControls.useNumpadKeys,
+        toggleRestoresSpeed: overrides.toggleRestoresSpeed ?? curControls.toggleRestoresSpeed,
+        speedStep: overrides.speedStep ?? parseStepInput(stepTextRef.current).step ?? savedControls.speedStep,
+      };
+
+      const unchanged =
+        nextMode === curSaved.mode &&
+        nextSpeed === curSaved.speed &&
+        nextControls.toggleKey === savedControls.toggleKey &&
+        nextControls.speedUpKey === savedControls.speedUpKey &&
+        nextControls.speedDownKey === savedControls.speedDownKey &&
+        nextControls.useNumpadKeys === savedControls.useNumpadKeys &&
+        nextControls.toggleRestoresSpeed === savedControls.toggleRestoresSpeed &&
+        Math.abs(nextControls.speedStep - savedControls.speedStep) < 1e-6;
+
+      if (unchanged) {
         setFeedback({ message: '', kind: '' });
         return;
       }
+
       modeRef.current = nextMode;
+      speedTextRef.current = String(nextSpeed);
+      stepTextRef.current = String(nextControls.speedStep);
+      controlsRef.current = nextControls;
       setMode(nextMode);
-      setSpeedText(String(speed));
+      setSpeedText(speedTextRef.current);
       setInvalidInput(false);
+      setStepText(stepTextRef.current);
+      setInvalidStepInput(false);
+      setControls(nextControls);
+      setCapturingField(null);
       setFeedback({ message: t('speedhack.saving'), kind: '' });
-      sendRequest('save', { gameDirectory: gameDirRef.current, mode: nextMode, speed });
+      sendRequest('save', {
+        gameDirectory: gameDirRef.current,
+        mode: nextMode,
+        speed: nextSpeed,
+        ...nextControls,
+      });
     },
-    [sendRequest, t],
+    [parseInput, parseStepInput, sendRequest, t],
   );
 
-  const parseInput = useCallback(
-    (raw: string): { speed?: number; error?: string } => {
-      const trimmed = raw.trim();
-      if (trimmed === '' || /^\d+\.$/.test(trimmed)) return {};
-      if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return { error: t('speedhack.invalid_speed') };
-      const speed = Number(trimmed);
-      const [min, max] = rangeFor(modeRef.current, savedRef.current);
-      if (!Number.isFinite(speed) || speed < min || speed > max) {
-        return { error: t('speedhack.out_of_range', { min, max }) };
-      }
-      return { speed };
-    },
-    [rangeFor, t],
-  );
+  useUnityKeyCapture(capturingField !== null, {
+    onCapture: useCallback(
+      (keyName: string) => {
+        if (!capturingField) return;
+        const field = capturingField;
+        setCapturingField(null);
+        commitSave({ [field]: keyName });
+      },
+      [capturingField, commitSave],
+    ),
+    onCancel: useCallback(() => {
+      setCapturingField(null);
+    }, []),
+    onUnsupportedKey: useCallback(() => {
+      setFeedback({ message: t('speedhack.hotkey_unsupported'), kind: 'error' });
+    }, [t]),
+    onUnsupportedMouse: useCallback(() => {
+      setFeedback({ message: t('speedhack.hotkey_unsupported'), kind: 'error' });
+    }, [t]),
+  });
 
   useEffect(() => {
     const unsub = subscribeHostMessage((msg) => {
@@ -153,10 +297,7 @@ export function SpeedhackPage() {
 
       if (result.error || !result.settings) {
         if (savedRef.current) {
-          setMode(savedRef.current.mode);
-          modeRef.current = savedRef.current.mode;
-          setSpeedText(String(savedRef.current.speed));
-          setInvalidInput(false);
+          restoreSavedDraft(savedRef.current);
         } else {
           setStatusLabel(t('speedhack.read_failed'));
         }
@@ -167,13 +308,10 @@ export function SpeedhackPage() {
       const nextSaved = result.settings;
       savedRef.current = nextSaved;
       gameDirRef.current = result.gameDirectory ?? '';
-      modeRef.current = nextSaved.mode;
 
       setSaved(nextSaved);
       setGameDirectory(result.gameDirectory ?? '');
-      setMode(nextSaved.mode);
-      setSpeedText(String(nextSaved.speed));
-      setInvalidInput(false);
+      restoreSavedDraft(nextSaved);
 
       const modeName = t(
         nextSaved.mode === 'unity' ? 'speedhack.unity_title' : 'speedhack.native_title',
@@ -195,11 +333,12 @@ export function SpeedhackPage() {
     return () => {
       unsub();
       window.clearTimeout(inputTimerRef.current);
+      window.clearTimeout(stepTimerRef.current);
       if (pendingRef.current) {
         window.clearTimeout(pendingRef.current.timer);
       }
     };
-  }, [sendRequest, t]);
+  }, [restoreSavedDraft, sendRequest, t]);
 
   const disabled = pending || !saved;
   const nativeUnavailable = saved?.canSelectNative === false;
@@ -214,8 +353,45 @@ export function SpeedhackPage() {
     if (nextMode === 'native' && nativeUnavailable) return;
     const parsed = parseInput(speedText).speed ?? saved?.speed ?? 1;
     const [nextMin, nextMax] = rangeFor(nextMode, saved);
-    commitSave(nextMode, Math.max(nextMin, Math.min(nextMax, parsed)));
+    commitSave({ mode: nextMode, speed: Math.max(nextMin, Math.min(nextMax, parsed)) });
   };
+
+  const hotkeyRows: {
+    field: SpeedHotkeyField;
+    id: string;
+    labelKey: string;
+    descKey: string;
+    value: string;
+    defaultValue: string;
+    prefix?: string;
+  }[] = [
+    {
+      field: 'toggleKey',
+      id: 'speedhackToggleKeyBtn',
+      labelKey: 'speedhack.hotkey_toggle',
+      descKey: 'speedhack.hotkey_toggle_desc',
+      value: controls.toggleKey,
+      defaultValue: DEFAULT_CONTROLS.toggleKey,
+    },
+    {
+      field: 'speedUpKey',
+      id: 'speedhackSpeedUpKeyBtn',
+      labelKey: 'speedhack.hotkey_up',
+      descKey: 'speedhack.hotkey_up_desc',
+      value: controls.speedUpKey,
+      defaultValue: DEFAULT_CONTROLS.speedUpKey,
+      prefix: 'Alt +',
+    },
+    {
+      field: 'speedDownKey',
+      id: 'speedhackSpeedDownKeyBtn',
+      labelKey: 'speedhack.hotkey_down',
+      descKey: 'speedhack.hotkey_down_desc',
+      value: controls.speedDownKey,
+      defaultValue: DEFAULT_CONTROLS.speedDownKey,
+      prefix: 'Alt +',
+    },
+  ];
 
   return (
     <div className="v2-page speedhack-body">
@@ -320,7 +496,8 @@ export function SpeedhackPage() {
                 className="mode-card-button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate('workshop');
+                  useWorkshopStore.getState().openDetailState('NativeSpeedMod', 'mod');
+                  navigate('workshopDetail');
                   post({ type: 'workshopDetail', id: 'NativeSpeedMod' });
                 }}
               >
@@ -348,7 +525,7 @@ export function SpeedhackPage() {
                     setFeedback({ message: t('speedhack.out_of_range', { min, max }), kind: 'error' });
                     return;
                   }
-                  commitSave(mode, e.target.checked ? Math.max(min, Math.min(max, 2)) : 1);
+                  commitSave({ speed: e.target.checked ? Math.max(min, Math.min(max, 2)) : 1 });
                 }}
               />
               <span aria-hidden="true" />
@@ -372,6 +549,7 @@ export function SpeedhackPage() {
               disabled={disabled || !mode || min === max}
               onChange={(e) => {
                 const next = e.target.value;
+                speedTextRef.current = next;
                 setSpeedText(next);
                 window.clearTimeout(inputTimerRef.current);
                 if (!saved || pending) return;
@@ -382,14 +560,15 @@ export function SpeedhackPage() {
                   kind: error ? 'error' : '',
                 });
                 if (speed !== undefined) {
-                  inputTimerRef.current = window.setTimeout(() => commitSave(modeRef.current, speed), 500);
+                  inputTimerRef.current = window.setTimeout(() => commitSave({ speed }), 500);
                 }
               }}
               onBlur={() => {
                 if (!saved || pending) return;
                 const { speed, error } = parseInput(speedText);
                 if (speed === undefined && !error) {
-                  setSpeedText(String(saved.speed));
+                  speedTextRef.current = String(saved.speed);
+                  setSpeedText(speedTextRef.current);
                   setInvalidInput(false);
                   setFeedback({ message: '', kind: '' });
                 }
@@ -398,7 +577,7 @@ export function SpeedhackPage() {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   const { speed } = parseInput(speedText);
-                  if (speed !== undefined) commitSave(mode, speed);
+                  if (speed !== undefined) commitSave({ speed });
                 }
               }}
             />
@@ -414,6 +593,145 @@ export function SpeedhackPage() {
           <p className="speedhack-feedback" data-kind={feedback.kind} role="status">
             {feedback.message}
           </p>
+        </div>
+      </section>
+
+      <section className="v2-card speedhack-section">
+        <div className="speedhack-settings-heading">
+          <h2 className="speedhack-section-title">{t('speedhack.hotkeys_title')}</h2>
+        </div>
+        <p className="speed-range">{t('speedhack.hotkeys_hint')}</p>
+
+        <div className="speedhack-hotkey-list">
+          {hotkeyRows.map((row) => (
+            <div key={row.field} className="speedhack-hotkey-row">
+              <div className="speedhack-hotkey-meta">
+                <span className="speedhack-hotkey-name">{t(row.labelKey)}</span>
+                <p className="speedhack-hotkey-desc">{t(row.descKey)}</p>
+              </div>
+              <div className="speedhack-hotkey-control">
+                <KeyBindButton
+                  id={row.id}
+                  value={row.value}
+                  prefix={row.prefix}
+                  capturing={capturingField === row.field}
+                  disabled={disabled || !mode}
+                  clearDisabled={row.value === row.defaultValue}
+                  captureText={t('speedhack.hotkey_capture')}
+                  emptyText={row.defaultValue}
+                  title={t('speedhack.hotkey_capture_tip')}
+                  clearTitle={t('speedhack.hotkey_reset_title', { key: row.defaultValue })}
+                  ariaLabel={t(row.labelKey)}
+                  onToggleCapture={() =>
+                    setCapturingField((cur) => (cur === row.field ? null : row.field))
+                  }
+                  onClear={() => commitSave({ [row.field]: row.defaultValue })}
+                />
+              </div>
+            </div>
+          ))}
+
+          <div className="speedhack-hotkey-row">
+            <div className="speedhack-hotkey-meta">
+              <label htmlFor="speedhackToggleRestoresSwitch" className="speedhack-hotkey-name" id={toggleRestoresLabelId}>
+                {t('speedhack.hotkey_toggle_restores')}
+              </label>
+              <p className="speedhack-hotkey-desc">{t('speedhack.hotkey_toggle_restores_desc')}</p>
+            </div>
+            <div className="speedhack-hotkey-control">
+              <label className="v2-switch">
+                <input
+                  id="speedhackToggleRestoresSwitch"
+                  type="checkbox"
+                  aria-labelledby={toggleRestoresLabelId}
+                  checked={controls.toggleRestoresSpeed}
+                  disabled={disabled || !mode}
+                  onChange={(e) => commitSave({ toggleRestoresSpeed: e.target.checked })}
+                />
+                <span aria-hidden="true" />
+              </label>
+            </div>
+          </div>
+
+          <div className="speedhack-hotkey-row">
+            <div className="speedhack-hotkey-meta">
+              <label htmlFor="speedhackUseNumpadSwitch" className="speedhack-hotkey-name" id={numpadLabelId}>
+                {t('speedhack.hotkey_numpad')}
+              </label>
+              <p className="speedhack-hotkey-desc">{t('speedhack.hotkey_numpad_desc')}</p>
+            </div>
+            <div className="speedhack-hotkey-control">
+              <label className="v2-switch">
+                <input
+                  id="speedhackUseNumpadSwitch"
+                  type="checkbox"
+                  aria-labelledby={numpadLabelId}
+                  checked={controls.useNumpadKeys}
+                  disabled={disabled || !mode}
+                  onChange={(e) => commitSave({ useNumpadKeys: e.target.checked })}
+                />
+                <span aria-hidden="true" />
+              </label>
+            </div>
+          </div>
+
+          <div className="speedhack-hotkey-row">
+            <div className="speedhack-hotkey-meta">
+              <label htmlFor="speedhackStepInput" className="speedhack-hotkey-name">
+                {t('speedhack.hotkey_step')}
+              </label>
+              <p className="speedhack-hotkey-desc">{t('speedhack.hotkey_step_desc')}</p>
+            </div>
+            <div className="speedhack-hotkey-control">
+              <input
+                id="speedhackStepInput"
+                type="text"
+                className="speed-input-number"
+                inputMode="decimal"
+                autoComplete="off"
+                value={stepText}
+                aria-invalid={invalidStepInput || undefined}
+                disabled={disabled || !mode}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  stepTextRef.current = next;
+                  setStepText(next);
+                  window.clearTimeout(stepTimerRef.current);
+                  if (!saved || pending) return;
+                  const { step, error } = parseStepInput(next);
+                  setInvalidStepInput(Boolean(error));
+                  setFeedback({
+                    message: error || (step === undefined ? t('speedhack.typing') : ''),
+                    kind: error ? 'error' : '',
+                  });
+                  if (step !== undefined) {
+                    stepTimerRef.current = window.setTimeout(() => commitSave({ speedStep: step }), 500);
+                  }
+                }}
+                onBlur={() => {
+                  if (!saved || pending) return;
+                  const { step, error } = parseStepInput(stepText);
+                  if (step === undefined && !error) {
+                    const fallbackStep = String(normalizeControls(saved).speedStep);
+                    stepTextRef.current = fallbackStep;
+                    setStepText(fallbackStep);
+                    setInvalidStepInput(false);
+                    setFeedback({ message: '', kind: '' });
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    const { step } = parseStepInput(stepText);
+                    if (step !== undefined) commitSave({ speedStep: step });
+                  }
+                }}
+              />
+              <span className="speed-unit" aria-hidden="true">
+                x
+              </span>
+            </div>
+          </div>
         </div>
       </section>
     </div>

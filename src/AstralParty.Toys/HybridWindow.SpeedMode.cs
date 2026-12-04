@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AstralParty.Toys.Models;
+using AstralParty.Toys.Services.Modding;
 
 namespace AstralParty.Toys;
 
@@ -101,11 +102,12 @@ public partial class HybridWindow
 
                 var mode = request.GetProperty("mode").GetString() ?? "";
                 var speed = request.GetProperty("speed").GetDouble();
+                var updates = ReadSpeedModeControlUpdates(request);
                 using var operation = CreateRollbackJournal().Begin(
-                    "speedModeSave", "设置变速模式和倍速", status.GameDirectory,
+                    "speedModeSave", "设置变速模式与快捷键", status.GameDirectory,
                     includeMods: true, includeLoader: true, includeProfiles: false,
                     preserveAccountFields: true, modFileNames: [ModManager.SpeedModeModFileName, ModManager.NativeSpeedModFileName]);
-                modStateChanged = _modManager.SaveSpeedModeSettings(status, mode, speed);
+                modStateChanged = _modManager.SaveSpeedModeSettings(status, mode, speed, updates);
                 operation.Commit();
             }
 
@@ -118,5 +120,33 @@ public partial class HybridWindow
         {
             Post(new { type = "speedModeResult", payload = new { requestId, error = ex.Message } });
         }
+    }
+
+    private static SpeedModeControlUpdates? ReadSpeedModeControlUpdates(JsonElement request)
+    {
+        var toggleKey = TryGetString(request, "toggleKey");
+        var speedUpKey = TryGetString(request, "speedUpKey");
+        var speedDownKey = TryGetString(request, "speedDownKey");
+        var useNumpadKeys = TryGetBool(request, "useNumpadKeys");
+        var toggleRestoresSpeed = TryGetBool(request, "toggleRestoresSpeed");
+        var speedStep = TryGetDouble(request, "speedStep");
+        if (toggleKey is null && speedUpKey is null && speedDownKey is null &&
+            useNumpadKeys is null && toggleRestoresSpeed is null && speedStep is null)
+            return null;
+
+        return new SpeedModeControlUpdates(
+            toggleKey, speedUpKey, speedDownKey, useNumpadKeys, toggleRestoresSpeed, speedStep);
+
+        static string? TryGetString(JsonElement el, string name) =>
+            el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String
+                ? prop.GetString() ?? "" : null;
+
+        static bool? TryGetBool(JsonElement el, string name) =>
+            el.TryGetProperty(name, out var prop) && prop.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? prop.GetBoolean() : null;
+
+        static double? TryGetDouble(JsonElement el, string name) =>
+            el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var n)
+                ? n : null;
     }
 }

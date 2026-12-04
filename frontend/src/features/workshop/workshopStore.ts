@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ModEntry } from '@/bridge/protocol';
 
 export type WorkshopCatalog = 'mods' | 'resources';
 export type WorkshopViewMode = 'list' | 'grid';
@@ -210,6 +211,7 @@ interface WorkshopState {
   startInstall: (id: string, version: string, kind: 'mod' | 'resource', displayName: string) => void;
   setProgress: (payload: WorkshopProgress) => void;
   setInstallResult: (kind: 'mod' | 'resource', payload: Record<string, unknown>) => void;
+  syncInstalledModsFromModStatus: (mods: ModEntry[]) => void;
   dismissInstallToast: () => void;
   setDowngradeConfirmPackages: (pkgs: Array<{ name: string; from: string; to: string }> | null) => void;
 
@@ -408,20 +410,123 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
       };
     }),
   setInstallResult: (kind, payload) =>
-    set((s) => ({
-      installStatus: payload.success ? 'success' : payload.cancelled ? 'cancelled' : 'failed',
-      installMessage: String(payload.message ?? ''),
-      installingId: '',
-      progress: null,
-      lastInstalledJump:
-        kind === 'resource' && payload.success
+    set((s) => {
+      const targetId = String(payload.id ?? '').trim();
+      const targetVersion = String(payload.version ?? '').trim();
+      const targetName = String(payload.name ?? '').trim();
+      const preservedDisabledList = Array.isArray(payload.preservedDisabled)
+        ? payload.preservedDisabled
+            .map((x) => String(x ?? '').trim().toLowerCase())
+            .filter(Boolean)
+        : [];
+      const isPreservedDisabled =
+        (targetId !== '' && preservedDisabledList.includes(targetId.toLowerCase())) ||
+        (targetName !== '' && preservedDisabledList.includes(targetName.toLowerCase()));
+      const expectedCatalog: WorkshopCatalog = kind === 'resource' ? 'resources' : 'mods';
+      const canPatchInstalled = Boolean(payload.success && targetId);
+
+      const nextItems =
+        canPatchInstalled && s.catalog === expectedCatalog
+          ? s.items.map((item) => {
+              if (item.id.toLowerCase() !== targetId.toLowerCase()) return item;
+              return {
+                ...item,
+                installedVersion: targetVersion || item.installedVersion || '',
+                ...(kind === 'mod' ? { enabled: !isPreservedDisabled } : {}),
+              };
+            })
+          : s.items;
+
+      const nextDetail =
+        canPatchInstalled &&
+        s.detail &&
+        s.detailKind === kind &&
+        s.detail.id.toLowerCase() === targetId.toLowerCase()
           ? {
-              id: String(payload.id ?? ''),
-              jumpPage: payload.device ? 'devices' : String(payload.jumpPage ?? ''),
-              device: String(payload.device ?? ''),
+              ...s.detail,
+              installedVersion: targetVersion || s.detail.installedVersion || '',
+              ...(kind === 'mod' ? { enabled: !isPreservedDisabled } : {}),
             }
-          : s.lastInstalledJump,
-    })),
+          : s.detail;
+
+      return {
+        items: nextItems,
+        detail: nextDetail,
+        installStatus: payload.success ? 'success' : payload.cancelled ? 'cancelled' : 'failed',
+        installMessage: String(payload.message ?? ''),
+        installingId: '',
+        progress: null,
+        lastInstalledJump:
+          kind === 'resource' && payload.success
+            ? {
+                id: targetId,
+                jumpPage: payload.device ? 'devices' : String(payload.jumpPage ?? ''),
+                device: String(payload.device ?? ''),
+              }
+            : s.lastInstalledJump,
+      };
+    }),
+  syncInstalledModsFromModStatus: (mods) =>
+    set((s) => {
+      const map = new Map<string, ModEntry>();
+      for (const entry of mods) {
+        const idKey = String(entry.id ?? '').trim().toLowerCase();
+        const nameKey = String(entry.name ?? '').trim().toLowerCase();
+        if (idKey && !map.has(idKey)) map.set(idKey, entry);
+        if (nameKey && !map.has(nameKey)) map.set(nameKey, entry);
+      }
+
+      let itemsChanged = false;
+      const nextItems =
+        s.catalog === 'mods' && s.items.length > 0
+          ? s.items.map((item) => {
+              const entry = map.get(item.id.toLowerCase());
+              const nextInstalled = entry ? String(entry.version ?? '') : '';
+              const nextEnabled = entry
+                ? entry.enabled !== false && !entry.disabledFolder
+                : true;
+              if (
+                (item.installedVersion || '') === nextInstalled &&
+                (item.enabled ?? true) === nextEnabled
+              ) {
+                return item;
+              }
+              itemsChanged = true;
+              return {
+                ...item,
+                installedVersion: nextInstalled,
+                enabled: nextEnabled,
+              };
+            })
+          : s.items;
+
+      let detailChanged = false;
+      let nextDetail = s.detail;
+      if (s.detail && s.detailKind === 'mod') {
+        const entry = map.get(s.detail.id.toLowerCase());
+        const nextInstalled = entry ? String(entry.version ?? '') : '';
+        const nextEnabled = entry
+          ? entry.enabled !== false && !entry.disabledFolder
+          : true;
+        if (
+          (s.detail.installedVersion || '') !== nextInstalled ||
+          (s.detail.enabled ?? true) !== nextEnabled
+        ) {
+          detailChanged = true;
+          nextDetail = {
+            ...s.detail,
+            installedVersion: nextInstalled,
+            enabled: nextEnabled,
+          };
+        }
+      }
+
+      if (!itemsChanged && !detailChanged) return s;
+      return {
+        ...(itemsChanged ? { items: nextItems } : {}),
+        ...(detailChanged ? { detail: nextDetail } : {}),
+      };
+    }),
   dismissInstallToast: () => set({ installStatus: '' }),
   setDowngradeConfirmPackages: (downgradeConfirmPackages) => set({ downgradeConfirmPackages }),
 

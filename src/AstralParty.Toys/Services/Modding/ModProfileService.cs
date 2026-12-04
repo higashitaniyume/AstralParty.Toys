@@ -661,9 +661,17 @@ public sealed class ModProfileService
     private ModProfileSummary Summary(ModProfile profile, string active, Dictionary<string, ModEntryInfo> mods)
     {
         var missing = 0;
+        var recorded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in profile.Mods)
         {
+            recorded.Add(mod.Name);
             if (!mods.ContainsKey(mod.Name)) missing++;
+        }
+
+        var extra = 0;
+        foreach (var name in mods.Keys)
+        {
+            if (!recorded.Contains(name)) extra++;
         }
 
         var problem = "";
@@ -683,6 +691,7 @@ public sealed class ModProfileService
             ModCount = profile.Mods.Count,
             EnabledCount = profile.Mods.Count(m => m.Enabled),
             MissingCount = missing,
+            ExtraCount = problem.Length == 0 ? extra : 0,
             Dirty = problem.Length == 0 && IsDirty(profile, mods),
             IncludesLoader = profile.IncludesLoader,
             IncludesConfigs = profile.IncludesConfigs,

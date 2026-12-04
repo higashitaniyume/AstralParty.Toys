@@ -175,16 +175,32 @@ export function handleMockMessage(
       break;
 
     case 'speedModeRead':
-    case 'speedModeSave':
+    case 'speedModeSave': {
+      const m = message as {
+        requestId?: number;
+        mode?: string;
+        speed?: number;
+        toggleKey?: string;
+        speedUpKey?: string;
+        speedDownKey?: string;
+        useNumpadKeys?: boolean;
+        toggleRestoresSpeed?: boolean;
+        speedStep?: number;
+      };
       sendAsync({
         type: 'speedModeResult',
         payload: {
-          requestId: (message as { requestId?: number }).requestId,
+          requestId: m.requestId,
           gameDirectory: 'D:/SteamLibrary/steamapps/common/AstralParty',
           settings: {
-            mode: (message as { mode?: string }).mode || 'unity',
-            speed: (message as { speed?: number }).speed ?? 1,
-            toggleKey: 'Delete',
+            mode: m.mode || 'unity',
+            speed: m.speed ?? 1,
+            toggleKey: m.toggleKey || 'Delete',
+            speedUpKey: m.speedUpKey || 'Equals',
+            speedDownKey: m.speedDownKey || 'Minus',
+            useNumpadKeys: m.useNumpadKeys ?? true,
+            toggleRestoresSpeed: m.toggleRestoresSpeed ?? true,
+            speedStep: m.speedStep ?? 0.5,
             canSelectUnity: true,
             canSelectNative: true,
             unityMinSpeed: 1,
@@ -195,6 +211,7 @@ export function handleMockMessage(
         },
       });
       break;
+    }
 
     case 'targetSetActive':
       sendAsync({

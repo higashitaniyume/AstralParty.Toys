@@ -14,6 +14,8 @@ function classifyToast(text: string): 'error' | 'warning' | 'success' | 'neutral
   return 'neutral';
 }
 
+export const CORNER_HUD_TOASTER_ID = 'corner-hud';
+
 export function ToastHost() {
   const { ts } = useI18n();
   const toastState = useAppStore((s) => s.toast);
@@ -41,18 +43,31 @@ export function ToastHost() {
   }, [toastState.id, toastState.visible, toastState.message, ts]);
 
   return (
-    <Toaster
-      position="bottom-center"
-      theme={theme}
-      richColors={false}
-      closeButton
-      expand={false}
-      visibleToasts={3}
-      gap={8}
-      offset={20}
-      toastOptions={{
-        className: 'ui-sonner-toast',
-      }}
-    />
+    <>
+      <Toaster
+        position="bottom-center"
+        theme={theme}
+        richColors={false}
+        closeButton
+        expand={false}
+        visibleToasts={3}
+        gap={8}
+        offset={20}
+        toastOptions={{
+          className: 'ui-sonner-toast',
+        }}
+      />
+      <Toaster
+        id={CORNER_HUD_TOASTER_ID}
+        position="bottom-right"
+        theme={theme}
+        richColors={false}
+        expand
+        visibleToasts={4}
+        gap={10}
+        offset={20}
+        className="ui-corner-hud-toaster"
+      />
+    </>
   );
 }

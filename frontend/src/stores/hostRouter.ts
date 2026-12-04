@@ -316,15 +316,50 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'backgroundFrameSaved':
         store.showToast('已截取中间一帧，点图片就能用作背景');
         break;
-      case 'targetChanged':
+      case 'targetChanged': {
+        const prevTarget = store.targetChanged;
         store.setTargetChanged(msg.payload);
+        if (
+          prevTarget &&
+          (prevTarget.targetId !== msg.payload.targetId || prevTarget.kind !== msg.payload.kind)
+        ) {
+          useWorkshopStore.setState({ loaded: false });
+        }
         break;
-      case 'modStatus':
+      }
+      case 'modStatus': {
         store.setModStatus(msg.payload);
         if (!useModsStore.getState().recoveryBusy) {
           useModsStore.getState().setBusy(false);
         }
+        if (store.targetChanged?.kind !== 'mobile') {
+          const mods = msg.payload?.status?.mods ?? [];
+          useWorkshopStore.getState().syncInstalledModsFromModStatus(mods);
+          const skins = useSkinsStore.getState();
+          if (skins.skinChanceAsked && skins.skinChanceState) {
+            const scMod = mods.find(
+              (m) =>
+                String(m.id ?? '').toLowerCase() === 'skinchancemod' ||
+                String(m.name ?? '').toLowerCase() === 'skinchancemod',
+            );
+            const scInstalled = Boolean(scMod);
+            const scEnabled = scMod ? scMod.enabled !== false && !scMod.disabledFolder : false;
+            const scVer = scMod ? String(scMod.version ?? '') : '';
+            if (
+              Boolean(skins.skinChanceState.modInstalled) !== scInstalled ||
+              Boolean(skins.skinChanceState.modEnabled) !== scEnabled ||
+              (skins.skinChanceState.installedVersion || '') !== scVer
+            ) {
+              if (skins.tab === 'skinchance') {
+                post({ type: 'skinChanceGet' });
+              } else {
+                useSkinsStore.setState({ skinChanceAsked: false });
+              }
+            }
+          }
+        }
         break;
+      }
       case 'modRecoveryDone':
         useModsStore.getState().setRecoveryBusy(false);
         useModsStore.getState().setBusy(false);

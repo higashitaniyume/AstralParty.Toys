@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
+import { ProgressBar } from '@/ui/ProgressBar';
 import {
   CheckIcon,
   CopyIcon,
@@ -208,7 +209,7 @@ export function DevicesPage() {
   );
 
   return (
-    <div className="v2-page dv-page">
+    <div className="v2-page v2-page-wide dv-page">
       <div className="dv-head">
         <div className="dv-head-text">
           <button
@@ -689,12 +690,11 @@ export function DevicesPage() {
                       <span>{busy.message || ts('正在执行设备操作…')}</span>
                       {!busy.indeterminate ? <span className="dv-busy-pct">{pct}%</span> : null}
                     </div>
-                    <div className="dv-busy-track">
-                      <div
-                        className={`dv-busy-fill${busy.indeterminate ? ' is-indeterminate' : ''}`}
-                        style={busy.indeterminate ? undefined : { width: `${pct}%` }}
-                      />
-                    </div>
+                    <ProgressBar
+                      value={busy.indeterminate ? null : pct}
+                      size="sm"
+                      label={busy.message || ts('正在执行设备操作…')}
+                    />
                   </div>
                 ) : null}
 

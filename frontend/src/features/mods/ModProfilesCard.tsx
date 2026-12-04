@@ -240,7 +240,9 @@ export function ModProfilesCard() {
       <span className="v2-muted">
         {active.dirty
           ? ts('当前状态和方案不一致：重新套用，或用「更新当前方案」保存现在的状态。')
-          : ts('当前状态与方案一致。')}
+          : active.extraCount
+            ? `有 ${active.extraCount} 个新安装的模组未纳入此方案（套用不会改动它们），点「更新当前方案」可一并保存。`
+            : ts('当前状态与方案一致。')}
       </span>
     );
   } else {
@@ -272,6 +274,14 @@ export function ModProfilesCard() {
                   >
                     缺 {active.missingCount} 个模组
                   </span>
+                ) : null}{' '}
+                {active.extraCount ? (
+                  <span
+                    className="v2-tag blue"
+                    title={`当前有 ${active.extraCount} 个新安装的模组尚未记录在此方案中；套用方案不会改动它们，点「更新当前方案」可一并保存`}
+                  >
+                    +{active.extraCount} 个未纳入方案
+                  </span>
                 ) : null}
                 <br />
                 {hintNode}
@@ -302,7 +312,8 @@ export function ModProfilesCard() {
                 {profiles.map((p) => {
                   const suffix =
                     (p.active && p.dirty ? '（已修改）' : '') +
-                    (p.missingCount ? `（缺 ${p.missingCount} 个模组）` : '');
+                    (p.missingCount ? `（缺 ${p.missingCount} 个模组）` : '') +
+                    (p.extraCount ? `（+${p.extraCount} 未纳入）` : '');
                   return (
                     <option key={p.name} value={p.name}>
                       {p.name}
@@ -534,7 +545,8 @@ export function ModProfilesCard() {
                   {p.name}{' '}
                   {p.active ? <span className="v2-tag blue">{ts('当前')}</span> : null}
                   {p.active && p.dirty ? <span className="v2-badge warn">{ts('已修改')}</span> : null}
-                  {p.missingCount ? <span className="v2-badge warn">缺 {p.missingCount} 个模组</span> : null}
+                  {p.missingCount ? <span className="v2-badge warn">缺 {p.missingCount} 个模组</span> : null}{' '}
+                  {p.extraCount ? <span className="v2-tag blue">+{p.extraCount} 未纳入</span> : null}
                 </span>
                 <span className="v" style={{ fontSize: 12 }}>
                   {p.modCount ?? 0} 个模组（{p.enabledCount ?? 0} 启用）· 更新于 {fmtTime(p.updatedAtUtc)}

@@ -541,7 +541,7 @@
 
 .v2-homebg-frame {
   aspect-ratio: 16 / 9;
-  width: min(100%, 600px);
+  width: min(100%, 720px);
   margin: 0 auto;
   border-radius: 10px;
   border: 1px solid var(--v2-border);
@@ -693,6 +693,46 @@
 
 .v2-page.v2-page-wide .v2-settings-main {
   min-inline-size: 0;
+}
+
+.v2-skins-page .v2-settings-main {
+  container: skins-main / inline-size;
+}
+
+.v2-skins-page .v2-settings-main > .v2-card:not(:last-child) {
+  margin-bottom: 14px;
+}
+
+.v2-skins-page .v2-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 124px), 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 961px) {
+  .v2-skins-page .v2-settings-side {
+    top: 20px;
+    max-block-size: calc(100dvh - var(--v2-top) - 44px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@container skins-main (inline-size >= 960px) {
+  .v2sc-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--v2-border);
+  }
+
+  .v2sc-row {
+    background: var(--v2-panel);
+    border-bottom: 0;
+  }
+
+  .v2sc-row:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 960px) {

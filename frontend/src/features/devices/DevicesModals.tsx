@@ -1,7 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { CheckCircle2, Loader2, X } from 'lucide-react';
+import { toast as sonnerToast } from 'sonner';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { Dialog } from '@/ui/Dialog';
+import { ProgressBar } from '@/ui/ProgressBar';
+import { CORNER_HUD_TOASTER_ID } from '@/ui/ToastHost';
 import { CheckIcon, CloseIcon } from '@/ui/icons';
 import { AlertTriangleIcon } from './devicesIcons';
 import { useDevicesStore, type MobileConfigFieldDto } from './devicesStore';
@@ -276,54 +280,138 @@ export function DevicesModals() {
   );
 }
 
-export function DevicesCornerHud() {
+const DEVICES_BUSY_HUD_ID = 'devices-busy-hud';
+const DEVICES_RESULT_HUD_ID = 'devices-result-hud';
+
+function DevicesBusyHudCard() {
   const { ts } = useI18n();
   const busy = useDevicesStore((s) => s.busy);
   const busyLabel = useDevicesStore((s) => s.busyLabel);
-  const cornerToast = useDevicesStore((s) => s.cornerToast);
-  const dismissCornerToast = useDevicesStore((s) => s.dismissCornerToast);
+  if (!busy.active) return null;
 
-  if (!busy.active && !cornerToast) return null;
-
-  const pct = Math.max(0, Math.min(100, Math.round(busy.percent)));
+  const title = busyLabel || ts('设备操作中…');
+  const pct = busy.indeterminate ? null : Math.max(0, Math.min(100, Math.round(busy.percent)));
 
   return (
-    <div className="dv-corner-stack" aria-live="polite">
-      {busy.active ? (
-        <div className="dv-progress-hud">
-          <div className="dv-progress-hud-head">
-            <span className="dv-progress-hud-title">{busyLabel || ts('设备操作中…')}</span>
-            {!busy.indeterminate ? <span className="dv-progress-hud-pct">{pct}%</span> : null}
+    <section className="wit-card" role="status" aria-live="polite" aria-label={title}>
+      <div className="wit-head">
+        <span className="wit-badge" aria-hidden="true">
+          <Loader2 size={17} strokeWidth={2.2} className="wit-spin" />
+        </span>
+        <div className="wit-heading">
+          <div className="wit-title-row">
+            <strong>{title}</strong>
           </div>
-          <div className="dv-busy-track">
-            <div
-              className={`dv-busy-fill${busy.indeterminate ? ' is-indeterminate' : ''}`}
-              style={busy.indeterminate ? undefined : { width: `${pct}%` }}
-            />
+        </div>
+        {pct !== null ? (
+          <div className="wit-head-right">
+            <span className="wit-pct">{pct}%</span>
           </div>
-          {busy.message ? <div className="dv-progress-hud-msg">{busy.message}</div> : null}
+        ) : null}
+      </div>
+      <ProgressBar value={pct} label={title} />
+      {busy.message ? (
+        <div className="wit-foot">
+          <span className="wit-sub" title={busy.message}>
+            {busy.message}
+          </span>
         </div>
       ) : null}
-
-      {cornerToast ? (
-        <div className={`dv-corner-toast ${cornerToast.ok ? 'is-ok' : 'is-bad'}`}>
-          {cornerToast.ok ? <CheckIcon className="dv-ico" /> : <AlertTriangleIcon className="dv-ico" />}
-          <div className="dv-corner-toast-body">
-            <div className="dv-corner-toast-msg">{cornerToast.message}</div>
-            {cornerToast.detail ? (
-              <div className="dv-corner-toast-detail">{cornerToast.detail}</div>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="dv-corner-toast-close"
-            aria-label={ts('关闭提示')}
-            onClick={dismissCornerToast}
-          >
-            ×
-          </button>
-        </div>
-      ) : null}
-    </div>
+    </section>
   );
+}
+
+function DevicesResultHudCard() {
+  const { ts } = useI18n();
+  const cornerToast = useDevicesStore((s) => s.cornerToast);
+  const dismissCornerToast = useDevicesStore((s) => s.dismissCornerToast);
+  if (!cornerToast) return null;
+
+  const tone = cornerToast.ok ? 'success' : 'error';
+
+  return (
+    <section
+      className={`wit-card is-${cornerToast.ok ? 'success' : 'failed'}`}
+      role={cornerToast.ok ? 'status' : 'alert'}
+      aria-live="polite"
+    >
+      <div className="wit-head">
+        <span className={`wit-badge is-${tone}`} aria-hidden="true">
+          {cornerToast.ok ? (
+            <CheckCircle2 size={17} strokeWidth={2.1} />
+          ) : (
+            <AlertTriangleIcon className="dv-ico" />
+          )}
+        </span>
+        <div className="wit-heading">
+          <div className="wit-title-row">
+            <strong style={{ whiteSpace: 'normal' }}>{cornerToast.message}</strong>
+          </div>
+          {cornerToast.detail ? (
+            <span className="dv-corner-toast-detail">{cornerToast.detail}</span>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          className="wit-close"
+          aria-label={ts('关闭提示')}
+          onClick={() => {
+            dismissCornerToast();
+            sonnerToast.dismiss(DEVICES_RESULT_HUD_ID);
+          }}
+        >
+          <X size={14} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function DevicesCornerHud() {
+  const busyActive = useDevicesStore((s) => s.busy.active);
+  const cornerToast = useDevicesStore((s) => s.cornerToast);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sonnerToast.dismiss(DEVICES_BUSY_HUD_ID);
+      sonnerToast.dismiss(DEVICES_RESULT_HUD_ID);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!busyActive) {
+      sonnerToast.dismiss(DEVICES_BUSY_HUD_ID);
+      return;
+    }
+    sonnerToast.custom(() => <DevicesBusyHudCard />, {
+      id: DEVICES_BUSY_HUD_ID,
+      toasterId: CORNER_HUD_TOASTER_ID,
+      duration: Infinity,
+      dismissible: false,
+      unstyled: true,
+    });
+  }, [busyActive]);
+
+  useEffect(() => {
+    if (!cornerToast) {
+      sonnerToast.dismiss(DEVICES_RESULT_HUD_ID);
+      return;
+    }
+    sonnerToast.custom(() => <DevicesResultHudCard />, {
+      id: DEVICES_RESULT_HUD_ID,
+      toasterId: CORNER_HUD_TOASTER_ID,
+      duration: Infinity,
+      dismissible: true,
+      unstyled: true,
+      onDismiss: () => {
+        if (!mountedRef.current) return;
+        useDevicesStore.getState().dismissCornerToast();
+      },
+    });
+  }, [cornerToast]);
+
+  return null;
 }

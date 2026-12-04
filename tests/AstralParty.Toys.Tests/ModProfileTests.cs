@@ -104,7 +104,14 @@ public sealed class ModProfileTests
         Assert.True(result.Ok, result.Message + " || " + string.Join(" | ", result.Failed) + " || " + string.Join(" | ", result.Skipped));
         Assert.Contains(result.Skipped, line => line.Contains("ModB"));
         Assert.True(File.Exists(Path.Combine(harness.ModsRoot, "ModC", "ModC.dll")), "方案里没记录的新模组不该被动");
-        Assert.True(harness.Service.Find("P")!.Dirty == false);
+        var summary = harness.Service.Find("P")!;
+        Assert.False(summary.Dirty);
+        Assert.Equal(1, summary.MissingCount);
+        Assert.Equal(1, summary.ExtraCount);
+
+        var updated = harness.Service.Update("P", includeConfigs: false, includeLoader: false);
+        Assert.Equal(0, updated.ExtraCount);
+        Assert.Equal(0, updated.MissingCount);
     }
 
     [Fact]

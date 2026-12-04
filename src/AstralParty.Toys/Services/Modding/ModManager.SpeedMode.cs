@@ -14,7 +14,20 @@ internal sealed record SpeedModeSettings(
     public double NativeMinSpeed { get; init; } = 1;
     public double NativeMaxSpeed { get; init; } = 10;
     public string ToggleKey { get; init; } = "Delete";
+    public string SpeedUpKey { get; init; } = "Equals";
+    public string SpeedDownKey { get; init; } = "Minus";
+    public bool UseNumpadKeys { get; init; } = true;
+    public bool ToggleRestoresSpeed { get; init; } = true;
+    public double SpeedStep { get; init; } = 0.5;
 }
+
+internal sealed record SpeedModeControlUpdates(
+    string? ToggleKey = null,
+    string? SpeedUpKey = null,
+    string? SpeedDownKey = null,
+    bool? UseNumpadKeys = null,
+    bool? ToggleRestoresSpeed = null,
+    double? SpeedStep = null);
 
 public sealed partial class ModManager
 {
@@ -24,6 +37,11 @@ public sealed partial class ModManager
     private const string UnitySpeedMode = "unity";
     private const string MinimumUnityModVersion = "2.5.4";
     private const string UnityOnlySpeedModeVersion = "2.5.7";
+    private const string DefaultToggleKey = "Delete";
+    private const string DefaultSpeedUpKey = "Equals";
+    private const string DefaultSpeedDownKey = "Minus";
+    private const double DefaultSpeedStep = 0.5;
+    private static readonly Regex ValidUnityKeyPattern = new("^[A-Za-z0-9]+$", RegexOptions.Compiled);
     private static readonly object SpeedModeConfigGate = new();
     private static readonly JsonDocumentOptions SpeedModeJsonOptions = new()
     {
@@ -95,12 +113,18 @@ public sealed partial class ModManager
                 CanSelectNative = native is not null,
                 NativeMinSpeed = nativeMin,
                 NativeMaxSpeed = nativeMax,
-                ToggleKey = ReadSpeedModeString(activeConfig, "toggleKey") ?? "Delete"
+                ToggleKey = ReadSpeedModeString(activeConfig, "toggleKey") ?? DefaultToggleKey,
+                SpeedUpKey = ReadSpeedModeString(activeConfig, "speedUpKey") ?? DefaultSpeedUpKey,
+                SpeedDownKey = ReadSpeedModeString(activeConfig, "speedDownKey") ?? DefaultSpeedDownKey,
+                UseNumpadKeys = ReadSpeedModeBool(activeConfig, "useNumpadKeys", true),
+                ToggleRestoresSpeed = ReadSpeedModeBool(activeConfig, "toggleRestoresSpeed", true),
+                SpeedStep = ReadSpeedModeStep(activeConfig)
             };
         }
     }
 
-    internal bool SaveSpeedModeSettings(ModStatus status, string mode, double speed)
+    internal bool SaveSpeedModeSettings(
+        ModStatus status, string mode, double speed, SpeedModeControlUpdates? updates = null)
     {
         if (mode is not (NativeSpeedMode or UnitySpeedMode))
             throw new InvalidOperationException("请先选择一种变速模式。");
@@ -125,20 +149,83 @@ public sealed partial class ModManager
             if (!double.IsFinite(speed) || speed < min || speed > max)
                 throw new InvalidOperationException($"所选模式的倍速必须在 {min:0.##}x 到 {max:0.##}x 之间。");
 
-            var changedKeys = new List<string>(3) { "speed" };
+            var changedKeys = new List<string>(9) { "speed" };
+            void TrackKey(string key)
+            {
+                if (!changedKeys.Contains(key)) changedKeys.Add(key);
+            }
+
             if (useUnity)
             {
                 if (UsesLegacyModeOption(target)) config["accelerationMode"] = UnitySpeedMode;
                 else config.Remove("accelerationMode");
-                changedKeys.Add("accelerationMode");
+                TrackKey("accelerationMode");
             }
             var disableOther = IsSpeedModEnabled(other);
             var enableTarget = !IsSpeedModEnabled(target);
-            if (disableOther && enableTarget &&
-                ReadSpeedModeString(ReadSpeedModConfig(directory, other, active: false), "toggleKey") is { } key)
+            if (disableOther && enableTarget)
             {
-                config["toggleKey"] = key;
-                changedKeys.Add("toggleKey");
+                var otherConfig = ReadSpeedModConfig(directory, other, active: false);
+                foreach (var key in new[] { "toggleKey", "speedUpKey", "speedDownKey" })
+                {
+                    if (ReadSpeedModeString(otherConfig, key) is { } keyVal)
+                    {
+                        config[key] = keyVal;
+                        TrackKey(key);
+                    }
+                }
+                foreach (var boolKey in new[] { "useNumpadKeys", "toggleRestoresSpeed" })
+                {
+                    if (otherConfig[boolKey] is JsonValue boolNode && boolNode.TryGetValue<bool>(out var flag))
+                    {
+                        config[boolKey] = flag;
+                        TrackKey(boolKey);
+                    }
+                }
+                if (otherConfig["speedStep"] is JsonValue stepNode && stepNode.TryGetValue<double>(out var otherStep) &&
+                    IsValidSpeedStep(otherStep))
+                {
+                    config["speedStep"] = otherStep;
+                    TrackKey("speedStep");
+                }
+            }
+            if (updates is not null)
+            {
+                void ApplyKeyUpdate(string key, string? incoming, string fallback)
+                {
+                    if (incoming is null) return;
+                    var normalized = string.IsNullOrWhiteSpace(incoming) ? fallback : incoming.Trim();
+                    if (!ValidUnityKeyPattern.IsMatch(normalized) ||
+                        string.Equals(normalized, "None", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"无效的按键名：{normalized}");
+                    if (string.Equals(ReadSpeedModeString(config, key) ?? fallback, normalized, StringComparison.Ordinal))
+                        return;
+                    config[key] = normalized;
+                    TrackKey(key);
+                }
+                void ApplyBoolUpdate(string key, bool? incoming, bool fallback)
+                {
+                    if (incoming is not { } flag) return;
+                    if (ReadSpeedModeBool(config, key, fallback) == flag) return;
+                    config[key] = flag;
+                    TrackKey(key);
+                }
+
+                ApplyKeyUpdate("toggleKey", updates.ToggleKey, DefaultToggleKey);
+                ApplyKeyUpdate("speedUpKey", updates.SpeedUpKey, DefaultSpeedUpKey);
+                ApplyKeyUpdate("speedDownKey", updates.SpeedDownKey, DefaultSpeedDownKey);
+                ApplyBoolUpdate("useNumpadKeys", updates.UseNumpadKeys, true);
+                ApplyBoolUpdate("toggleRestoresSpeed", updates.ToggleRestoresSpeed, true);
+                if (updates.SpeedStep is { } requestedStep)
+                {
+                    if (!IsValidSpeedStep(requestedStep))
+                        throw new InvalidOperationException($"倍速步进幅度必须在 0 到 {MaxBaseSpeed:0.##}x 之间（且大于 0）。");
+                    if (Math.Abs(ReadSpeedModeStep(config) - requestedStep) > 1e-6)
+                    {
+                        config["speedStep"] = requestedStep;
+                        TrackKey("speedStep");
+                    }
+                }
             }
             config["speed"] = speed;
 
@@ -259,7 +346,7 @@ public sealed partial class ModManager
         var pattern = $@"({escapedKey}\s*:\s*)(""([^""\\]|\\.)*""|[^,\}}\r\n/]+)";
         foreach (Match match in Regex.Matches(text, pattern))
         {
-            if (IsInsideLineComment(text, match.Index)) continue;
+            if (IsInsideLineComment(text, match.Index) || JsonObjectDepthAt(text, match.Index) != 1) continue;
             var value = match.Groups[2].Value.TrimEnd();
             var trailing = match.Groups[2].Value[value.Length..];
             return text[..match.Groups[2].Index] + literal + trailing + text[(match.Index + match.Length)..];
@@ -270,6 +357,41 @@ public sealed partial class ModManager
         var head = text[..close].TrimEnd();
         var comma = head.EndsWith(',') || head.EndsWith('{') ? "" : ",";
         return head + comma + newline + "  " + JsonSerializer.Serialize(key, ModConfigWriteOptions) + ": " + literal + newline + text[close..];
+    }
+
+    private static int JsonObjectDepthAt(string text, int targetIndex)
+    {
+        var depth = 0;
+        var inString = false;
+        var i = 0;
+        while (i < targetIndex && i < text.Length)
+        {
+            var c = text[i];
+            if (inString)
+            {
+                if (c == '\\') { i += 2; continue; }
+                if (c == '"') inString = false;
+                i++;
+                continue;
+            }
+            if (c == '"') { inString = true; i++; continue; }
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+            {
+                while (i < targetIndex && i < text.Length && text[i] != '\n') i++;
+                continue;
+            }
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                i += 2;
+                while (i + 1 < text.Length && !(text[i] == '*' && text[i + 1] == '/')) i++;
+                i += 2;
+                continue;
+            }
+            if (c == '{') depth++;
+            else if (c == '}') depth--;
+            i++;
+        }
+        return depth;
     }
 
     private static string RemoveJsonProperty(string text, string key)
@@ -333,6 +455,18 @@ public sealed partial class ModManager
     private static double ReadSpeedModeNumber(JsonObject config, string key, double defaultValue) =>
         config[key] is JsonValue value && value.TryGetValue<double>(out var number) && double.IsFinite(number)
             ? number : defaultValue;
+
+    private static bool ReadSpeedModeBool(JsonObject config, string key, bool defaultValue) =>
+        config[key] is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : defaultValue;
+
+    private static bool IsValidSpeedStep(double step) =>
+        double.IsFinite(step) && step > 0 && step <= MaxBaseSpeed;
+
+    private static double ReadSpeedModeStep(JsonObject config)
+    {
+        var step = ReadSpeedModeNumber(config, "speedStep", DefaultSpeedStep);
+        return IsValidSpeedStep(step) ? step : DefaultSpeedStep;
+    }
 
     private static string? ReadSpeedModeString(JsonObject config, string key) =>
         config[key] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;

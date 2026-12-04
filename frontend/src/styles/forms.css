@@ -563,3 +563,440 @@
   color: var(--v2-text) !important;
   background: var(--v2-hover) !important;
 }
+
+/* ---------- Semantic Progress Bar (modern-web-guidance) ---------- */
+.ui-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 7px;
+  border: 0 solid;
+  overflow: clip;
+  container-type: inline-size;
+  --progress-bar-radius: 9999px;
+  --progress-bar-track: color-mix(in srgb, var(--v2-well) 72%, var(--v2-border-strong));
+  --progress-bar-fill: linear-gradient(90deg, var(--gp-pink), var(--gp-gold));
+  --progress-bar-indeterminate-size: 36%;
+  --progress-bar-indeterminate-animation-duration: 1.35s;
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-track);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.18);
+}
+
+.ui-progress.is-sm {
+  height: 5px;
+}
+
+.ui-progress.is-success {
+  --progress-bar-fill: linear-gradient(90deg, #22c55e, var(--gp-green));
+}
+
+.ui-progress.is-error {
+  --progress-bar-fill: linear-gradient(90deg, #e11d48, #fb7185);
+}
+
+.ui-progress.is-warning {
+  --progress-bar-fill: linear-gradient(90deg, #d97706, var(--gp-gold));
+}
+
+.ui-progress:indeterminate {
+  --progress-bar-animation: var(
+    --progress-bar-indeterminate-animation,
+    ui-progress-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear
+  );
+}
+
+.ui-progress:dir(rtl) {
+  --progress-bar-indeterminate-animation: ui-progress-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear reverse;
+}
+
+.ui-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.ui-progress::-webkit-progress-value {
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-fill);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gp-pink) 35%, transparent);
+  transition: inline-size 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+.ui-progress::-moz-progress-bar {
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-fill);
+  transition: inline-size 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+.ui-progress.is-success::-webkit-progress-value {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gp-green) 35%, transparent);
+}
+
+.ui-progress.is-error::-webkit-progress-value {
+  box-shadow: 0 0 10px rgb(244 63 94 / 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-progress {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+}
+
+@keyframes ui-progress-indeterminate {
+  from,
+  to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+/* Ensure custom corner HUD toasts fill cleanly without clipping shadows */
+.ui-corner-hud-toaster [data-sonner-toast] {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+}
+
+/* Floating Corner HUD Card (hosted inside Sonner corner-hud Toaster) */
+.wit-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--gp-pink) 34%, var(--v2-border-strong));
+  background: color-mix(in srgb, var(--v2-float) 92%, transparent);
+  backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow:
+    0 16px 40px rgb(0 0 0 / 0.42),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  color: var(--v2-text);
+  font-family: inherit;
+}
+
+:root[data-theme="light"] .wit-card {
+  background: color-mix(in srgb, var(--v2-float) 95%, transparent);
+  box-shadow:
+    0 14px 36px rgb(15 23 42 / 0.14),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+}
+
+.wit-card.is-success {
+  border-color: color-mix(in srgb, var(--gp-green) 48%, var(--v2-border-strong));
+}
+
+.wit-card.is-failed {
+  border-color: color-mix(in srgb, #f43f5e 54%, var(--v2-border-strong));
+}
+
+.wit-card.is-cancelled {
+  border-color: color-mix(in srgb, var(--gp-gold) 48%, var(--v2-border-strong));
+}
+
+.wit-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wit-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gp-pink) 15%, transparent);
+  color: var(--gp-pink);
+  border: 1px solid color-mix(in srgb, var(--gp-pink) 26%, transparent);
+}
+
+.wit-badge.is-success {
+  background: color-mix(in srgb, var(--gp-green) 15%, transparent);
+  color: var(--gp-green);
+  border-color: color-mix(in srgb, var(--gp-green) 28%, transparent);
+}
+
+.wit-badge.is-error {
+  background: rgb(244 63 94 / 0.14);
+  color: #fb7185;
+  border-color: rgb(244 63 94 / 0.28);
+}
+
+.wit-badge.is-warning {
+  background: color-mix(in srgb, var(--gp-gold) 15%, transparent);
+  color: var(--gp-gold);
+  border-color: color-mix(in srgb, var(--gp-gold) 28%, transparent);
+}
+
+:root[data-theme="light"] .wit-badge.is-error {
+  color: #e11d48;
+}
+
+.wit-spin {
+  animation: wit-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wit-spin {
+    animation-duration: 3s;
+  }
+}
+
+@keyframes wit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.wit-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wit-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wit-title-row strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wit-ver {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--v2-panel-2);
+  border: 1px solid var(--v2-border);
+  font-family: var(--v2-mono);
+  font-size: 10.5px;
+  color: var(--gp-text-sub);
+}
+
+.wit-sub {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--gp-text-muted);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.wit-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.wit-pct {
+  font-family: var(--v2-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gp-pink);
+}
+
+.wit-pct.is-success {
+  color: var(--gp-green);
+}
+
+.wit-pct.is-warning {
+  color: var(--gp-gold);
+}
+
+.wit-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gp-text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.wit-close:hover {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+
+.wit-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wit-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--v2-panel-2) 70%, transparent);
+  border: 1px solid var(--v2-border);
+  font-size: 11px;
+  color: var(--gp-text-muted);
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.wit-steps li.is-active {
+  color: var(--v2-text);
+  border-color: color-mix(in srgb, var(--gp-gold) 42%, var(--v2-border));
+  background: color-mix(in srgb, var(--gp-gold) 10%, var(--v2-panel-2));
+}
+
+.wit-steps li.is-done {
+  color: var(--gp-green);
+  border-color: color-mix(in srgb, var(--gp-green) 36%, var(--v2-border));
+  background: color-mix(in srgb, var(--gp-green) 9%, var(--v2-panel-2));
+}
+
+.wit-step-node {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--v2-well);
+  color: var(--gp-text-muted);
+}
+
+.wit-steps li.is-active .wit-step-node {
+  background: color-mix(in srgb, var(--gp-gold) 22%, transparent);
+  color: var(--gp-gold);
+}
+
+.wit-steps li.is-done .wit-step-node {
+  background: color-mix(in srgb, var(--gp-green) 22%, transparent);
+  color: var(--gp-green);
+}
+
+.wit-step-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wit-cancel-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+/* ---------- Shared Unity Key Capture Control ---------- */
+.key-bind-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.key-modifier-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--v2-border);
+  background: var(--v2-well);
+  color: var(--gp-text-sub);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.key-btn {
+  flex: 0 1 240px;
+  min-width: 140px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--ui-input-border);
+  background: var(--ui-input-bg);
+  color: var(--v2-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.key-btn:hover:not(:disabled) {
+  border-color: var(--gp-blue);
+  color: var(--gp-blue);
+}
+
+.key-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.key-btn.capturing {
+  border-color: var(--gp-gold);
+  color: var(--gp-gold);
+  background: rgba(245, 185, 66, 0.12);
+  box-shadow: 0 0 0 3px rgba(245, 185, 66, 0.2);
+}
+
+.key-clear {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--ui-input-border);
+  background: transparent;
+  color: var(--gp-text-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.key-clear:hover:not(:disabled) {
+  border-color: #f43f5e;
+  color: #f43f5e;
+}
+
+.key-clear:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

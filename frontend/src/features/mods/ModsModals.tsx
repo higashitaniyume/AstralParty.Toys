@@ -1,81 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
+import { KeyBindButton, useUnityKeyCapture } from '@/ui/KeyBindButton';
 import { CloseIcon, RefreshIcon } from '@/ui/icons';
 import { type ModConfigField, useModsStore } from './modsStore';
-
-const UNITY_KEY_BY_CODE: Record<string, string> = {
-  Backquote: 'BackQuote',
-  Minus: 'Minus',
-  Equal: 'Equals',
-  Backspace: 'Backspace',
-  Tab: 'Tab',
-  CapsLock: 'CapsLock',
-  Space: 'Space',
-  Enter: 'Return',
-  NumpadEnter: 'KeypadEnter',
-  Escape: 'Escape',
-  Delete: 'Delete',
-  Insert: 'Insert',
-  Home: 'Home',
-  End: 'End',
-  PageUp: 'PageUp',
-  PageDown: 'PageDown',
-  PrintScreen: 'Print',
-  ScrollLock: 'ScrollLock',
-  Pause: 'Pause',
-  ArrowUp: 'UpArrow',
-  ArrowDown: 'DownArrow',
-  ArrowLeft: 'LeftArrow',
-  ArrowRight: 'RightArrow',
-  ShiftLeft: 'LeftShift',
-  ShiftRight: 'RightShift',
-  ControlLeft: 'LeftControl',
-  ControlRight: 'RightControl',
-  AltLeft: 'LeftAlt',
-  AltRight: 'RightAlt',
-  MetaLeft: 'LeftWindows',
-  MetaRight: 'RightWindows',
-  BracketLeft: 'LeftBracket',
-  BracketRight: 'RightBracket',
-  Backslash: 'Backslash',
-  Semicolon: 'Semicolon',
-  Quote: 'Quote',
-  Comma: 'Comma',
-  Period: 'Period',
-  Slash: 'Slash',
-  NumpadAdd: 'KeypadPlus',
-  NumpadSubtract: 'KeypadMinus',
-  NumpadMultiply: 'KeypadMultiply',
-  NumpadDivide: 'KeypadDivide',
-  NumpadDecimal: 'KeypadPeriod',
-  NumLock: 'Numlock',
-  ContextMenu: 'Menu',
-};
-
-const UNITY_KEY_BY_MOUSE_BUTTON: Record<number, string> = {
-  0: 'Mouse0',
-  1: 'Mouse2',
-  2: 'Mouse1',
-  3: 'Mouse3',
-  4: 'Mouse4',
-};
-
-function unityKeyNameFromCode(code: string): string {
-  if (!code) return '';
-  if (UNITY_KEY_BY_CODE[code]) return UNITY_KEY_BY_CODE[code];
-  let m = /^Key([A-Z])$/.exec(code);
-  if (m?.[1]) return m[1];
-  m = /^Digit([0-9])$/.exec(code);
-  if (m?.[1]) return `Alpha${m[1]}`;
-  m = /^F([1-9]|1[0-2])$/.exec(code);
-  if (m) return code;
-  m = /^Numpad([0-9])$/.exec(code);
-  if (m?.[1]) return `Keypad${m[1]}`;
-  return '';
-}
 
 const BOOT_OVERLAY_DEFAULTS: Record<string, unknown> = {
   enabled: true,
@@ -159,65 +89,34 @@ export function ModsModals() {
     setCapturingIdx(null);
   }, [modConfigModal]);
 
-  useEffect(() => {
-    if (capturingIdx === null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (e.repeat) return;
-      if (e.key === 'Escape' || e.code === 'Escape') {
-        setCapturingIdx(null);
-        showToast(ts('取消'));
-        return;
-      }
-      const name = unityKeyNameFromCode(e.code);
-      if (!name) {
-        showToast(ts('这个键不支持，请换一个'));
-        return;
-      }
+  const handleCaptureKey = useCallback(
+    (name: string) => {
       setModFields((prev) =>
         prev.map((f, i) => (i === capturingIdx ? { ...f, stringValue: name } : f)),
       );
       setCapturingIdx(null);
       showToast(`已设为 ${name}`);
-    };
+    },
+    [capturingIdx, showToast],
+  );
 
-    const onMouseDown = (e: MouseEvent) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const name = UNITY_KEY_BY_MOUSE_BUTTON[e.button];
-      if (!name) {
-        showToast(ts('这个鼠标键不支持，请换一个'));
-        return;
-      }
-      setModFields((prev) =>
-        prev.map((f, i) => (i === capturingIdx ? { ...f, stringValue: name } : f)),
-      );
-      setCapturingIdx(null);
-      showToast(`已设为 ${name}`);
-    };
+  const handleCancelCapture = useCallback(() => {
+    setCapturingIdx(null);
+    showToast(ts('取消'));
+  }, [showToast, ts]);
 
-    const swallow = (e: Event) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    };
+  const handleUnsupportedKey = useCallback(() => showToast(ts('这个键不支持，请换一个')), [showToast, ts]);
+  const handleUnsupportedMouse = useCallback(
+    () => showToast(ts('这个鼠标键不支持，请换一个')),
+    [showToast, ts],
+  );
 
-    document.addEventListener('keydown', onKeyDown, true);
-    document.addEventListener('mousedown', onMouseDown, true);
-    document.addEventListener('mouseup', swallow, true);
-    document.addEventListener('auxclick', swallow, true);
-    document.addEventListener('click', swallow, true);
-    document.addEventListener('contextmenu', swallow, true);
-
-    return () => {
-      document.removeEventListener('keydown', onKeyDown, true);
-      document.removeEventListener('mousedown', onMouseDown, true);
-      document.removeEventListener('mouseup', swallow, true);
-      document.removeEventListener('auxclick', swallow, true);
-      document.removeEventListener('click', swallow, true);
-      document.removeEventListener('contextmenu', swallow, true);
-    };
-  }, [capturingIdx, showToast, ts]);
+  useUnityKeyCapture(capturingIdx !== null, {
+    onCapture: handleCaptureKey,
+    onCancel: handleCancelCapture,
+    onUnsupportedKey: handleUnsupportedKey,
+    onUnsupportedMouse: handleUnsupportedMouse,
+  });
 
   // Package import local state
   const [pkgPath, setPkgPath] = useState('');
@@ -641,28 +540,20 @@ export function ModsModals() {
                 return (
                   <div key={f.name} className={`cfg-row cfg-key${f.comment ? ' cfg-described' : ''}`}>
                     {labelNode()}
-                    <button
-                      type="button"
-                      className={`key-btn${isCapturing ? ' capturing' : ''}`}
+                    <KeyBindButton
+                      value={f.stringValue ?? ''}
+                      capturing={isCapturing}
                       title={ts('点一下，再按下要绑的键（支持鼠标左/右/中键与侧键；Esc 取消）')}
-                      onClick={() => setCapturingIdx(isCapturing ? null : idx)}
-                    >
-                      {isCapturing
-                        ? ts('按下按键…（Esc 取消）')
-                        : f.stringValue || ts('未设置（用 mod 默认）')}
-                    </button>
-                    <button
-                      type="button"
-                      className="key-clear"
-                      title={ts('清空（让 mod 用它自己的默认键）')}
-                      onClick={() =>
+                      captureText={ts('按下按键…（Esc 取消）')}
+                      emptyText={ts('未设置（用 mod 默认）')}
+                      clearTitle={ts('清空（让 mod 用它自己的默认键）')}
+                      onToggleCapture={() => setCapturingIdx(isCapturing ? null : idx)}
+                      onClear={() =>
                         setModFields((prev) =>
                           prev.map((item, i) => (i === idx ? { ...item, stringValue: '' } : item)),
                         )
                       }
-                    >
-                      ×
-                    </button>
+                    />
                   </div>
                 );
               }

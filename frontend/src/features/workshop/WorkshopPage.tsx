@@ -109,7 +109,7 @@ export function WorkshopPage() {
       requestPage(1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loaded]);
 
   const filteredItems = useMemo(() => {
     if (statusFilter === 'all') return items;

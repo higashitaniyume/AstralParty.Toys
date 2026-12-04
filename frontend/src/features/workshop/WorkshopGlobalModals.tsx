@@ -1,22 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Download,
+  Loader2,
+  PackageCheck,
+  ShieldCheck,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { toast as sonnerToast } from 'sonner';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
-import { CloseIcon, DownloadIcon } from '@/ui/icons';
+import { ProgressBar } from '@/ui/ProgressBar';
+import { CORNER_HUD_TOASTER_ID } from '@/ui/ToastHost';
+import { CloseIcon } from '@/ui/icons';
 import { formatProgressDetail } from './workshopHelpers';
 import { useWorkshopStore } from './workshopStore';
 
-export function WorkshopGlobalModals() {
-  const { t, ts } = useI18n();
-  const librarySettings = useAppStore((s) => s.librarySettings);
-  const showToast = useAppStore((s) => s.showToast);
+const WORKSHOP_HUD_ID = 'workshop-install-hud';
 
-  const consentModalOpen = useWorkshopStore((s) => s.consentModalOpen);
-  const closeConsentModal = useWorkshopStore((s) => s.closeConsentModal);
-  const baseUrl = useWorkshopStore((s) => s.baseUrl);
-  const downgradeConfirmPackages = useWorkshopStore((s) => s.downgradeConfirmPackages);
-  const setDowngradeConfirmPackages = useWorkshopStore((s) => s.setDowngradeConfirmPackages);
+function WorkshopInstallHudCard() {
+  const { t, ts } = useI18n();
+  const showToast = useAppStore((s) => s.showToast);
 
   const installStatus = useWorkshopStore((s) => s.installStatus);
   const installName = useWorkshopStore((s) => s.installName);
@@ -27,7 +36,186 @@ export function WorkshopGlobalModals() {
   const progress = useWorkshopStore((s) => s.progress);
   const dismissInstallToast = useWorkshopStore((s) => s.dismissInstallToast);
 
+  if (!installStatus) return null;
+
+  const running = installStatus === 'running';
+  const done = installStatus === 'success';
+  const failed = installStatus === 'failed';
+  const cancelled = installStatus === 'cancelled';
+
+  const activePhase = running ? progress?.phase || installPhase || 'prepare' : installPhase;
+  const activeIdx =
+    activePhase === 'install' || activePhase === 'device' ? 2 : activePhase === 'verify' ? 1 : 0;
+
+  const pct =
+    running && progress?.phase === 'download' && typeof progress.percent === 'number'
+      ? Math.max(0, Math.min(100, Math.round(progress.percent)))
+      : done
+        ? 100
+        : failed
+          ? 100
+          : null;
+
+  const canCancel = running && (activePhase === 'prepare' || activePhase === 'download');
+  const tone = done ? 'success' : failed ? 'error' : cancelled ? 'warning' : 'accent';
+  const titleText = t('workshop.install_toast_title', { name: installName || installingId });
+
+  const steps = [
+    { key: 'download', label: t('workshop.install_step_download'), Icon: Download },
+    { key: 'verify', label: t('workshop.install_step_verify'), Icon: ShieldCheck },
+    { key: 'install', label: t('workshop.install_step_install'), Icon: PackageCheck },
+  ];
+
+  const statusText = running
+    ? formatProgressDetail(progress, t)
+    : done
+      ? t('workshop.install_done')
+      : cancelled
+        ? t('workshop.cancelled')
+        : installMessage || t('workshop.install_failed');
+
+  return (
+    <section
+      className={`wit-card is-${installStatus}`}
+      role={failed ? 'alert' : 'status'}
+      aria-live="polite"
+      aria-label={titleText}
+    >
+      <div className="wit-head">
+        <span className={`wit-badge is-${tone}`} aria-hidden="true">
+          {done ? (
+            <CheckCircle2 size={17} strokeWidth={2.1} />
+          ) : failed ? (
+            <XCircle size={17} strokeWidth={2.1} />
+          ) : cancelled ? (
+            <AlertCircle size={17} strokeWidth={2.1} />
+          ) : (
+            <Loader2 size={17} strokeWidth={2.2} className="wit-spin" />
+          )}
+        </span>
+
+        <div className="wit-heading">
+          <div className="wit-title-row">
+            <strong>{titleText}</strong>
+            {installVersion ? <span className="wit-ver">v{installVersion}</span> : null}
+          </div>
+        </div>
+
+        <div className="wit-head-right">
+          {pct !== null && !failed ? (
+            <span className={`wit-pct is-${tone}`}>{pct}%</span>
+          ) : null}
+          <button
+            type="button"
+            className="wit-close"
+            onClick={() => {
+              dismissInstallToast();
+              sonnerToast.dismiss(WORKSHOP_HUD_ID);
+            }}
+            aria-label={ts('关闭')}
+          >
+            <X size={14} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <ol className="wit-steps">
+        {steps.map(({ key, label, Icon }, idx) => {
+          const isStepDone = done || (running && idx < activeIdx);
+          const isStepActive = running && idx === activeIdx;
+          return (
+            <li
+              key={key}
+              className={
+                isStepDone ? 'is-done' : isStepActive ? 'is-active' : ''
+              }
+            >
+              <span className="wit-step-node" aria-hidden="true">
+                {isStepDone ? (
+                  <Check size={11} strokeWidth={2.6} />
+                ) : (
+                  <Icon size={11} strokeWidth={2.1} />
+                )}
+              </span>
+              <span className="wit-step-label">{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <ProgressBar
+        value={pct}
+        tone={tone}
+        size="md"
+        label={titleText}
+      />
+
+      <div className="wit-foot">
+        <span className="wit-sub" title={statusText}>
+          {statusText}
+        </span>
+        {canCancel ? (
+          <button
+            type="button"
+            className="v2-btn line wit-cancel-btn"
+            onClick={() => {
+              post({ type: 'workshopCancelDownload' });
+              showToast(t('workshop.cancelling'));
+            }}
+          >
+            {t('workshop.cancel')}
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+export function WorkshopGlobalModals() {
+  const { t, ts } = useI18n();
+  const librarySettings = useAppStore((s) => s.librarySettings);
+
+  const consentModalOpen = useWorkshopStore((s) => s.consentModalOpen);
+  const closeConsentModal = useWorkshopStore((s) => s.closeConsentModal);
+  const baseUrl = useWorkshopStore((s) => s.baseUrl);
+  const downgradeConfirmPackages = useWorkshopStore((s) => s.downgradeConfirmPackages);
+  const setDowngradeConfirmPackages = useWorkshopStore((s) => s.setDowngradeConfirmPackages);
+  const installStatus = useWorkshopStore((s) => s.installStatus);
+
   const [agreeing, setAgreeing] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sonnerToast.dismiss(WORKSHOP_HUD_ID);
+    };
+  }, []);
+
+  const hasInstallHud = Boolean(installStatus);
+  const isRunning = installStatus === 'running';
+
+  useEffect(() => {
+    if (!hasInstallHud) {
+      sonnerToast.dismiss(WORKSHOP_HUD_ID);
+      return;
+    }
+    sonnerToast.custom(() => <WorkshopInstallHudCard />, {
+      id: WORKSHOP_HUD_ID,
+      toasterId: CORNER_HUD_TOASTER_ID,
+      duration: Infinity,
+      dismissible: !isRunning,
+      unstyled: true,
+      onDismiss: () => {
+        if (!mountedRef.current) return;
+        const cur = useWorkshopStore.getState();
+        if (cur.installStatus && cur.installStatus !== 'running') {
+          cur.dismissInstallToast();
+        }
+      },
+    });
+  }, [hasInstallHud, isRunning]);
 
   useEffect(() => {
     if (!consentModalOpen) {
@@ -36,19 +224,6 @@ export function WorkshopGlobalModals() {
   }, [consentModalOpen]);
 
   const effectiveBase = baseUrl || librarySettings?.workshopUrl || 'https://forge.hiynet.com';
-  const running = installStatus === 'running';
-  const done = installStatus === 'success';
-  const failed = installStatus === 'failed';
-  const cancelled = installStatus === 'cancelled';
-  const activePhase = running ? progress?.phase || installPhase || 'prepare' : installPhase;
-  const activeIdx = activePhase === 'install' || activePhase === 'device' ? 2 : activePhase === 'verify' ? 1 : 0;
-  const pct =
-    running && progress?.phase === 'download' && typeof progress.percent === 'number'
-      ? progress.percent
-      : done
-        ? 100
-        : null;
-  const canCancel = running && (activePhase === 'prepare' || activePhase === 'download');
 
   const answerDowngrade = (accept: boolean) => {
     setDowngradeConfirmPackages(null);
@@ -182,86 +357,6 @@ export function WorkshopGlobalModals() {
           </button>
         </div>
       </Dialog>
-
-      {/* Floating Install Progress Toast */}
-      {installStatus ? (
-        <div
-          className={`wit${done ? ' is-done' : ''}${failed ? ' is-error' : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="wit-head">
-            <DownloadIcon style={{ width: 18, height: 18, flex: 'none', marginTop: 2 }} />
-            <div className="wit-heading">
-              <strong>{t('workshop.install_toast_title', { name: installName || installingId })}</strong>
-              {installVersion ? <span>v{installVersion}</span> : null}
-            </div>
-            <span style={{ fontSize: 12, fontWeight: 600 }}>
-              {done ? '100%' : pct !== null ? `${pct}%` : ''}
-            </span>
-            <button
-              type="button"
-              className="v2-icon-btn"
-              onClick={dismissInstallToast}
-              aria-label={ts('关闭')}
-            >
-              <CloseIcon />
-            </button>
-          </div>
-          <ul className="wit-steps">
-            {[
-              t('workshop.install_step_download'),
-              t('workshop.install_step_verify'),
-              t('workshop.install_step_install'),
-            ].map((label, idx) => (
-              <li
-                key={label}
-                className={
-                  done || (running && idx < activeIdx)
-                    ? 'is-done'
-                    : running && idx === activeIdx
-                      ? 'is-active'
-                      : ''
-                }
-              >
-                <span className="wit-dot" />
-                <span>{label}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="wit-bar">
-            <span
-              style={{
-                width: done ? '100%' : pct !== null ? `${pct}%` : failed ? '100%' : '35%',
-              }}
-            />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <span style={{ fontSize: 12, color: 'var(--gp-text-muted)' }}>
-              {running
-                ? formatProgressDetail(progress, t)
-                : done
-                  ? t('workshop.install_done')
-                  : cancelled
-                    ? t('workshop.cancelled')
-                    : installMessage || t('workshop.install_failed')}
-            </span>
-            {canCancel ? (
-              <button
-                type="button"
-                className="v2-btn line"
-                style={{ height: 26, padding: '0 8px', fontSize: 11.5 }}
-                onClick={() => {
-                  post({ type: 'workshopCancelDownload' });
-                  showToast(t('workshop.cancelling'));
-                }}
-              >
-                {t('workshop.cancel')}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
     </>
   );
 }

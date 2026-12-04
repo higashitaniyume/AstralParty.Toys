@@ -37,11 +37,11 @@
 
 @media (min-width: 1200px) {
   .dv-page {
-    max-width: 1440px;
+    max-width: none;
   }
 
   .dv-workbench {
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 26vw, 460px);
     gap: 16px;
   }
 
@@ -52,9 +52,9 @@
   }
 
   .dv-side-log-card .dv-log {
-    height: calc(100vh - 220px);
+    height: clamp(320px, calc(100dvh - 220px), calc(100dvh - 108px));
     max-height: none;
-    min-height: 360px;
+    min-height: 320px;
   }
 
   .dv-log-tab {
