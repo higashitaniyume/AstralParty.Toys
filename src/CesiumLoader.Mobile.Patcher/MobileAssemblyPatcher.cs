@@ -12,7 +12,7 @@ public readonly record struct PatchResult(bool Ok, string Message);
 /// CesiumLoader 移动端程序集注入器（Mono.Cecil）。
 /// 在 &lt;Module&gt;.cctor 首部内联单段 try/catch 引导链，不新增方法也不改变类型形状。
 /// </summary>
-public static class MobileAssemblyPatcher
+public static partial class MobileAssemblyPatcher
 {
     /// <summary>
     /// 探针注入：在 &lt;Module&gt;.cctor 写入 File::WriteAllText(Application.persistentDataPath + "/&lt;fileName&gt;", text)。
@@ -158,6 +158,7 @@ public static class MobileAssemblyPatcher
                 block.Add(Instruction.Create(OpCodes.Leave, tail));
 
                 InsertInstructionsAndCatch(body, il, createdCctor, block, tail, tryStart, handlerStart, exceptionType);
+                var wovenCount = WeaveAssetHooks(module);
                 assembly.Write(outputPath, new WriterParameters { DeterministicMvid = false });
 
                 using var checkResolver = CreateResolver(outputPath, refDirs);
@@ -184,6 +185,7 @@ public static class MobileAssemblyPatcher
                 log.AppendLine($"输出          : {Path.GetFileName(outputPath)}  {new FileInfo(outputPath).Length} B  {Sha256(outputPath)}");
                 log.AppendLine($"结构          : 类型 {before.Types} -> {after.Types}，方法 {before.Methods} -> {after.Methods}，引用 {before.Refs} -> {after.Refs}");
                 log.AppendLine(missing.Count == 0 ? "校验 : 加载链调用齐全" : $"校验 : 缺少调用 {string.Join(", ", missing)}（失败）");
+                log.AppendLine($"校验 : 资源网关 IL 织入 {wovenCount} 处");
                 log.Append($"校验 : 异常护栏 {handlers} 段（应为 1）；引导类型字面量 {hasType}；<Module> 额外方法 {extraMethods} 个");
 
                 var ok = missing.Count == 0 && handlers == 1 && hasType && extraMethods == 0;
