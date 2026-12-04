@@ -10,6 +10,7 @@ export type SkinsTabId =
   | 'homebg'
   | 'skinchance'
   | 'characters'
+  | 'cutin'
   | 'background';
 
 /* ---------- Types ---------- */

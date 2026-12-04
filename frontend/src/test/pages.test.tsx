@@ -1699,4 +1699,109 @@ describe('Full React WebUI page coverage & store flows', () => {
       useNumpadKeys: false,
     });
   });
+
+  it('opens the skill cut-in generator tab inside SkinsPage and shows the studio controls', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('effects.zip')) {
+        return new Response(new Uint8Array(5910101), { status: 200 });
+      }
+      return new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), { status: 200 });
+    });
+    const drawnSources: unknown[] = [];
+    const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      return {
+        canvas: this,
+        save: vi.fn(),
+        restore: vi.fn(),
+        resetTransform: vi.fn(),
+        clearRect: vi.fn(),
+        fillRect: vi.fn(),
+        scale: vi.fn(),
+        translate: vi.fn(),
+        rotate: vi.fn(),
+        strokeRect: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        stroke: vi.fn(),
+        setLineDash: vi.fn(),
+        drawImage: vi.fn((src: unknown) => {
+          drawnSources.push(src);
+        }),
+        globalCompositeOperation: 'source-over',
+        globalAlpha: 1,
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        imageSmoothingQuality: 'high',
+      } as unknown as CanvasRenderingContext2D;
+    });
+    const defaultBitmap = { width: 1000, height: 1400, close: vi.fn(), tag: 'default' };
+    const customBitmap = { width: 800, height: 1200, close: vi.fn(), tag: 'custom' };
+    let bitmapCalls = 0;
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async (blob: Blob) => {
+        if (blob instanceof File) return customBitmap;
+        bitmapCalls += 1;
+        return bitmapCalls === 1 ? defaultBitmap : { width: 100, height: 100, close: vi.fn() };
+      }),
+    );
+
+    try {
+      useSkinsStore.setState({ tab: 'overview' });
+      useAppStore.setState({ currentPage: 'skins' });
+      render(<App />);
+
+      const cutinTab = screen.getByRole('tab', { name: /技能切入生成/ });
+      fireEvent.click(cutinTab);
+
+      expect(screen.getByText('技能切入动画生成器')).toBeInTheDocument();
+      expect(screen.getByText('1504 × 1080 · 30 fps · 40 帧')).toBeInTheDocument();
+      expect(await screen.findByText(/默认测试立绘 · 1000 × 1400/)).toBeInTheDocument();
+
+      drawnSources.length = 0;
+      const pngBytes = new Uint8Array([
+        137, 80, 78, 71, 13, 10, 26, 10,
+        0, 0, 0, 13, 73, 72, 68, 82,
+        0, 0, 3, 32, 0, 0, 4, 176,
+        8, 6, 0, 0, 0,
+      ]);
+      const pngFile = new File([pngBytes], 'custom-hero.png', { type: 'image/png' });
+      const fileInput = document.querySelector('.cutin-dropzone input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(fileInput, 'files', { value: [pngFile], configurable: true });
+      fireEvent.change(fileInput);
+
+      expect(await screen.findByText(/custom-hero\.png · 800 × 1200/)).toBeInTheDocument();
+      expect(drawnSources).toContain(customBitmap);
+
+      act(() => {
+        dispatchHostMessage({
+          type: 'cutinSaveResult',
+          payload: { saved: true, path: 'C:/Exports/test-技能动画.webm' },
+        });
+      });
+      expect(screen.getByText('已保存到：C:/Exports/test-技能动画.webm')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /在资源管理器中显示/ })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /访问原网页/ }));
+      expect(posted).toContainEqual({
+        type: 'openBrowser',
+        url: 'https://asatorina.top/archives/skill-cut-in-generator',
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /打开 GitHub/ }));
+      expect(posted).toContainEqual({
+        type: 'openBrowser',
+        url: 'https://github.com/Aperfish',
+      });
+    } finally {
+      getContextSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });

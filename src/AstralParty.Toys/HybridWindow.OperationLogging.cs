@@ -10,7 +10,7 @@ public partial class HybridWindow
         "password", "newPassword", "currentPassword", "oldPassword",
         "token", "accessToken", "refreshToken", "sessionToken", "secret",
         "code", "totpCode", "recoveryCode", "twoFactorCode",
-        "cookie", "credential", "credentials", "dataUrl", "json", "raw", "fields"
+        "cookie", "credential", "credentials", "dataUrl", "base64", "json", "raw", "fields"
     };
 
     private static readonly string[] SummaryPropertyOrder =
@@ -59,6 +59,7 @@ public partial class HybridWindow
             || type.StartsWith("homeBg", StringComparison.Ordinal)
             || type.StartsWith("skinChance", StringComparison.Ordinal)
             || type.StartsWith("background", StringComparison.Ordinal)
+            || type.StartsWith("cutin", StringComparison.Ordinal)
             || type is "systemFonts" or "setFontModFamily")
             return _skinsLogger;
         if (type.StartsWith("mod", StringComparison.Ordinal)

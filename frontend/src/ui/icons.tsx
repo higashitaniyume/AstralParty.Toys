@@ -15,6 +15,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Film,
   Folder,
   FolderArchive,
   FolderInput,
@@ -265,4 +266,8 @@ export function WallpaperIcon({ size = 16, strokeWidth = 1.8, ...props }: IconPr
 
 export function HeartIcon({ size = 16, strokeWidth = 1.8, ...props }: IconProps) {
   return <Heart size={size} strokeWidth={strokeWidth} aria-hidden="true" {...props} />;
+}
+
+export function FilmIcon({ size = 16, strokeWidth = 1.8, ...props }: IconProps) {
+  return <Film size={size} strokeWidth={strokeWidth} aria-hidden="true" {...props} />;
 }

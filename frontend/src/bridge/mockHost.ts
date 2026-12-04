@@ -411,6 +411,13 @@ export function handleMockMessage(
       });
       break;
 
+    case 'cutinSaveFile':
+      sendAsync({
+        type: 'cutinSaveResult',
+        payload: { saved: false, canceled: false, error: 'browser_preview' },
+      });
+      break;
+
     default:
       break;
   }

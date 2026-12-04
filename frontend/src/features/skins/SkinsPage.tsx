@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { useAppStore } from '@/stores/appStore';
 import {
+  FilmIcon,
   FontDownloadIcon,
   FolderZipIcon,
   GraphicEqIcon,
@@ -15,6 +16,7 @@ import { SkinsAudioTab } from './SkinsAudioTab';
 import { SkinsBackgroundTab } from './SkinsBackgroundTab';
 import { SkinsCardsTab } from './SkinsCardsTab';
 import { SkinsCharactersTab } from './SkinsCharactersTab';
+import { SkinsCutinTab } from './SkinsCutinTab';
 import { SkinsFontsTab } from './SkinsFontsTab';
 import { SkinsHomeBgTab } from './SkinsHomeBgTab';
 import { SkinsOverviewTab } from './SkinsOverviewTab';
@@ -42,6 +44,10 @@ const APPEARANCE_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNo
 
 const TOYS_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
   ['background', '窗口背景', () => <WallpaperIcon />],
+];
+
+const TOOLS_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
+  ['cutin', '技能切入生成', () => <FilmIcon />],
 ];
 
 export function SkinsPage() {
@@ -83,6 +89,8 @@ export function SkinsPage() {
           {APPEARANCE_TABS.map(renderTabButton)}
           <div className="v2-side-label">Toys 自定义</div>
           {TOYS_TABS.map(renderTabButton)}
+          <div className="v2-side-label">制作工具</div>
+          {TOOLS_TABS.map(renderTabButton)}
         </nav>
 
         <div className="v2-settings-main" key={tab}>
@@ -102,6 +110,8 @@ export function SkinsPage() {
             <SkinsSkinChanceTab onManageGames={onManageGames} />
           ) : tab === 'characters' ? (
             <SkinsCharactersTab onManageGames={onManageGames} />
+          ) : tab === 'cutin' ? (
+            <SkinsCutinTab onManageGames={onManageGames} />
           ) : (
             <SkinsBackgroundTab onManageGames={onManageGames} />
           )}

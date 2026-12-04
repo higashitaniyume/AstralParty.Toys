@@ -464,6 +464,10 @@ export type HostMessage =
   | { type: 'deviceFilesListed'; payload: Record<string, unknown> }
   | { type: 'deviceFilePreview'; payload: Record<string, unknown> }
   | { type: 'deviceFilesOpResult'; payload: Record<string, unknown> }
+  | {
+      type: 'cutinSaveResult';
+      payload: { saved: boolean; canceled?: boolean; path?: string; error?: string };
+    }
   | { type: `hub${string}`; [key: string]: unknown }
   | { type: `myAccount${string}`; [key: string]: unknown };
 
@@ -732,6 +736,8 @@ export type ClientMessage =
   | { type: 'homeBgRestore' }
   | { type: 'homeBgOpenFolder' }
   | { type: 'homeBgExport'; [key: string]: unknown }
+  | { type: 'cutinSaveFile'; fileName: string; format: 'webm' | 'apng'; base64: string }
+  | { type: 'cutinRevealFile'; path: string }
   | { type: 'gameDataMigrationStatus' }
   | { type: 'gameDataMigrationBrowse' }
   | { type: 'gameDataMigrationPreview'; [key: string]: unknown }
