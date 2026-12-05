@@ -192,6 +192,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
   ]);
   const [fps, setFps] = useState<number>(30);
   const [quality, setQuality] = useState<'compact' | 'standard' | 'high'>('standard');
+  const [preserveAlpha, setPreserveAlpha] = useState<boolean>(Boolean(payload.defaultPreserveAlpha));
   const [playing, setPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
 
@@ -203,9 +204,10 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
     setZoom(1);
     const defaultEnd = Math.min(totalDuration, isCardTarget ? 12 : 20);
     setTrimRange([0, Math.max(0.5, Number(defaultEnd.toFixed(1)))]);
+    setPreserveAlpha(Boolean(payload.defaultPreserveAlpha));
     setCurrentTime(0);
     setPlaying(true);
-  }, [payload.token, totalDuration, isCardTarget]);
+  }, [payload.token, totalDuration, isCardTarget, payload.defaultPreserveAlpha]);
 
   // 卡面模式切换联动尺寸
   useEffect(() => {
@@ -313,6 +315,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
       endSec: trimRange[1],
       fps,
       quality,
+      preserveAlpha,
       fullCard: isCardTarget ? CARD_VIDEO_PRESETS[cardPreset].fullCard : Boolean(payload.defaultFullCard),
       videoKey: payload.videoKey,
     });
@@ -336,7 +339,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
         <div className="usm-crop-layout">
           {/* 左侧：实时播放裁剪画布 + 时间段双滑块 */}
           <div className="usm-crop-left">
-            <div className="usm-crop-stage">
+            <div className={`usm-crop-stage${preserveAlpha ? ' is-alpha' : ''}`}>
               <Cropper
                 image={isGif ? payload.mediaUrl : undefined}
                 video={!isGif ? payload.mediaUrl : undefined}
@@ -575,6 +578,26 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
               </div>
             </div>
 
+            {!isCardTarget ? (
+              <div className="usm-control-group">
+                <label className="cp-toggle-pill" style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <span>
+                    保留透明通道（@ALP 双流）
+                    {payload.hasAlpha ? ' · 检测到透明通道' : ''}
+                  </span>
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={preserveAlpha}
+                    onChange={(e) => setPreserveAlpha(e.target.checked)}
+                  />
+                </label>
+                <span className="v2-muted" style={{ fontSize: 11.5 }}>
+                  角色技能释放动画（VSkill_*）建议开启，配合透明 WebM / APNG 可避免出现黑底。
+                </span>
+              </div>
+            ) : null}
+
             <div className="usm-summary-card">
               <div>
                 <span>显示尺寸</span>
@@ -587,6 +610,10 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                 <strong>
                   {codedW} × {codedH}
                 </strong>
+              </div>
+              <div>
+                <span>输出格式</span>
+                <strong>{preserveAlpha ? '双流透明 (@SFV+@ALP)' : '标准单流 (@SFV)'}</strong>
               </div>
               <div>
                 <span>预计总帧数</span>

@@ -210,6 +210,7 @@ public sealed class ContentPackHeroScopeSummary
     public List<ContentPackSkinScopeSummary> Skins { get; set; } = [];
     public int CustomTextureCount { get; set; }
     public int CustomAnimCount { get; set; }
+    public int CustomVideoCount { get; set; }
 }
 
 public sealed class ContentPackSkinScopeSummary
@@ -217,7 +218,10 @@ public sealed class ContentPackSkinScopeSummary
     public int SkinItemId { get; set; }
     public string SkinName { get; set; } = "";
     public string CharacterLabel { get; set; } = "";
+    public string SkillVideoKey { get; set; } = "";
+    public string SfwSkillVideoKey { get; set; } = "";
     public int CustomAnimCount { get; set; }
+    public int CustomVideoCount { get; set; }
 }
 
 public sealed class ContentPackHeroTextureSlot
@@ -254,6 +258,21 @@ public sealed class ContentPackHeroAnimEntry
     public float Scale { get; set; } = 1f;
 }
 
+public sealed class ContentPackHeroVideoSlot
+{
+    public string Slot { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string VideoKey { get; set; } = "";
+    public int RecommendedWidth { get; set; } = 1500;
+    public int RecommendedHeight { get; set; } = 1080;
+    public bool DefaultPreserveAlpha { get; set; } = true;
+    public bool IsCustomized { get; set; }
+    public bool HasAlpha { get; set; }
+    public string CustomFromFile { get; set; } = "";
+    public string PosterUrl { get; set; } = "";
+    public long FileSizeBytes { get; set; }
+}
+
 public sealed class ContentPackCharacterWorkspace
 {
     public string PackId { get; set; } = "";
@@ -261,8 +280,10 @@ public sealed class ContentPackCharacterWorkspace
     public string HeroName { get; set; } = "";
     public int SkinItemId { get; set; }
     public string SkinName { get; set; } = "";
+    public string TemplateCacheDirectory { get; set; } = "";
     public List<ContentPackHeroTextureSlot> TextureSlots { get; set; } = [];
     public List<ContentPackHeroAnimEntry> Animations { get; set; } = [];
+    public List<ContentPackHeroVideoSlot> VideoSlots { get; set; } = [];
 }
 
 public sealed class ContentPackAudioItem
@@ -294,6 +315,7 @@ public sealed class ContentPackVideoItem
     public int RecommendedHeight { get; set; }
     public bool IsCustomized { get; set; }
     public bool IsCustomKey { get; set; }
+    public bool HasAlpha { get; set; }
     public string CustomFromFile { get; set; } = "";
     public string PosterUrl { get; set; } = "";
     public long FileSizeBytes { get; set; }

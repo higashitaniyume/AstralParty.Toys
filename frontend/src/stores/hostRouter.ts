@@ -278,6 +278,9 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'cpCharacterWorkspace':
         useSkinsStore.getState().receiveCpCharacterWorkspace(msg.payload);
         break;
+      case 'cpCharacterExportDone':
+        useSkinsStore.getState().receiveCpCharacterExportDone(msg.payload);
+        break;
       case 'cpAudioData':
         useSkinsStore.getState().receiveCpAudio(msg.payload);
         break;

@@ -29,7 +29,7 @@ public partial class HybridWindow
             if (type is "gameProfileSetActive" or "gameProfileRemove" or "accountProfileActivate" or "targetSetActive") StopMyAccount("game_changed");
             if (HandleUiThemeMessage(type, root)) return;   // 新界面：深浅色
             if (HandleBackgroundMessage(type, root)) return;   // 新界面：自定义 → 背景
-            if (HandleCutinMessage(type, root)) return;        // 新界面：自定义 → 技能切入生成
+            if (await HandleCutinMessageAsync(type, root)) return;        // 新界面：自定义 → 技能切入生成
             if (HandleFontMessage(type, root)) return;         // 新界面：自定义 → 字体
             if (await HandleContentPatcherMessageAsync(type, root)) return; // 新界面：自定义 → Content Patcher
             if (await HandleMediaToolsMessageAsync(type, root)) return;     // 新界面：设置 → FFmpeg / 媒体工具

@@ -265,12 +265,17 @@ public sealed partial class ContentPackManager
         // 统计各 Hero / Skin 在当前内容包内的规则数量
         var animCounts = new Dictionary<(int HeroId, int SkinId), int>();
         var customTextureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var customVideoKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in doc.Changes)
         {
             if (entry == null || !entry.Enabled || string.IsNullOrWhiteSpace(entry.Target)) continue;
             if (entry.Target.StartsWith("Texture:", StringComparison.OrdinalIgnoreCase))
             {
                 customTextureKeys.Add(entry.Target["Texture:".Length..].Trim());
+            }
+            else if (entry.Target.StartsWith("Video:", StringComparison.OrdinalIgnoreCase))
+            {
+                customVideoKeys.Add(entry.Target["Video:".Length..].Trim());
             }
             else if (TryParseCharacterAnimTarget(entry.Target, out int hId, out int sId, out _))
             {
@@ -286,6 +291,8 @@ public sealed partial class ContentPackManager
             int heroId = group.Key;
             string heroName = string.IsNullOrWhiteSpace(first.HeroName) ? $"角色 {heroId}" : first.HeroName;
 
+            var heroVideoKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var defaultSkin = group.FirstOrDefault(s => s.ItemId == 100000000 + heroId * 1000 + 1) ?? first;
             var skins = new List<ContentPackSkinScopeSummary>
             {
                 new()
@@ -293,7 +300,10 @@ public sealed partial class ContentPackManager
                     SkinItemId = 0,
                     SkinName = "全部皮肤通用",
                     CharacterLabel = "",
-                    CustomAnimCount = animCounts.GetValueOrDefault((heroId, 0))
+                    SkillVideoKey = defaultSkin.SkillVideo,
+                    SfwSkillVideoKey = defaultSkin.SfwSkillVideo,
+                    CustomAnimCount = animCounts.GetValueOrDefault((heroId, 0)),
+                    CustomVideoCount = CountMatchingVideos(customVideoKeys, defaultSkin)
                 }
             };
             int heroAnimTotal = animCounts.GetValueOrDefault((heroId, 0));
@@ -301,12 +311,18 @@ public sealed partial class ContentPackManager
             {
                 int c = animCounts.GetValueOrDefault((heroId, s.ItemId));
                 heroAnimTotal += c;
+                if (!string.IsNullOrWhiteSpace(s.SkillVideo)) heroVideoKeys.Add(s.SkillVideo);
+                if (!string.IsNullOrWhiteSpace(s.SfwSkillVideo)) heroVideoKeys.Add(s.SfwSkillVideo);
+                if (!string.IsNullOrWhiteSpace(s.PreviewVideo)) heroVideoKeys.Add(s.PreviewVideo);
                 skins.Add(new ContentPackSkinScopeSummary
                 {
                     SkinItemId = s.ItemId,
                     SkinName = s.Name,
                     CharacterLabel = s.Label,
-                    CustomAnimCount = c
+                    SkillVideoKey = s.SkillVideo,
+                    SfwSkillVideoKey = s.SfwSkillVideo,
+                    CustomAnimCount = c,
+                    CustomVideoCount = CountMatchingVideos(customVideoKeys, s)
                 });
             }
 
@@ -318,6 +334,7 @@ public sealed partial class ContentPackManager
                     if (knownAssets.Contains(k) || k.Contains($"_{heroId}_", StringComparison.OrdinalIgnoreCase) || k.EndsWith($"_{heroId}", StringComparison.OrdinalIgnoreCase))
                         texCount++;
             }
+            int vidCount = heroVideoKeys.Count(k => customVideoKeys.Contains(k));
 
             result.Add(new ContentPackHeroScopeSummary
             {
@@ -325,10 +342,23 @@ public sealed partial class ContentPackManager
                 HeroName = heroName,
                 Skins = skins,
                 CustomTextureCount = texCount,
-                CustomAnimCount = heroAnimTotal
+                CustomAnimCount = heroAnimTotal,
+                CustomVideoCount = vidCount
             });
         }
         return result;
+    }
+
+    private static int CountMatchingVideos(HashSet<string> customVideoKeys, CharacterSkinDetail skin)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int count = 0;
+        foreach (var k in new[] { skin.SkillVideo, skin.SfwSkillVideo, skin.PreviewVideo })
+        {
+            if (string.IsNullOrWhiteSpace(k) || !seen.Add(k)) continue;
+            if (customVideoKeys.Contains(k)) count++;
+        }
+        return count;
     }
 
     public ContentPackCharacterWorkspace GetCharacterWorkspace(string gameDirectory, string packId, int heroId, int skinItemId)
@@ -340,7 +370,8 @@ public sealed partial class ContentPackManager
             HeroId = heroId,
             HeroName = $"角色 {heroId}",
             SkinItemId = skinItemId,
-            SkinName = skinItemId == 0 ? "全部皮肤通用" : skinItemId.ToString()
+            SkinName = skinItemId == 0 ? "全部皮肤通用" : skinItemId.ToString(),
+            TemplateCacheDirectory = CharacterBundleCatalog.DefaultTemplateCacheDirectory(gameDirectory)
         };
 
         var ruleByTarget = new Dictionary<string, ContentPatchEntry>(StringComparer.OrdinalIgnoreCase);
@@ -356,7 +387,8 @@ public sealed partial class ContentPackManager
             if (details.Count > 0)
             {
                 ws.HeroName = string.IsNullOrWhiteSpace(details[0].HeroName) ? ws.HeroName : details[0].HeroName;
-                var targetSkin = skinItemId > 0 ? details.FirstOrDefault(d => d.ItemId == skinItemId) : details[0];
+                var defaultSkin = details.FirstOrDefault(d => d.ItemId == 100000000 + heroId * 1000 + 1) ?? details[0];
+                var targetSkin = skinItemId > 0 ? details.FirstOrDefault(d => d.ItemId == skinItemId) : defaultSkin;
                 if (skinItemId > 0 && targetSkin != null) ws.SkinName = targetSkin.Name;
 
                 int probeSkinId = targetSkin?.ItemId ?? 0;
@@ -383,6 +415,40 @@ public sealed partial class ContentPackManager
                             slotItem.PreviewUrl = PackFileUrl(manifest.Id, packDir, slotItem.CustomFromFile);
                     }
                     ws.TextureSlots.Add(slotItem);
+                }
+
+                // 角色技能视频 / 预览视频槽位
+                if (targetSkin != null)
+                {
+                    var videoCandidates = new (string Slot, string Label, string Key, int W, int H, bool Alpha)[]
+                    {
+                        ("SkillVideo", "技能释放视频", targetSkin.SkillVideo, 1500, 1080, true),
+                        ("SfwSkillVideo", "技能释放视频 (SFW)", targetSkin.SfwSkillVideo, 1500, 1080, true),
+                        ("PreviewVideo", "皮肤展示视频", targetSkin.PreviewVideo, 704, 396, false)
+                    };
+                    var seenVideoKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var vc in videoCandidates)
+                    {
+                        if (string.IsNullOrWhiteSpace(vc.Key) || !seenVideoKeys.Add(vc.Key)) continue;
+                        var vSlot = new ContentPackHeroVideoSlot
+                        {
+                            Slot = vc.Slot,
+                            Label = vc.Label,
+                            VideoKey = vc.Key,
+                            RecommendedWidth = vc.W,
+                            RecommendedHeight = vc.H,
+                            DefaultPreserveAlpha = vc.Alpha
+                        };
+                        if (ruleByTarget.TryGetValue("Video:" + vc.Key, out var vRule))
+                        {
+                            vSlot.IsCustomized = true;
+                            vSlot.CustomFromFile = vRule.FromFile ?? "";
+                            vSlot.PosterUrl = TryResolveVideoPosterUrl(manifest.Id, packDir, vSlot.CustomFromFile);
+                            vSlot.FileSizeBytes = TryGetPackFileSize(packDir, vSlot.CustomFromFile);
+                            vSlot.HasAlpha = TryCheckPackUsmHasAlpha(packDir, vSlot.CustomFromFile);
+                        }
+                        ws.VideoSlots.Add(vSlot);
+                    }
                 }
             }
         }
@@ -791,39 +857,65 @@ public sealed partial class ContentPackManager
         var items = new List<ContentPackVideoItem>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        // 动态补充全部角色皮肤的技能视频 Key 作为友好标签索引
+        var dynamicPresets = new Dictionary<string, (string Label, string Category, int W, int H)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in BuiltinVideoPresets)
+            dynamicPresets[p.Key] = (p.Label, p.Category, p.W, p.H);
+
+        if (_protocol != null && Directory.Exists(_gameDataDir))
+        {
+            try
+            {
+                var details = CharacterSkinCatalog.LoadDetailed(_protocol, _gameDataDir);
+                foreach (var d in details)
+                {
+                    string who = string.IsNullOrWhiteSpace(d.HeroName) ? $"角色 {d.HeroId}" : d.HeroName;
+                    string skinLabel = string.IsNullOrWhiteSpace(d.Name) ? d.ItemId.ToString() : d.Name;
+                    if (!string.IsNullOrWhiteSpace(d.SkillVideo) && !dynamicPresets.ContainsKey(d.SkillVideo))
+                        dynamicPresets[d.SkillVideo] = ($"{who} · {skinLabel} 技能演出", "技能演出", 1500, 1080);
+                    if (!string.IsNullOrWhiteSpace(d.SfwSkillVideo) && !dynamicPresets.ContainsKey(d.SfwSkillVideo))
+                        dynamicPresets[d.SfwSkillVideo] = ($"{who} · {skinLabel} 技能演出 (SFW)", "技能演出", 1500, 1080);
+                    if (!string.IsNullOrWhiteSpace(d.PreviewVideo) && !dynamicPresets.ContainsKey(d.PreviewVideo))
+                        dynamicPresets[d.PreviewVideo] = ($"{who} · {skinLabel} 皮肤展示", "皮肤演出", 704, 396);
+                }
+            }
+            catch { }
+        }
+
         // 先放内容包中已配置的自定义 Video:<Key>
         foreach (var (key, entry) in byKey)
         {
             seen.Add(key);
-            var preset = BuiltinVideoPresets.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
-            var (cat, rw, rh) = InferVideoSpec(key, preset.Category, preset.W, preset.H);
+            bool hasPreset = dynamicPresets.TryGetValue(key, out var preset);
+            var (cat, rw, rh) = InferVideoSpec(key, hasPreset ? preset.Category : null, hasPreset ? preset.W : 0, hasPreset ? preset.H : 0);
             string rel = entry.FromFile ?? "";
             items.Add(new ContentPackVideoItem
             {
                 VideoKey = key,
-                Label = !string.IsNullOrWhiteSpace(preset.Label) ? preset.Label : (!string.IsNullOrWhiteSpace(entry.LogName) ? entry.LogName : key),
+                Label = hasPreset && !string.IsNullOrWhiteSpace(preset.Label) ? preset.Label : (!string.IsNullOrWhiteSpace(entry.LogName) ? entry.LogName : key),
                 Category = cat,
                 RecommendedWidth = rw,
                 RecommendedHeight = rh,
                 IsCustomized = true,
-                IsCustomKey = string.IsNullOrEmpty(preset.Key),
+                IsCustomKey = !hasPreset,
+                HasAlpha = TryCheckPackUsmHasAlpha(packDir, rel),
                 CustomFromFile = rel,
                 PosterUrl = TryResolveVideoPosterUrl(manifest.Id, packDir, rel),
                 FileSizeBytes = TryGetPackFileSize(packDir, rel)
             });
         }
 
-        // 再放常用预设参考项
-        foreach (var (key, label, cat, rw, rh) in BuiltinVideoPresets)
+        // 再放常用预设与全角色技能演出参考项
+        foreach (var (key, info) in dynamicPresets)
         {
             if (!seen.Add(key)) continue;
             items.Add(new ContentPackVideoItem
             {
                 VideoKey = key,
-                Label = label,
-                Category = cat,
-                RecommendedWidth = rw,
-                RecommendedHeight = rh,
+                Label = info.Label,
+                Category = info.Category,
+                RecommendedWidth = info.W,
+                RecommendedHeight = info.H,
                 IsCustomized = false,
                 IsCustomKey = false
             });
@@ -1086,6 +1178,17 @@ public sealed partial class ContentPackManager
         }
         catch { }
         return 0;
+    }
+
+    private bool TryCheckPackUsmHasAlpha(string packDir, string relPath)
+    {
+        if (string.IsNullOrWhiteSpace(relPath)) return false;
+        try
+        {
+            string full = ResolveSafePackFilePath(packDir, relPath);
+            return File.Exists(full) && CriUsmMuxer.HasAlphaStream(full);
+        }
+        catch { return false; }
     }
 
     private static (string Category, int Width, int Height) InferVideoSpec(string key, string? presetCat, int pw, int ph)

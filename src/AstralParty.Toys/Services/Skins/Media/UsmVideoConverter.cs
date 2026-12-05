@@ -18,7 +18,10 @@ public sealed record UsmConvertRequest(
     double StartSec,
     double EndSec,
     int TargetFps,
-    string QualityPreset);
+    string QualityPreset,
+    bool PreserveAlpha = false,
+    string? SourceCodec = null,
+    double? PosterSeekSeconds = null);
 
 public sealed record UsmConvertProgress(
     string Stage,
@@ -38,7 +41,8 @@ public sealed record UsmConvertResult(
     int DisplayWidth,
     int DisplayHeight,
     int FrameCount,
-    long FileSizeBytes);
+    long FileSizeBytes,
+    bool HasAlpha = false);
 
 /// <summary>
 /// 完整的视频 / GIF → CRI USM 转换管线：
@@ -181,23 +185,28 @@ public static class UsmVideoConverter
         var staging = Path.Combine(Path.GetTempPath(), "ToysUsmConvert-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
         var m1vPath = Path.Combine(staging, "video.m1v");
+        var alphaM1vPath = Path.Combine(staging, "alpha.m1v");
+        bool withAlpha = req.PreserveAlpha;
 
         try
         {
             // 阶段 1：准备参数
             progress?.Report(new UsmConvertProgress(
                 "prepare", 1, 4, 4, 0, estimatedFrames, "",
-                $"准备转码（{dispW}×{dispH}，{fps} fps，约 {durationSec:0.0} 秒）…"));
+                withAlpha
+                    ? $"准备双流透明转码（{dispW}×{dispH}，{fps} fps，约 {durationSec:0.0} 秒）…"
+                    : $"准备转码（{dispW}×{dispH}，{fps} fps，约 {durationSec:0.0} 秒）…"));
 
-            // 滤镜链：裁剪 -> 高质量缩放 -> 16 像素边界对齐（右上不变、右/下补黑并由 disp_width/disp_height 裁回显示区）
-            var vfParts = new List<string>();
+            var baseFilters = new List<string>();
             if (req.Crop.Width > 0 && req.Crop.Height > 0)
-                vfParts.Add($"crop={req.Crop.Width}:{req.Crop.Height}:{req.Crop.X}:{req.Crop.Y}:exact=1");
-            vfParts.Add($"scale={dispW}:{dispH}:flags=lanczos");
+                baseFilters.Add($"crop={req.Crop.Width}:{req.Crop.Height}:{req.Crop.X}:{req.Crop.Y}:exact=1");
+            baseFilters.Add($"scale={dispW}:{dispH}:flags=lanczos");
             if (codedW != dispW || codedH != dispH)
-                vfParts.Add($"pad={codedW}:{codedH}:0:0:black");
-            vfParts.Add($"fps={fps}");
-            vfParts.Add("setsar=1");
+                baseFilters.Add(withAlpha
+                    ? $"pad={codedW}:{codedH}:0:0:color=black@0"
+                    : $"pad={codedW}:{codedH}:0:0:black");
+            baseFilters.Add($"fps={fps}");
+            baseFilters.Add("setsar=1");
 
             var psi = new ProcessStartInfo(ffmpegPath)
             {
@@ -212,6 +221,23 @@ public static class UsmVideoConverter
             psi.ArgumentList.Add("error");
             psi.ArgumentList.Add("-nostdin");
             psi.ArgumentList.Add("-y");
+
+            // WebM VP8/VP9 带透明通道时，必须显式使用 libvpx 解码器才能解出 alpha 平面
+            if (withAlpha && Path.GetExtension(req.SourcePath).Equals(".webm", StringComparison.OrdinalIgnoreCase))
+            {
+                var sc = (req.SourceCodec ?? "").ToLowerInvariant();
+                if (sc == "vp8")
+                {
+                    psi.ArgumentList.Add("-c:v");
+                    psi.ArgumentList.Add("libvpx");
+                }
+                else
+                {
+                    psi.ArgumentList.Add("-c:v");
+                    psi.ArgumentList.Add("libvpx-vp9");
+                }
+            }
+
             if (startSec > 0.005)
             {
                 psi.ArgumentList.Add("-ss");
@@ -221,35 +247,104 @@ public static class UsmVideoConverter
             psi.ArgumentList.Add(Path.GetFullPath(req.SourcePath));
             psi.ArgumentList.Add("-t");
             psi.ArgumentList.Add(durationSec.ToString("0.###", CultureInfo.InvariantCulture));
-            psi.ArgumentList.Add("-map");
-            psi.ArgumentList.Add("0:v:0");
-            psi.ArgumentList.Add("-an");
-            psi.ArgumentList.Add("-vf");
-            psi.ArgumentList.Add(string.Join(",", vfParts));
-            psi.ArgumentList.Add("-c:v");
-            psi.ArgumentList.Add("mpeg1video");
-            psi.ArgumentList.Add("-pix_fmt");
-            psi.ArgumentList.Add("yuv420p");
-            psi.ArgumentList.Add("-bf");
-            psi.ArgumentList.Add("0");
-            psi.ArgumentList.Add("-g");
-            psi.ArgumentList.Add(Math.Max(12, fps).ToString(CultureInfo.InvariantCulture));
-            psi.ArgumentList.Add("-q:v");
-            psi.ArgumentList.Add(qscale.ToString(CultureInfo.InvariantCulture));
-            psi.ArgumentList.Add("-maxrate");
-            psi.ArgumentList.Add("18M");
-            psi.ArgumentList.Add("-bufsize");
-            psi.ArgumentList.Add("6M");
-            psi.ArgumentList.Add("-f");
-            psi.ArgumentList.Add("mpeg1video");
-            psi.ArgumentList.Add("-progress");
-            psi.ArgumentList.Add("pipe:1");
-            psi.ArgumentList.Add(m1vPath);
+
+            int gop = withAlpha ? Math.Max(12, fps / 2) : Math.Max(12, fps);
+
+            if (withAlpha)
+            {
+                // 单次解码同步输出色彩流 (@SFV, TV 范围 BT.601) 与全范围 0..255 透明蒙版流 (@ALP, full range yuvj420p)。
+                // 注意：CRIWARE SofdecPrimeYuv 采样 @ALP 时直接读取原始 Y 字节 [0..255]，若不保持 full range，
+                // 100% 不透明会被 FFmpeg 压成 235 (92%) 导致画面整体半透、透明底被抬到 16 (6%) 导致发灰。
+                string filterGraph =
+                    $"[0:v]{string.Join(",", baseFilters)},format=rgba,split=2[rgba_c][rgba_a];" +
+                    "[rgba_c]format=yuv420p[vcolor];" +
+                    "[rgba_a]alphaextract,scale=in_range=full:out_range=full,format=yuvj420p[valpha]";
+
+                psi.ArgumentList.Add("-filter_complex");
+                psi.ArgumentList.Add(filterGraph);
+
+                // 输出 1：色彩流 @SFV
+                psi.ArgumentList.Add("-map");
+                psi.ArgumentList.Add("[vcolor]");
+                psi.ArgumentList.Add("-an");
+                psi.ArgumentList.Add("-c:v");
+                psi.ArgumentList.Add("mpeg1video");
+                psi.ArgumentList.Add("-pix_fmt");
+                psi.ArgumentList.Add("yuv420p");
+                psi.ArgumentList.Add("-bf");
+                psi.ArgumentList.Add("0");
+                psi.ArgumentList.Add("-g");
+                psi.ArgumentList.Add(gop.ToString(CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add("-q:v");
+                psi.ArgumentList.Add(qscale.ToString(CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add("-maxrate");
+                psi.ArgumentList.Add("18M");
+                psi.ArgumentList.Add("-bufsize");
+                psi.ArgumentList.Add("6M");
+                psi.ArgumentList.Add("-f");
+                psi.ArgumentList.Add("mpeg1video");
+                psi.ArgumentList.Add(m1vPath);
+
+                // 输出 2：透明蒙版流 @ALP（全范围 0..255，需 -strict -1 允许 mpeg1video 编码 yuvj420p）
+                psi.ArgumentList.Add("-map");
+                psi.ArgumentList.Add("[valpha]");
+                psi.ArgumentList.Add("-an");
+                psi.ArgumentList.Add("-c:v");
+                psi.ArgumentList.Add("mpeg1video");
+                psi.ArgumentList.Add("-strict");
+                psi.ArgumentList.Add("-1");
+                psi.ArgumentList.Add("-color_range");
+                psi.ArgumentList.Add("pc");
+                psi.ArgumentList.Add("-pix_fmt");
+                psi.ArgumentList.Add("yuvj420p");
+                psi.ArgumentList.Add("-bf");
+                psi.ArgumentList.Add("0");
+                psi.ArgumentList.Add("-g");
+                psi.ArgumentList.Add(gop.ToString(CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add("-q:v");
+                psi.ArgumentList.Add(qscale.ToString(CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add("-maxrate");
+                psi.ArgumentList.Add("12M");
+                psi.ArgumentList.Add("-bufsize");
+                psi.ArgumentList.Add("4M");
+                psi.ArgumentList.Add("-f");
+                psi.ArgumentList.Add("mpeg1video");
+                psi.ArgumentList.Add("-progress");
+                psi.ArgumentList.Add("pipe:1");
+                psi.ArgumentList.Add(alphaM1vPath);
+            }
+            else
+            {
+                psi.ArgumentList.Add("-map");
+                psi.ArgumentList.Add("0:v:0");
+                psi.ArgumentList.Add("-an");
+                psi.ArgumentList.Add("-vf");
+                psi.ArgumentList.Add(string.Join(",", baseFilters));
+                psi.ArgumentList.Add("-c:v");
+                psi.ArgumentList.Add("mpeg1video");
+                psi.ArgumentList.Add("-pix_fmt");
+                psi.ArgumentList.Add("yuv420p");
+                psi.ArgumentList.Add("-bf");
+                psi.ArgumentList.Add("0");
+                psi.ArgumentList.Add("-g");
+                psi.ArgumentList.Add(gop.ToString(CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add("-q:v");
+                psi.ArgumentList.Add(qscale.ToString(CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add("-maxrate");
+                psi.ArgumentList.Add("18M");
+                psi.ArgumentList.Add("-bufsize");
+                psi.ArgumentList.Add("6M");
+                psi.ArgumentList.Add("-f");
+                psi.ArgumentList.Add("mpeg1video");
+                psi.ArgumentList.Add("-progress");
+                psi.ArgumentList.Add("pipe:1");
+                psi.ArgumentList.Add(m1vPath);
+            }
 
             // 阶段 2：FFmpeg 编码（占总进度 5% -> 72%）
             progress?.Report(new UsmConvertProgress(
                 "encode", 2, 4, 6, 0, estimatedFrames, "",
-                "FFmpeg 正在裁剪并编码视频流…"));
+                withAlpha ? "FFmpeg 正在同步编码色彩流与透明通道…" : "FFmpeg 正在裁剪并编码视频流…"));
 
             using (var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 FFmpeg 进行视频转码。"))
             using (var reg = cancellationToken.Register(() => { try { if (!proc.HasExited) proc.Kill(true); } catch { } }))
@@ -270,14 +365,14 @@ public static class UsmVideoConverter
 
                 var err = await errTask;
                 cancellationToken.ThrowIfCancellationRequested();
-                if (proc.ExitCode != 0 || !File.Exists(m1vPath))
+                if (proc.ExitCode != 0 || !File.Exists(m1vPath) || (withAlpha && !File.Exists(alphaM1vPath)))
                     throw new InvalidOperationException("FFmpeg 转码失败：" + err[..Math.Min(err.Length, 1500)]);
             }
 
             // 阶段 3：CRI USM 封装（占总进度 72% -> 92%）
             progress?.Report(new UsmConvertProgress(
                 "mux", 3, 4, 74, 0, estimatedFrames, "",
-                "正在封装 CRI USM 视频容器…"));
+                withAlpha ? "正在封装双流透明 CRI USM 容器…" : "正在封装 CRI USM 视频容器…"));
 
             var muxOpts = new CriUsmMuxOptions(
                 BaseName: req.BaseName,
@@ -290,18 +385,32 @@ public static class UsmVideoConverter
                 MpegCodec: 1,
                 MpegDcPrec: 0);
 
-            var muxResult = await Task.Run(() => CriUsmMuxer.MuxMpeg1ElementaryStream(
-                m1vPath,
-                req.OutputUsmPath,
-                muxOpts,
-                (done, total) =>
-                {
-                    int pct = 74 + (int)Math.Round(done * 18.0 / Math.Max(1, total));
-                    progress?.Report(new UsmConvertProgress(
-                        "mux", 3, 4, Math.Clamp(pct, 74, 92), done, total, "",
-                        $"正在封装 USM 数据块（{done} / {total} 帧）…"));
-                },
-                cancellationToken), cancellationToken);
+            var muxResult = await Task.Run(() => withAlpha
+                ? CriUsmMuxer.MuxMpeg1WithAlpha(
+                    m1vPath,
+                    alphaM1vPath,
+                    req.OutputUsmPath,
+                    muxOpts,
+                    (done, total) =>
+                    {
+                        int pct = 74 + (int)Math.Round(done * 18.0 / Math.Max(1, total));
+                        progress?.Report(new UsmConvertProgress(
+                            "mux", 3, 4, Math.Clamp(pct, 74, 92), done, total, "",
+                            $"正在封装透明 USM 数据块（{done} / {total} 帧）…"));
+                    },
+                    cancellationToken)
+                : CriUsmMuxer.MuxMpeg1ElementaryStream(
+                    m1vPath,
+                    req.OutputUsmPath,
+                    muxOpts,
+                    (done, total) =>
+                    {
+                        int pct = 74 + (int)Math.Round(done * 18.0 / Math.Max(1, total));
+                        progress?.Report(new UsmConvertProgress(
+                            "mux", 3, 4, Math.Clamp(pct, 74, 92), done, total, "",
+                            $"正在封装 USM 数据块（{done} / {total} 帧）…"));
+                    },
+                    cancellationToken), cancellationToken);
 
             // 阶段 4：校验并生成首帧预览图（占总进度 92% -> 100%）
             progress?.Report(new UsmConvertProgress(
@@ -317,11 +426,13 @@ public static class UsmVideoConverter
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(req.OutputPosterPngPath))!);
+                    double posterSeek = req.PosterSeekSeconds
+                        ?? (withAlpha ? startSec + durationSec * 0.65 : startSec);
                     await ExtractPosterPngAsync(
                         ffmpegPath,
                         req.SourcePath,
                         req.OutputPosterPngPath,
-                        seekSeconds: startSec,
+                        seekSeconds: posterSeek,
                         crop: req.Crop,
                         outWidth: Math.Min(dispW, 440),
                         outHeight: Math.Max(1, (int)Math.Round(Math.Min(dispW, 440) * (double)dispH / dispW)),
@@ -346,7 +457,8 @@ public static class UsmVideoConverter
                 dispW,
                 dispH,
                 muxResult.FrameCount,
-                muxResult.TotalBytes);
+                muxResult.TotalBytes,
+                muxResult.HasAlpha);
         }
         finally
         {

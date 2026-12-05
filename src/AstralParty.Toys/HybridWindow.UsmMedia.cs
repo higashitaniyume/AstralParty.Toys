@@ -10,7 +10,7 @@ public partial class HybridWindow
 {
     private sealed record PendingUsmMedia(
         string Token,
-        string TargetKind, // "card_video" | "video" | "custom_video"
+        string TargetKind, // "card_video" | "video" | "character_video" | "custom_video"
         string GameDirectory,
         string PackId,
         int CardId,
@@ -21,7 +21,10 @@ public partial class HybridWindow
         string PreviewPath,
         bool IsPreviewTemp,
         bool IsDirectUsm,
-        MediaProbeInfo? Probe);
+        MediaProbeInfo? Probe,
+        int HeroId = 0,
+        int SkinItemId = 0,
+        bool DefaultPreserveAlpha = false);
 
     private PendingUsmMedia? _pendingUsmMedia;
     private CancellationTokenSource? _usmConvertCts;
@@ -99,7 +102,10 @@ public partial class HybridWindow
         string targetLabel,
         int suggestedWidth,
         int suggestedHeight,
-        bool defaultFullCard)
+        bool defaultFullCard,
+        int heroId = 0,
+        int skinItemId = 0,
+        bool defaultPreserveAlpha = false)
     {
         if (_usmConvertCts != null || _usmPrepareCts != null)
         {
@@ -109,8 +115,8 @@ public partial class HybridWindow
 
         var dialog = new OpenFileDialog
         {
-            Title = $"选择视频、GIF 或已有 .usm ({targetLabel})",
-            Filter = "视频 / GIF / CRI USM|*.mp4;*.webm;*.mov;*.mkv;*.avi;*.m4v;*.gif;*.webp;*.usm|视频与 GIF|*.mp4;*.webm;*.mov;*.mkv;*.avi;*.m4v;*.gif;*.webp|CRI USM 视频 (*.usm)|*.usm|所有文件 (*.*)|*.*",
+            Title = $"选择视频、GIF / APNG 或已有 .usm ({targetLabel})",
+            Filter = "视频 / 动图 / CRI USM|*.mp4;*.webm;*.mov;*.mkv;*.avi;*.m4v;*.gif;*.webp;*.png;*.apng;*.usm|视频与透明动图|*.mp4;*.webm;*.mov;*.mkv;*.avi;*.m4v;*.gif;*.webp;*.png;*.apng|CRI USM 视频 (*.usm)|*.usm|所有文件 (*.*)|*.*",
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) != true) return;
@@ -156,10 +162,11 @@ public partial class HybridWindow
                 return;
             }
 
-            if (targetKind == "video")
+            if (targetKind is "video" or "character_video")
             {
                 _contentPacks.SetVideoFile(gameDirectory, packId, videoKey, sourcePath);
                 PushCpVideosAndOverview(gameDirectory, packId);
+                if (heroId > 0) PushCpCharacterAndOverview(gameDirectory, packId, heroId, skinItemId);
                 Post(new { type = "toast", message = $"已导入视频 Video:{videoKey}。" });
                 return;
             }
@@ -229,9 +236,12 @@ public partial class HybridWindow
 
             ClearPendingUsmMedia();
             var token = Guid.NewGuid().ToString("N");
+            bool autoPreserveAlpha = (defaultPreserveAlpha || videoKey.StartsWith("VSkill_", StringComparison.OrdinalIgnoreCase))
+                && probe.HasAlpha;
             _pendingUsmMedia = new PendingUsmMedia(
                 token, targetKind, gameDirectory, packId, cardId, videoKey,
-                customTargetType, customLogName, sourcePath, previewPath, isPreviewTemp, IsDirectUsm: false, Probe: probe);
+                customTargetType, customLogName, sourcePath, previewPath, isPreviewTemp, IsDirectUsm: false, Probe: probe,
+                HeroId: heroId, SkinItemId: skinItemId, DefaultPreserveAlpha: autoPreserveAlpha);
             tempPreview = null; // 交由 _pendingUsmMedia 接管生命周期
 
             Post(new
@@ -251,6 +261,8 @@ public partial class HybridWindow
                     isDirectUsm = false,
                     mediaUrl = $"https://media-preview.aspatoys.hiynet.localhost/{token}",
                     isGif = probe.IsGif,
+                    hasAlpha = probe.HasAlpha,
+                    defaultPreserveAlpha = autoPreserveAlpha,
                     width = probe.Width,
                     height = probe.Height,
                     durationSec = probe.DurationSec,
@@ -329,6 +341,9 @@ public partial class HybridWindow
         int fps = GetInt(root, "fps", 30);
         string quality = GetStr(root, "quality", "standard");
         bool fullCard = root.TryGetProperty("fullCard", out var fcEl) && fcEl.ValueKind == JsonValueKind.True;
+        bool preserveAlpha = root.TryGetProperty("preserveAlpha", out var paEl)
+            ? paEl.ValueKind == JsonValueKind.True
+            : pending.DefaultPreserveAlpha;
         string videoKey = GetStr(root, "videoKey", pending.VideoKey);
 
         var tempOutDir = Path.Combine(Path.GetTempPath(), "ToysUsmOut-" + Guid.NewGuid().ToString("N"));
@@ -394,7 +409,9 @@ public partial class HybridWindow
                 StartSec: startSec,
                 EndSec: endSec,
                 TargetFps: fps,
-                QualityPreset: quality);
+                QualityPreset: quality,
+                PreserveAlpha: preserveAlpha,
+                SourceCodec: pending.Probe?.CodecName);
 
             var result = await UsmVideoConverter.ConvertToUsmAsync(ffmpegPath, req, progress, cts.Token);
 
@@ -406,12 +423,15 @@ public partial class HybridWindow
                 PushCpCardsAndOverview(pending.GameDirectory, pending.PackId);
                 Post(new { type = "toast", message = $"动态卡面已转换为 .usm（{result.DisplayWidth}×{result.DisplayHeight}，{result.FrameCount} 帧）。" });
             }
-            else if (pending.TargetKind == "video")
+            else if (pending.TargetKind is "video" or "character_video")
             {
                 _contentPacks.SetVideoFile(
                     pending.GameDirectory, pending.PackId, videoKey, result.OutputUsmPath, result.PosterPngPath);
                 PushCpVideosAndOverview(pending.GameDirectory, pending.PackId);
-                Post(new { type = "toast", message = $"已生成并绑定视频 Video:{videoKey}（{result.DisplayWidth}×{result.DisplayHeight}，{result.FrameCount} 帧）。" });
+                if (pending.HeroId > 0)
+                    PushCpCharacterAndOverview(pending.GameDirectory, pending.PackId, pending.HeroId, pending.SkinItemId);
+                string alphaTag = result.HasAlpha ? "，带透明通道" : "";
+                Post(new { type = "toast", message = $"已生成并绑定视频 Video:{videoKey}（{result.DisplayWidth}×{result.DisplayHeight}，{result.FrameCount} 帧{alphaTag}）。" });
             }
             else
             {

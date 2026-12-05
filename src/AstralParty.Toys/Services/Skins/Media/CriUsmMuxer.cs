@@ -19,15 +19,18 @@ public sealed record CriUsmMuxOptions(
 public sealed record CriUsmMuxResult(
     int FrameCount,
     int KeyFrameCount,
-    long TotalBytes);
+    long TotalBytes,
+    bool HasAlpha = false);
 
 /// <summary>
 /// 纯 C# CRI USM（Sofdec2）封装器：将标准 MPEG-1 视频基本流（mpeg1video）封装为未加密的
-/// CRI Mana 可播放 <c>.usm</c> 容器（匹配游戏内 <c>mpeg_codec = 1</c> / <c>CriMana/SofdecPrimeYuv</c>）。
+/// CRI Mana 可播放 <c>.usm</c> 容器（匹配游戏内 <c>mpeg_codec = 1</c> / <c>CriMana/SofdecPrimeYuv</c>），
+/// 支持单流不透明（<c>@SFV</c>）与双流透明通道（<c>@SFV + @ALP</c>）。
 /// </summary>
 public static class CriUsmMuxer
 {
     private const uint StmIdSfv = 0x40534656; // "@SFV"
+    private const uint StmIdAlp = 0x40414C50; // "@ALP"
     private static readonly byte[] HeaderEndPayload = Encoding.ASCII.GetBytes("#HEADER END     ===============\0");
     private static readonly byte[] MetadataEndPayload = Encoding.ASCII.GetBytes("#METADATA END   ===============\0");
     private static readonly byte[] ContentsEndPayload = Encoding.ASCII.GetBytes("#CONTENTS END   ===============\0");
@@ -64,6 +67,30 @@ public static class CriUsmMuxer
             error = "无法读取 .usm 文件：" + ex.Message;
             return false;
         }
+    }
+
+    /// <summary>检查 .usm 文件头部是否包含 <c>@ALP</c> 透明通道流。</summary>
+    public static bool HasAlphaStream(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return false;
+        try
+        {
+            using var fs = File.OpenRead(path);
+            Span<byte> hdr = stackalloc byte[32];
+            long pos = 0;
+            long maxScan = Math.Min(fs.Length, 128 * 1024);
+            for (int i = 0; i < 16 && pos + 32 <= maxScan; i++)
+            {
+                fs.Position = pos;
+                fs.ReadExactly(hdr);
+                if (hdr[..4].SequenceEqual("@ALP"u8)) return true;
+                uint size = BinaryPrimitives.ReadUInt32BigEndian(hdr[4..8]);
+                if (size < 24) break;
+                pos += 8L + size;
+            }
+        }
+        catch { }
+        return false;
     }
 
     /// <summary>将 MPEG-1 视频基本流文件封装为 <c>.usm</c> 文件，并按帧回调进度。</summary>
@@ -197,7 +224,175 @@ public static class CriUsmMuxer
             try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
         }
 
-        return new CriUsmMuxResult(frames.Count, keyFrames.Count, totalFileSize);
+        return new CriUsmMuxResult(frames.Count, keyFrames.Count, totalFileSize, HasAlpha: false);
+    }
+
+    /// <summary>
+    /// 将色彩流（@SFV）与灰度透明流（@ALP）两条 MPEG-1 基本流按帧交错封装为带 Alpha 通道的 <c>.usm</c> 容器
+    /// （匹配游戏内 <c>VSkill_*.usm</c> 的双流结构）。
+    /// </summary>
+    public static CriUsmMuxResult MuxMpeg1WithAlpha(
+        string colorM1vPath,
+        string alphaM1vPath,
+        string outputUsmPath,
+        CriUsmMuxOptions options,
+        Action<int, int>? onFrameProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(colorM1vPath))
+            throw new FileNotFoundException("找不到编码后的 MPEG-1 色彩视频流。", colorM1vPath);
+        if (!File.Exists(alphaM1vPath))
+            throw new FileNotFoundException("找不到编码后的 MPEG-1 透明通道流。", alphaM1vPath);
+
+        byte[] rawColor = File.ReadAllBytes(colorM1vPath);
+        byte[] rawAlpha = File.ReadAllBytes(alphaM1vPath);
+        if (rawColor.Length < 16 || rawAlpha.Length < 16)
+            throw new InvalidDataException("编码后的色彩或透明视频流为空。");
+
+        var colorFrames = SplitMpeg1Frames(rawColor);
+        var alphaFrames = SplitMpeg1Frames(rawAlpha);
+        if (colorFrames.Count == 0 || alphaFrames.Count == 0)
+            throw new InvalidDataException("无法从编码输出中解析出完整的色彩/透明视频帧。");
+
+        int frameCount = Math.Min(colorFrames.Count, alphaFrames.Count);
+        var colorKeys = new List<(int FrameIndex, int FrameListIndex)>();
+        var alphaKeys = new List<(int FrameIndex, int FrameListIndex)>();
+        int maxColorSize = 0;
+        int maxAlphaSize = 0;
+
+        for (int i = 0; i < frameCount; i++)
+        {
+            if (colorFrames[i].Length > maxColorSize) maxColorSize = colorFrames[i].Length;
+            if (alphaFrames[i].Length > maxAlphaSize) maxAlphaSize = alphaFrames[i].Length;
+            if (colorFrames[i].IsKeyFrame || i == 0) colorKeys.Add((i, i));
+            if (alphaFrames[i].IsKeyFrame || i == 0) alphaKeys.Add((i, i));
+        }
+
+        // 1. 预计算各头部块尺寸，以准确计算双流 VIDEO_SEEKINFO 偏移与总文件长度
+        var dummyColorSeek = BuildSeekInfoUtf(colorKeys.Select(k => (0UL, k.FrameIndex)).ToList());
+        var dummyAlphaSeek = BuildSeekInfoUtf(alphaKeys.Select(k => (0UL, k.FrameIndex)).ToList());
+        int colorSeekTotal = ComputeAlignedChunkTotal(dummyColorSeek.Length, 32);
+        int alphaSeekTotal = ComputeAlignedChunkTotal(dummyAlphaSeek.Length, 32);
+
+        uint colorIxSize = (uint)ComputeAlignedChunkTotal(maxColorSize, 32);
+        uint alphaIxSize = (uint)ComputeAlignedChunkTotal(maxAlphaSize, 32);
+        var colorHdrUtf = BuildVideoHdrInfoUtf(options, frameCount, colorSeekTotal, colorIxSize, alphaType: 0u);
+        var alphaHdrUtf = BuildVideoHdrInfoUtf(options, frameCount, alphaSeekTotal, alphaIxSize, alphaType: 1u);
+
+        int colorHdrTotal = ComputeAlignedChunkTotal(colorHdrUtf.Length, 32);
+        int alphaHdrTotal = ComputeAlignedChunkTotal(alphaHdrUtf.Length, 32);
+        int headerEndTotal = ComputeAlignedChunkTotal(HeaderEndPayload.Length, 32);
+        int metaEndTotal = ComputeAlignedChunkTotal(MetadataEndPayload.Length, 32);
+        int contentsEndTotal = ComputeAlignedChunkTotal(ContentsEndPayload.Length, 32);
+
+        const int cridChunkTotal = 2048;
+
+        long firstDataOffset = cridChunkTotal
+            + colorHdrTotal
+            + alphaHdrTotal
+            + headerEndTotal * 2L
+            + colorSeekTotal
+            + alphaSeekTotal
+            + metaEndTotal * 2L;
+
+        var colorOffsets = new long[frameCount];
+        var alphaOffsets = new long[frameCount];
+        long cursor = firstDataOffset;
+        for (int i = 0; i < frameCount; i++)
+        {
+            colorOffsets[i] = cursor;
+            cursor += ComputeAlignedChunkTotal(colorFrames[i].Length, 32);
+            alphaOffsets[i] = cursor;
+            cursor += ComputeAlignedChunkTotal(alphaFrames[i].Length, 32);
+        }
+
+        long totalFileSize = cursor + contentsEndTotal * 2L;
+        if (totalFileSize > uint.MaxValue)
+            throw new InvalidOperationException("生成的透明 .usm 体积超过 4 GB CRI 格式限制，请缩短片段或降低画质。");
+
+        double fps = options.FrameRateDen > 0
+            ? (double)options.FrameRateNum / options.FrameRateDen
+            : 30.0;
+        double durationSec = Math.Max(0.05, frameCount / Math.Max(1.0, fps));
+        uint avbpsColor = (uint)Math.Clamp((long)Math.Round(rawColor.Length * 8.0 / durationSec), 64_000, int.MaxValue);
+        uint avbpsAlpha = (uint)Math.Clamp((long)Math.Round(rawAlpha.Length * 8.0 / durationSec), 64_000, int.MaxValue);
+        uint avbpsTotal = (uint)Math.Min(int.MaxValue, (long)avbpsColor + avbpsAlpha);
+
+        uint minBufColor = (uint)Math.Min(int.MaxValue, maxColorSize + 16384);
+        uint minBufAlpha = (uint)Math.Min(int.MaxValue, maxAlphaSize + 16384);
+        uint minBufMain = (uint)Math.Min(int.MaxValue, (long)colorIxSize + alphaIxSize + 65536);
+
+        var cridUtf = BuildCridWithAlphaUtf(
+            options.BaseName,
+            (uint)totalFileSize,
+            (uint)rawColor.Length,
+            (uint)rawAlpha.Length,
+            minBufMain,
+            minBufColor,
+            minBufAlpha,
+            avbpsTotal,
+            avbpsColor,
+            avbpsAlpha);
+
+        if (32 + cridUtf.Length > cridChunkTotal)
+            throw new InvalidOperationException("CRID 文件名过长，超出头部块容量。");
+
+        var realColorSeek = BuildSeekInfoUtf(colorKeys.Select(k => ((ulong)colorOffsets[k.FrameListIndex], k.FrameIndex)).ToList());
+        var realAlphaSeek = BuildSeekInfoUtf(alphaKeys.Select(k => ((ulong)alphaOffsets[k.FrameListIndex], k.FrameIndex)).ToList());
+        if (realColorSeek.Length != dummyColorSeek.Length || realAlphaSeek.Length != dummyAlphaSeek.Length)
+            throw new InvalidOperationException("双流 VIDEO_SEEKINFO 表尺寸不一致。");
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputUsmPath))!);
+        var tempPath = outputUsmPath + ".mux-tmp";
+        try
+        {
+            using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
+            {
+                // Chunk 0: CRID (固定 2048 字节)
+                WriteChunk(fs, "CRID"u8, cridUtf, dtype: 1, frameTime: 0, frameRate: 30, fixedTotalSize: cridChunkTotal);
+
+                // Headers
+                WriteChunk(fs, "@SFV"u8, colorHdrUtf, dtype: 1, frameTime: 0, frameRate: 30);
+                WriteChunk(fs, "@ALP"u8, alphaHdrUtf, dtype: 1, frameTime: 0, frameRate: 30);
+                WriteChunk(fs, "@SFV"u8, HeaderEndPayload, dtype: 2, frameTime: 0, frameRate: 30);
+                WriteChunk(fs, "@ALP"u8, HeaderEndPayload, dtype: 2, frameTime: 0, frameRate: 30);
+
+                // Metadata (Seek Tables)
+                WriteChunk(fs, "@SFV"u8, realColorSeek, dtype: 3, frameTime: 0, frameRate: 30);
+                WriteChunk(fs, "@ALP"u8, realAlphaSeek, dtype: 3, frameTime: 0, frameRate: 30);
+                WriteChunk(fs, "@SFV"u8, MetadataEndPayload, dtype: 2, frameTime: 0, frameRate: 30);
+                WriteChunk(fs, "@ALP"u8, MetadataEndPayload, dtype: 2, frameTime: 0, frameRate: 30);
+
+                // Data chunks: 逐帧交错写入 @SFV 与 @ALP
+                uint chunkFrameRate = (uint)Math.Max(100, Math.Round(fps * 100.0));
+                for (int i = 0; i < frameCount; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    uint frameTime = (uint)(i * 100L);
+                    var cf = colorFrames[i];
+                    var af = alphaFrames[i];
+                    WriteChunk(fs, "@SFV"u8, rawColor.AsSpan(cf.Offset, cf.Length), dtype: 0, frameTime: frameTime, frameRate: chunkFrameRate);
+                    WriteChunk(fs, "@ALP"u8, rawAlpha.AsSpan(af.Offset, af.Length), dtype: 0, frameTime: frameTime, frameRate: chunkFrameRate);
+
+                    if (onFrameProgress != null && (i == 0 || i == frameCount - 1 || (i & 7) == 0))
+                        onFrameProgress(i + 1, frameCount);
+                }
+
+                // Footers
+                WriteChunk(fs, "@SFV"u8, ContentsEndPayload, dtype: 2, frameTime: 0, frameRate: 30);
+                WriteChunk(fs, "@ALP"u8, ContentsEndPayload, dtype: 2, frameTime: 0, frameRate: 30);
+            }
+
+            if (File.Exists(outputUsmPath))
+                File.SetAttributes(outputUsmPath, FileAttributes.Normal);
+            File.Move(tempPath, outputUsmPath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
+
+        return new CriUsmMuxResult(frameCount, colorKeys.Count, totalFileSize, HasAlpha: true);
     }
 
     internal readonly record struct Mpeg1FrameSlice(int Offset, int Length, bool IsKeyFrame);
@@ -379,7 +574,70 @@ public static class CriUsmMuxer
         return SerializeUtfTable("CRIUSF_DIR_STREAM", cols, rows);
     }
 
-    private static byte[] BuildVideoHdrInfoUtf(CriUsmMuxOptions o, int totalFrames, int metadataSize, uint ixSize)
+    private static byte[] BuildCridWithAlphaUtf(
+        string baseName,
+        uint totalFileSize,
+        uint rawColorSize,
+        uint rawAlphaSize,
+        uint minBufMain,
+        uint minBufColor,
+        uint minBufAlpha,
+        uint avbpsTotal,
+        uint avbpsColor,
+        uint avbpsAlpha)
+    {
+        var safeBase = string.IsNullOrWhiteSpace(baseName) ? "video" : baseName;
+        var cols = new List<UtfColumn>
+        {
+            new() { Name = "fmtver", Type = UtfType.UInt32, IsConstant = true, ConstantValue = 0u },
+            new() { Name = "filename", Type = UtfType.String },
+            new() { Name = "filesize", Type = UtfType.UInt32 },
+            new() { Name = "datasize", Type = UtfType.UInt32, IsConstant = true, ConstantValue = 0u },
+            new() { Name = "stmid", Type = UtfType.UInt32 },
+            new() { Name = "chno", Type = UtfType.UInt16 },
+            new() { Name = "minchk", Type = UtfType.UInt16 },
+            new() { Name = "minbuf", Type = UtfType.UInt32 },
+            new() { Name = "avbps", Type = UtfType.UInt32 }
+        };
+
+        var rows = new List<Dictionary<string, object>>
+        {
+            new()
+            {
+                ["filename"] = safeBase + ".usm",
+                ["filesize"] = totalFileSize,
+                ["stmid"] = 0u,
+                ["chno"] = (ushort)0xFFFF,
+                ["minchk"] = (ushort)1,
+                ["minbuf"] = minBufMain,
+                ["avbps"] = avbpsTotal
+            },
+            new()
+            {
+                ["filename"] = safeBase + ".m1v",
+                ["filesize"] = rawColorSize,
+                ["stmid"] = StmIdSfv,
+                ["chno"] = (ushort)0,
+                ["minchk"] = (ushort)3,
+                ["minbuf"] = minBufColor,
+                ["avbps"] = avbpsColor
+            },
+            new()
+            {
+                ["filename"] = safeBase + "_alpha.m1v",
+                ["filesize"] = rawAlphaSize,
+                ["stmid"] = StmIdAlp,
+                ["chno"] = (ushort)0,
+                ["minchk"] = (ushort)3,
+                ["minbuf"] = minBufAlpha,
+                ["avbps"] = avbpsAlpha
+            }
+        };
+
+        return SerializeUtfTable("CRIUSF_DIR_STREAM", cols, rows);
+    }
+
+    private static byte[] BuildVideoHdrInfoUtf(CriUsmMuxOptions o, int totalFrames, int metadataSize, uint ixSize, uint alphaType = 0u)
     {
         var cols = new List<UtfColumn>
         {
@@ -418,7 +676,7 @@ public static class CriUsmMuxer
                 ["scrn_width"] = 0u,
                 ["mpeg_dcprec"] = o.MpegDcPrec,
                 ["mpeg_codec"] = o.MpegCodec,
-                ["alpha_type"] = 0u,
+                ["alpha_type"] = alphaType,
                 ["total_frames"] = (uint)totalFrames,
                 ["framerate_n"] = (uint)o.FrameRateNum,
                 ["framerate_d"] = (uint)o.FrameRateDen,

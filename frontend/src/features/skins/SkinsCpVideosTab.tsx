@@ -143,7 +143,7 @@ export function CpVideosPanel({ packId }: { packId: string }) {
         <div className="cp-videos-grid">
           {filtered.map((v) => (
             <article key={v.videoKey} className={`v2-card cp-video-card${v.isCustomized ? ' is-custom' : ''}`}>
-              <div className="cp-video-thumb">
+              <div className={`cp-video-thumb${v.hasAlpha ? ' is-alpha' : ''}`}>
                 {v.posterUrl ? (
                   <img src={v.posterUrl} alt={v.label} loading="lazy" />
                 ) : (
@@ -154,7 +154,9 @@ export function CpVideosPanel({ packId }: { packId: string }) {
                     </span>
                   </div>
                 )}
-                {v.isCustomized ? <span className="v2-badge blue">已替换 .usm</span> : null}
+                {v.isCustomized ? (
+                  <span className="v2-badge blue">{v.hasAlpha ? '已替换 · 透明 .usm' : '已替换 .usm'}</span>
+                ) : null}
               </div>
 
               <div className="cp-video-body">

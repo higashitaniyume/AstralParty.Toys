@@ -3,6 +3,7 @@ import { post, postWithFiles } from '@/bridge/host';
 import type {
   CpAudioItem,
   CpCardItem,
+  CpCharacterExportDonePayload,
   CpCharacterWorkspace,
   CpCustomRuleItem,
   CpHeroScopeSummary,
@@ -12,6 +13,7 @@ import type {
   CpPackSummary,
   CpTransitionNotice,
   CpVideoItem,
+  CutinTargetContext,
   UsmConvertProgress,
   UsmCropOpenPayload,
   UsmPrepareProgress,
@@ -492,6 +494,7 @@ export interface CharacterSkinsData {
 
 export interface CharacterExportTask {
   taskId: string;
+  packageId?: string;
   name: string;
   status: string;
   message: string;
@@ -811,10 +814,16 @@ export interface SkinsStoreState {
   usmConvertProgress: UsmConvertProgress | null;
   usmConvertError: string;
   usmFfmpegMissingMsg: string | null;
+  cutinTarget: CutinTargetContext | null;
+  cpCharacterExportResult: CpCharacterExportDonePayload | null;
   setCpSelectedPackId: (packId: string) => void;
   openCpPack: (packId: string | null, subTab?: CpSubTabId) => void;
   setCpSubTab: (subTab: CpSubTabId) => void;
   setCpCharacterTarget: (heroId: number, skinItemId: number) => void;
+  openCutinForCharacterVideo: (target: CutinTargetContext) => void;
+  clearCutinTarget: () => void;
+  receiveCpCharacterExportDone: (payload: Record<string, unknown>) => void;
+  dismissCpCharacterExportResult: () => void;
   receiveCpOverview: (payload: Record<string, unknown>) => void;
   receiveCpPackCreated: (payload: Record<string, unknown>) => void;
   receiveCpMigrateProgress: (payload: Record<string, unknown>) => void;
@@ -1973,6 +1982,8 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   usmConvertProgress: null,
   usmConvertError: '',
   usmFfmpegMissingMsg: null,
+  cutinTarget: null,
+  cpCharacterExportResult: null,
 
   setCpSelectedPackId: (packId) => {
     set((s) => ({
@@ -2001,6 +2012,23 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     if (packId && heroId > 0) {
       post({ type: 'cpGetCharacterWorkspace', packId, heroId, skinItemId });
     }
+  },
+
+  openCutinForCharacterVideo: (target) => {
+    set({ cutinTarget: target, tab: 'cutin' });
+  },
+
+  clearCutinTarget: () => {
+    set({ cutinTarget: null });
+  },
+
+  receiveCpCharacterExportDone: (payload) => {
+    if (!payload?.ok) return;
+    set({ cpCharacterExportResult: payload as unknown as CpCharacterExportDonePayload });
+  },
+
+  dismissCpCharacterExportResult: () => {
+    set({ cpCharacterExportResult: null });
   },
 
   receiveCpOverview: (payload) => {

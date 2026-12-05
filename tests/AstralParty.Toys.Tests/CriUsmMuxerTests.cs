@@ -257,4 +257,147 @@ public sealed class CriUsmMuxerTests : IDisposable
             Assert.True(vp.ExitCode == 0, "FFmpeg failed to demux/decode generated .usm: " + err);
         }
     }
+
+    [Fact]
+    public async Task ConvertToUsmAsync_WithAlpha_ProducesDualStreamSfvAndAlpUsm()
+    {
+        var ffmpeg = MediaToolsService.FindFfmpeg();
+        if (string.IsNullOrWhiteSpace(ffmpeg)) return;
+
+        var srcApng = Path.Combine(_tempDir, "cutin.png");
+        var outUsm = Path.Combine(_tempDir, "VSkill_Hero101.usm");
+        var outPoster = Path.Combine(_tempDir, "VSkill_Hero101.poster.png");
+
+        // 用 FFmpeg 生成 1 秒带透明通道的 APNG（320x240 @ 30fps，左半完全不透明 alpha=255 + 右半完全透明 alpha=0）
+        var genPsi = new System.Diagnostics.ProcessStartInfo(ffmpeg)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true
+        };
+        foreach (var arg in new[]
+        {
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=black@0.0:s=320x240:d=1:r=30,format=rgba",
+            "-f", "lavfi", "-i", "color=c=red@1.0:s=160x240:d=1:r=30,format=rgba",
+            "-filter_complex", "[0:v][1:v]overlay=0:0:format=auto,format=rgba",
+            "-plays", "0", "-f", "apng", srcApng
+        })
+            genPsi.ArgumentList.Add(arg);
+        using (var p = System.Diagnostics.Process.Start(genPsi)!)
+        {
+            var err = await p.StandardError.ReadToEndAsync();
+            await p.WaitForExitAsync();
+            Assert.True(p.ExitCode == 0, "Failed to generate test APNG: " + err);
+        }
+
+        var probe = await MediaProbeService.ProbeAsync(srcApng, ffmpeg, MediaToolsService.ResolveFfprobe(ffmpeg).Path);
+        Assert.True(probe.HasAlpha);
+        Assert.True(probe.BrowserPlayable);
+
+        var result = await UsmVideoConverter.ConvertToUsmAsync(
+            ffmpeg,
+            new UsmConvertRequest(
+                SourcePath: srcApng,
+                OutputUsmPath: outUsm,
+                OutputPosterPngPath: outPoster,
+                BaseName: "VSkill_Hero101",
+                Crop: new UsmCropRect(0, 0, 320, 240),
+                OutputWidth: 300,
+                OutputHeight: 216,
+                StartSec: 0,
+                EndSec: 1.0,
+                TargetFps: 30,
+                QualityPreset: "standard",
+                PreserveAlpha: true,
+                SourceCodec: "apng",
+                PosterSeekSeconds: 0.5));
+
+        Assert.True(File.Exists(outUsm));
+        Assert.True(File.Exists(outPoster));
+        Assert.True(result.HasAlpha);
+        Assert.True(CriUsmMuxer.IsValidUsmFile(outUsm, out _));
+        Assert.True(CriUsmMuxer.HasAlphaStream(outUsm));
+        Assert.Equal(304, result.CodedWidth);
+        Assert.Equal(224, result.CodedHeight);
+        Assert.Equal(300, result.DisplayWidth);
+        Assert.Equal(216, result.DisplayHeight);
+        Assert.InRange(result.FrameCount, 25, 32);
+
+        // 校验生成的 .usm 完整块链并抽出 @ALP 验证原始 Y 平面保持 0..255 全范围（不被压成 16..235）
+        var bytes = File.ReadAllBytes(outUsm);
+        var alpStream = new MemoryStream();
+        int off = 0, sfvData = 0, alpData = 0, sfvHdr = 0, alpHdr = 0;
+        string? prevDataTag = null;
+        while (off + 32 <= bytes.Length)
+        {
+            string tag = Encoding.ASCII.GetString(bytes, off, 4);
+            uint size = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(off + 4, 4));
+            ushort doff = BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(off + 8, 2));
+            ushort pad = BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(off + 10, 2));
+            byte dtype = bytes[off + 15];
+            if (tag == "@SFV" && dtype == 1) sfvHdr++;
+            if (tag == "@ALP" && dtype == 1) alpHdr++;
+            if (dtype == 0)
+            {
+                if (tag == "@SFV")
+                {
+                    Assert.NotEqual("@SFV", prevDataTag);
+                    sfvData++;
+                    prevDataTag = "@SFV";
+                }
+                else if (tag == "@ALP")
+                {
+                    Assert.Equal("@SFV", prevDataTag);
+                    alpData++;
+                    prevDataTag = "@ALP";
+                    int payloadLen = (int)size - doff - pad;
+                    if (payloadLen > 0) alpStream.Write(bytes, off + 8 + doff, payloadLen);
+                }
+            }
+            off += 8 + (int)size;
+        }
+        Assert.Equal(bytes.Length, off);
+        Assert.Equal(1, sfvHdr);
+        Assert.Equal(1, alpHdr);
+        Assert.Equal(result.FrameCount, sfvData);
+        Assert.Equal(result.FrameCount, alpData);
+
+        var alpM1v = Path.Combine(_tempDir, "extracted_alp.m1v");
+        var alpRaw = Path.Combine(_tempDir, "extracted_alp.raw");
+        File.WriteAllBytes(alpM1v, alpStream.ToArray());
+        var dumpAlpPsi = new System.Diagnostics.ProcessStartInfo(ffmpeg)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true
+        };
+        foreach (var arg in new[] { "-hide_banner", "-v", "error", "-y", "-i", alpM1v, "-vframes", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", alpRaw })
+            dumpAlpPsi.ArgumentList.Add(arg);
+        using (var dp = System.Diagnostics.Process.Start(dumpAlpPsi)!)
+        {
+            var err = await dp.StandardError.ReadToEndAsync();
+            await dp.WaitForExitAsync();
+            Assert.True(dp.ExitCode == 0, "Failed to decode extracted @ALP: " + err);
+        }
+        var rawY = File.ReadAllBytes(alpRaw).Take(result.CodedWidth * result.CodedHeight).ToArray();
+        Assert.True(rawY.Min() <= 2, $"Transparent area should be ~0, got min={rawY.Min()}");
+        Assert.True(rawY.Max() >= 253, $"Opaque area should be ~255 (not TV-range 235), got max={rawY.Max()}");
+
+        // 用 FFmpeg 原生 usm 解封装器回读验证
+        var verifyPsi = new System.Diagnostics.ProcessStartInfo(ffmpeg)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true
+        };
+        foreach (var arg in new[] { "-hide_banner", "-v", "error", "-i", outUsm, "-f", "null", "-" })
+            verifyPsi.ArgumentList.Add(arg);
+        using (var vp = System.Diagnostics.Process.Start(verifyPsi)!)
+        {
+            var err = await vp.StandardError.ReadToEndAsync();
+            await vp.WaitForExitAsync();
+            Assert.True(vp.ExitCode == 0, "FFmpeg failed to demux/decode dual-stream alpha .usm: " + err);
+        }
+    }
 }

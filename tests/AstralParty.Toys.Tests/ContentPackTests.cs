@@ -242,4 +242,27 @@ public class ContentPackTests : IDisposable
         Assert.False(second.LegacyModsFound);
         Assert.Empty(second.DisabledLegacyMods);
     }
+
+    [Fact]
+    public void ExportCharacterAnimationFrames_UnpacksPackedAtlasBackToPngFrames()
+    {
+        var gameDir = Path.Combine(_root, "game_export_frames");
+        Directory.CreateDirectory(gameDir);
+
+        var frameA = Path.Combine(_root, "f0.png");
+        var frameB = Path.Combine(_root, "f1.png");
+        CreateSolidPng(frameA, 48, 64, 4, 8, 36, 48);
+        CreateSolidPng(frameB, 48, 64, 8, 4, 32, 52);
+
+        var mgr = CreateManager();
+        mgr.CreatePack(gameDir, "Test.FramesPack", "Frames Pack", "Tester");
+        mgr.PackCharacterAnimationFromFrames(gameDir, "Test.FramesPack", 101, 0, "Idle", [frameA, frameB], 24f, true, 0.5f, 0.1f, 100f, 1f);
+
+        var outDir = Path.Combine(_root, "unpacked_idle");
+        int count = mgr.ExportCharacterAnimationFrames(gameDir, "Test.FramesPack", 101, 0, "Idle", outDir);
+        Assert.Equal(2, count);
+        var pngs = Directory.GetFiles(outDir, "*.png").OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+        Assert.Equal(2, pngs.Length);
+        Assert.All(pngs, p => Assert.True(new FileInfo(p).Length > 64));
+    }
 }

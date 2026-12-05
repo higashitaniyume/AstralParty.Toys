@@ -1,8 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
-import { PlayIcon, PlusIcon, RefreshIcon, SearchIcon, StopIcon, TrashIcon, UploadIcon } from '@/ui/icons';
-import type { CpHeroAnimEntry } from './cpTypes';
-import { SkinsSkeletonGrid } from './skinsHelpers';
+import { Dialog } from '@/ui/Dialog';
+import { ProgressBar } from '@/ui/ProgressBar';
+import {
+  CloseIcon,
+  DownloadIcon,
+  FilmIcon,
+  FolderIcon,
+  PlayIcon,
+  PlusIcon,
+  RefreshIcon,
+  SearchIcon,
+  StopIcon,
+  TrashIcon,
+  UploadIcon,
+} from '@/ui/icons';
+import type { CpHeroAnimEntry, CpHeroScopeSummary } from './cpTypes';
+import { fmtBytes, SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
 
 interface ParsedAtlasRect {
@@ -124,6 +138,51 @@ function SpriteAtlasPlayer({
 
   const totalCount = anim.mode === 'atlas' ? frames.length : looseImgs.length;
 
+  // 按整个动作全部帧相对锚点的最大包围范围计算恒定缩放比，避免逐帧裁边尺寸变化导致人物忽大忽小
+  const constantScale = useMemo(() => {
+    const cw = 360;
+    const ch = 260;
+    const anchorX = cw * 0.5;
+    const anchorY = ch * 0.84;
+    const availLeft = anchorX - 16;
+    const availRight = cw - anchorX - 16;
+    const availAbove = anchorY - 14;
+    const availBelow = ch - anchorY - 10;
+
+    let maxLeft = 1;
+    let maxRight = 1;
+    let maxAbove = 1;
+    let maxBelow = 1;
+
+    if (frames.length > 0) {
+      for (const f of frames) {
+        const px = typeof f.px === 'number' ? f.px : fallbackPivotX;
+        const py = typeof f.py === 'number' ? f.py : fallbackPivotY;
+        maxLeft = Math.max(maxLeft, px * f.w);
+        maxRight = Math.max(maxRight, (1 - px) * f.w);
+        maxAbove = Math.max(maxAbove, (1 - py) * f.h);
+        maxBelow = Math.max(maxBelow, py * f.h);
+      }
+    } else if (looseImgs.length > 0) {
+      for (const im of looseImgs) {
+        maxLeft = Math.max(maxLeft, fallbackPivotX * im.width);
+        maxRight = Math.max(maxRight, (1 - fallbackPivotX) * im.width);
+        maxAbove = Math.max(maxAbove, (1 - fallbackPivotY) * im.height);
+        maxBelow = Math.max(maxBelow, fallbackPivotY * im.height);
+      }
+    } else {
+      return 1;
+    }
+
+    return Math.min(
+      availLeft / maxLeft,
+      availRight / maxRight,
+      availAbove / maxAbove,
+      availBelow / maxBelow,
+      1,
+    );
+  }, [frames, looseImgs, fallbackPivotX, fallbackPivotY]);
+
   useEffect(() => {
     if (!playing || totalCount <= 1) return;
     const intervalMs = Math.max(16, Math.round(1000 / Math.max(1, previewFps || 30)));
@@ -154,9 +213,8 @@ function SpriteAtlasPlayer({
       if (f) {
         const px = typeof f.px === 'number' ? f.px : fallbackPivotX;
         const py = typeof f.py === 'number' ? f.py : fallbackPivotY;
-        const scale = Math.min((cw * 0.78) / f.w, (ch * 0.72) / f.h, 1);
-        const dw = f.w * scale;
-        const dh = f.h * scale;
+        const dw = f.w * constantScale;
+        const dh = f.h * constantScale;
         const dx = anchorX - px * dw;
         const dy = anchorY - (1 - py) * dh;
         ctx.drawImage(atlasImg, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
@@ -164,9 +222,8 @@ function SpriteAtlasPlayer({
     } else if (looseImgs.length > 0) {
       const im = looseImgs[Math.min(frameIdx, looseImgs.length - 1)];
       if (im) {
-        const scale = Math.min((cw * 0.78) / im.width, (ch * 0.72) / im.height, 1);
-        const dw = im.width * scale;
-        const dh = im.height * scale;
+        const dw = im.width * constantScale;
+        const dh = im.height * constantScale;
         const dx = anchorX - fallbackPivotX * dw;
         const dy = anchorY - (1 - fallbackPivotY) * dh;
         ctx.drawImage(im, dx, dy, dw, dh);
@@ -181,7 +238,7 @@ function SpriteAtlasPlayer({
     ctx.moveTo(anchorX, anchorY - 12);
     ctx.lineTo(anchorX, anchorY + 12);
     ctx.stroke();
-  }, [atlasImg, frames, looseImgs, frameIdx, fallbackPivotX, fallbackPivotY]);
+  }, [atlasImg, frames, looseImgs, frameIdx, fallbackPivotX, fallbackPivotY, constantScale]);
 
   if (!anim.isCustomized) {
     return <div className="cp-anim-empty">未替换，使用原版动作</div>;
@@ -222,18 +279,181 @@ function SpriteAtlasPlayer({
   );
 }
 
+function GameSkinExportModal({
+  open,
+  onClose,
+  packId,
+  hero,
+  selectedSkinItemId,
+  defaultCacheDir,
+}: {
+  open: boolean;
+  onClose: () => void;
+  packId: string;
+  hero: CpHeroScopeSummary;
+  selectedSkinItemId: number;
+  defaultCacheDir: string;
+}) {
+  const realSkins = useMemo(() => hero.skins.filter((s) => s.skinItemId > 0), [hero.skins]);
+  const defaultSourceSkin = useMemo(() => {
+    if (selectedSkinItemId > 0 && realSkins.some((s) => s.skinItemId === selectedSkinItemId)) {
+      return selectedSkinItemId;
+    }
+    const baseId = 100000000 + hero.heroId * 1000 + 1;
+    return realSkins.find((s) => s.skinItemId === baseId)?.skinItemId ?? realSkins[0]?.skinItemId ?? 0;
+  }, [hero.heroId, realSkins, selectedSkinItemId]);
+
+  const [sourceSkinItemId, setSourceSkinItemId] = useState<number>(defaultSourceSkin);
+  const [mode, setMode] = useState<'pack' | 'folder'>('pack');
+  const [overwriteExisting, setOverwriteExisting] = useState(false);
+  const [keepLooseFrames, setKeepLooseFrames] = useState(true);
+  const [cacheDirectory, setCacheDirectory] = useState(defaultCacheDir);
+
+  useEffect(() => {
+    if (!open) return;
+    setSourceSkinItemId(defaultSourceSkin);
+    setCacheDirectory(defaultCacheDir);
+  }, [open, defaultSourceSkin, defaultCacheDir]);
+
+  const startExport = () => {
+    post({
+      type: 'cpExportGameCharacterSkin',
+      packId,
+      heroId: hero.heroId,
+      skinItemId: selectedSkinItemId,
+      sourceSkinItemId,
+      mode,
+      overwriteExisting,
+      keepLooseFrames,
+      cacheDirectory: cacheDirectory.trim(),
+    });
+    onClose();
+  };
+
+  return (
+    <Dialog open={open} size="narrow" onClose={onClose} label="从游戏资源导出角色皮肤示例">
+      <div className="v2-modal-head">
+        <b>从游戏导出原版皮肤示例 · {hero.heroName}</b>
+        <button type="button" className="v2-icon-btn" onClick={onClose} aria-label="关闭">
+          <CloseIcon />
+        </button>
+      </div>
+
+      <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <label className="cp-field">
+          <span>提取来源皮肤（从本地安装目录与热更缓存读取）</span>
+          <select
+            className="v2-select"
+            value={sourceSkinItemId}
+            onChange={(e) => setSourceSkinItemId(Number(e.target.value))}
+          >
+            {realSkins.map((s) => (
+              <option key={s.skinItemId} value={s.skinItemId}>
+                {s.skinName} ({s.skinItemId})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600 }}>导出方式</span>
+          <label className={`usm-mode-option${mode === 'pack' ? ' on' : ''}`}>
+            <input
+              type="radio"
+              name="cpCharExportMode"
+              checked={mode === 'pack'}
+              onChange={() => setMode('pack')}
+            />
+            <div>
+              <strong>直接导入当前内容包作为示例并修改（推荐）</strong>
+              <div className="v2-muted" style={{ fontSize: 12 }}>
+                自动提取立绘与全部动作（保留原版锚点、PPU 与帧率）并打包进当前内容包，可立即预览与二次修改。
+              </div>
+            </div>
+          </label>
+          <label className={`usm-mode-option${mode === 'folder' ? ' on' : ''}`}>
+            <input
+              type="radio"
+              name="cpCharExportMode"
+              checked={mode === 'folder'}
+              onChange={() => setMode('folder')}
+            />
+            <div>
+              <strong>仅导出参考示例文件夹</strong>
+              <div className="v2-muted" style={{ fontSize: 12 }}>
+                把立绘 PNG 与动作散帧导出到你选择的文件夹作为绘画参考，不改动当前内容包。
+              </div>
+            </div>
+          </label>
+        </div>
+
+        {mode === 'pack' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <label className="cp-toggle-pill" style={{ justifyContent: 'space-between', width: '100%' }}>
+              <span>同时保留散帧 PNG 到内容包 workspace/frames 目录</span>
+              <input
+                type="checkbox"
+                checked={keepLooseFrames}
+                onChange={(e) => setKeepLooseFrames(e.target.checked)}
+              />
+            </label>
+            <label className="cp-toggle-pill" style={{ justifyContent: 'space-between', width: '100%' }}>
+              <span>覆盖该角色已存在的自定义立绘与动作</span>
+              <input
+                type="checkbox"
+                checked={overwriteExisting}
+                onChange={(e) => setOverwriteExisting(e.target.checked)}
+              />
+            </label>
+          </div>
+        ) : null}
+
+        <label className="cp-field">
+          <span>热更新缓存目录（留空或保持默认即可）</span>
+          <input
+            type="text"
+            className="v2-input"
+            value={cacheDirectory}
+            onChange={(e) => setCacheDirectory(e.target.value)}
+            placeholder="默认自动检测 com.unity.addressables"
+          />
+        </label>
+
+        <p className="v2-muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.55 }}>
+          如果提示未找到指定皮肤资源，请先在游戏内查看一次该角色皮肤触发热更新下载后再重试。
+        </p>
+      </div>
+
+      <div className="v2-modal-foot">
+        <span className="v2-top-spacer" />
+        <button type="button" className="v2-btn ghost" onClick={onClose}>
+          取消
+        </button>
+        <button type="button" className="v2-btn primary" onClick={startExport}>
+          <DownloadIcon /> {mode === 'pack' ? '导出并导入内容包' : '选择文件夹并导出'}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
 export function CpCharactersPanel({ packId }: { packId: string }) {
   const heroesLoadedForPack = useSkinsStore((s) => s.cpHeroesLoadedForPack);
   const heroes = useSkinsStore((s) => s.cpHeroes);
   const heroId = useSkinsStore((s) => s.cpCharHeroId);
   const skinItemId = useSkinsStore((s) => s.cpCharSkinId);
   const workspace = useSkinsStore((s) => s.cpCharacterWorkspace);
+  const exportTasks = useSkinsStore((s) => s.charExportTasks);
+  const exportResult = useSkinsStore((s) => s.cpCharacterExportResult);
+  const dismissExportResult = useSkinsStore((s) => s.dismissCpCharacterExportResult);
   const setCharTarget = useSkinsStore((s) => s.setCpCharacterTarget);
+  const openCutin = useSkinsStore((s) => s.openCutinForCharacterVideo);
 
   const [heroQuery, setHeroQuery] = useState('');
-  const [subMode, setSubMode] = useState<'textures' | 'animations'>('animations');
+  const [subMode, setSubMode] = useState<'animations' | 'textures' | 'videos'>('animations');
   const [selectedAction, setSelectedAction] = useState('Idle');
   const [customActionName, setCustomActionName] = useState('');
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const [fps, setFps] = useState(30);
   const [loop, setLoop] = useState(true);
@@ -241,6 +461,17 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
   const [pivotY, setPivotY] = useState(0.1);
   const [ppu, setPpu] = useState(100);
   const [scale, setScale] = useState(1.0);
+
+  const activeCpExportTask = useMemo(
+    () =>
+      exportTasks.find(
+        (t) =>
+          (t.status === 'queued' || t.status === 'running') &&
+          typeof t.packageId === 'string' &&
+          t.packageId.startsWith('cp-char-'),
+      ) || null,
+    [exportTasks],
+  );
 
   useEffect(() => {
     if (packId && heroesLoadedForPack !== packId) {
@@ -330,7 +561,7 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
         <div className="cp-hero-list">
           {filteredHeroes.map((h) => {
             const isSelected = currentHero?.heroId === h.heroId;
-            const customized = h.customTextureCount > 0 || h.customAnimCount > 0;
+            const totalCustom = h.customTextureCount + h.customAnimCount + (h.customVideoCount || 0);
             return (
               <button
                 key={h.heroId}
@@ -342,9 +573,7 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                   <strong>{h.heroName}</strong>{' '}
                   <small className="v2-muted">#{h.heroId}</small>
                 </span>
-                {customized ? (
-                  <span className="v2-tag pink">{h.customTextureCount + h.customAnimCount}</span>
-                ) : null}
+                {totalCustom > 0 ? <span className="v2-tag pink">{totalCustom}</span> : null}
               </button>
             );
           })}
@@ -367,17 +596,29 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                     value={skinItemId}
                     onChange={(e) => setCharTarget(currentHero.heroId, Number(e.target.value))}
                   >
-                    {currentHero.skins.map((s) => (
-                      <option key={s.skinItemId} value={s.skinItemId}>
-                        {s.skinItemId === 0 ? '全部皮肤' : `${s.skinName} (${s.skinItemId})`}
-                        {s.customAnimCount > 0 ? ` · ${s.customAnimCount}` : ''}
-                      </option>
-                    ))}
+                    {currentHero.skins.map((s) => {
+                      const cnt = s.customAnimCount + (s.customVideoCount || 0);
+                      return (
+                        <option key={s.skinItemId} value={s.skinItemId}>
+                          {s.skinItemId === 0 ? '全部皮肤' : `${s.skinName} (${s.skinItemId})`}
+                          {cnt > 0 ? ` · ${cnt}` : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </label>
+                <button
+                  type="button"
+                  className="v2-btn line"
+                  disabled={Boolean(activeCpExportTask)}
+                  onClick={() => setExportModalOpen(true)}
+                  title="从本地游戏资源提取当前角色当前皮肤的立绘与动作作为示例"
+                >
+                  <DownloadIcon /> 从游戏导出皮肤示例
+                </button>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <div className="cp-subtabs" role="tablist" aria-label="角色编辑分区">
                   <button
                     type="button"
@@ -397,6 +638,15 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                   >
                     立绘与贴图 ({(workspace?.textureSlots || []).filter((t) => t.isCustomized).length})
                   </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={subMode === 'videos'}
+                    className="cp-subtab"
+                    onClick={() => setSubMode('videos')}
+                  >
+                    技能视频 ({(workspace?.videoSlots || []).filter((v) => v.isCustomized).length})
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -410,7 +660,189 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
               </div>
             </div>
 
-            {subMode === 'textures' ? (
+            {activeCpExportTask ? (
+              <div className="v2-card cp-char-export-banner" role="status" aria-live="polite">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 12.5 }}>
+                    <strong>{activeCpExportTask.name || '正在导出游戏原版皮肤示例'}</strong>
+                    {' · '}
+                    {activeCpExportTask.message || '准备中…'}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <strong style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
+                      {activeCpExportTask.percent ?? 0}%
+                    </strong>
+                    <button
+                      type="button"
+                      className="v2-btn ghost"
+                      onClick={() => post({ type: 'characterExportCancel', taskId: activeCpExportTask.taskId })}
+                    >
+                      取消
+                    </button>
+                  </div>
+                </div>
+                <ProgressBar value={activeCpExportTask.percent ?? 0} label="角色原皮导出进度" />
+              </div>
+            ) : null}
+
+            {exportResult && exportResult.heroId === currentHero.heroId ? (
+              <div className="v2-card cp-char-export-banner is-done">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>
+                    {exportResult.mode === 'folder' ? '参考示例已导出' : '已导入当前内容包'}：
+                    <strong>{exportResult.images}</strong> 张贴图、<strong>{exportResult.actions}</strong> 个动作（
+                    <strong>{exportResult.frames}</strong> 帧）
+                    {exportResult.skippedRules > 0 ? `，已跳过 ${exportResult.skippedRules} 项已有自定义` : ''}
+                    {exportResult.missing.length > 0 ? `；缺失 ${exportResult.missing.length} 项` : ''}
+                  </span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {exportResult.outputDirectory ? (
+                      <button
+                        type="button"
+                        className="v2-btn line"
+                        onClick={() => post({ type: 'cpRevealPackFile', packId, directory: exportResult.outputDirectory })}
+                      >
+                        <FolderIcon /> 打开目录
+                      </button>
+                    ) : null}
+                    <button type="button" className="v2-btn ghost" onClick={dismissExportResult}>
+                      知道了
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {subMode === 'videos' ? (
+              <div className="cp-char-videos-panel">
+                {(workspace?.videoSlots || []).length === 0 ? (
+                  <div className="v2-card" style={{ padding: '28px 18px', textAlign: 'center' }}>
+                    <span className="v2-muted">
+                      该角色当前皮肤在游戏配表中未配置独立技能视频 Key。你也可以前往「游戏视频」页签手动指定自定义 Key。
+                    </span>
+                  </div>
+                ) : (
+                  <div className="cp-videos-grid">
+                    {(workspace?.videoSlots || []).map((slot) => (
+                      <article
+                        key={slot.videoKey}
+                        className={`v2-card cp-video-card${slot.isCustomized ? ' is-custom' : ''}`}
+                      >
+                        <div className={`cp-video-thumb${slot.defaultPreserveAlpha ? ' is-alpha' : ''}`}>
+                          {slot.isCustomized && slot.posterUrl ? (
+                            <img src={slot.posterUrl} alt={slot.label} loading="lazy" />
+                          ) : (
+                            <div className="cp-video-placeholder">
+                              <FilmIcon size={24} />
+                              <span>
+                                {slot.isCustomized ? '已替换为自定义 .usm' : '使用游戏原版视频'}
+                              </span>
+                            </div>
+                          )}
+                          {slot.isCustomized ? (
+                            <span className="v2-badge blue">
+                              {slot.hasAlpha ? '已替换 · 透明 .usm' : '已替换 .usm'}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="cp-video-body">
+                          <div className="cp-card-title">{slot.label}</div>
+                          <div className="v2-muted" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
+                            <code>Video:{slot.videoKey}</code> · 推荐 {slot.recommendedWidth}×{slot.recommendedHeight}
+                          </div>
+                          {slot.isCustomized ? (
+                            <div className="v2-muted" style={{ fontSize: 11.5 }}>
+                              {slot.customFromFile}
+                              {slot.fileSizeBytes > 0 ? ` · ${fmtBytes(slot.fileSizeBytes)}` : ''}
+                            </div>
+                          ) : (
+                            <div className="v2-muted" style={{ fontSize: 11.5 }}>
+                              {slot.defaultPreserveAlpha
+                                ? '支持直接导入技能演出生成器导出的透明 WebM / APNG，或一键前往生成器制作。'
+                                : '支持导入 MP4 / WebM / GIF 或已有 .usm 文件。'}
+                            </div>
+                          )}
+
+                          <div className="cp-card-actions" style={{ marginTop: 'auto', paddingTop: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="v2-btn line"
+                              onClick={() =>
+                                post({
+                                  type: 'cpPickCharacterVideo',
+                                  packId,
+                                  heroId: currentHero.heroId,
+                                  skinItemId,
+                                  videoKey: slot.videoKey,
+                                  label: `${currentHero.heroName} · ${slot.label}`,
+                                  recommendedWidth: slot.recommendedWidth,
+                                  recommendedHeight: slot.recommendedHeight,
+                                  defaultPreserveAlpha: slot.defaultPreserveAlpha,
+                                })
+                              }
+                            >
+                              <UploadIcon /> 导入视频 / 动图
+                            </button>
+                            {slot.defaultPreserveAlpha ? (
+                              <button
+                                type="button"
+                                className="v2-btn primary"
+                                onClick={() =>
+                                  openCutin({
+                                    packId,
+                                    heroId: currentHero.heroId,
+                                    skinItemId,
+                                    heroName: currentHero.heroName,
+                                    skinName: workspace?.skinName || '当前皮肤',
+                                    videoKey: slot.videoKey,
+                                    label: slot.label,
+                                  })
+                                }
+                              >
+                                <FilmIcon /> 技能演出制作
+                              </button>
+                            ) : null}
+                            {slot.isCustomized && slot.customFromFile ? (
+                              <button
+                                type="button"
+                                className="v2-btn ghost"
+                                title="在资源管理器中显示"
+                                aria-label="打开文件所在位置"
+                                onClick={() =>
+                                  post({ type: 'cpRevealPackFile', packId, relativePath: slot.customFromFile })
+                                }
+                              >
+                                <FolderIcon />
+                              </button>
+                            ) : null}
+                            {slot.isCustomized ? (
+                              <button
+                                type="button"
+                                className="v2-btn ghost"
+                                title="还原原版视频"
+                                aria-label="还原技能视频"
+                                onClick={() =>
+                                  post({
+                                    type: 'cpRemoveCharacterVideo',
+                                    packId,
+                                    heroId: currentHero.heroId,
+                                    skinItemId,
+                                    videoKey: slot.videoKey,
+                                  })
+                                }
+                              >
+                                <TrashIcon />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : subMode === 'textures' ? (
               <div className="cp-tex-grid">
                 {(workspace?.textureSlots || []).map((slot) => (
                   <article key={slot.assetKey} className={`v2-card cp-tex-card ${slot.isCustomized ? 'is-custom' : ''}`}>
@@ -445,6 +877,19 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                         >
                           <UploadIcon /> 选择图片
                         </button>
+                        {slot.isCustomized && slot.customFromFile ? (
+                          <button
+                            type="button"
+                            className="v2-btn ghost"
+                            title="打开文件所在位置"
+                            aria-label="打开贴图文件"
+                            onClick={() =>
+                              post({ type: 'cpRevealPackFile', packId, relativePath: slot.customFromFile })
+                            }
+                          >
+                            <FolderIcon />
+                          </button>
+                        ) : null}
                         {slot.isCustomized ? (
                           <button
                             type="button"
@@ -550,6 +995,27 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                           className="v2-btn line"
                           onClick={() =>
                             post({
+                              type: 'cpPackCharacterFramesFromFolder',
+                              packId,
+                              heroId: currentHero.heroId,
+                              skinItemId,
+                              actionName: activeAnim.actionName,
+                              fps,
+                              loop,
+                              pivotX,
+                              pivotY,
+                              ppu,
+                              scale,
+                            })
+                          }
+                        >
+                          <FolderIcon /> 从文件夹导入
+                        </button>
+                        <button
+                          type="button"
+                          className="v2-btn line"
+                          onClick={() =>
+                            post({
                               type: 'cpImportCharacterAtlas',
                               packId,
                               heroId: currentHero.heroId,
@@ -566,6 +1032,24 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                         >
                           导入图集
                         </button>
+                        {activeAnim.isCustomized ? (
+                          <button
+                            type="button"
+                            className="v2-btn line"
+                            title="将当前动作图集拆分为逐帧 PNG 到文件夹，方便外部绘图软件修改"
+                            onClick={() =>
+                              post({
+                                type: 'cpExportCharacterAnimFrames',
+                                packId,
+                                heroId: currentHero.heroId,
+                                skinItemId,
+                                actionName: activeAnim.actionName,
+                              })
+                            }
+                          >
+                            <DownloadIcon /> 导出散帧
+                          </button>
+                        ) : null}
                         {activeAnim.isCustomized ? (
                           <button
                             type="button"
@@ -688,6 +1172,14 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                 ) : null}
               </div>
             )}
+            <GameSkinExportModal
+              open={exportModalOpen}
+              onClose={() => setExportModalOpen(false)}
+              packId={packId}
+              hero={currentHero}
+              selectedSkinItemId={skinItemId}
+              defaultCacheDir={workspace?.templateCacheDirectory || ''}
+            />
           </>
         ) : null}
       </section>

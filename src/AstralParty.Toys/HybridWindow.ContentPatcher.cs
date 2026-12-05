@@ -492,6 +492,217 @@ public partial class HybridWindow
                     PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
                     return true;
                 }
+                case "cpPickCharacterVideo":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var videoKey = GetStr(root, "videoKey").Trim();
+                    if (videoKey.StartsWith("Video:", StringComparison.OrdinalIgnoreCase))
+                        videoKey = videoKey["Video:".Length..].Trim();
+                    if (string.IsNullOrWhiteSpace(videoKey))
+                        throw new InvalidOperationException("该皮肤未配置可用的技能视频 Key。");
+
+                    int w = GetInt(root, "recommendedWidth", 1500);
+                    int h = GetInt(root, "recommendedHeight", 1080);
+                    var label = GetStr(root, "label", videoKey);
+                    bool defaultAlpha = root.TryGetProperty("defaultPreserveAlpha", out var aEl)
+                        ? aEl.ValueKind == JsonValueKind.True
+                        : videoKey.StartsWith("VSkill_", StringComparison.OrdinalIgnoreCase);
+
+                    await StartUsmMediaPickFlowAsync(
+                        targetKind: "character_video",
+                        gameDirectory: game,
+                        packId: packId,
+                        cardId: 0,
+                        videoKey: videoKey,
+                        customTargetType: "Video",
+                        customLogName: $"Video {videoKey}",
+                        targetLabel: label,
+                        suggestedWidth: w > 0 ? w : 1500,
+                        suggestedHeight: h > 0 ? h : 1080,
+                        defaultFullCard: false,
+                        heroId: heroId,
+                        skinItemId: skinItemId,
+                        defaultPreserveAlpha: defaultAlpha);
+                    return true;
+                }
+                case "cpRemoveCharacterVideo":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var videoKey = GetStr(root, "videoKey");
+                    _contentPacks.RemoveVideoRule(game, packId, videoKey);
+                    PushCpVideosAndOverview(game, packId);
+                    if (heroId > 0) PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
+                    Post(new { type = "toast", message = $"已还原技能视频 Video:{videoKey}。" });
+                    return true;
+                }
+                case "cpExportGameCharacterSkin":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    int sourceSkinItemId = GetInt(root, "sourceSkinItemId", skinItemId);
+                    var mode = GetStr(root, "mode", "pack"); // "pack" | "folder"
+                    bool overwriteExisting = root.TryGetProperty("overwriteExisting", out var ovEl) && ovEl.ValueKind == JsonValueKind.True;
+                    bool keepLooseFrames = !root.TryGetProperty("keepLooseFrames", out var klEl) || klEl.ValueKind != JsonValueKind.False;
+                    var cache = GetStr(root, "cacheDirectory");
+                    if (string.IsNullOrWhiteSpace(cache))
+                        cache = CharacterBundleCatalog.DefaultTemplateCacheDirectory(game);
+
+                    string? destinationFolder = null;
+                    if (string.Equals(mode, "folder", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var folderDialog = new OpenFolderDialog
+                        {
+                            Title = "选择导出角色皮肤示例的目标文件夹"
+                        };
+                        if (folderDialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(folderDialog.FolderName))
+                            return true;
+                        destinationFolder = Path.Combine(
+                            folderDialog.FolderName,
+                            sourceSkinItemId > 0 ? $"Hero_{heroId}_{sourceSkinItemId}" : $"Hero_{heroId}_Default");
+                    }
+
+                    EnsureCharacterExports();
+                    string protocolDir = Path.Combine(_appDirectory, "Protocol");
+                    string taskTag = mode == "folder"
+                        ? $"cp-char-folder:{heroId}:{sourceSkinItemId}"
+                        : $"cp-char-pack:{packId}:{heroId}:{skinItemId}";
+                    string taskLabel = mode == "folder"
+                        ? $"导出角色 #{heroId} 原版皮肤示例"
+                        : $"导入角色 #{heroId} 原版皮肤到内容包";
+
+                    _characterExports.Enqueue(game, taskTag, taskLabel, async (progress, cancellation) =>
+                    {
+                        var res = mode == "folder"
+                            ? await _contentPacks.ExportGameCharacterSkinToFolderAsync(
+                                game, cache, destinationFolder!, heroId, sourceSkinItemId, protocolDir, progress, cancellation)
+                            : await _contentPacks.ExportGameCharacterSkinToPackAsync(
+                                game, cache, packId, heroId, skinItemId, sourceSkinItemId, overwriteExisting, keepLooseFrames, protocolDir, progress, cancellation);
+
+                        _ = Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (mode != "folder")
+                            {
+                                try { PushCpCharacterAndOverview(game, packId, heroId, skinItemId); } catch { }
+                            }
+                            Post(new
+                            {
+                                type = "cpCharacterExportDone",
+                                payload = new
+                                {
+                                    ok = true,
+                                    mode,
+                                    packId,
+                                    heroId,
+                                    skinItemId,
+                                    sourceSkinItemId = res.SourceSkinItemId,
+                                    images = res.Images,
+                                    actions = res.Actions,
+                                    frames = res.Frames,
+                                    skippedRules = res.SkippedRules,
+                                    missing = res.Missing,
+                                    outputDirectory = res.OutputDirectory
+                                }
+                            });
+                        }));
+
+                        string skipText = res.SkippedRules > 0 ? $"（跳过 {res.SkippedRules} 项已有修改）" : "";
+                        string missText = res.Missing.Length > 0 ? $"；缺失 {res.Missing.Length} 项" : "";
+                        return $"已提取 {res.Images} 张贴图、{res.Actions} 个动作（{res.Frames} 帧）{skipText}{missText}";
+                    });
+
+                    Post(new { type = "toast", message = "已加入后台导出队列，完成后将自动刷新工作区。" });
+                    return true;
+                }
+                case "cpExportCharacterAnimFrames":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var actionName = GetStr(root, "actionName");
+
+                    var folderDialog = new OpenFolderDialog
+                    {
+                        Title = $"选择导出「{actionName}」动作散帧的目标文件夹"
+                    };
+                    if (folderDialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(folderDialog.FolderName))
+                        return true;
+
+                    string outDir = Path.Combine(folderDialog.FolderName, actionName);
+                    int count = await Task.Run(() => _contentPacks.ExportCharacterAnimationFrames(
+                        game, packId, heroId, skinItemId, actionName, outDir));
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{outDir}\"") { UseShellExecute = true });
+                    Post(new { type = "toast", message = $"已导出 {actionName} 共 {count} 帧到 {outDir}。" });
+                    return true;
+                }
+                case "cpPackCharacterFramesFromFolder":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var actionName = GetStr(root, "actionName");
+
+                    var folderDialog = new OpenFolderDialog
+                    {
+                        Title = $"选择包含「{actionName}」散帧 PNG 的文件夹"
+                    };
+                    if (folderDialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(folderDialog.FolderName))
+                        return true;
+
+                    var files = Directory.EnumerateFiles(folderDialog.FolderName)
+                        .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg")
+                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (files.Count == 0)
+                        throw new InvalidOperationException("所选文件夹中找不到 PNG / JPG 动画帧图片。");
+
+                    float fps = GetFloat(root, "fps", 30f);
+                    bool loop = !root.TryGetProperty("loop", out var lpEl) || lpEl.GetBoolean();
+                    float px = GetFloat(root, "pivotX", 0.5f);
+                    float py = GetFloat(root, "pivotY", 0.1f);
+                    float ppu = GetFloat(root, "ppu", 100f);
+                    float scale = GetFloat(root, "scale", 1.0f);
+
+                    var res = await Task.Run(() => _contentPacks.PackCharacterAnimationFromFrames(
+                        game, packId, heroId, skinItemId, actionName, files, fps, loop, px, py, ppu, scale));
+                    PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
+                    Post(new { type = "toast", message = $"已从文件夹导入 {actionName}：{res.FrameCount} 帧 ({res.Width}×{res.Height})。" });
+                    return true;
+                }
+                case "cpRevealPackFile":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var relPath = GetStr(root, "relativePath");
+                    var rawDir = GetStr(root, "directory");
+                    if (!string.IsNullOrWhiteSpace(rawDir) && Directory.Exists(rawDir))
+                    {
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{rawDir}\"") { UseShellExecute = true });
+                        return true;
+                    }
+                    if (!string.IsNullOrWhiteSpace(packId) && !string.IsNullOrWhiteSpace(relPath))
+                    {
+                        string full = _contentPacks.ResolveCharacterPackFilePath(game, packId, relPath);
+                        if (File.Exists(full))
+                            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{full}\"") { UseShellExecute = true });
+                        else
+                        {
+                            string dir = Path.GetDirectoryName(full) ?? _contentPacks.ResolvePackDirectoryById(game, packId);
+                            if (Directory.Exists(dir))
+                                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+                        }
+                    }
+                    return true;
+                }
 
                 // ---- Audio ----
                 case "cpGetAudio":

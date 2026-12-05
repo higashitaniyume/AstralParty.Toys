@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isWebViewHost, post, subscribeHostMessage } from '@/bridge/host';
-import { DownloadIcon, ExternalLinkIcon, FolderIcon, PlayIcon, RestoreIcon, StopIcon, UploadIcon } from '@/ui/icons';
+import { ProgressBar } from '@/ui/ProgressBar';
+import { DownloadIcon, ExternalLinkIcon, FilmIcon, FolderIcon, PlayIcon, RestoreIcon, StopIcon, UploadIcon } from '@/ui/icons';
 import { SkinsFrameHead } from './skinsHelpers';
+import { useSkinsStore } from './skinsStore';
 import {
   CUTIN_META,
   blobToBase64,
@@ -55,7 +57,109 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
 
   const [ready, setReady] = useState(false);
   const [stageError, setStageError] = useState('');
-  const [busyMode, setBusyMode] = useState<'webm' | 'apng' | null>(null);
+  const [busyMode, setBusyMode] = useState<'webm' | 'apng' | 'apply_usm' | null>(null);
+  const [applyQuality, setApplyQuality] = useState<'compact' | 'standard' | 'high'>('standard');
+  const [applyProgress, setApplyProgress] = useState<{ percent: number; message: string } | null>(null);
+  const [applyDoneInfo, setApplyDoneInfo] = useState<{ packId: string; heroId: number; skinItemId: number; videoKey: string } | null>(null);
+
+  const cutinTarget = useSkinsStore((s) => s.cutinTarget);
+  const clearCutinTarget = useSkinsStore((s) => s.clearCutinTarget);
+  const cpLoaded = useSkinsStore((s) => s.cpLoaded);
+  const cpPacks = useSkinsStore((s) => s.cpPacks);
+  const cpHeroes = useSkinsStore((s) => s.cpHeroes);
+  const cpHeroesLoadedForPack = useSkinsStore((s) => s.cpHeroesLoadedForPack);
+  const openCpPack = useSkinsStore((s) => s.openCpPack);
+  const setCpCharacterTarget = useSkinsStore((s) => s.setCpCharacterTarget);
+  const setSkinsTab = useSkinsStore((s) => s.setTab);
+
+  const [selPackId, setSelPackId] = useState(cutinTarget?.packId || '');
+  const [selHeroId, setSelHeroId] = useState(cutinTarget?.heroId || 0);
+  const [selSkinId, setSelSkinId] = useState(cutinTarget?.skinItemId || 0);
+  const [selVideoKey, setSelVideoKey] = useState(cutinTarget?.videoKey || '');
+
+  useEffect(() => {
+    if (!cpLoaded) post({ type: 'cpGetOverview' });
+  }, [cpLoaded]);
+
+  useEffect(() => {
+    if (cutinTarget) {
+      setSelPackId(cutinTarget.packId);
+      setSelHeroId(cutinTarget.heroId);
+      setSelSkinId(cutinTarget.skinItemId);
+      setSelVideoKey(cutinTarget.videoKey);
+    } else if (!selPackId && cpPacks.length > 0) {
+      setSelPackId(cpPacks[0]!.id);
+    }
+  }, [cutinTarget, cpPacks, selPackId]);
+
+  useEffect(() => {
+    if (selPackId && cpHeroesLoadedForPack !== selPackId) {
+      post({ type: 'cpGetHeroes', packId: selPackId });
+    }
+  }, [selPackId, cpHeroesLoadedForPack]);
+
+  const selectedHeroObj = useMemo(
+    () => cpHeroes.find((h) => h.heroId === selHeroId) || cpHeroes[0] || null,
+    [cpHeroes, selHeroId],
+  );
+
+  const availableSkillSkins = useMemo(() => {
+    if (!selectedHeroObj) return [];
+    return selectedHeroObj.skins.filter((s) => s.skinItemId > 0 && (s.skillVideoKey || s.sfwSkillVideoKey));
+  }, [selectedHeroObj]);
+
+  useEffect(() => {
+    if (cutinTarget) return;
+    if (!selectedHeroObj) return;
+    if (selHeroId !== selectedHeroObj.heroId) {
+      setSelHeroId(selectedHeroObj.heroId);
+    }
+    const curSkin = availableSkillSkins.find((s) => s.skinItemId === selSkinId) || availableSkillSkins[0];
+    if (curSkin) {
+      if (selSkinId !== curSkin.skinItemId) setSelSkinId(curSkin.skinItemId);
+      const nextKey = curSkin.skillVideoKey || curSkin.sfwSkillVideoKey || '';
+      if (nextKey && (!selVideoKey || (selVideoKey !== curSkin.skillVideoKey && selVideoKey !== curSkin.sfwSkillVideoKey))) {
+        setSelVideoKey(nextKey);
+      }
+    }
+  }, [cutinTarget, selectedHeroObj, availableSkillSkins, selHeroId, selSkinId, selVideoKey]);
+
+  useEffect(() => {
+    return subscribeHostMessage((msg) => {
+      if (msg.type === 'cutinApplyProgress') {
+        const p = (msg.payload || {}) as { percent?: number; message?: string };
+        setApplyProgress({
+          percent: typeof p.percent === 'number' ? p.percent : 0,
+          message: String(p.message || '正在封装透明 .usm…'),
+        });
+      } else if (msg.type === 'cutinApplyResult') {
+        const p = (msg.payload || {}) as {
+          ok?: boolean;
+          error?: string;
+          packId?: string;
+          heroId?: number;
+          skinItemId?: number;
+          videoKey?: string;
+          frameCount?: number;
+          fileSizeBytes?: number;
+        };
+        setBusyMode(null);
+        setApplyProgress(null);
+        if (p.ok && p.videoKey) {
+          const mb = p.fileSizeBytes ? ` · ${(p.fileSizeBytes / 1_048_576).toFixed(1)} MB` : '';
+          setStatus(`已成功应用到技能视频 Video:${p.videoKey}（${p.frameCount || 40} 帧，带透明通道${mb}）`);
+          setApplyDoneInfo({
+            packId: String(p.packId || selPackId),
+            heroId: Number(p.heroId || selHeroId),
+            skinItemId: Number(p.skinItemId || selSkinId),
+            videoKey: String(p.videoKey),
+          });
+        } else {
+          setStatus(String(p.error || '应用到角色技能视频失败。'), true);
+        }
+      }
+    });
+  }, [selPackId, selHeroId, selSkinId]);
   const [playing, setPlaying] = useState(false);
   const [frame, setFrame] = useState<number>(CUTIN_META.defaultPreviewFrame);
   const [transform, setTransform] = useState<CutinTransform>(DEFAULT_TRANSFORM);
@@ -412,6 +516,47 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
     },
     [ready, busyMode, webmChoice, stopPlayback, clearDownloadFallback, renderExportFrame, artName, setStatus],
   );
+
+  const handleApplyToCharacterVideo = useCallback(async () => {
+    if (!ready || busyMode) return;
+    if (!selPackId || !selVideoKey) {
+      setStatus('请先选择一个内容包以及包含技能视频的角色皮肤。', true);
+      return;
+    }
+    setBusyMode('apply_usm');
+    setApplyDoneInfo(null);
+    setApplyProgress({ percent: 5, message: '正在无损渲染 40 帧透明动画…' });
+    ++loadIdRef.current;
+    stopPlayback();
+    clearDownloadFallback();
+
+    try {
+      const blob = await encodeTransparentApng(renderExportFrame, (n) => {
+        const pct = Math.min(45, 5 + Math.round(((n + 1) / CUTIN_META.frameCount) * 40));
+        setApplyProgress({
+          percent: pct,
+          message: `正在渲染无损透明帧 ${n + 1} / ${CUTIN_META.frameCount}…`,
+        });
+      });
+
+      setApplyProgress({ percent: 50, message: '正在交给 FFmpeg 编码双流透明 .usm…' });
+      const base64 = await blobToBase64(blob);
+      post({
+        type: 'cutinApplyToCharacterVideo',
+        packId: selPackId,
+        heroId: selHeroId,
+        skinItemId: selSkinId,
+        videoKey: selVideoKey,
+        format: 'apng',
+        quality: applyQuality,
+        base64,
+      });
+    } catch (err) {
+      setBusyMode(null);
+      setApplyProgress(null);
+      setStatus(err instanceof Error ? err.message : '生成透明动画失败。', true);
+    }
+  }, [ready, busyMode, selPackId, selVideoKey, selHeroId, selSkinId, applyQuality, stopPlayback, clearDownloadFallback, renderExportFrame, setStatus]);
 
   // Canvas pointer drag + wheel zoom
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -822,6 +967,150 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                     <DownloadIcon />
                     重新下载 {downloadFallback.fileName}
                   </a>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="cutin-panel-box">
+              <div className="cutin-panel-head">
+                <span>直接应用到角色技能视频 (.usm)</span>
+                {cutinTarget ? (
+                  <button
+                    type="button"
+                    className="v2-btn ghost"
+                    disabled={busy}
+                    onClick={clearCutinTarget}
+                  >
+                    切换目标
+                  </button>
+                ) : null}
+              </div>
+
+              {cutinTarget ? (
+                <div className="cutin-target-pill">
+                  <div>
+                    <strong>
+                      {cutinTarget.heroName} · {cutinTarget.skinName}
+                    </strong>
+                    <div className="v2-muted" style={{ fontSize: 11.5 }}>
+                      <code>Video:{cutinTarget.videoKey}</code>（带透明通道 @SFV+@ALP）
+                    </div>
+                  </div>
+                </div>
+              ) : cpPacks.length === 0 ? (
+                <p className="v2-muted" style={{ margin: 0, fontSize: 12 }}>
+                  当前尚未创建 Content Patcher 内容包。请先前往「资源工坊」新建内容包，或先导出透明 WebM / APNG 备用。
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <label className="cp-field">
+                    <span>目标内容包</span>
+                    <select
+                      className="v2-select"
+                      disabled={busy}
+                      value={selPackId}
+                      onChange={(e) => setSelPackId(e.target.value)}
+                    >
+                      {cpPacks.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.id})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <label className="cp-field">
+                      <span>角色</span>
+                      <select
+                        className="v2-select"
+                        disabled={busy || cpHeroes.length === 0}
+                        value={selectedHeroObj?.heroId || 0}
+                        onChange={(e) => {
+                          setSelHeroId(Number(e.target.value));
+                          setSelSkinId(0);
+                          setSelVideoKey('');
+                        }}
+                      >
+                        {cpHeroes.map((h) => (
+                          <option key={h.heroId} value={h.heroId}>
+                            {h.heroName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="cp-field">
+                      <span>皮肤技能视频</span>
+                      <select
+                        className="v2-select"
+                        disabled={busy || availableSkillSkins.length === 0}
+                        value={selSkinId}
+                        onChange={(e) => {
+                          const id = Number(e.target.value);
+                          setSelSkinId(id);
+                          const sk = availableSkillSkins.find((s) => s.skinItemId === id);
+                          setSelVideoKey(sk?.skillVideoKey || sk?.sfwSkillVideoKey || '');
+                        }}
+                      >
+                        {availableSkillSkins.map((s) => (
+                          <option key={s.skinItemId} value={s.skinItemId}>
+                            {s.skinName} ({s.skillVideoKey || s.sfwSkillVideoKey})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                <select
+                  className="v2-select"
+                  style={{ height: 34, fontSize: 12.5, minWidth: 112 }}
+                  disabled={busy}
+                  aria-label="USM 画质"
+                  value={applyQuality}
+                  onChange={(e) => setApplyQuality(e.target.value as 'compact' | 'standard' | 'high')}
+                >
+                  <option value="standard">标准画质</option>
+                  <option value="high">高清画质</option>
+                  <option value="compact">紧凑体积</option>
+                </select>
+                <button
+                  type="button"
+                  className="v2-btn primary"
+                  style={{ flex: 1 }}
+                  disabled={!ready || busy || !selPackId || !selVideoKey}
+                  onClick={handleApplyToCharacterVideo}
+                >
+                  <FilmIcon />
+                  {busyMode === 'apply_usm' ? '正在封装透明 .usm…' : '一键应用到角色技能视频 (.usm)'}
+                </button>
+              </div>
+
+              {applyProgress ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }} role="status" aria-live="polite">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                    <span>{applyProgress.message}</span>
+                    <strong>{applyProgress.percent}%</strong>
+                  </div>
+                  <ProgressBar value={applyProgress.percent} label="技能视频封装进度" />
+                </div>
+              ) : null}
+
+              {applyDoneInfo ? (
+                <div className="cutin-saved-bar" style={{ marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="v2-btn line"
+                    onClick={() => {
+                      openCpPack(applyDoneInfo.packId, 'characters');
+                      setCpCharacterTarget(applyDoneInfo.heroId, applyDoneInfo.skinItemId);
+                      setSkinsTab('contentPatcher');
+                    }}
+                  >
+                    前往角色页查看 Video:{applyDoneInfo.videoKey}
+                  </button>
                 </div>
               ) : null}
             </div>

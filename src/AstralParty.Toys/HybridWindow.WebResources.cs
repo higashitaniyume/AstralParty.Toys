@@ -46,7 +46,7 @@ public partial class HybridWindow
                 ".webm" => "video/webm",
                 ".gif" => "image/gif",
                 ".webp" => "image/webp",
-                ".png" => "image/png",
+                ".png" or ".apng" => "image/png",
                 ".jpg" or ".jpeg" => "image/jpeg",
                 _ => "application/octet-stream"
             };

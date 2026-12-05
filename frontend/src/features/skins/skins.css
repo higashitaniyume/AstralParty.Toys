@@ -3077,16 +3077,53 @@ progress.cp-progress::-moz-progress-bar {
   position: relative;
   height: 180px;
   background: var(--v2-well);
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
 }
 
-.cp-card-thumb img,
-.cp-tex-thumb img {
+.cp-tex-thumb {
+  height: 200px;
+  padding: 10px;
+  background-color: #161820;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.cp-card-thumb img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  display: block;
+}
+
+.cp-tex-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.cp-card-thumb .v2-badge,
+.cp-tex-thumb .v2-badge,
+.cp-video-thumb .v2-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  white-space: nowrap;
+  pointer-events: none;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cp-card-body {
@@ -3113,21 +3150,84 @@ progress.cp-progress::-moz-progress-bar {
 
 .cp-char-layout {
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-columns: clamp(176px, 18vw, 224px) minmax(0, 1fr);
   gap: 12px;
   align-items: start;
 }
 
 .cp-char-sidebar {
   padding: 10px;
+  min-width: 0;
+}
+
+.cp-hero-list,
+.cp-anim-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  margin-right: -4px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
 }
 
 .cp-hero-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 620px;
-  overflow-y: auto;
+  max-height: clamp(220px, calc(100vh - 335px), 680px);
+}
+
+.cp-anim-list {
+  max-height: clamp(200px, calc(100vh - 395px), 560px);
+}
+
+.cp-hero-list:hover,
+.cp-anim-list:hover {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.cp-hero-list::-webkit-scrollbar,
+.cp-anim-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.cp-hero-list::-webkit-scrollbar-track,
+.cp-anim-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cp-hero-list::-webkit-scrollbar-thumb,
+.cp-anim-list::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  border: 0;
+  transition: background 0.16s ease;
+}
+
+.cp-hero-list:hover::-webkit-scrollbar-thumb,
+.cp-anim-list:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.cp-hero-list::-webkit-scrollbar-thumb:hover,
+.cp-anim-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+:root[data-theme="light"] .cp-hero-list:hover,
+:root[data-theme="light"] .cp-anim-list:hover {
+  scrollbar-color: rgba(15, 23, 42, 0.22) transparent;
+}
+
+:root[data-theme="light"] .cp-hero-list:hover::-webkit-scrollbar-thumb,
+:root[data-theme="light"] .cp-anim-list:hover::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.22);
+}
+
+:root[data-theme="light"] .cp-hero-list::-webkit-scrollbar-thumb:hover,
+:root[data-theme="light"] .cp-anim-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.38);
 }
 
 .cp-hero-item {
@@ -3135,7 +3235,7 @@ progress.cp-progress::-moz-progress-bar {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 10px;
+  padding: 6px 9px;
   border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
@@ -3144,6 +3244,31 @@ progress.cp-progress::-moz-progress-bar {
   text-align: left;
   font: inherit;
   font-size: 12.5px;
+  min-width: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-hero-item:hover:not(.on),
+.cp-anim-item:hover:not(.on) {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+:root[data-theme="light"] .cp-hero-item:hover:not(.on),
+:root[data-theme="light"] .cp-anim-item:hover:not(.on) {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.cp-hero-item > span:first-child,
+.cp-anim-item > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-hero-item > span:last-child,
+.cp-anim-item > span:last-child {
+  flex-shrink: 0;
 }
 
 .cp-hero-item.on {
@@ -3196,21 +3321,14 @@ progress.cp-progress::-moz-progress-bar {
 
 .cp-anim-studio {
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-columns: clamp(168px, 17vw, 214px) minmax(0, 1fr);
   gap: 12px;
   align-items: start;
 }
 
 .cp-anim-list-panel {
   padding: 10px;
-}
-
-.cp-anim-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 460px;
-  overflow-y: auto;
+  min-width: 0;
 }
 
 .cp-anim-item {
@@ -3226,6 +3344,8 @@ progress.cp-progress::-moz-progress-bar {
   cursor: pointer;
   font: inherit;
   font-size: 12px;
+  min-width: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
 .cp-anim-item.on {
@@ -3317,10 +3437,41 @@ progress.cp-progress::-moz-progress-bar {
   gap: 6px;
 }
 
-@media (max-width: 900px) {
-  .cp-char-layout,
+@media (max-width: 1240px) {
   .cp-anim-studio {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cp-anim-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-height: 128px;
+    gap: 5px;
+  }
+
+  .cp-anim-item {
+    border: 1px solid var(--v2-border);
+    background: var(--v2-well);
+    padding: 4px 8px;
+  }
+}
+
+@media (max-width: 960px) {
+  .cp-char-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cp-hero-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-height: 136px;
+    gap: 5px;
+  }
+
+  .cp-hero-item {
+    border: 1px solid var(--v2-border);
+    background: var(--v2-well);
+    padding: 5px 9px;
   }
 }
 
@@ -3624,9 +3775,12 @@ progress.cp-progress::-moz-progress-bar {
 }
 
 .cp-video-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
 }
 
 .cp-video-placeholder {
@@ -3693,4 +3847,43 @@ progress.cp-progress::-moz-progress-bar {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Transparent video preview checkerboard & character export banners */
+.usm-crop-stage.is-alpha,
+.cp-video-thumb.is-alpha,
+.cp-anim-canvas {
+  background-color: #161820;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.cp-char-export-banner {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-char-export-banner.is-done {
+  border-color: color-mix(in srgb, var(--v2-accent) 45%, var(--v2-border));
+}
+
+.cp-char-videos-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cutin-target-pill {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--v2-accent) 40%, var(--v2-border));
+  background: color-mix(in srgb, var(--v2-accent) 8%, var(--v2-well));
+  font-size: 12.5px;
 }

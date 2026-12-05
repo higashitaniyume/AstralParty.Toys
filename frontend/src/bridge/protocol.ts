@@ -468,6 +468,25 @@ export type HostMessage =
       type: 'cutinSaveResult';
       payload: { saved: boolean; canceled?: boolean; path?: string; error?: string };
     }
+  | {
+      type: 'cutinApplyProgress';
+      payload: { stage?: string; percent?: number; message?: string };
+    }
+  | {
+      type: 'cutinApplyResult';
+      payload: {
+        ok?: boolean;
+        missingFfmpeg?: boolean;
+        error?: string;
+        packId?: string;
+        heroId?: number;
+        skinItemId?: number;
+        videoKey?: string;
+        frameCount?: number;
+        fileSizeBytes?: number;
+        hasAlpha?: boolean;
+      };
+    }
   | { type: `hub${string}`; [key: string]: unknown }
   | { type: `myAccount${string}`; [key: string]: unknown }
   | { type: `cp${string}`; payload: Record<string, unknown> }
@@ -741,6 +760,16 @@ export type ClientMessage =
   | { type: 'homeBgExport'; [key: string]: unknown }
   | { type: 'cutinSaveFile'; fileName: string; format: 'webm' | 'apng'; base64: string }
   | { type: 'cutinRevealFile'; path: string }
+  | {
+      type: 'cutinApplyToCharacterVideo';
+      packId: string;
+      heroId: number;
+      skinItemId: number;
+      videoKey: string;
+      format: 'webm' | 'apng';
+      quality?: 'compact' | 'standard' | 'high';
+      base64: string;
+    }
   | { type: 'gameDataMigrationStatus' }
   | { type: 'gameDataMigrationBrowse' }
   | { type: 'gameDataMigrationPreview'; [key: string]: unknown }

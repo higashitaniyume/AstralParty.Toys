@@ -108,6 +108,7 @@ public partial class HybridWindow
                 try
                 {
                     if (task.Game != RequireModGameDirectory()) continue;
+                    if (task.PackageId.StartsWith("cp-char-", StringComparison.Ordinal)) continue;
                     if (task.PackageId.StartsWith("legacy-card-import:", StringComparison.Ordinal)) PushSkinProfiles();
                     else PushCharacterSkins();
                 }

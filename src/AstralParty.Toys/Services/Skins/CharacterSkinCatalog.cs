@@ -2,8 +2,16 @@ using System.IO;
 namespace AstralParty.Toys.Services.Skins;
 public sealed record CharacterSkinTarget(int HeroId, int ItemId, string Name, string Label, string[] Actions);
 
-/// <summary>带人物名的皮肤清单（战损立绘等按人物分组的页面用）。</summary>
-public sealed record CharacterSkinDetail(int HeroId, string HeroName, int ItemId, string Name, string Label);
+/// <summary>带人物名与技能视频键的皮肤清单（战损立绘、Content Patcher 角色与技能视频页用）。</summary>
+public sealed record CharacterSkinDetail(
+    int HeroId,
+    string HeroName,
+    int ItemId,
+    string Name,
+    string Label,
+    string SkillVideo = "",
+    string SfwSkillVideo = "",
+    string PreviewVideo = "");
 
 public static class CharacterSkinCatalog
 {
@@ -60,7 +68,18 @@ public static class CharacterSkinCatalog
             {
                 int id = ReflectionValue.Int(skin, "ItemID");
                 string label = ReflectionValue.Text(skin, "CharacterLabel");
-                result.Add(new CharacterSkinDetail(heroId, heroName, id, skinNames.GetValueOrDefault(id, label.Length > 0 ? label : id.ToString()), label));
+                string skillVideo = ReflectionValue.Text(skin, "SkillVideo");
+                string sfwSkillVideo = ReflectionValue.Text(skin, "SfwSkillVideo");
+                string previewVideo = ReflectionValue.Text(skin, "PreviewVideo");
+                result.Add(new CharacterSkinDetail(
+                    heroId,
+                    heroName,
+                    id,
+                    skinNames.GetValueOrDefault(id, label.Length > 0 ? label : id.ToString()),
+                    label,
+                    skillVideo,
+                    sfwSkillVideo,
+                    previewVideo));
             }
         }
         return result;

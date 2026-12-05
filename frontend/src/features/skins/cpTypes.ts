@@ -86,7 +86,10 @@ export interface CpHeroSkinScope {
   skinItemId: number;
   skinName: string;
   characterLabel: string;
+  skillVideoKey?: string;
+  sfwSkillVideoKey?: string;
   customAnimCount: number;
+  customVideoCount?: number;
 }
 
 export interface CpHeroScopeSummary {
@@ -95,6 +98,7 @@ export interface CpHeroScopeSummary {
   skins: CpHeroSkinScope[];
   customTextureCount: number;
   customAnimCount: number;
+  customVideoCount?: number;
 }
 
 export interface CpHeroTextureSlot {
@@ -129,14 +133,55 @@ export interface CpHeroAnimEntry {
   scale: number;
 }
 
+export interface CpHeroVideoSlot {
+  slot: string;
+  label: string;
+  videoKey: string;
+  recommendedWidth: number;
+  recommendedHeight: number;
+  defaultPreserveAlpha: boolean;
+  isCustomized: boolean;
+  hasAlpha?: boolean;
+  customFromFile: string;
+  posterUrl: string;
+  fileSizeBytes: number;
+}
+
 export interface CpCharacterWorkspace {
   packId: string;
   heroId: number;
   heroName: string;
   skinItemId: number;
   skinName: string;
+  templateCacheDirectory?: string;
   textureSlots: CpHeroTextureSlot[];
   animations: CpHeroAnimEntry[];
+  videoSlots?: CpHeroVideoSlot[];
+}
+
+export interface CpCharacterExportDonePayload {
+  ok: boolean;
+  mode: 'pack' | 'folder' | string;
+  packId: string;
+  heroId: number;
+  skinItemId: number;
+  sourceSkinItemId: number;
+  images: number;
+  actions: number;
+  frames: number;
+  skippedRules: number;
+  missing: string[];
+  outputDirectory: string;
+}
+
+export interface CutinTargetContext {
+  packId: string;
+  heroId: number;
+  skinItemId: number;
+  heroName: string;
+  skinName: string;
+  videoKey: string;
+  label: string;
 }
 
 export interface CpAudioItem {
@@ -166,6 +211,7 @@ export interface CpVideoItem {
   recommendedHeight: number;
   isCustomized: boolean;
   isCustomKey: boolean;
+  hasAlpha?: boolean;
   customFromFile: string;
   posterUrl: string;
   fileSizeBytes: number;
@@ -202,6 +248,8 @@ export interface UsmCropOpenPayload {
   isDirectUsm: boolean;
   mediaUrl?: string;
   isGif?: boolean;
+  hasAlpha?: boolean;
+  defaultPreserveAlpha?: boolean;
   width?: number;
   height?: number;
   durationSec?: number;
