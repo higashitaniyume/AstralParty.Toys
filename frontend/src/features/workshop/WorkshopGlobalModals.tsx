@@ -48,7 +48,9 @@ function WorkshopInstallHudCard() {
     activePhase === 'install' || activePhase === 'device' ? 2 : activePhase === 'verify' ? 1 : 0;
 
   const pct =
-    running && progress?.phase === 'download' && typeof progress.percent === 'number'
+    running &&
+    (progress?.phase === 'download' || progress?.phase === 'install') &&
+    typeof progress.percent === 'number'
       ? Math.max(0, Math.min(100, Math.round(progress.percent)))
       : done
         ? 100

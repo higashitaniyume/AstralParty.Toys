@@ -73,13 +73,15 @@ public partial class HybridWindow
 
             string targetTab;
             string message;
+            string? packId = null;
             switch (effectiveType)
             {
                 case "content_pack":
                 {
                     var imported = await Task.Run(() => _contentPacks.ImportZip(game, path, overwrite: false));
                     PushCpOverview(game);
-                    targetTab = "overview";
+                    targetTab = "contentPatcher";
+                    packId = imported.Id;
                     message = $"已导入 Content Patcher 内容包「{imported.Name}」（{imported.TotalRules} 条规则）。";
                     break;
                 }
@@ -141,7 +143,7 @@ public partial class HybridWindow
             }
 
             _skinsLogger.LogInformation("概览页智能导入完成：type={Type}, file={File}", effectiveType, Path.GetFileName(path));
-            Post(new { type = "skinsOverviewImported", payload = new { ok = true, targetType = effectiveType, targetTab, message } });
+            Post(new { type = "skinsOverviewImported", payload = new { ok = true, targetType = effectiveType, targetTab, packId, message } });
             Post(new { type = "toast", message });
         }
         catch (Exception ex)
@@ -208,6 +210,7 @@ public partial class HybridWindow
             var id = root.TryGetProperty("id", out var iEl) ? iEl.GetString() ?? "" : "";
             ResourcePackageMetadata meta = kind switch
             {
+                "content_pack" => _contentPacks.GetPackageMetadata(game, id),
                 "rml_bundle" => _resourceModManager.GetPackageMetadata(game, id),
                 "card_skin" => BuildCardExportDefaults(game, id),
                 "audio_skin" => BuildAudioExportDefaults(game, id),

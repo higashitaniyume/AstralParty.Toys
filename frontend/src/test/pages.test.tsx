@@ -132,10 +132,10 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(screen.getByText('Community Helper')).toBeInTheDocument();
   });
 
-  it('switches between all 9 Skins sub-tabs cleanly', () => {
+  it('switches between all Skins sub-tabs cleanly', () => {
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
-    for (const tab of ['overview', 'audio', 'resource', 'fonts', 'homebg', 'skinchance', 'characters', 'background', 'cards'] as const) {
+    for (const tab of ['overview', 'contentPatcher', 'audio', 'resource', 'fonts', 'homebg', 'skinchance', 'characters', 'background', 'cards'] as const) {
       act(() => {
         useSkinsStore.getState().setTab(tab);
       });
@@ -485,11 +485,13 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(posted).toContainEqual({ type: 'gameDataMigrationCancel' });
   });
 
-  it('renders Content Patcher audio editor, supports channel/volume updates and wav replacement', () => {
+  it('renders Content Patcher audio editor inside pack workbench and supports wav replacement', () => {
     useSkinsStore.setState({
-      tab: 'audio',
+      tab: 'contentPatcher',
       cpLoaded: true,
       cpSelectedPackId: 'Test.Audio',
+      cpEditingPackId: 'Test.Audio',
+      cpSubTab: 'audio',
       cpAudioLoadedForPack: 'Test.Audio',
       cpPacks: [
         {
@@ -535,11 +537,11 @@ describe('Full React WebUI page coverage & store flows', () => {
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
 
-    expect(screen.getByText('Content Patcher · 音效与 BGM')).toBeInTheDocument();
+    expect(screen.getByText('自定义音效包')).toBeInTheDocument();
     expect(screen.getByText('点击音效')).toBeInTheDocument();
-    expect(screen.getByText(/已替换：assets\/audio\/1_click\.wav/)).toBeInTheDocument();
+    expect(screen.getByText('assets/audio/1_click.wav')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /选 WAV/ }));
+    fireEvent.click(screen.getByRole('button', { name: /替换/ }));
     expect(posted).toContainEqual(
       expect.objectContaining({
         type: 'cpPickAudioWav',
@@ -682,21 +684,11 @@ describe('Full React WebUI page coverage & store flows', () => {
     });
   });
 
-  it('renders Content Patcher overview, inspects dropped archive, and triggers import', () => {
+  it('renders restored Skins overview with Content Patcher & legacy cards, inspects zip, and triggers import', () => {
     useSkinsStore.getState().clearOverviewInspection();
     useSkinsStore.setState({
       tab: 'overview',
       cpLoaded: true,
-      cpSettings: {
-        modInstalled: true,
-        modEnabledInLoader: true,
-        enabled: true,
-        fixCharacterFlicker: true,
-        enableUsmCardVideos: true,
-        debugLogging: false,
-        disabledPacks: [],
-        packOptions: {},
-      },
       cpPacks: [
         {
           folderName: 'NunNan_Cards',
@@ -722,8 +714,8 @@ describe('Full React WebUI page coverage & store flows', () => {
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
 
-    expect(screen.getByText('Content Patcher · 概览')).toBeInTheDocument();
-    expect(screen.getByText('NunNan 卡面')).toBeInTheDocument();
+    expect(screen.getByText('1 个内容包 · 1 启用')).toBeInTheDocument();
+    expect(screen.getAllByText('旧版卡面').length).toBeGreaterThan(0);
 
     act(() => {
       dispatchHostMessage({
@@ -738,7 +730,7 @@ describe('Full React WebUI page coverage & store flows', () => {
             detectedType: 'content_pack',
             typeLabel: 'Content Patcher 内容包',
             subKind: 'Content Patcher 内容包',
-            targetTab: 'overview',
+            targetTab: 'contentPatcher',
             canImport: true,
             reason: '检测到 manifest.json 与 content.json（包含 5 条资源补丁规则）。',
             name: '示例内容包',
@@ -759,7 +751,7 @@ describe('Full React WebUI page coverage & store flows', () => {
     });
 
     expect(screen.getByText('示例内容包')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
+    fireEvent.click(screen.getByRole('button', { name: /导入到「Content Patcher 内容包」/ }));
     expect(posted).toContainEqual({
       type: 'skinsOverviewImport',
       filePath: 'C:/tmp/sample-pack.zip',
@@ -818,6 +810,61 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(saveCall).toBeDefined();
     expect((saveCall as { metadata: Record<string, unknown> }).metadata.license).toBe('MIT');
     expect((saveCall as { metadata: Record<string, unknown> }).metadata.licenseText).toBe('MIT FULL TEXT EXAMPLE');
+  });
+
+  it('opens ResourcePackageMetaModal for content_pack license editing and saves cpSavePackageMeta', () => {
+    useSkinsStore.setState({ tab: 'contentPatcher', cpLoaded: true, cpPacks: [] });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    act(() => {
+      useSkinsStore.getState().openExportMetaModal('content_pack', 'My.Pack', '编辑「My.Pack」', 'edit_content_pack');
+      dispatchHostMessage({
+        type: 'skinsExportDefaults',
+        payload: {
+          ok: true,
+          kind: 'content_pack',
+          id: 'My.Pack',
+          metadata: {
+            id: 'My.Pack',
+            type: 'content_pack',
+            version: '1.0.0',
+            name: '测试内容包',
+            summary: '',
+            description: '',
+            author: 'Tester',
+            tags: [],
+            contentRating: 'general',
+            license: '',
+            licenseText: '',
+            repositoryUrl: '',
+            gameVersion: '3.3.0',
+            platforms: ['windows'],
+            credits: [],
+            previews: [],
+          },
+          licensePresets: [
+            {
+              id: 'CC-BY-NC-4.0',
+              title: 'CC BY-NC 4.0',
+              summary: '署名-非商业性使用',
+              badges: [{ label: '禁止商业用途', tone: 'deny' }],
+              template: 'SPDX-License-Identifier: CC-BY-NC-4.0',
+            },
+          ],
+        },
+      });
+    });
+
+    fireEvent.change(screen.getByLabelText('选择常用协议模板'), { target: { value: 'CC-BY-NC-4.0' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存包信息' }));
+
+    const saveCall = posted.find((m) => m.type === 'cpSavePackageMeta') as unknown as
+      | { packId: string; metadata: Record<string, unknown> }
+      | undefined;
+    expect(saveCall).toBeDefined();
+    expect(saveCall!.packId).toBe('My.Pack');
+    expect(saveCall!.metadata.license).toBe('CC-BY-NC-4.0');
   });
 
   it('shows step progress bar and detailed timestamped logs when disabling or restoring Bundle packs', () => {
@@ -1136,11 +1183,13 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(screen.getByText('换成图片？')).toBeInTheDocument();
   });
 
-  it('renders Content Patcher card editor with preview and crop trigger', () => {
+  it('renders Content Patcher card editor inside unified tab with preview and crop trigger', () => {
     useSkinsStore.setState({
-      tab: 'cards',
+      tab: 'contentPatcher',
       cpLoaded: true,
       cpSelectedPackId: 'My.Cards',
+      cpEditingPackId: 'My.Cards',
+      cpSubTab: 'cards',
       cpCardsLoadedForPack: 'My.Cards',
       cpPacks: [
         {
@@ -1187,7 +1236,7 @@ describe('Full React WebUI page coverage & store flows', () => {
       'src',
       'https://contentpacks.aspatoys.hiynet.localhost/My.Cards/assets/cards/UT_HandCard_101.png?v=1',
     );
-    fireEvent.click(screen.getByRole('button', { name: /选图裁剪/ }));
+    fireEvent.click(screen.getByRole('button', { name: /替换图片/ }));
     expect(posted).toContainEqual({
       type: 'cpPickCardImage',
       packId: 'My.Cards',
@@ -1195,11 +1244,12 @@ describe('Full React WebUI page coverage & store flows', () => {
     });
   });
 
-  it('opens Create Pack modal from Content Patcher characters tab without schemes', () => {
+  it('opens Create Pack modal from Content Patcher list and drills into characters workbench', () => {
     useSkinsStore.setState({
-      tab: 'characters',
+      tab: 'contentPatcher',
       cpLoaded: true,
       cpSelectedPackId: 'Taidao.Skin',
+      cpEditingPackId: null,
       cpHeroesLoadedForPack: 'Taidao.Skin',
       cpCharHeroId: 115,
       cpCharSkinId: 100115001,
@@ -1230,7 +1280,7 @@ describe('Full React WebUI page coverage & store flows', () => {
           customTextureCount: 0,
           customAnimCount: 1,
           skins: [
-            { skinItemId: 0, skinName: '全部皮肤通用', characterLabel: '', customAnimCount: 0 },
+            { skinItemId: 0, skinName: '全部皮肤', characterLabel: '', customAnimCount: 0 },
             { skinItemId: 100115001, skinName: '太刀原皮', characterLabel: 'Chara_115', customAnimCount: 1 },
           ],
         },
@@ -1269,8 +1319,14 @@ describe('Full React WebUI page coverage & store flows', () => {
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
 
-    expect(screen.getByText('Content Patcher · 角色皮肤（无方案直编）')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /散帧生成雪碧图/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新建内容包/ }));
+    const createHeading = screen.getByRole('heading', { name: '新建内容包' });
+    expect(createHeading).toBeInTheDocument();
+    const createDialog = createHeading.closest('dialog')!;
+    fireEvent.click(within(createDialog).getByRole('button', { name: '取消' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑内容' }));
+    fireEvent.click(screen.getByRole('button', { name: /导入序列帧/ }));
     expect(posted).toContainEqual(
       expect.objectContaining({
         type: 'cpPackCharacterFrames',
@@ -1281,15 +1337,43 @@ describe('Full React WebUI page coverage & store flows', () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /新建包/ }));
-    expect(screen.getByText('新建 Content Patcher 内容包')).toBeInTheDocument();
+    act(() => {
+      useSkinsStore.getState().openCpPack(null);
+      dispatchHostMessage({
+        type: 'cpMigrateProgress',
+        payload: {
+          active: true,
+          kind: 'character_package',
+          sourceId: 'legacy-1',
+          name: '旧太刀皮肤',
+          current: 3,
+          total: 10,
+          percent: 30,
+          stage: '处理动作 Idle (24 帧)…',
+        },
+      });
+    });
+
+    expect(screen.getByText('正在迁移「旧太刀皮肤」')).toBeInTheDocument();
+    expect(screen.getByText('3 / 10 · 30%')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: '迁移 旧太刀皮肤' })).toHaveAttribute('value', '30');
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'cpMigrateProgress',
+        payload: { active: false },
+      });
+    });
+    expect(screen.queryByRole('progressbar', { name: '迁移 旧太刀皮肤' })).not.toBeInTheDocument();
   });
 
-  it('allows replacing and removing static textures in Content Patcher characters tab', () => {
+  it('allows replacing static textures in Content Patcher characters panel', () => {
     useSkinsStore.setState({
-      tab: 'characters',
+      tab: 'contentPatcher',
       cpLoaded: true,
       cpSelectedPackId: 'Jill.Skin',
+      cpEditingPackId: 'Jill.Skin',
+      cpSubTab: 'characters',
       cpHeroesLoadedForPack: 'Jill.Skin',
       cpCharHeroId: 104,
       cpCharSkinId: 100104001,
@@ -1346,7 +1430,7 @@ describe('Full React WebUI page coverage & store flows', () => {
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
 
-    fireEvent.click(screen.getByRole('tab', { name: /静态立绘与贴图/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /立绘与贴图/ }));
     expect(screen.getByText('完整立绘')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /选择图片/ }));

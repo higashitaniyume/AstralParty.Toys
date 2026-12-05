@@ -21,7 +21,8 @@ public partial class HybridWindow
         CharacterSchemeManager,
         _audioSkins,
         _resourceModManager,
-        HomeBackground);
+        HomeBackground,
+        _contentPacks);
 
     private async Task<List<WorkshopResourceTypeItem>> GetCachedResourceTypesAsync(string baseUrl)
     {
@@ -397,7 +398,33 @@ public partial class HybridWindow
 
             Post(new { type = "workshopResourceProgress", payload = new { id, phase = "install", percent = (int?)null } });
 
-            var installResult = await Task.Run(() => ResourceInstaller.Install(gameDirectory, detail, selected, temporary, token), token);
+            var convertSw = System.Diagnostics.Stopwatch.StartNew();
+            long lastConvertPostMs = -1000;
+            var installResult = await Task.Run(() => ResourceInstaller.Install(
+                gameDirectory,
+                detail,
+                selected,
+                temporary,
+                token,
+                (current, total, stage) =>
+                {
+                    long now = convertSw.ElapsedMilliseconds;
+                    bool important = current == 0 || current >= total || total <= 40 || (now - lastConvertPostMs) >= 60;
+                    if (!important) return;
+                    lastConvertPostMs = now;
+                    int pct = total > 0 ? Math.Clamp((int)Math.Round(current * 100.0 / total), 0, 100) : 0;
+                    Post(new
+                    {
+                        type = "workshopResourceProgress",
+                        payload = new
+                        {
+                            id,
+                            phase = "install",
+                            percent = (int?)pct,
+                            message = total > 1 ? $"{stage} ({current}/{total})" : stage
+                        }
+                    });
+                }), token);
             RefreshAfterResourceInstall(gameDirectory, installResult.Type);
 
             _workshopLogger.LogInformation("市场资源安装完成：id={Id}, type={Type}, version={Version}, target={Target}",
@@ -562,13 +589,19 @@ public partial class HybridWindow
         {
             switch (type.Trim().ToLowerInvariant())
             {
+                case "content_pack":
+                    PushCpOverview(gameDirectory);
+                    break;
                 case "card_skin":
+                    PushCpOverview(gameDirectory);
                     PushSkinProfiles();
                     break;
                 case "character_skin":
+                    PushCpOverview(gameDirectory);
                     PushCharacterSkins();
                     break;
                 case "audio_skin":
+                    PushCpOverview(gameDirectory);
                     PushAudioSkinProfiles(gameDirectory);
                     break;
                 case "rml_bundle":

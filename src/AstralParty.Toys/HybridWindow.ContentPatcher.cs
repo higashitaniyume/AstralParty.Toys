@@ -13,6 +13,7 @@ namespace AstralParty.Toys;
 public partial class HybridWindow
 {
     private (string Token, string Directory, string PackId, string AssetKey, System.Windows.Media.Imaging.BitmapSource Image)? _pendingCpCrop;
+    private bool _cpMigrating;
 
     private async Task<bool> HandleContentPatcherMessageAsync(string? type, JsonElement root)
     {
@@ -54,10 +55,28 @@ public partial class HybridWindow
                     var author = GetStr(root, "author");
                     var version = GetStr(root, "version", "1.0.0");
                     var desc = GetStr(root, "description");
-                    var created = _contentPacks.CreatePack(game, id, name, author, version, desc);
+                    var license = GetStr(root, "license");
+                    var licenseText = GetStr(root, "licenseText");
+                    var created = _contentPacks.CreatePack(game, id, name, author, version, desc, license, licenseText);
                     PushCpOverview(game);
                     Post(new { type = "cpPackCreated", payload = new { packId = created.Id } });
                     Post(new { type = "toast", message = $"已创建内容包「{created.Name}」({created.Id})。" });
+                    return true;
+                }
+                case "cpSavePackageMeta":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    if (!root.TryGetProperty("metadata", out var metaEl) || metaEl.ValueKind != JsonValueKind.Object)
+                        throw new InvalidOperationException("缺少元数据内容。");
+                    var meta = JsonSerializer.Deserialize<ResourcePackageMetadata>(
+                                   metaEl.GetRawText(),
+                                   new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                               ?? throw new InvalidOperationException("元数据格式无效。");
+                    _contentPacks.SavePackageMetadata(game, packId, meta);
+                    PushCpOverview(game);
+                    Post(new { type = "resourceModMetaSaved", payload = new { ok = true, id = packId } });
+                    Post(new { type = "toast", message = "已保存内容包信息与许可证。" });
                     return true;
                 }
                 case "cpUpdateManifest":
@@ -152,20 +171,94 @@ public partial class HybridWindow
                             new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                     }
                     await Task.Run(() => _contentPacks.ExportZip(game, packId, dialog.FileName, marketMeta));
+                    if (marketMeta != null) PushCpOverview(game);
                     Post(new { type = "toast", message = $"已导出内容包到 {Path.GetFileName(dialog.FileName)}。" });
                     return true;
                 }
                 case "cpMigrateLegacy":
                 {
+                    if (_cpMigrating)
+                    {
+                        Post(new { type = "toast", message = "正在迁移中，请稍候。" });
+                        return true;
+                    }
                     var game = RequireModGameDirectory();
                     var kind = GetStr(root, "kind");
                     var sourceId = GetStr(root, "sourceId");
+                    var displayName = GetStr(root, "name", sourceId);
                     var targetPackId = GetStr(root, "targetPackId");
-                    var migrated = await Task.Run(() => _contentPacks.MigrateLegacy(
-                        game, kind, sourceId, string.IsNullOrWhiteSpace(targetPackId) ? null : targetPackId));
-                    PushCpOverview(game);
-                    Post(new { type = "cpPackCreated", payload = new { packId = migrated.Id } });
-                    Post(new { type = "toast", message = $"已转换迁移为内容包「{migrated.Name}」（{migrated.TotalRules} 条规则）。" });
+
+                    _cpMigrating = true;
+                    Post(new
+                    {
+                        type = "cpMigrateProgress",
+                        payload = new
+                        {
+                            active = true,
+                            kind,
+                            sourceId,
+                            name = displayName,
+                            current = 0,
+                            total = 0,
+                            percent = (int?)null,
+                            stage = "准备迁移…"
+                        }
+                    });
+
+                    try
+                    {
+                        var sw = Stopwatch.StartNew();
+                        long lastSentMs = -1000;
+                        var migrated = await Task.Run(() => _contentPacks.MigrateLegacy(
+                            game,
+                            kind,
+                            sourceId,
+                            string.IsNullOrWhiteSpace(targetPackId) ? null : targetPackId,
+                            (current, total, stage) =>
+                            {
+                                long now = sw.ElapsedMilliseconds;
+                                bool important = current == 0 || current >= total || total <= 40 || (now - lastSentMs) >= 60;
+                                if (!important) return;
+                                lastSentMs = now;
+                                int pct = total > 0 ? Math.Clamp((int)Math.Round(current * 100.0 / total), 0, 100) : 0;
+                                Post(new
+                                {
+                                    type = "cpMigrateProgress",
+                                    payload = new
+                                    {
+                                        active = true,
+                                        kind,
+                                        sourceId,
+                                        name = displayName,
+                                        current,
+                                        total,
+                                        percent = (int?)pct,
+                                        stage
+                                    }
+                                });
+                            }));
+                        PushCpOverview(game);
+                        Post(new { type = "toast", message = $"已迁移为内容包「{migrated.Name}」（{migrated.TotalRules} 条规则）。" });
+                    }
+                    finally
+                    {
+                        _cpMigrating = false;
+                        Post(new
+                        {
+                            type = "cpMigrateProgress",
+                            payload = new
+                            {
+                                active = false,
+                                kind,
+                                sourceId,
+                                name = displayName,
+                                current = 0,
+                                total = 0,
+                                percent = (int?)100,
+                                stage = ""
+                            }
+                        });
+                    }
                     return true;
                 }
 
@@ -292,7 +385,7 @@ public partial class HybridWindow
                     var actionName = GetStr(root, "actionName");
                     var dialog = new OpenFileDialog
                     {
-                        Title = $"选择「{actionName}」动作帧序列 PNG（可多选，将自动打包为雪碧图）",
+                        Title = $"选择「{actionName}」动作帧图片",
                         Filter = "PNG 图片 (*.png)|*.png|所有图片 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
                         Multiselect = true,
                         CheckFileExists = true
@@ -311,7 +404,7 @@ public partial class HybridWindow
                         game, packId, heroId, skinItemId, actionName, files, fps, loop, px, py, ppu, scale));
                     PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
                     string mobileHint = res.ExceedsMobileLimit ? "（尺寸超过 4096，仅建议 PC 使用）" : "";
-                    Post(new { type = "toast", message = $"已生成 {actionName} 雪碧图：{res.FrameCount} 帧 -> {res.Width}×{res.Height}{mobileHint}" });
+                    Post(new { type = "toast", message = $"已导入 {actionName}：{res.FrameCount} 帧 ({res.Width}×{res.Height}){mobileHint}" });
                     return true;
                 }
                 case "cpImportCharacterAtlas":
@@ -324,7 +417,7 @@ public partial class HybridWindow
 
                     var pngDialog = new OpenFileDialog
                     {
-                        Title = $"选择「{actionName}」雪碧图 PNG",
+                        Title = $"选择「{actionName}」图集 PNG",
                         Filter = "PNG 图片 (*.png)|*.png",
                         CheckFileExists = true
                     };

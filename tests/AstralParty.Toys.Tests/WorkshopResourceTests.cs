@@ -356,6 +356,120 @@ public sealed class WorkshopResourceTests
         Assert.Contains("shader_pack", ex.Message);
     }
 
+    [Fact]
+    public void Installer_AutoConvertsLegacyWorkshopResourcesToContentPacks_AndSupportsNativeContentPack()
+    {
+        using var sandbox = new TestSandbox("ap-res-cp-install");
+        var gameDir = CreateFakeGameDirectory(sandbox);
+        var modManager = new ModManager(TestPaths.AppDirectory);
+        var skinManager = new SkinManager();
+        var characterSkins = new CharacterSkinManager();
+        var audioSkins = new AudioSkinSchemeManager();
+        var resourceMods = new ResourceModManager();
+        var homeBg = new HomeBackgroundService(modManager);
+        var contentPacks = new Services.Skins.ContentPatcher.ContentPackManager(
+            TestPaths.AppDirectory,
+            skinManager,
+            characterSkins,
+            audioSkins);
+
+        var installer = new WorkshopResourceInstaller(
+            skinManager,
+            characterSkins,
+            () => new CharacterSkinSchemeManager(CharacterSkinCatalog.Load(
+                new GameProtocolContext(Path.Combine(TestPaths.AppDirectory, "Protocol")),
+                Path.Combine(TestPaths.AppDirectory, "GameData"))),
+            audioSkins,
+            resourceMods,
+            homeBg,
+            contentPacks);
+
+        var png = CreatePngBytes(64, 36);
+
+        // 1. card_skin 自动转为 Content Pack（原地更新 + 不污染旧 skins/ 目录）
+        var cardZip = sandbox.Combine("card.zip");
+        CreateZip(cardZip, new Dictionary<string, byte[]>
+        {
+            ["deepseek_chan/skin.json"] = """{"name":"DeepSeek卡面","author":"hyumerin","description":"test"}"""u8.ToArray(),
+            ["deepseek_chan/UT_HandCard_10001.png"] = png
+        });
+        var cardDetail = new WorkshopResourceDetail { Id = "deepseek_chan", Type = "card_skin", Name = "DeepSeek卡面", Author = "hyumerin" };
+        var cardProgress = new List<(int C, int T, string S)>();
+        var r1 = installer.Install(gameDir, cardDetail, new WorkshopResourceVersion { Version = "1.0.0", Sha256 = "s1" }, cardZip,
+            onInstallProgress: (c, t, s) => cardProgress.Add((c, t, s)));
+        Assert.Equal("contentPatcher", r1.JumpPage);
+        Assert.True(contentPacks.PackExists(gameDir, r1.TargetId));
+        Assert.False(Directory.Exists(Path.Combine(skinManager.GetSkinsDirectory(gameDir), "deepseek_chan")));
+        Assert.NotEmpty(cardProgress);
+
+        // 更新 v1.1.0 原地替换内容包
+        var cardZipV2 = sandbox.Combine("card-v2.zip");
+        CreateZip(cardZipV2, new Dictionary<string, byte[]>
+        {
+            ["wrapper/resource.json"] = """{"schemaVersion":1,"id":"deepseek_chan","type":"card_skin","version":"1.1.0","contentRoot":"assets"}"""u8.ToArray(),
+            ["wrapper/assets/UT_HandCard_10001.png"] = png,
+            ["wrapper/assets/UT_HandCard_10002.png"] = png
+        });
+        var r1v2 = installer.Install(gameDir, cardDetail, new WorkshopResourceVersion { Version = "1.1.0", Sha256 = "s2" }, cardZipV2);
+        Assert.Equal(r1.TargetId, r1v2.TargetId);
+        var updatedCardPack = contentPacks.ListPacks(gameDir).Single(p => p.Id == r1.TargetId);
+        Assert.Equal(2, updatedCardPack.TextureRules);
+
+        // 2. character_skin 自动转为 Content Pack（打包动作雪碧图 + 不污染旧 character-skins/ 目录）
+        var charZip = sandbox.Combine("char.zip");
+        CreateZip(charZip, new Dictionary<string, byte[]>
+        {
+            ["char_pack/resource.json"] = """{"schemaVersion":1,"id":"parunan_alt","type":"character_skin","version":"1.0.0"}"""u8.ToArray(),
+            ["char_pack/character-skin.json"] = """{"schemaVersion":1,"id":"parunan_alt","name":"帕露南换装","heroId":101,"skinItemId":100101001,"animations":{"Idle":{"fps":24,"loop":true,"frames":["frames/idle_0.png"]}}}"""u8.ToArray(),
+            ["char_pack/frames/idle_0.png"] = png
+        });
+        var charDetail = new WorkshopResourceDetail { Id = "parunan_alt", Type = "character_skin", Name = "帕露南换装" };
+        var r2 = installer.Install(gameDir, charDetail, new WorkshopResourceVersion { Version = "1.0.0", Sha256 = "c1" }, charZip);
+        Assert.Equal("contentPatcher", r2.JumpPage);
+        Assert.True(contentPacks.PackExists(gameDir, r2.TargetId));
+        Assert.False(Directory.Exists(characterSkins.Package(gameDir, "parunan_alt")));
+        Assert.Equal(1, contentPacks.ListPacks(gameDir).Single(p => p.Id == r2.TargetId).CharacterAnimRules);
+
+        // 3. audio_skin 自动转为 Content Pack
+        var audioZip = sandbox.Combine("audio.zip");
+        CreateZip(audioZip, new Dictionary<string, byte[]>
+        {
+            ["audio_root/audio-scheme.json"] = """{"id":"kuro_voice","name":"库洛语音包","rules":[{"configId":1,"eventName":"UI_Common_Click01","action":"replace","file":"click.wav","volume":1.0}]}"""u8.ToArray(),
+            ["audio_root/click.wav"] = [0x52, 0x49, 0x46, 0x46]
+        });
+        var r3 = installer.Install(
+            gameDir,
+            new WorkshopResourceDetail { Id = "kuro_voice", Type = "audio_skin", Name = "库洛语音包" },
+            new WorkshopResourceVersion { Version = "1.0.0", Sha256 = "a1" },
+            audioZip);
+        Assert.Equal("contentPatcher", r3.JumpPage);
+        Assert.True(contentPacks.PackExists(gameDir, r3.TargetId));
+        Assert.Equal(2, contentPacks.ListPacks(gameDir).Single(p => p.Id == r3.TargetId).AudioRules);
+
+        // 4. 原生 content_pack 直接安装
+        var cpZip = sandbox.Combine("native-cp.zip");
+        CreateZip(cpZip, new Dictionary<string, byte[]>
+        {
+            ["MyPack/manifest.json"] = """{"Id":"Market.NativePack","Name":"原生内容包","Version":"2.0.0"}"""u8.ToArray(),
+            ["MyPack/content.json"] = """{"Format":"1.0","Changes":[{"Action":"Load","Target":"Texture:UT_HandCard_10001","FromFile":"assets/c.png"}]}"""u8.ToArray(),
+            ["MyPack/assets/c.png"] = png
+        });
+        var r4 = installer.Install(
+            gameDir,
+            new WorkshopResourceDetail { Id = "native_pack", Type = "content_pack", Name = "原生内容包" },
+            new WorkshopResourceVersion { Version = "2.0.0", Sha256 = "p1" },
+            cpZip);
+        Assert.Equal("contentPatcher", r4.JumpPage);
+        Assert.Equal("Market.NativePack", r4.TargetId);
+        Assert.True(contentPacks.PackExists(gameDir, "Market.NativePack"));
+
+        // 5. LoadInstalled 全部可见
+        var installed = installer.LoadInstalled(gameDir);
+        Assert.Equal(4, installed.Count);
+        Assert.Equal("1.1.0", installed["deepseek_chan"].Version);
+        Assert.Equal("2.0.0", installed["native_pack"].Version);
+    }
+
     // ============================== 测试夹具与辅助 ==============================
 
     private static WorkshopService CreateService(TestSandbox sandbox, HttpMessageHandler handler) => new()

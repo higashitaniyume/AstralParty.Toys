@@ -11,6 +11,7 @@ public sealed class ContentPackManifest
     public string Author { get; set; } = "";
     public string Version { get; set; } = "1.0.0";
     public string Description { get; set; } = "";
+    public string License { get; set; } = "";
     public string MinimumSdkVersion { get; set; } = "";
     public List<ContentPackDependency> Dependencies { get; set; } = [];
     public Dictionary<string, ContentConfigSchemaEntry> ConfigSchema { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -161,6 +162,9 @@ public sealed class ContentPackSummary
     public string Author { get; set; } = "";
     public string Version { get; set; } = "1.0.0";
     public string Description { get; set; } = "";
+    public string License { get; set; } = "";
+    public bool HasLicenseText { get; set; }
+    public bool HasResourceJson { get; set; }
     public bool Enabled { get; set; } = true;
     public int TotalRules { get; set; }
     public int TextureRules { get; set; }

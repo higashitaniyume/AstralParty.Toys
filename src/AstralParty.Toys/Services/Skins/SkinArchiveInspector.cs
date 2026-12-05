@@ -158,7 +158,7 @@ public static class SkinArchiveInspector
         {
             result.DetectedType = "content_pack";
             result.TypeLabel = "Content Patcher 内容包";
-            result.TargetTab = "overview";
+            result.TargetTab = "contentPatcher";
             result.CanImport = true;
             if (cpManifest.Entry is not null && cpManifest.Entry.Length is > 0 and <= 512 * 1024)
             {

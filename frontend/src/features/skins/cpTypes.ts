@@ -23,6 +23,9 @@ export interface CpPackSummary {
   author: string;
   version: string;
   description: string;
+  license?: string;
+  hasLicenseText?: boolean;
+  hasResourceJson?: boolean;
   enabled: boolean;
   totalRules: number;
   textureRules: number;
@@ -41,6 +44,17 @@ export interface CpLegacyCandidate {
   id: string;
   name: string;
   detail: string;
+}
+
+export interface CpMigrateProgress {
+  active: boolean;
+  kind: string;
+  sourceId: string;
+  name: string;
+  current: number;
+  total: number;
+  percent: number | null;
+  stage: string;
 }
 
 export interface CpCardItem {

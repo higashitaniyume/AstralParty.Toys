@@ -263,6 +263,9 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'cpPackCreated':
         useSkinsStore.getState().receiveCpPackCreated(msg.payload);
         break;
+      case 'cpMigrateProgress':
+        useSkinsStore.getState().receiveCpMigrateProgress(msg.payload);
+        break;
       case 'cpCardsData':
         useSkinsStore.getState().receiveCpCards(msg.payload);
         break;

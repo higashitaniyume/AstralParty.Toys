@@ -89,7 +89,7 @@ public class ContentPackTests : IDisposable
 
         var inspect = SkinArchiveInspector.Inspect(zipPath);
         Assert.Equal("content_pack", inspect.DetectedType);
-        Assert.Equal("overview", inspect.TargetTab);
+        Assert.Equal("contentPatcher", inspect.TargetTab);
         Assert.True(inspect.CanImport);
 
         mgr.DeletePack(gameDir, "Test.Pack");
@@ -132,5 +132,64 @@ public class ContentPackTests : IDisposable
         Assert.Equal(80, first.GetProperty("frame").GetProperty("h").GetInt32());
         Assert.InRange(first.GetProperty("pivot").GetProperty("x").GetDouble(), 0.749, 0.751);
         Assert.InRange(first.GetProperty("pivot").GetProperty("y").GetDouble(), -0.001, 0.001);
+    }
+
+    [Fact]
+    public void MigrateLegacy_CardSkin_ReportsMonotonicProgress()
+    {
+        string gameDir = Path.Combine(_root, "game-mig");
+        string skinDir = Path.Combine(gameDir, "AstralParty_ModLoader", "skins", "SampleCards");
+        Directory.CreateDirectory(skinDir);
+        CreateSolidPng(Path.Combine(skinDir, "UT_HandCard_10001.png"), 32, 32, 0, 0, 32, 32);
+        CreateSolidPng(Path.Combine(skinDir, "UT_HandCard_10002.png"), 32, 32, 0, 0, 32, 32);
+
+        var mgr = CreateManager();
+        var reports = new List<(int Current, int Total, string Stage)>();
+        var summary = mgr.MigrateLegacy(gameDir, "card_skin", "SampleCards", onProgress: (c, t, s) => reports.Add((c, t, s)));
+
+        Assert.Equal(2, summary.TextureRules);
+        Assert.True(reports.Count >= 4);
+        Assert.Equal(0, reports[0].Current);
+        Assert.Equal(2, reports[0].Total);
+        Assert.Equal(2, reports[^1].Current);
+        Assert.Equal(2, reports[^1].Total);
+        for (int i = 1; i < reports.Count; i++)
+            Assert.True(reports[i].Current >= reports[i - 1].Current);
+    }
+
+    [Fact]
+    public void SavePackageMetadata_PersistsLicenseAndResourceJson_AndRoundTripsExport()
+    {
+        string gameDir = Path.Combine(_root, "game-lic");
+        var mgr = CreateManager();
+        mgr.CreatePack(gameDir, "Lic.Pack", "带许可证内容包", "AuthorB", "1.0.0", "测试说明");
+
+        var saved = mgr.SavePackageMetadata(gameDir, "Lic.Pack", new ResourcePackageMetadata
+        {
+            Id = "Lic.Pack",
+            Type = "content_pack",
+            Version = "1.2.0",
+            Name = "带许可证内容包",
+            Author = "AuthorB",
+            Summary = "含完整许可证",
+            License = "CC-BY-NC-4.0",
+            LicenseText = "SPDX-License-Identifier: CC-BY-NC-4.0\nNon-commercial use only."
+        });
+
+        Assert.Equal("CC-BY-NC-4.0", saved.License);
+        Assert.Contains("Non-commercial", saved.LicenseText);
+
+        var summary = mgr.ListPacks(gameDir).Single(p => p.Id == "Lic.Pack");
+        Assert.Equal("CC-BY-NC-4.0", summary.License);
+        Assert.True(summary.HasLicenseText);
+        Assert.True(summary.HasResourceJson);
+
+        string zipPath = Path.Combine(_root, "Lic.Pack.zip");
+        mgr.ExportZip(gameDir, "Lic.Pack", zipPath);
+        var inspect = SkinArchiveInspector.Inspect(zipPath);
+        Assert.Equal("content_pack", inspect.DetectedType);
+        Assert.Equal("CC-BY-NC-4.0", inspect.License);
+        Assert.Contains("Non-commercial", inspect.LicenseText);
+        Assert.True(inspect.HasResourceJson);
     }
 }

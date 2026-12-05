@@ -68,7 +68,7 @@ export function ResourcePackageMetaModal() {
 
   if (!modal?.open) return null;
 
-  const isEditBundle = modal.mode === 'edit_bundle';
+  const isEditOnly = modal.mode === 'edit_bundle' || modal.mode === 'edit_content_pack';
   const validId = /^[A-Za-z_][A-Za-z0-9_.-]{1,63}$/.test(id.trim());
   const previewSanitizedId = validId ? id.trim() : sanitizePreviewId(id);
 
@@ -411,7 +411,7 @@ export function ResourcePackageMetaModal() {
         >
           {modal.saving
             ? '正在保存…'
-            : isEditBundle
+            : isEditOnly
               ? '保存包信息'
               : '确认并导出 ZIP'}
         </button>

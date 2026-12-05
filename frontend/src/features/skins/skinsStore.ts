@@ -6,12 +6,14 @@ import type {
   CpCharacterWorkspace,
   CpHeroScopeSummary,
   CpLegacyCandidate,
+  CpMigrateProgress,
   CpModSettings,
   CpPackSummary,
 } from './cpTypes';
 
 export type SkinsTabId =
   | 'overview'
+  | 'contentPatcher'
   | 'cards'
   | 'audio'
   | 'resource'
@@ -21,6 +23,8 @@ export type SkinsTabId =
   | 'characters'
   | 'cutin'
   | 'background';
+
+export type CpSubTabId = 'cards' | 'characters' | 'audio';
 
 /* ---------- Types ---------- */
 
@@ -217,13 +221,14 @@ export interface OverviewImportResult {
   ok: boolean;
   targetType?: string;
   targetTab?: string;
+  packId?: string;
   message?: string;
   error?: string;
 }
 
 export interface ExportMetaModalState {
   open: boolean;
-  mode: 'export' | 'edit_bundle';
+  mode: 'export' | 'edit_bundle' | 'edit_content_pack';
   kind: string;
   id: string;
   title: string;
@@ -666,7 +671,7 @@ export interface SkinsStoreState {
   pickOverviewFile: () => void;
   importOverviewPackage: (filePath: string, targetType?: string) => void;
   clearOverviewInspection: () => void;
-  openExportMetaModal: (kind: string, id: string, title: string, mode?: 'export' | 'edit_bundle') => void;
+  openExportMetaModal: (kind: string, id: string, title: string, mode?: 'export' | 'edit_bundle' | 'edit_content_pack') => void;
   closeExportMetaModal: () => void;
   submitExportMetaModal: (metadata: ResourcePackageMetadata) => void;
 
@@ -775,7 +780,10 @@ export interface SkinsStoreState {
   cpSettings: CpModSettings | null;
   cpPacks: CpPackSummary[];
   cpLegacyCandidates: CpLegacyCandidate[];
+  cpMigrateProgress: CpMigrateProgress | null;
   cpSelectedPackId: string;
+  cpEditingPackId: string | null;
+  cpSubTab: CpSubTabId;
   cpCardsLoadedForPack: string;
   cpCards: CpCardItem[];
   cpHeroesLoadedForPack: string;
@@ -788,9 +796,12 @@ export interface SkinsStoreState {
   cpAudioIndexReady: boolean;
   cpAudioIndexEntries: number;
   setCpSelectedPackId: (packId: string) => void;
+  openCpPack: (packId: string | null, subTab?: CpSubTabId) => void;
+  setCpSubTab: (subTab: CpSubTabId) => void;
   setCpCharacterTarget: (heroId: number, skinItemId: number) => void;
   receiveCpOverview: (payload: Record<string, unknown>) => void;
   receiveCpPackCreated: (payload: Record<string, unknown>) => void;
+  receiveCpMigrateProgress: (payload: Record<string, unknown>) => void;
   receiveCpCards: (payload: Record<string, unknown>) => void;
   receiveCpHeroes: (payload: Record<string, unknown>) => void;
   receiveCpCharacterWorkspace: (payload: Record<string, unknown>) => void;
@@ -860,10 +871,20 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     });
     if (tab === 'overview') {
       post({ type: 'cpGetOverview' });
+      post({ type: 'skinsGetProfiles' });
+      post({ type: 'audioSkinsGetProfiles' });
+      post({ type: 'characterSkinsGet' });
       post({ type: 'homeBgGetStatus' });
       post({ type: 'resourceModsStatus' });
-    } else if (tab === 'cards' || tab === 'characters' || tab === 'audio') {
+    } else if (tab === 'contentPatcher') {
       post({ type: 'cpGetOverview' });
+    } else if (tab === 'cards') {
+      post({ type: 'skinsGetProfiles' });
+    } else if (tab === 'audio') {
+      post({ type: 'audioSkinsGetProfiles' });
+    } else if (tab === 'characters') {
+      post({ type: 'characterSkinsGet' });
+      post({ type: 'characterExportsGet' });
     } else if (tab === 'resource') {
       post({ type: 'resourceModsStatus' });
       try {
@@ -1493,8 +1514,20 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
       });
       return;
     }
+    if (modal.mode === 'edit_content_pack') {
+      set({ exportMetaModal: { ...modal, saving: true, error: undefined } });
+      post({
+        type: 'cpSavePackageMeta',
+        packId: modal.id,
+        metadata: metadata as unknown as Record<string, unknown>,
+      });
+      return;
+    }
     const metaObj = metadata as unknown as Record<string, unknown>;
     switch (modal.kind) {
+      case 'content_pack':
+        post({ type: 'cpExportZip', packId: modal.id, metadata: metaObj });
+        break;
       case 'card_skin':
         post({ type: 'skinsExportZip', name: modal.id, metadata: metaObj });
         break;
@@ -1538,6 +1571,7 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
         ok: Boolean(payload?.ok),
         targetType: typeof payload?.targetType === 'string' ? payload.targetType : undefined,
         targetTab: typeof payload?.targetTab === 'string' ? payload.targetTab : undefined,
+        packId: typeof payload?.packId === 'string' ? payload.packId : undefined,
         message: typeof payload?.message === 'string' ? payload.message : undefined,
         error: typeof payload?.error === 'string' ? payload.error : undefined,
       },
@@ -1887,7 +1921,10 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   cpSettings: null,
   cpPacks: [],
   cpLegacyCandidates: [],
+  cpMigrateProgress: null,
   cpSelectedPackId: '',
+  cpEditingPackId: null,
+  cpSubTab: 'cards',
   cpCardsLoadedForPack: '',
   cpCards: [],
   cpHeroesLoadedForPack: '',
@@ -1901,12 +1938,29 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   cpAudioIndexEntries: 0,
 
   setCpSelectedPackId: (packId) => {
-    set({ cpSelectedPackId: packId, cpCharacterWorkspace: null });
+    set((s) => ({
+      cpSelectedPackId: packId,
+      cpEditingPackId: s.cpEditingPackId ? packId || null : null,
+      cpCharacterWorkspace: null,
+    }));
+  },
+
+  openCpPack: (packId, subTab) => {
+    set((s) => ({
+      cpEditingPackId: packId,
+      ...(packId ? { cpSelectedPackId: packId } : {}),
+      ...(subTab ? { cpSubTab: subTab } : {}),
+      ...(packId && packId !== s.cpSelectedPackId ? { cpCharacterWorkspace: null } : {}),
+    }));
+  },
+
+  setCpSubTab: (subTab) => {
+    set({ cpSubTab: subTab });
   },
 
   setCpCharacterTarget: (heroId, skinItemId) => {
     set({ cpCharHeroId: heroId, cpCharSkinId: skinItemId });
-    const packId = get().cpSelectedPackId;
+    const packId = get().cpEditingPackId || get().cpSelectedPackId;
     if (packId && heroId > 0) {
       post({ type: 'cpGetCharacterWorkspace', packId, heroId, skinItemId });
     }
@@ -1914,9 +1968,10 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
 
   receiveCpOverview: (payload) => {
     const packs = (payload?.packs as CpPackSummary[]) || [];
-    const curId = get().cpSelectedPackId;
-    const stillValid = curId && packs.some((p) => p.id === curId);
-    const nextId = stillValid ? curId : packs[0]?.id || '';
+    const st = get();
+    const stillValid = st.cpSelectedPackId && packs.some((p) => p.id === st.cpSelectedPackId);
+    const nextId = stillValid ? st.cpSelectedPackId : packs[0]?.id || '';
+    const editingValid = st.cpEditingPackId && packs.some((p) => p.id === st.cpEditingPackId);
     set({
       cpLoaded: true,
       cpPacksRoot: String(payload?.packsRoot || ''),
@@ -1924,12 +1979,33 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
       cpPacks: packs,
       cpLegacyCandidates: (payload?.legacyCandidates as CpLegacyCandidate[]) || [],
       cpSelectedPackId: nextId,
+      cpEditingPackId: editingValid ? st.cpEditingPackId : null,
     });
   },
 
   receiveCpPackCreated: (payload) => {
     const id = String(payload?.packId || '');
-    if (id) set({ cpSelectedPackId: id });
+    if (id) set({ cpSelectedPackId: id, cpEditingPackId: id });
+  },
+
+  receiveCpMigrateProgress: (payload) => {
+    const active = Boolean(payload?.active);
+    if (!active) {
+      set({ cpMigrateProgress: null });
+      return;
+    }
+    set({
+      cpMigrateProgress: {
+        active: true,
+        kind: String(payload?.kind || ''),
+        sourceId: String(payload?.sourceId || ''),
+        name: String(payload?.name || ''),
+        current: Number(payload?.current || 0),
+        total: Number(payload?.total || 0),
+        percent: typeof payload?.percent === 'number' ? payload.percent : null,
+        stage: String(payload?.stage || ''),
+      },
+    });
   },
 
   receiveCpCards: (payload) => {
@@ -1992,16 +2068,29 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     const t = get().tab;
     if (t === 'overview') {
       post({ type: 'cpGetOverview' });
+      post({ type: 'skinsGetProfiles' });
+      post({ type: 'audioSkinsGetProfiles' });
+      post({ type: 'characterSkinsGet' });
       post({ type: 'homeBgGetStatus' });
       post({ type: 'resourceModsStatus' });
-    } else if (t === 'cards' || t === 'characters' || t === 'audio') {
+    } else if (t === 'contentPatcher') {
       set({
+        cpEditingPackId: null,
         cpCardsLoadedForPack: '',
         cpHeroesLoadedForPack: '',
         cpCharacterWorkspace: null,
         cpAudioLoadedForPack: '',
       });
       post({ type: 'cpGetOverview' });
+    } else if (t === 'cards') {
+      set({ cardScheme: null, loadedCardsForSkin: '' });
+      post({ type: 'skinsGetProfiles' });
+    } else if (t === 'audio') {
+      set({ audioScheme: null, loadedAudioForScheme: '' });
+      post({ type: 'audioSkinsGetProfiles' });
+    } else if (t === 'characters') {
+      set({ charScheme: null, charPkg: null });
+      post({ type: 'characterSkinsGet' });
     } else if (t === 'resource') post({ type: 'resourceModsStatus' });
     else if (t === 'fonts') post({ type: 'systemFonts' });
     else if (t === 'homebg') {

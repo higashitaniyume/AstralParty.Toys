@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using AstralParty.Toys.Services.Common;
 using AstralParty.Toys.Services.ResourceMods;
 using AstralParty.Toys.Services.Skins;
+using AstralParty.Toys.Services.Skins.ContentPatcher;
 
 namespace AstralParty.Toys.Services.Modding;
 
@@ -50,6 +51,7 @@ public sealed class WorkshopResourceInstaller
     private readonly AudioSkinSchemeManager _audioSkins;
     private readonly ResourceModManager _resourceMods;
     private readonly HomeBackgroundService _homeBackground;
+    private readonly ContentPackManager? _contentPacks;
 
     public WorkshopResourceInstaller(
         SkinManager skinManager,
@@ -57,7 +59,8 @@ public sealed class WorkshopResourceInstaller
         Func<CharacterSkinSchemeManager> schemeManagerFactory,
         AudioSkinSchemeManager audioSkins,
         ResourceModManager resourceMods,
-        HomeBackgroundService homeBackground)
+        HomeBackgroundService homeBackground,
+        ContentPackManager? contentPacks = null)
     {
         _skinManager = skinManager;
         _characterSkins = characterSkins;
@@ -65,6 +68,7 @@ public sealed class WorkshopResourceInstaller
         _audioSkins = audioSkins;
         _resourceMods = resourceMods;
         _homeBackground = homeBackground;
+        _contentPacks = contentPacks;
     }
 
     public static string RegistryPath(string gameDirectory)
@@ -107,7 +111,8 @@ public sealed class WorkshopResourceInstaller
         WorkshopResourceDetail detail,
         WorkshopResourceVersion version,
         string zipPath,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<int, int, string>? onInstallProgress = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(gameDirectory) || !Directory.Exists(gameDirectory))
@@ -118,8 +123,13 @@ public sealed class WorkshopResourceInstaller
         var installedMap = LoadInstalledRaw(gameDirectory);
         installedMap.TryGetValue(detail.Id, out var existing);
 
-        WorkshopResourceInstallResult result = detail.Type.Trim().ToLowerInvariant() switch
+        var normalizedType = detail.Type.Trim().ToLowerInvariant();
+        WorkshopResourceInstallResult result = normalizedType switch
         {
+            "content_pack" => InstallContentPack(gameDirectory, detail, version, zipPath, onInstallProgress),
+            "card_skin" when _contentPacks is not null => InstallLegacyCardSkinAsContentPack(gameDirectory, detail, version, zipPath, existing, onInstallProgress, cancellationToken),
+            "character_skin" when _contentPacks is not null => InstallLegacyCharacterSkinAsContentPack(gameDirectory, detail, version, zipPath, existing, onInstallProgress, cancellationToken),
+            "audio_skin" when _contentPacks is not null => InstallLegacyAudioSkinAsContentPack(gameDirectory, detail, version, zipPath, existing, onInstallProgress, cancellationToken),
             "card_skin" => InstallCardSkin(gameDirectory, detail, version, zipPath, existing, cancellationToken),
             "character_skin" => InstallCharacterSkin(gameDirectory, detail, version, zipPath, cancellationToken),
             "audio_skin" => InstallAudioSkin(gameDirectory, detail, version, zipPath, existing, cancellationToken),
@@ -191,6 +201,309 @@ public sealed class WorkshopResourceInstaller
     }
 
     // ============================== 各类型安装路由 ==============================
+
+    private WorkshopResourceInstallResult InstallContentPack(
+        string gameDirectory,
+        WorkshopResourceDetail detail,
+        WorkshopResourceVersion version,
+        string zipPath,
+        Action<int, int, string>? onProgress)
+    {
+        if (_contentPacks is null)
+            throw new InvalidOperationException("当前环境未初始化 Content Patcher 管理器。");
+
+        onProgress?.Invoke(0, 1, "解压内容包…");
+        var imported = _contentPacks.ImportZip(gameDirectory, zipPath, overwrite: true);
+        onProgress?.Invoke(1, 1, "安装完成");
+
+        var displayName = string.IsNullOrWhiteSpace(detail.Name) ? imported.Name : detail.Name;
+        return new WorkshopResourceInstallResult(
+            detail.Id,
+            detail.Type,
+            version.Version,
+            imported.Id,
+            displayName,
+            "contentPatcher",
+            $"{displayName} v{version.Version} 已安装到 Content Patcher（{imported.TotalRules} 条规则）。",
+            RequiresRestart: false);
+    }
+
+    private WorkshopResourceInstallResult InstallLegacyCardSkinAsContentPack(
+        string gameDirectory,
+        WorkshopResourceDetail detail,
+        WorkshopResourceVersion version,
+        string zipPath,
+        InstalledWorkshopResource? existing,
+        Action<int, int, string>? onProgress,
+        CancellationToken ct)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "ap-cp-card-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            using (var archive = CompatZipArchive.OpenRead(zipPath))
+            {
+                var layout = AnalyzeLayout(archive);
+                var entries = CollectContentEntries(archive, layout.ContentPrefix);
+                if (entries.Count == 0) throw new InvalidOperationException("压缩包内容为空。");
+
+                // 若压缩包本身已是标准 Content Patcher 内容包，直接导入
+                if (IsArchiveContentPack(entries))
+                    return InstallContentPack(gameDirectory, detail, version, zipPath, onProgress);
+
+                var skinJson = entries.FirstOrDefault(e =>
+                    Path.GetFileName(e.RelativePath).Equals("skin.json", StringComparison.OrdinalIgnoreCase));
+                var innerPrefix = skinJson is not null ? GetParentPrefix(skinJson.RelativePath) : "";
+
+                bool hasMedia = false;
+                foreach (var item in entries)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (innerPrefix.Length > 0 && !item.RelativePath.StartsWith(innerPrefix, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var rel = item.RelativePath[innerPrefix.Length..];
+                    if (rel.Length == 0 || IsIgnoredMetadataFile(rel)) continue;
+                    if (IsCardSkinMedia(rel) || rel.EndsWith(".usm", StringComparison.OrdinalIgnoreCase)) hasMedia = true;
+                    var dest = CharacterSkinRules.SafePath(tempDir, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    item.Entry.ExtractToFile(dest, overwrite: true);
+                }
+
+                if (!hasMedia)
+                    throw new InvalidOperationException("该卡面资源包中没有可识别的图片或动画文件。");
+            }
+
+            var targetPackId = ChooseContentPackTargetId(existing, detail.Id, "card_skin");
+            var displayName = string.IsNullOrWhiteSpace(detail.Name) ? detail.Id : detail.Name;
+            var converted = _contentPacks!.ConvertCardSkinDirectoryToPack(
+                gameDirectory,
+                tempDir,
+                targetPackId,
+                displayName,
+                detail.Author ?? "",
+                version.Version,
+                string.IsNullOrWhiteSpace(detail.Summary) ? "从市场卡面资源自动转换。" : detail.Summary,
+                replaceExisting: true,
+                onProgress: onProgress,
+                ct: ct);
+            ApplyWorkshopLicenseIfPresent(gameDirectory, converted.Id, detail, version.Version);
+
+            return new WorkshopResourceInstallResult(
+                detail.Id,
+                detail.Type,
+                version.Version,
+                converted.Id,
+                displayName,
+                "contentPatcher",
+                $"{displayName} v{version.Version} 已自动转换为 Content Patcher 内容包（{converted.TotalRules} 条规则）。",
+                RequiresRestart: false);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
+    private WorkshopResourceInstallResult InstallLegacyCharacterSkinAsContentPack(
+        string gameDirectory,
+        WorkshopResourceDetail detail,
+        WorkshopResourceVersion version,
+        string zipPath,
+        InstalledWorkshopResource? existing,
+        Action<int, int, string>? onProgress,
+        CancellationToken ct)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "ap-cp-char-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            using (var archive = CompatZipArchive.OpenRead(zipPath))
+            {
+                var layout = AnalyzeLayout(archive);
+                var entries = CollectContentEntries(archive, layout.ContentPrefix);
+                if (entries.Count == 0) throw new InvalidOperationException("角色皮肤资源包为空。");
+
+                if (IsArchiveContentPack(entries))
+                    return InstallContentPack(gameDirectory, detail, version, zipPath, onProgress);
+
+                foreach (var item in entries)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (IsIgnoredMetadataFile(item.RelativePath)) continue;
+                    var dest = CharacterSkinRules.SafePath(tempDir, item.RelativePath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    item.Entry.ExtractToFile(dest, overwrite: true);
+                }
+            }
+
+            // 收集所有 character-skin.json（兼容单角色包 & 带 character-scheme.json 的多角色方案包）
+            var schemeOverrides = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var schemeFile = Directory.EnumerateFiles(tempDir, "character-scheme.json", SearchOption.AllDirectories).FirstOrDefault();
+            if (schemeFile is not null)
+            {
+                try
+                {
+                    var scheme = JsonSerializer.Deserialize<CharacterSkinScheme>(File.ReadAllText(schemeFile), CharacterSkinManager.JsonOptions);
+                    if (scheme?.Rules is not null)
+                    {
+                        foreach (var r in scheme.Rules)
+                        {
+                            if (!string.IsNullOrWhiteSpace(r.CustomPackageId) && r.TargetSkinItemId > 0)
+                                schemeOverrides[r.CustomPackageId] = r.TargetSkinItemId;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            var packages = new List<(string PkgDir, int? OverrideSkinItemId)>();
+            foreach (var mf in Directory.EnumerateFiles(tempDir, "character-skin.json", SearchOption.AllDirectories))
+            {
+                var pkgDir = Path.GetDirectoryName(mf)!;
+                int? overrideSkin = null;
+                try
+                {
+                    var cm = JsonSerializer.Deserialize<CharacterSkinManifest>(File.ReadAllText(mf), CharacterSkinManager.JsonOptions);
+                    if (cm is not null && !string.IsNullOrWhiteSpace(cm.Id) && schemeOverrides.TryGetValue(cm.Id, out var sid))
+                        overrideSkin = sid;
+                    else if (schemeOverrides.TryGetValue(Path.GetFileName(pkgDir), out var sidByDir))
+                        overrideSkin = sidByDir;
+                }
+                catch { }
+                packages.Add((pkgDir, overrideSkin));
+            }
+
+            if (packages.Count == 0)
+                throw new InvalidOperationException("角色皮肤包里找不到 character-skin.json。");
+
+            var targetPackId = ChooseContentPackTargetId(existing, detail.Id, "character_skin");
+            var displayName = string.IsNullOrWhiteSpace(detail.Name) ? detail.Id : detail.Name;
+            var converted = _contentPacks!.ConvertCharacterPackagesToPack(
+                gameDirectory,
+                packages,
+                targetPackId,
+                displayName,
+                detail.Author ?? "",
+                version.Version,
+                string.IsNullOrWhiteSpace(detail.Summary) ? "从市场角色皮肤自动转换。" : detail.Summary,
+                replaceExisting: true,
+                onProgress: onProgress,
+                ct: ct);
+            ApplyWorkshopLicenseIfPresent(gameDirectory, converted.Id, detail, version.Version);
+
+            return new WorkshopResourceInstallResult(
+                detail.Id,
+                detail.Type,
+                version.Version,
+                converted.Id,
+                displayName,
+                "contentPatcher",
+                $"{displayName} v{version.Version} 已自动转换为 Content Patcher 内容包（{converted.TotalRules} 条规则）。",
+                RequiresRestart: false);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
+    private WorkshopResourceInstallResult InstallLegacyAudioSkinAsContentPack(
+        string gameDirectory,
+        WorkshopResourceDetail detail,
+        WorkshopResourceVersion version,
+        string zipPath,
+        InstalledWorkshopResource? existing,
+        Action<int, int, string>? onProgress,
+        CancellationToken ct)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "ap-cp-audio-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            using (var archive = CompatZipArchive.OpenRead(zipPath))
+            {
+                var layout = AnalyzeLayout(archive);
+                var entries = CollectContentEntries(archive, layout.ContentPrefix);
+                if (entries.Count == 0) throw new InvalidOperationException("音效资源包为空。");
+
+                if (IsArchiveContentPack(entries))
+                    return InstallContentPack(gameDirectory, detail, version, zipPath, onProgress);
+
+                var manifestEntry = entries.FirstOrDefault(e =>
+                                        Path.GetFileName(e.RelativePath).Equals("audio-scheme.json", StringComparison.OrdinalIgnoreCase))
+                                    ?? entries.FirstOrDefault(e =>
+                                        Path.GetFileName(e.RelativePath).Equals("scheme.json", StringComparison.OrdinalIgnoreCase));
+                var innerPrefix = manifestEntry is not null ? GetParentPrefix(manifestEntry.RelativePath) : "";
+
+                foreach (var item in entries)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (innerPrefix.Length > 0 && !item.RelativePath.StartsWith(innerPrefix, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var rel = item.RelativePath[innerPrefix.Length..];
+                    if (rel.Length == 0 || IsIgnoredMetadataFile(rel)) continue;
+                    var dest = CharacterSkinRules.SafePath(tempDir, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    item.Entry.ExtractToFile(dest, overwrite: true);
+                }
+            }
+
+            var targetPackId = ChooseContentPackTargetId(existing, detail.Id, "audio_skin");
+            var displayName = string.IsNullOrWhiteSpace(detail.Name) ? detail.Id : detail.Name;
+            var converted = _contentPacks!.ConvertAudioSchemeDirectoryToPack(
+                gameDirectory,
+                tempDir,
+                targetPackId,
+                displayName,
+                detail.Author ?? "",
+                version.Version,
+                string.IsNullOrWhiteSpace(detail.Summary) ? "从市场音效皮肤自动转换。" : detail.Summary,
+                replaceExisting: true,
+                onProgress: onProgress,
+                ct: ct);
+            ApplyWorkshopLicenseIfPresent(gameDirectory, converted.Id, detail, version.Version);
+
+            return new WorkshopResourceInstallResult(
+                detail.Id,
+                detail.Type,
+                version.Version,
+                converted.Id,
+                displayName,
+                "contentPatcher",
+                $"{displayName} v{version.Version} 已自动转换为 Content Patcher 内容包（{converted.TotalRules} 条规则）。",
+                RequiresRestart: false);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempDir);
+        }
+    }
+
+    private void ApplyWorkshopLicenseIfPresent(string gameDirectory, string packId, WorkshopResourceDetail detail, string version)
+    {
+        if (_contentPacks is null) return;
+        try
+        {
+            var meta = _contentPacks.GetPackageMetadata(gameDirectory, packId);
+            if (!string.IsNullOrWhiteSpace(detail.License)) meta.License = detail.License;
+            if (!string.IsNullOrWhiteSpace(detail.LicenseText)) meta.LicenseText = detail.LicenseText;
+            if (!string.IsNullOrWhiteSpace(detail.RepositoryUrl)) meta.RepositoryUrl = detail.RepositoryUrl;
+            if (!string.IsNullOrWhiteSpace(version)) meta.Version = version;
+            _contentPacks.SavePackageMetadata(gameDirectory, packId, meta);
+        }
+        catch { }
+    }
+
+    private static bool IsArchiveContentPack(List<NormalizedZipEntry> entries)
+        => entries.Any(e => Path.GetFileName(e.RelativePath).Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
+           && entries.Any(e => Path.GetFileName(e.RelativePath).Equals("content.json", StringComparison.OrdinalIgnoreCase));
+
+    private static string ChooseContentPackTargetId(InstalledWorkshopResource? existing, string resourceId, string fallback)
+    {
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.TargetId))
+            return SanitizeFolderId(existing.TargetId, fallback);
+        return SanitizeFolderId(resourceId, fallback);
+    }
 
     private WorkshopResourceInstallResult InstallCardSkin(
         string gameDirectory,
@@ -874,13 +1187,18 @@ public sealed class WorkshopResourceInstaller
         {
             return item.Type.Trim().ToLowerInvariant() switch
             {
+                "content_pack" => !string.IsNullOrWhiteSpace(item.TargetId) &&
+                                  (_contentPacks?.PackExists(gameDirectory, item.TargetId) == true),
                 "card_skin" => !string.IsNullOrWhiteSpace(item.TargetId) &&
-                               Directory.Exists(Path.Combine(_skinManager.GetSkinsDirectory(gameDirectory), item.TargetId)),
+                               ((_contentPacks?.PackExists(gameDirectory, item.TargetId) == true)
+                                || Directory.Exists(Path.Combine(_skinManager.GetSkinsDirectory(gameDirectory), item.TargetId))),
                 "character_skin" => !string.IsNullOrWhiteSpace(item.TargetId) &&
-                                    (Directory.Exists(Path.Combine(_characterSkins.Root(gameDirectory), item.TargetId))
+                                    ((_contentPacks?.PackExists(gameDirectory, item.TargetId) == true)
+                                     || Directory.Exists(Path.Combine(_characterSkins.Root(gameDirectory), item.TargetId))
                                      || Directory.Exists(_schemeManagerFactory().SchemeDirectory(gameDirectory, item.TargetId))),
                 "audio_skin" => !string.IsNullOrWhiteSpace(item.TargetId) &&
-                                Directory.Exists(AudioSkinSchemeManager.SchemeDirectory(gameDirectory, item.TargetId)),
+                                ((_contentPacks?.PackExists(gameDirectory, item.TargetId) == true)
+                                 || Directory.Exists(AudioSkinSchemeManager.SchemeDirectory(gameDirectory, item.TargetId))),
                 "rml_bundle" => !string.IsNullOrWhiteSpace(item.TargetId) &&
                                 _resourceMods.GetStatus(gameDirectory).Mods.Any(m =>
                                     string.Equals(m.Id, item.TargetId, StringComparison.OrdinalIgnoreCase)),

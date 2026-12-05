@@ -241,6 +241,12 @@ public sealed partial class ContentPackManager
                 summary.Author = manifest.Author ?? "";
                 summary.Version = string.IsNullOrWhiteSpace(manifest.Version) ? "1.0.0" : manifest.Version;
                 summary.Description = manifest.Description ?? "";
+                var pkgMeta = ResourcePackageManifestWriter.ReadFromDirectory(dir, "content_pack", packId, summary.Name);
+                summary.HasResourceJson = File.Exists(Path.Combine(dir, "resource.json"));
+                summary.HasLicenseText = !string.IsNullOrWhiteSpace(pkgMeta.LicenseText);
+                summary.License = !string.IsNullOrWhiteSpace(pkgMeta.License)
+                    ? pkgMeta.License
+                    : (manifest.License ?? "");
                 summary.Enabled = !disabled.Contains(packId);
                 summary.ConfigSchema = manifest.ConfigSchema ?? new(StringComparer.OrdinalIgnoreCase);
 
@@ -331,7 +337,15 @@ public sealed partial class ContentPackManager
         File.WriteAllText(Path.Combine(packDir, "content.json"), JsonSerializer.Serialize(doc, JsonOptions), new UTF8Encoding(false));
     }
 
-    public ContentPackSummary CreatePack(string gameDirectory, string id, string name, string author = "", string version = "1.0.0", string description = "")
+    public ContentPackSummary CreatePack(
+        string gameDirectory,
+        string id,
+        string name,
+        string author = "",
+        string version = "1.0.0",
+        string description = "",
+        string license = "",
+        string licenseText = "")
     {
         ValidatePackId(id);
         string dir = PackDirectory(gameDirectory, id);
@@ -345,23 +359,82 @@ public sealed partial class ContentPackManager
             Name = string.IsNullOrWhiteSpace(name) ? id.Trim() : name.Trim(),
             Author = author?.Trim() ?? "",
             Version = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim(),
-            Description = description?.Trim() ?? ""
+            Description = description?.Trim() ?? "",
+            License = license?.Trim() ?? ""
         };
         var doc = new ContentPatchDocument { Format = "1.0", Changes = [] };
         Directory.CreateDirectory(Path.Combine(dir, "assets"));
         SavePackDocuments(dir, manifest, doc);
+        ResourcePackageManifestWriter.SaveToDirectory(dir, new ResourcePackageMetadata
+        {
+            Id = manifest.Id,
+            Type = "content_pack",
+            Version = manifest.Version,
+            Name = manifest.Name,
+            Summary = manifest.Description,
+            Description = manifest.Description,
+            Author = manifest.Author,
+            License = manifest.License,
+            LicenseText = licenseText?.Trim() ?? "",
+            Platforms = ["windows"]
+        });
         _logger.LogInformation("新建 ContentPatcher 内容包: {Id}", manifest.Id);
         return ListPacks(gameDirectory).First(p => string.Equals(p.Id, manifest.Id, StringComparison.OrdinalIgnoreCase));
     }
 
-    public void UpdateManifest(string gameDirectory, string packId, string name, string author, string version, string description)
+    public ResourcePackageMetadata GetPackageMetadata(string gameDirectory, string packId)
+    {
+        var (dir, manifest, _) = LoadPack(gameDirectory, packId);
+        var meta = ResourcePackageManifestWriter.ReadFromDirectory(
+            dir,
+            "content_pack",
+            string.IsNullOrWhiteSpace(manifest.Id) ? packId : manifest.Id,
+            string.IsNullOrWhiteSpace(manifest.Name) ? packId : manifest.Name);
+        if (string.IsNullOrWhiteSpace(meta.Version) && !string.IsNullOrWhiteSpace(manifest.Version))
+            meta.Version = manifest.Version;
+        if (string.IsNullOrWhiteSpace(meta.Author) && !string.IsNullOrWhiteSpace(manifest.Author))
+            meta.Author = manifest.Author;
+        if (string.IsNullOrWhiteSpace(meta.Summary) && !string.IsNullOrWhiteSpace(manifest.Description))
+            meta.Summary = manifest.Description;
+        if (string.IsNullOrWhiteSpace(meta.Description) && !string.IsNullOrWhiteSpace(manifest.Description))
+            meta.Description = manifest.Description;
+        if (string.IsNullOrWhiteSpace(meta.License) && !string.IsNullOrWhiteSpace(manifest.License))
+            meta.License = manifest.License;
+        meta.Type = "content_pack";
+        return meta;
+    }
+
+    public ResourcePackageMetadata SavePackageMetadata(string gameDirectory, string packId, ResourcePackageMetadata metadata)
     {
         var (dir, manifest, doc) = LoadPack(gameDirectory, packId);
-        if (!string.IsNullOrWhiteSpace(name)) manifest.Name = name.Trim();
-        manifest.Author = author?.Trim() ?? "";
-        manifest.Version = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim();
-        manifest.Description = description?.Trim() ?? "";
+        var normalized = ResourcePackageManifestWriter.NormalizeForType(
+            metadata,
+            "content_pack",
+            string.IsNullOrWhiteSpace(manifest.Id) ? packId : manifest.Id,
+            string.IsNullOrWhiteSpace(manifest.Name) ? packId : manifest.Name);
+
+        manifest.Name = normalized.Name;
+        manifest.Author = normalized.Author;
+        manifest.Version = normalized.Version;
+        manifest.Description = !string.IsNullOrWhiteSpace(normalized.Summary)
+            ? normalized.Summary
+            : normalized.Description;
+        manifest.License = normalized.License;
+
         SavePackDocuments(dir, manifest, doc);
+        ResourcePackageManifestWriter.SaveToDirectory(dir, normalized);
+        return GetPackageMetadata(gameDirectory, packId);
+    }
+
+    public void UpdateManifest(string gameDirectory, string packId, string name, string author, string version, string description)
+    {
+        var meta = GetPackageMetadata(gameDirectory, packId);
+        if (!string.IsNullOrWhiteSpace(name)) meta.Name = name.Trim();
+        meta.Author = author?.Trim() ?? "";
+        meta.Version = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim();
+        meta.Summary = description?.Trim() ?? "";
+        meta.Description = description?.Trim() ?? "";
+        SavePackageMetadata(gameDirectory, packId, meta);
     }
 
     public void SetPackEnabled(string gameDirectory, string packId, bool enabled)
@@ -398,21 +471,27 @@ public sealed partial class ContentPackManager
 
     public void ExportZip(string gameDirectory, string packId, string destinationZipPath, ResourcePackageMetadata? marketMeta = null)
     {
+        if (marketMeta != null)
+        {
+            marketMeta = SavePackageMetadata(gameDirectory, packId, marketMeta);
+        }
+        else
+        {
+            marketMeta = GetPackageMetadata(gameDirectory, packId);
+        }
+
         var (dir, manifest, _) = LoadPack(gameDirectory, packId);
         string tempDir = Path.Combine(PacksRoot(gameDirectory), ".export-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(tempDir);
         try
         {
             CopyDirectory(dir, tempDir);
-            if (marketMeta != null)
-            {
-                marketMeta.Type = "content_pack";
-                if (string.IsNullOrWhiteSpace(marketMeta.Name)) marketMeta.Name = manifest.Name;
-                if (string.IsNullOrWhiteSpace(marketMeta.Version)) marketMeta.Version = manifest.Version;
-                if (string.IsNullOrWhiteSpace(marketMeta.Author)) marketMeta.Author = manifest.Author;
-                if (string.IsNullOrWhiteSpace(marketMeta.Summary)) marketMeta.Summary = manifest.Description;
-                ResourcePackageManifestWriter.SaveToDirectory(tempDir, marketMeta);
-            }
+            marketMeta.Type = "content_pack";
+            if (string.IsNullOrWhiteSpace(marketMeta.Name)) marketMeta.Name = manifest.Name;
+            if (string.IsNullOrWhiteSpace(marketMeta.Version)) marketMeta.Version = manifest.Version;
+            if (string.IsNullOrWhiteSpace(marketMeta.Author)) marketMeta.Author = manifest.Author;
+            if (string.IsNullOrWhiteSpace(marketMeta.Summary)) marketMeta.Summary = manifest.Description;
+            ResourcePackageManifestWriter.SaveToDirectory(tempDir, marketMeta);
             if (File.Exists(destinationZipPath)) File.Delete(destinationZipPath);
             Directory.CreateDirectory(Path.GetDirectoryName(destinationZipPath)!);
             ZipFile.CreateFromDirectory(tempDir, destinationZipPath, CompressionLevel.Optimal, includeBaseDirectory: false);
@@ -579,18 +658,473 @@ public sealed partial class ContentPackManager
         return list;
     }
 
-    public ContentPackSummary MigrateLegacy(string gameDirectory, string kind, string sourceId, string? targetPackId = null)
+    public bool PackExists(string gameDirectory, string packId)
+    {
+        if (string.IsNullOrWhiteSpace(gameDirectory) || string.IsNullOrWhiteSpace(packId)) return false;
+        try
+        {
+            string dir = ResolvePackDirectoryById(gameDirectory, packId);
+            return File.Exists(Path.Combine(dir, "manifest.json")) && File.Exists(Path.Combine(dir, "content.json"));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public ContentPackSummary ConvertCardSkinDirectoryToPack(
+        string gameDirectory,
+        string srcDir,
+        string packId,
+        string displayName,
+        string author,
+        string version,
+        string description,
+        bool replaceExisting = false,
+        Action<int, int, string>? onProgress = null,
+        CancellationToken ct = default)
+    {
+        if (!Directory.Exists(srcDir)) throw new DirectoryNotFoundException("找不到卡面目录: " + srcDir);
+        packId = MakeSafePackId(packId);
+        ValidatePackId(packId);
+
+        var mediaFiles = Directory.EnumerateFiles(srcDir, "*.*", SearchOption.TopDirectoryOnly)
+            .Where(f =>
+            {
+                string ext = Path.GetExtension(f).ToLowerInvariant();
+                return ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".usm";
+            })
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return BuildOrUpdatePack(gameDirectory, packId, displayName, author, version, description, replaceExisting, (packDir, _, doc) =>
+        {
+            int total = Math.Max(1, mediaFiles.Count);
+            onProgress?.Invoke(0, total, "准备转换卡面…");
+
+            int count = 0;
+            foreach (string file in mediaFiles)
+            {
+                ct.ThrowIfCancellationRequested();
+                string ext = Path.GetExtension(file).ToLowerInvariant();
+                string stem = Path.GetFileNameWithoutExtension(file);
+                if (ext == ".usm")
+                {
+                    if (int.TryParse(stem, out int cardId) && cardId > 0)
+                    {
+                        string rel = "assets/videos/" + Path.GetFileName(file);
+                        string dst = ResolveSafePackFilePath(packDir, rel);
+                        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                        File.Copy(file, dst, overwrite: true);
+                        UpsertRule(doc, new ContentPatchEntry
+                        {
+                            LogName = $"Card Video {cardId}",
+                            Action = "Load",
+                            Target = $"Video:{cardId}",
+                            FromFile = rel
+                        });
+                    }
+                }
+                else
+                {
+                    string rel = "assets/cards/" + Path.GetFileName(file);
+                    string dst = ResolveSafePackFilePath(packDir, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                    File.Copy(file, dst, overwrite: true);
+                    UpsertRule(doc, new ContentPatchEntry
+                    {
+                        LogName = "Card " + stem,
+                        Action = "Load",
+                        Target = "Texture:" + stem,
+                        FromFile = rel
+                    });
+                }
+                count++;
+                onProgress?.Invoke(count, total, Path.GetFileName(file));
+            }
+            onProgress?.Invoke(total, total, "写入清单…");
+        });
+    }
+
+    public ContentPackSummary ConvertAudioSchemeDirectoryToPack(
+        string gameDirectory,
+        string srcDir,
+        string packId,
+        string displayName,
+        string author,
+        string version,
+        string description,
+        bool replaceExisting = false,
+        Action<int, int, string>? onProgress = null,
+        CancellationToken ct = default)
+    {
+        if (!Directory.Exists(srcDir)) throw new DirectoryNotFoundException("找不到音效目录: " + srcDir);
+        string manifestFile = Path.Combine(srcDir, "audio-scheme.json");
+        if (!File.Exists(manifestFile)) manifestFile = Path.Combine(srcDir, "scheme.json");
+
+        AudioSkinScheme scheme = new();
+        if (File.Exists(manifestFile))
+        {
+            scheme = JsonSerializer.Deserialize<AudioSkinScheme>(File.ReadAllText(manifestFile), JsonOptions)
+                     ?? new AudioSkinScheme();
+        }
+
+        packId = MakeSafePackId(packId);
+        ValidatePackId(packId);
+
+        string finalName = string.IsNullOrWhiteSpace(displayName)
+            ? (string.IsNullOrWhiteSpace(scheme.Name) ? packId : scheme.Name)
+            : displayName;
+        string finalAuthor = string.IsNullOrWhiteSpace(author) ? (scheme.Author ?? "") : author;
+        string finalDesc = string.IsNullOrWhiteSpace(description) ? (scheme.Description ?? "从旧版音效方案转换。") : description;
+
+        return BuildOrUpdatePack(gameDirectory, packId, finalName, finalAuthor, version, finalDesc, replaceExisting, (packDir, _, doc) =>
+        {
+            var rules = scheme.Rules ?? [];
+            int total = Math.Max(1, rules.Count);
+            int done = 0;
+            onProgress?.Invoke(0, total, "准备转换音效…");
+
+            foreach (var r in rules)
+            {
+                ct.ThrowIfCancellationRequested();
+                done++;
+                if (r == null)
+                {
+                    onProgress?.Invoke(done, total, "跳过空条目");
+                    continue;
+                }
+                string action = (r.Action ?? "replace").ToLowerInvariant();
+                bool isBgm = !string.IsNullOrEmpty(r.EventName) && r.EventName.StartsWith("BGM_", StringComparison.OrdinalIgnoreCase);
+                string channel = isBgm ? "Bgm" : "Sfx";
+                string? relDst = null;
+
+                if (action == "replace" && !string.IsNullOrWhiteSpace(r.File))
+                {
+                    string srcAudio = Path.Combine(srcDir, r.File);
+                    if (!File.Exists(srcAudio))
+                    {
+                        onProgress?.Invoke(done, total, r.EventName ?? $"#{r.ConfigId}");
+                        continue;
+                    }
+                    relDst = "assets/audio/" + Path.GetFileName(srcAudio);
+                    string dst = ResolveSafePackFilePath(packDir, relDst);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                    File.Copy(srcAudio, dst, overwrite: true);
+                }
+                else if (action != "mute")
+                {
+                    onProgress?.Invoke(done, total, r.EventName ?? $"#{r.ConfigId}");
+                    continue;
+                }
+
+                if (r.ConfigId > 0)
+                {
+                    UpsertRule(doc, new ContentPatchEntry
+                    {
+                        LogName = (r.EventName ?? r.ConfigId.ToString()) + $" (ConfigId {r.ConfigId})",
+                        Action = "Load",
+                        Target = "Audio:" + r.ConfigId,
+                        FromFile = relDst ?? "",
+                        Channel = channel,
+                        Volume = r.Volume > 0 ? r.Volume : 1.0f,
+                        Loop = isBgm ? true : null
+                    });
+                }
+                if (!string.IsNullOrWhiteSpace(r.EventName))
+                {
+                    UpsertRule(doc, new ContentPatchEntry
+                    {
+                        LogName = r.EventName,
+                        Action = "Load",
+                        Target = "Audio:" + r.EventName,
+                        FromFile = relDst ?? "",
+                        Channel = channel,
+                        Volume = r.Volume > 0 ? r.Volume : 1.0f,
+                        Loop = isBgm ? true : null
+                    });
+                }
+                onProgress?.Invoke(done, total, r.EventName ?? $"#{r.ConfigId}");
+            }
+
+            onProgress?.Invoke(total, total, "写入清单…");
+        });
+    }
+
+    public ContentPackSummary ConvertCharacterPackagesToPack(
+        string gameDirectory,
+        IReadOnlyList<(string PkgDir, int? OverrideSkinItemId)> packages,
+        string packId,
+        string displayName,
+        string author,
+        string version,
+        string description,
+        bool replaceExisting = false,
+        Action<int, int, string>? onProgress = null,
+        CancellationToken ct = default)
+    {
+        if (packages.Count == 0) throw new InvalidDataException("没有可转换的角色皮肤包。");
+        packId = MakeSafePackId(packId);
+        ValidatePackId(packId);
+
+        // 预先解析每个包的清单与待处理条目数，便于上报全局进度
+        var parsed = new List<(string PkgDir, CharacterSkinManifest Manifest, int SkinItemId, List<(string Key, string Path)> Textures, List<KeyValuePair<string, CharacterAnimation>> Anims)>();
+        foreach (var (pkgDir, overrideSkinId) in packages)
+        {
+            string mfPath = Path.Combine(pkgDir, "character-skin.json");
+            if (!File.Exists(mfPath)) continue;
+            var cm = JsonSerializer.Deserialize<CharacterSkinManifest>(File.ReadAllText(mfPath), JsonOptions);
+            if (cm == null) continue;
+            int effectiveSkinId = overrideSkinId ?? cm.SkinItemId;
+
+            var slotTextures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string legacySrcPath = Path.Combine(pkgDir, "legacy-source.json");
+            if (File.Exists(legacySrcPath))
+            {
+                try
+                {
+                    var root = JsonNode.Parse(File.ReadAllText(legacySrcPath)) as JsonObject;
+                    if (root?["Textures"] is JsonObject texObj)
+                        foreach (var kv in texObj)
+                            if (kv.Value != null) slotTextures[kv.Key] = kv.Value.ToString();
+                }
+                catch { }
+            }
+
+            if (slotTextures.Count == 0 && cm.Images != null && _protocol != null && Directory.Exists(_gameDataDir))
+            {
+                var resolved = CharacterImageSize.ResolveSlots(_protocol, _gameDataDir, cm.HeroId, effectiveSkinId);
+                foreach (var kv in cm.Images)
+                {
+                    if (kv.Key.StartsWith("asset:", StringComparison.Ordinal))
+                        slotTextures[kv.Key["asset:".Length..]] = kv.Value;
+                    else if (resolved.TryGetValue(kv.Key, out var target) && !string.IsNullOrEmpty(target.Asset))
+                        slotTextures[target.Asset] = kv.Value;
+                }
+            }
+
+            var validTextures = slotTextures
+                .Select(kv => (Key: kv.Key, Path: ResolveSafePackFilePath(pkgDir, kv.Value)))
+                .Where(x => File.Exists(x.Path))
+                .ToList();
+            var validAnims = (cm.Animations ?? new Dictionary<string, CharacterAnimation>())
+                .Where(kv => kv.Value?.Frames is { Count: > 0 })
+                .ToList();
+
+            parsed.Add((pkgDir, cm, effectiveSkinId, validTextures, validAnims));
+        }
+
+        if (parsed.Count == 0) throw new InvalidDataException("找不到有效的 character-skin.json。");
+
+        int total = Math.Max(1, parsed.Sum(p => p.Textures.Count + p.Anims.Count));
+        return BuildOrUpdatePack(gameDirectory, packId, displayName, author, version, description, replaceExisting, (packDir, _, doc) =>
+        {
+            int done = 0;
+            onProgress?.Invoke(0, total, "准备转换角色皮肤…");
+
+            foreach (var (pkgDir, cm, effectiveSkinId, validTextures, validAnims) in parsed)
+            {
+                foreach (var (texKey, srcImg) in validTextures)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    string relDst = $"assets/images/{cm.HeroId}_{Path.GetFileName(srcImg)}";
+                    string dstImg = ResolveSafePackFilePath(packDir, relDst);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dstImg)!);
+                    File.Copy(srcImg, dstImg, overwrite: true);
+                    UpsertRule(doc, new ContentPatchEntry
+                    {
+                        LogName = $"Texture {texKey}",
+                        Action = "Load",
+                        Target = "Texture:" + texKey,
+                        FromFile = relDst
+                    });
+                    done++;
+                    onProgress?.Invoke(done, total, $"贴图 {texKey}");
+                }
+
+                var frameMeta = new Dictionary<string, (double Px, double Py, float Ppu)>(StringComparer.OrdinalIgnoreCase);
+                string legacyAnimPath = Path.Combine(pkgDir, "legacy-animation-source.json");
+                if (File.Exists(legacyAnimPath))
+                {
+                    try
+                    {
+                        var root = JsonNode.Parse(File.ReadAllText(legacyAnimPath)) as JsonObject;
+                        if (root?["Sprites"] is JsonArray arr)
+                        {
+                            foreach (var item in arr)
+                            {
+                                if (item is not JsonObject obj) continue;
+                                string? spName = obj["Name"]?.ToString();
+                                if (string.IsNullOrEmpty(spName) || obj["Pivot"] is not JsonArray piv || piv.Count < 2) continue;
+                                double px = piv[0]?.GetValue<double>() ?? 0.5;
+                                double py = piv[1]?.GetValue<double>() ?? 0.1;
+                                float ppu = obj["PPU"]?.GetValue<float>() ?? 100f;
+                                frameMeta[spName] = (px, py, ppu);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                float defPx = cm.Layout?.PivotX ?? 0.5f;
+                float defPy = cm.Layout?.PivotY ?? 0.1f;
+                float defPpu = cm.Layout?.PixelsPerUnit > 0 ? cm.Layout.PixelsPerUnit : 100f;
+                float defScale = cm.Layout?.Scale > 0 ? cm.Layout.Scale : 1.0f;
+
+                foreach (var kv in validAnims)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var anim = kv.Value;
+                    var inputs = new List<SpriteFrameInput>(anim.Frames.Count);
+                    float ppu = defPpu;
+                    foreach (var relFr in anim.Frames)
+                    {
+                        string frPath = ResolveSafePackFilePath(pkgDir, relFr);
+                        if (!File.Exists(frPath)) continue;
+                        string stem = Path.GetFileNameWithoutExtension(frPath);
+                        if (frameMeta.TryGetValue(stem, out var fm))
+                        {
+                            inputs.Add(new SpriteFrameInput(frPath, fm.Px, fm.Py));
+                            ppu = fm.Ppu;
+                        }
+                        else
+                        {
+                            inputs.Add(new SpriteFrameInput(frPath, defPx, defPy));
+                        }
+                    }
+                    if (inputs.Count == 0)
+                    {
+                        done++;
+                        onProgress?.Invoke(done, total, $"动作 {kv.Key}");
+                        continue;
+                    }
+
+                    onProgress?.Invoke(done, total, $"处理动作 {kv.Key} ({inputs.Count} 帧)…");
+
+                    string safeAct = kv.Key.Replace('/', '_').Replace('\\', '_');
+                    string scopeTag = effectiveSkinId > 0 ? $"{cm.HeroId}_{effectiveSkinId}" : $"{cm.HeroId}";
+                    string relPng = $"assets/atlases/{scopeTag}_{safeAct}.png";
+                    string relJson = $"assets/atlases/{scopeTag}_{safeAct}.atlas.json";
+                    var packRes = SpriteAtlasPacker.PackFromFiles(
+                        inputs,
+                        ResolveSafePackFilePath(packDir, relPng),
+                        ResolveSafePackFilePath(packDir, relJson));
+
+                    string target = effectiveSkinId > 0
+                        ? $"CharacterAnim:{cm.HeroId}:{effectiveSkinId}/{kv.Key}"
+                        : $"CharacterAnim:{cm.HeroId}/{kv.Key}";
+                    UpsertRule(doc, new ContentPatchEntry
+                    {
+                        LogName = $"Anim {kv.Key} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height})",
+                        Action = "Load",
+                        Target = target,
+                        AtlasFile = relPng,
+                        AtlasData = relJson,
+                        Fps = anim.Fps > 0 ? anim.Fps : 30f,
+                        Loop = anim.Loop,
+                        PixelsPerUnit = ppu,
+                        Scale = defScale
+                    });
+                    done++;
+                    onProgress?.Invoke(done, total, $"动作 {kv.Key}");
+                }
+            }
+
+            onProgress?.Invoke(total, total, "写入清单…");
+        });
+    }
+
+    private ContentPackSummary BuildOrUpdatePack(
+        string gameDirectory,
+        string packId,
+        string displayName,
+        string author,
+        string version,
+        string description,
+        bool replaceExisting,
+        Action<string, ContentPackManifest, ContentPatchDocument> populate)
+    {
+        if (!replaceExisting)
+        {
+            string existingId = EnsureOrCreatePack(gameDirectory, packId, displayName, author, description);
+            var (packDir, manifest, doc) = LoadPack(gameDirectory, existingId);
+            if (!string.IsNullOrWhiteSpace(version)) manifest.Version = version;
+            populate(packDir, manifest, doc);
+            SavePackDocuments(packDir, manifest, doc);
+            return ListPacks(gameDirectory).First(p => string.Equals(p.Id, existingId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        string root = PacksRoot(gameDirectory);
+        Directory.CreateDirectory(root);
+        string targetDir;
+        try
+        {
+            targetDir = ResolvePackDirectoryById(gameDirectory, packId);
+        }
+        catch
+        {
+            targetDir = PackDirectory(gameDirectory, packId);
+        }
+
+        string stagingDir = Path.Combine(root, ".convert-" + Guid.NewGuid().ToString("N")[..8]);
+        string backupDir = Path.Combine(root, ".backup-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(stagingDir);
+        try
+        {
+            var manifest = new ContentPackManifest
+            {
+                Id = packId,
+                Name = string.IsNullOrWhiteSpace(displayName) ? packId : displayName.Trim(),
+                Author = author?.Trim() ?? "",
+                Version = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim(),
+                Description = description?.Trim() ?? ""
+            };
+            var doc = new ContentPatchDocument { Format = "1.0", Changes = [] };
+            populate(stagingDir, manifest, doc);
+            SavePackDocuments(stagingDir, manifest, doc);
+
+            if (Directory.Exists(targetDir)) Directory.Move(targetDir, backupDir);
+            try
+            {
+                Directory.Move(stagingDir, targetDir);
+                if (Directory.Exists(backupDir)) Directory.Delete(backupDir, true);
+            }
+            catch
+            {
+                if (!Directory.Exists(targetDir) && Directory.Exists(backupDir))
+                    Directory.Move(backupDir, targetDir);
+                throw;
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true); } catch { }
+        }
+
+        return ListPacks(gameDirectory).First(p => string.Equals(p.Id, packId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public ContentPackSummary MigrateLegacy(
+        string gameDirectory,
+        string kind,
+        string sourceId,
+        string? targetPackId = null,
+        Action<int, int, string>? onProgress = null)
     {
         return kind switch
         {
-            "card_skin" => MigrateLegacyCardSkin(gameDirectory, sourceId, targetPackId),
-            "audio_skin" => MigrateLegacyAudioScheme(gameDirectory, sourceId, targetPackId),
-            "character_package" => MigrateLegacyCharacterPackage(gameDirectory, sourceId, targetPackId),
+            "card_skin" => MigrateLegacyCardSkin(gameDirectory, sourceId, targetPackId, onProgress),
+            "audio_skin" => MigrateLegacyAudioScheme(gameDirectory, sourceId, targetPackId, onProgress),
+            "character_package" => MigrateLegacyCharacterPackage(gameDirectory, sourceId, targetPackId, onProgress),
             _ => throw new ArgumentException("不支持的旧版资产类型: " + kind)
         };
     }
 
-    private ContentPackSummary MigrateLegacyCardSkin(string gameDirectory, string skinFolderName, string? targetPackId)
+    private ContentPackSummary MigrateLegacyCardSkin(
+        string gameDirectory,
+        string skinFolderName,
+        string? targetPackId,
+        Action<int, int, string>? onProgress)
     {
         string srcDir = Path.Combine(_legacySkinManager.GetSkinsDirectory(gameDirectory), SanitizeFolderName(skinFolderName));
         if (!Directory.Exists(srcDir)) throw new DirectoryNotFoundException("找不到旧版卡面目录: " + skinFolderName);
@@ -609,105 +1143,46 @@ public sealed partial class ContentPackManager
             catch { }
         }
 
-        string packId = EnsureOrCreatePack(gameDirectory, targetPackId ?? MakeSafePackId("Cards." + skinFolderName), displayName, author, "从旧版卡面方案迁移。");
-        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
-
-        int count = 0;
-        foreach (string file in Directory.EnumerateFiles(srcDir, "*.png", SearchOption.TopDirectoryOnly))
-        {
-            string assetKey = Path.GetFileNameWithoutExtension(file);
-            string rel = "assets/cards/" + Path.GetFileName(file);
-            string dst = ResolveSafePackFilePath(packDir, rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-            File.Copy(file, dst, overwrite: true);
-            UpsertRule(doc, new ContentPatchEntry
-            {
-                LogName = "Card " + assetKey,
-                Action = "Load",
-                Target = "Texture:" + assetKey,
-                FromFile = rel
-            });
-            count++;
-        }
-
-        SavePackDocuments(packDir, manifest, doc);
-        _logger.LogInformation("迁移旧卡面 {Source} -> {PackId} ({Count} 项)", skinFolderName, packId, count);
-        return ListPacks(gameDirectory).First(p => string.Equals(p.Id, packId, StringComparison.OrdinalIgnoreCase));
+        return ConvertCardSkinDirectoryToPack(
+            gameDirectory,
+            srcDir,
+            targetPackId ?? MakeSafePackId("Cards." + skinFolderName),
+            displayName,
+            author,
+            "1.0.0",
+            "从旧版卡面方案迁移。",
+            replaceExisting: false,
+            onProgress: onProgress);
     }
 
-    private ContentPackSummary MigrateLegacyAudioScheme(string gameDirectory, string schemeId, string? targetPackId)
+    private ContentPackSummary MigrateLegacyAudioScheme(
+        string gameDirectory,
+        string schemeId,
+        string? targetPackId,
+        Action<int, int, string>? onProgress)
     {
         string srcDir = AudioSkinSchemeManager.SchemeDirectory(gameDirectory, schemeId);
         string manifestFile = Path.Combine(srcDir, "audio-scheme.json");
         if (!File.Exists(manifestFile)) manifestFile = Path.Combine(srcDir, "scheme.json");
         if (!File.Exists(manifestFile)) throw new FileNotFoundException("找不到 audio-scheme.json", manifestFile);
 
-        var scheme = JsonSerializer.Deserialize<AudioSkinScheme>(File.ReadAllText(manifestFile), JsonOptions)
-                     ?? throw new InvalidDataException("音效方案清单为空");
-
-        string packId = EnsureOrCreatePack(
+        return ConvertAudioSchemeDirectoryToPack(
             gameDirectory,
+            srcDir,
             targetPackId ?? MakeSafePackId("Audio." + schemeId),
-            string.IsNullOrWhiteSpace(scheme.Name) ? schemeId : scheme.Name,
-            scheme.Author ?? "",
-            scheme.Description ?? "从旧版音效方案迁移。");
-        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
-
-        foreach (var r in scheme.Rules)
-        {
-            if (r == null) continue;
-            string action = (r.Action ?? "replace").ToLowerInvariant();
-            bool isBgm = !string.IsNullOrEmpty(r.EventName) && r.EventName.StartsWith("BGM_", StringComparison.OrdinalIgnoreCase);
-            string channel = isBgm ? "Bgm" : "Sfx";
-            string? relDst = null;
-
-            if (action == "replace" && !string.IsNullOrWhiteSpace(r.File))
-            {
-                string srcWav = Path.Combine(srcDir, r.File);
-                if (!File.Exists(srcWav)) continue;
-                relDst = "assets/audio/" + Path.GetFileName(srcWav);
-                string dst = ResolveSafePackFilePath(packDir, relDst);
-                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-                File.Copy(srcWav, dst, overwrite: true);
-            }
-            else if (action != "mute")
-            {
-                continue;
-            }
-
-            if (r.ConfigId > 0)
-            {
-                UpsertRule(doc, new ContentPatchEntry
-                {
-                    LogName = (r.EventName ?? r.ConfigId.ToString()) + $" (ConfigId {r.ConfigId})",
-                    Action = "Load",
-                    Target = "Audio:" + r.ConfigId,
-                    FromFile = relDst ?? "",
-                    Channel = channel,
-                    Volume = r.Volume > 0 ? r.Volume : 1.0f,
-                    Loop = isBgm ? true : null
-                });
-            }
-            if (!string.IsNullOrWhiteSpace(r.EventName))
-            {
-                UpsertRule(doc, new ContentPatchEntry
-                {
-                    LogName = r.EventName,
-                    Action = "Load",
-                    Target = "Audio:" + r.EventName,
-                    FromFile = relDst ?? "",
-                    Channel = channel,
-                    Volume = r.Volume > 0 ? r.Volume : 1.0f,
-                    Loop = isBgm ? true : null
-                });
-            }
-        }
-
-        SavePackDocuments(packDir, manifest, doc);
-        return ListPacks(gameDirectory).First(p => string.Equals(p.Id, packId, StringComparison.OrdinalIgnoreCase));
+            "",
+            "",
+            "1.0.0",
+            "",
+            replaceExisting: false,
+            onProgress: onProgress);
     }
 
-    private ContentPackSummary MigrateLegacyCharacterPackage(string gameDirectory, string packageId, string? targetPackId)
+    private ContentPackSummary MigrateLegacyCharacterPackage(
+        string gameDirectory,
+        string packageId,
+        string? targetPackId,
+        Action<int, int, string>? onProgress)
     {
         string pkgDir = Path.Combine(ModConfigLocator.LoaderDirectory(gameDirectory), "character-skins", SanitizeFolderName(packageId));
         string mfPath = Path.Combine(pkgDir, "character-skin.json");
@@ -716,143 +1191,16 @@ public sealed partial class ContentPackManager
         var cm = JsonSerializer.Deserialize<CharacterSkinManifest>(File.ReadAllText(mfPath), JsonOptions)
                  ?? throw new InvalidDataException("character-skin.json 无效");
 
-        string packId = EnsureOrCreatePack(
+        return ConvertCharacterPackagesToPack(
             gameDirectory,
+            [(pkgDir, null)],
             targetPackId ?? MakeSafePackId($"Char.{cm.HeroId}.{packageId}"),
             string.IsNullOrWhiteSpace(cm.Name) ? packageId : cm.Name,
             cm.Author ?? "",
-            cm.Description ?? "从旧版角色皮肤打包迁移为紧凑雪碧图。");
-        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
-
-        // 1. 静态贴图：优先读 legacy-source.json 的精确 Textures，其次按 CharacterImageSize 解析
-        var slotTextures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        string legacySrcPath = Path.Combine(pkgDir, "legacy-source.json");
-        if (File.Exists(legacySrcPath))
-        {
-            try
-            {
-                var root = JsonNode.Parse(File.ReadAllText(legacySrcPath)) as JsonObject;
-                if (root?["Textures"] is JsonObject texObj)
-                    foreach (var kv in texObj)
-                        if (kv.Value != null) slotTextures[kv.Key] = kv.Value.ToString();
-            }
-            catch { }
-        }
-
-        if (slotTextures.Count == 0 && cm.Images != null && _protocol != null && Directory.Exists(_gameDataDir))
-        {
-            var resolved = CharacterImageSize.ResolveSlots(_protocol, _gameDataDir, cm.HeroId, cm.SkinItemId);
-            foreach (var kv in cm.Images)
-            {
-                if (kv.Key.StartsWith("asset:", StringComparison.Ordinal))
-                    slotTextures[kv.Key["asset:".Length..]] = kv.Value;
-                else if (resolved.TryGetValue(kv.Key, out var target) && !string.IsNullOrEmpty(target.Asset))
-                    slotTextures[target.Asset] = kv.Value;
-            }
-        }
-
-        foreach (var kv in slotTextures)
-        {
-            string srcImg = ResolveSafePackFilePath(pkgDir, kv.Value);
-            if (!File.Exists(srcImg)) continue;
-            string relDst = $"assets/images/{cm.HeroId}_{Path.GetFileName(srcImg)}";
-            string dstImg = ResolveSafePackFilePath(packDir, relDst);
-            Directory.CreateDirectory(Path.GetDirectoryName(dstImg)!);
-            File.Copy(srcImg, dstImg, overwrite: true);
-            UpsertRule(doc, new ContentPatchEntry
-            {
-                LogName = $"Texture {kv.Key}",
-                Action = "Load",
-                Target = "Texture:" + kv.Key,
-                FromFile = relDst
-            });
-        }
-
-        // 2. 逐帧锚点索引（legacy-animation-source.json）
-        var frameMeta = new Dictionary<string, (double Px, double Py, float Ppu)>(StringComparer.OrdinalIgnoreCase);
-        string legacyAnimPath = Path.Combine(pkgDir, "legacy-animation-source.json");
-        if (File.Exists(legacyAnimPath))
-        {
-            try
-            {
-                var root = JsonNode.Parse(File.ReadAllText(legacyAnimPath)) as JsonObject;
-                if (root?["Sprites"] is JsonArray arr)
-                {
-                    foreach (var item in arr)
-                    {
-                        if (item is not JsonObject obj) continue;
-                        string? spName = obj["Name"]?.ToString();
-                        if (string.IsNullOrEmpty(spName) || obj["Pivot"] is not JsonArray piv || piv.Count < 2) continue;
-                        double px = piv[0]?.GetValue<double>() ?? 0.5;
-                        double py = piv[1]?.GetValue<double>() ?? 0.1;
-                        float ppu = obj["PPU"]?.GetValue<float>() ?? 100f;
-                        frameMeta[spName] = (px, py, ppu);
-                    }
-                }
-            }
-            catch { }
-        }
-
-        float defPx = cm.Layout?.PivotX ?? 0.5f;
-        float defPy = cm.Layout?.PivotY ?? 0.1f;
-        float defPpu = cm.Layout?.PixelsPerUnit > 0 ? cm.Layout.PixelsPerUnit : 100f;
-        float defScale = cm.Layout?.Scale > 0 ? cm.Layout.Scale : 1.0f;
-
-        if (cm.Animations != null)
-        {
-            foreach (var kv in cm.Animations)
-            {
-                var anim = kv.Value;
-                if (anim?.Frames == null || anim.Frames.Count == 0) continue;
-
-                var inputs = new List<SpriteFrameInput>(anim.Frames.Count);
-                float ppu = defPpu;
-                foreach (var relFr in anim.Frames)
-                {
-                    string frPath = ResolveSafePackFilePath(pkgDir, relFr);
-                    if (!File.Exists(frPath)) continue;
-                    string stem = Path.GetFileNameWithoutExtension(frPath);
-                    if (frameMeta.TryGetValue(stem, out var fm))
-                    {
-                        inputs.Add(new SpriteFrameInput(frPath, fm.Px, fm.Py));
-                        ppu = fm.Ppu;
-                    }
-                    else
-                    {
-                        inputs.Add(new SpriteFrameInput(frPath, defPx, defPy));
-                    }
-                }
-                if (inputs.Count == 0) continue;
-
-                string safeAct = kv.Key.Replace('/', '_').Replace('\\', '_');
-                string scopeTag = cm.SkinItemId > 0 ? $"{cm.HeroId}_{cm.SkinItemId}" : $"{cm.HeroId}";
-                string relPng = $"assets/atlases/{scopeTag}_{safeAct}.png";
-                string relJson = $"assets/atlases/{scopeTag}_{safeAct}.atlas.json";
-                var packRes = SpriteAtlasPacker.PackFromFiles(
-                    inputs,
-                    ResolveSafePackFilePath(packDir, relPng),
-                    ResolveSafePackFilePath(packDir, relJson));
-
-                string target = cm.SkinItemId > 0
-                    ? $"CharacterAnim:{cm.HeroId}:{cm.SkinItemId}/{kv.Key}"
-                    : $"CharacterAnim:{cm.HeroId}/{kv.Key}";
-                UpsertRule(doc, new ContentPatchEntry
-                {
-                    LogName = $"Anim {kv.Key} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height})",
-                    Action = "Load",
-                    Target = target,
-                    AtlasFile = relPng,
-                    AtlasData = relJson,
-                    Fps = anim.Fps > 0 ? anim.Fps : 30f,
-                    Loop = anim.Loop,
-                    PixelsPerUnit = ppu,
-                    Scale = defScale
-                });
-            }
-        }
-
-        SavePackDocuments(packDir, manifest, doc);
-        return ListPacks(gameDirectory).First(p => string.Equals(p.Id, packId, StringComparison.OrdinalIgnoreCase));
+            "1.0.0",
+            cm.Description ?? "从旧版角色皮肤迁移。",
+            replaceExisting: false,
+            onProgress: onProgress);
     }
 
     private string EnsureOrCreatePack(string gameDirectory, string candidateId, string name, string author, string description)

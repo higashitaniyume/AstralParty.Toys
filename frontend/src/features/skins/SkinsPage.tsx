@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useAppStore } from '@/stores/appStore';
 import {
   FilmIcon,
@@ -12,29 +12,34 @@ import {
   PlayingCardsIcon,
   WallpaperIcon,
 } from '@/ui/icons';
+import { SkinsAudioTab } from './SkinsAudioTab';
 import { SkinsBackgroundTab } from './SkinsBackgroundTab';
-import { SkinsCpAudioTab } from './SkinsCpAudioTab';
-import { SkinsCpCardsTab } from './SkinsCpCardsTab';
-import { SkinsCpCharactersTab } from './SkinsCpCharactersTab';
-import { SkinsCpOverviewTab } from './SkinsCpOverviewTab';
+import { SkinsCardsTab } from './SkinsCardsTab';
+import { SkinsCharactersTab } from './SkinsCharactersTab';
+import { SkinsContentPatcherTab } from './SkinsContentPatcherTab';
 import { SkinsCutinTab } from './SkinsCutinTab';
 import { SkinsFontsTab } from './SkinsFontsTab';
 import { SkinsHomeBgTab } from './SkinsHomeBgTab';
+import { SkinsOverviewTab } from './SkinsOverviewTab';
 import { SkinsResourceTab } from './SkinsResourceTab';
 import { SkinsSkinChanceTab } from './SkinsSkinChanceTab';
 import { useSkinsStore, type SkinsTabId } from './skinsStore';
 import './skins.css';
 
-const CONTENT_PATCHER_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
+const OVERVIEW_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
   ['overview', '概览', () => <NavSkinsIcon />],
-  ['cards', '卡面皮肤', () => <PlayingCardsIcon />],
-  ['characters', '角色皮肤', () => <NavAccountIcon />],
-  ['audio', '音效', () => <GraphicEqIcon />],
 ];
 
-const OTHER_RESOURCE_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
+const RESOURCE_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
+  ['contentPatcher', 'Content Patcher', () => <PlayingCardsIcon />],
   ['homebg', '主页背景', () => <NavHomeIcon />],
   ['resource', 'Bundle 包', () => <FolderZipIcon />],
+];
+
+const LEGACY_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
+  ['cards', '旧版卡面', () => <PlayingCardsIcon />],
+  ['characters', '旧版角色皮肤', () => <NavAccountIcon />],
+  ['audio', '旧版音效', () => <GraphicEqIcon />],
 ];
 
 const APPEARANCE_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
@@ -50,14 +55,21 @@ const TOOLS_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> 
   ['cutin', '技能切入生成', () => <FilmIcon />],
 ];
 
+const LEGACY_TAB_IDS = new Set<SkinsTabId>(['cards', 'characters', 'audio']);
+
 export function SkinsPage() {
   const navigate = useAppStore((s) => s.navigate);
   const tab = useSkinsStore((s) => s.tab);
   const setTab = useSkinsStore((s) => s.setTab);
+  const [legacyOpen, setLegacyOpen] = useState(() => LEGACY_TAB_IDS.has(tab));
 
   useEffect(() => {
     setTab(useSkinsStore.getState().tab);
   }, [setTab]);
+
+  useEffect(() => {
+    if (LEGACY_TAB_IDS.has(tab)) setLegacyOpen(true);
+  }, [tab]);
 
   const onManageGames = () => navigate('settings');
 
@@ -82,10 +94,17 @@ export function SkinsPage() {
     <div className="v2-page v2-page-wide v2-skins-page">
       <div className="v2-settings-layout">
         <nav className="v2-settings-side" role="tablist" aria-orientation="vertical" aria-label="自定义分类">
-          <div className="v2-side-label">Content Patcher</div>
-          {CONTENT_PATCHER_TABS.map(renderTabButton)}
-          <div className="v2-side-label">其他游戏资源</div>
-          {OTHER_RESOURCE_TABS.map(renderTabButton)}
+          {OVERVIEW_TABS.map(renderTabButton)}
+          <div className="v2-side-label">资源与皮肤</div>
+          {RESOURCE_TABS.map(renderTabButton)}
+          <details
+            className="v2-side-disclosure"
+            open={legacyOpen}
+            onToggle={(e) => setLegacyOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary className="v2-side-summary">旧版皮肤（兼容）</summary>
+            <div className="v2-side-disclosure-body">{LEGACY_TABS.map(renderTabButton)}</div>
+          </details>
           <div className="v2-side-label">游戏外观设置</div>
           {APPEARANCE_TABS.map(renderTabButton)}
           <div className="v2-side-label">Toys 自定义</div>
@@ -96,13 +115,15 @@ export function SkinsPage() {
 
         <div className="v2-settings-main" key={tab}>
           {tab === 'overview' ? (
-            <SkinsCpOverviewTab onManageGames={onManageGames} />
+            <SkinsOverviewTab onManageGames={onManageGames} />
+          ) : tab === 'contentPatcher' ? (
+            <SkinsContentPatcherTab onManageGames={onManageGames} />
           ) : tab === 'cards' ? (
-            <SkinsCpCardsTab onManageGames={onManageGames} />
-          ) : tab === 'characters' ? (
-            <SkinsCpCharactersTab onManageGames={onManageGames} />
+            <SkinsCardsTab onManageGames={onManageGames} />
           ) : tab === 'audio' ? (
-            <SkinsCpAudioTab onManageGames={onManageGames} />
+            <SkinsAudioTab onManageGames={onManageGames} />
+          ) : tab === 'characters' ? (
+            <SkinsCharactersTab onManageGames={onManageGames} />
           ) : tab === 'resource' ? (
             <SkinsResourceTab onManageGames={onManageGames} />
           ) : tab === 'fonts' ? (
