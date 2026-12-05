@@ -13,7 +13,21 @@ public sealed partial class ReplayAnalyzer
     /// </summary>
     private readonly record struct SettlementDeaths(bool HasData, int Total, IReadOnlyDictionary<long, int> ByPlayer);
 
+    private readonly record struct SettlementPlayerStats(
+        int TotalDamage,
+        int TotalInjured,
+        int KillCount,
+        int TreatmentScore,
+        int MovePoint,
+        int PveTransferGold,
+        int TotalDie,
+        bool FinalKillBoss,
+        int[] Relics);
+
     private const int FinishAchieveTypeTotalDie = 4;
+    private const int SharedHpBuffLion = 10131102;
+    private const int SharedHpBuffPlatform = 10141201;
+    private const int SkillHannahTransfer = 30512;
 
     private static SettlementDeaths ReadSettlementDeaths(object? finish)
     {
@@ -28,20 +42,64 @@ public sealed partial class ReplayAnalyzer
             byPlayer[playerId] = ReflectionValue.Int(ReflectionValue.Get(entry, "Value"), "TotalDie");
         }
 
-        foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(finish, "Achieve")))
+        if (!hasData)
         {
-            if (ReflectionValue.Int(entry, "Type") != FinishAchieveTypeTotalDie) continue;
-            var playerId = ReflectionValue.Long(entry, "PlayerId");
-            if (playerId <= 0) continue;
-            hasData = true;
-            byPlayer[playerId] = byPlayer.GetValueOrDefault(playerId) + ReflectionValue.Int(entry, "Value");
+            foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(finish, "Achieve")))
+            {
+                if (ReflectionValue.Int(entry, "Type") != FinishAchieveTypeTotalDie) continue;
+                var playerId = ReflectionValue.Long(entry, "PlayerId");
+                if (playerId <= 0) continue;
+                hasData = true;
+                byPlayer[playerId] = byPlayer.GetValueOrDefault(playerId) + ReflectionValue.Int(entry, "Value");
+            }
         }
 
         return new SettlementDeaths(hasData, byPlayer.Values.Sum(), byPlayer);
     }
 
+    private static IReadOnlyDictionary<long, SettlementPlayerStats> ReadSettlementPlayerStats(object? finish)
+    {
+        var result = new Dictionary<long, SettlementPlayerStats>();
+        foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(finish, "NewAchieve")))
+        {
+            var playerId = ReflectionValue.Long(entry, "Key");
+            if (playerId <= 0) continue;
+            var value = ReflectionValue.Get(entry, "Value");
+            if (value is null) continue;
+            var relics = ReflectionValue.Items(ReflectionValue.Get(value, "Relics"))
+                .Select(Convert.ToInt32)
+                .Where(id => id > 0)
+                .ToArray();
+            result[playerId] = new SettlementPlayerStats(
+                TotalDamage: ReflectionValue.Int(value, "TotalDamage"),
+                TotalInjured: ReflectionValue.Int(value, "TotalInjured"),
+                KillCount: ReflectionValue.Int(value, "KillCount"),
+                TreatmentScore: ReflectionValue.Int(value, "TreatmentScore"),
+                MovePoint: ReflectionValue.Int(value, "MovePoint"),
+                PveTransferGold: ReflectionValue.Int(value, "PveTransferGold"),
+                TotalDie: ReflectionValue.Int(value, "TotalDie"),
+                FinalKillBoss: ReflectionValue.Bool(value, "FinalKillBoss"),
+                Relics: relics);
+        }
+        return result;
+    }
+
+    private static int ReadCondKills(object? cond)
+    {
+        if (cond is null) return 0;
+        var total = ReflectionValue.Int(cond, "KillCount");
+        var parts = ReflectionValue.Int(cond, "KillPveMonster")
+                  + ReflectionValue.Int(cond, "KillThief")
+                  + ReflectionValue.Int(cond, "KillPvpMonster");
+        return Math.Max(total, parts);
+    }
+
+    private static int ReadCondDeaths(object? cond)
+        => cond is null ? 0 : Math.Max(ReflectionValue.Int(cond, "TotalDie"), ReflectionValue.Int(cond, "SelfDie"));
+
     private void FillMatchSummary(ReplayReport report, object initialRoom, object? finalRoom, object? finish,
-        List<(ProtocolFrame Frame, object Value)> snapshots, SettlementDeaths settlementDeaths)
+        List<(ProtocolFrame Frame, object Value)> snapshots, SettlementDeaths settlementDeaths,
+        IReadOnlyList<PlayerSummary> players)
     {
         report.RoomId = ReflectionValue.Long(initialRoom, "Id");
         report.RoomServerId = ReflectionValue.Int(initialRoom, "RoomServerId");
@@ -67,9 +125,7 @@ public sealed partial class ReplayAnalyzer
 
         report.ReplayId = ReflectionValue.Text(finish, "ReplayId") is { Length: > 0 } replayId ? replayId : report.FileName;
         report.GameVersion = ReflectionValue.Text(finish, "Version") is { Length: > 0 } version ? version : "—";
-        var winner = ReflectionValue.Long(finish, "Winer");
-        report.WinnerText = LocalizeWinner(winner);
-        report.ResultText = LocalizeResult(winner);
+        (report.ResultText, report.WinnerText) = ResolveMatchOutcome(initialRoom, finalRoom, finish, players);
 
         var awards = ReflectionValue.Items(ReflectionValue.Get(finish, "Awards"))
             .Select(x => (Id: ReflectionValue.Int(x, "Key"), Count: ReflectionValue.Int(x, "Value")))
@@ -79,7 +135,85 @@ public sealed partial class ReplayAnalyzer
         report.AwardsText = awards.Count > 0 ? string.Join(" · ", awards) : LocalizeAwards("");
     }
 
-    private List<PlayerSummary> FillPlayers(ReplayReport report, object initialRoom, object? finalRoom)
+    private (string ResultText, string WinnerText) ResolveMatchOutcome(
+        object initialRoom,
+        object? finalRoom,
+        object? finish,
+        IReadOnlyList<PlayerSummary> players)
+    {
+        if (finish is null)
+            return (LocalizeResult(0), LocalizeWinner(0));
+
+        var winner = ReflectionValue.Long(finish, "Winer");
+        if (winner > 0)
+        {
+            var directPlayer = players.FirstOrDefault(p => p.Id == winner);
+            if (directPlayer is not null)
+            {
+                var label = directPlayer.Nickname == directPlayer.Id.ToString()
+                    ? directPlayer.Id.ToString()
+                    : $"{directPlayer.Nickname} ({directPlayer.Id})";
+                return (LocalizeVictory(), LocalizeWinnerLabel(label));
+            }
+        }
+
+        var mapType = ReflectionValue.Int(initialRoom, "MapType");
+        if (mapType == 0) mapType = ReflectionValue.Int(finish, "MapType");
+        var mapTypeText = ReflectionValue.Text(initialRoom, "MapType");
+        if (string.IsNullOrEmpty(mapTypeText)) mapTypeText = ReflectionValue.Text(finish, "MapType");
+
+        var isPve = mapType is 4 or 5 or 6 or 8 or 12 or 13 or 14
+                    || mapTypeText.Contains("Pve", StringComparison.OrdinalIgnoreCase)
+                    || mapTypeText.Contains("Trial", StringComparison.OrdinalIgnoreCase);
+
+        if (isPve)
+        {
+            return winner > 0
+                ? (LocalizeVictory(), LocalizePveClearWinner())
+                : (LocalizeDefeat(), LocalizePveDefeatWinner());
+        }
+
+        var playerTeams = new Dictionary<long, long>();
+        foreach (var room in new[] { initialRoom, finalRoom })
+        {
+            foreach (var p in ReflectionValue.Items(ReflectionValue.Get(room, "Players")))
+            {
+                var pid = ReflectionValue.Long(p, "Id");
+                var teamId = ReflectionValue.Long(ReflectionValue.Get(p, "Hero"), "TeamId");
+                if (pid > 0 && teamId > 0) playerTeams[pid] = teamId;
+            }
+        }
+
+        var rankOneIds = new HashSet<long>(
+            ReflectionValue.Items(ReflectionValue.Get(finish, "Rank"))
+                .Where(entry => ReflectionValue.Int(entry, "Value") == 1)
+                .Select(entry => ReflectionValue.Long(entry, "Key"))
+                .Where(id => id > 0));
+
+        List<PlayerSummary> winPlayers = [];
+        if (winner > 0)
+        {
+            winPlayers = players.Where(p => playerTeams.GetValueOrDefault(p.Id) == winner).ToList();
+        }
+        if (winPlayers.Count == 0 && rankOneIds.Count > 0)
+        {
+            winPlayers = players.Where(p => rankOneIds.Contains(p.Id)).ToList();
+        }
+
+        if (winPlayers.Count > 0)
+        {
+            var names = string.Join(" · ", winPlayers.Select(p => p.Nickname));
+            return (LocalizeVictory(), LocalizeWinnerLabel(names));
+        }
+
+        return (LocalizeResult(winner), LocalizeWinner(winner));
+    }
+
+    private List<PlayerSummary> FillPlayers(
+        ReplayReport report,
+        object initialRoom,
+        object? finalRoom,
+        IReadOnlyDictionary<long, SettlementPlayerStats> settlementStats)
     {
         var finalPlayers = ReflectionValue.Items(ReflectionValue.Get(finalRoom, "Players"))
             .ToDictionary(x => ReflectionValue.Long(x, "Id"));
@@ -115,7 +249,8 @@ public sealed partial class ReplayAnalyzer
                 Defense = ReflectionValue.Int(finalHero, "Defense"),
                 Damage = ReflectionValue.Int(cond, "TotalDamage"),
                 Injured = ReflectionValue.Int(cond, "TotalInjured"),
-                Kills = ReflectionValue.Int(cond, "KillPveMonster"),
+                Kills = ReadCondKills(cond),
+                Deaths = ReadCondDeaths(cond),
                 Healing = ReflectionValue.Int(cond, "TreatmentScore"),
                 MovePoints = ReflectionValue.Int(cond, "MovePoint"),
                 UsedCards = ReflectionValue.Int(cond, "UseCard"),
@@ -124,6 +259,19 @@ public sealed partial class ReplayAnalyzer
                 BoughtRelics = ReflectionValue.Int(finalHero, "BuyRelicNum"),
                 FinalBossKill = ReflectionValue.Bool(cond, "FinalKillBoss")
             };
+
+            if (settlementStats.TryGetValue(id, out var s))
+            {
+                summary.Damage = Math.Max(summary.Damage, s.TotalDamage);
+                summary.Injured = Math.Max(summary.Injured, s.TotalInjured);
+                summary.Kills = Math.Max(summary.Kills, s.KillCount);
+                summary.Deaths = Math.Max(summary.Deaths, s.TotalDie);
+                summary.Healing = Math.Max(summary.Healing, s.TreatmentScore);
+                summary.MovePoints = Math.Max(summary.MovePoints, s.MovePoint);
+                summary.TransferGold = Math.Max(summary.TransferGold, s.PveTransferGold);
+                summary.FinalBossKill = summary.FinalBossKill || s.FinalKillBoss;
+            }
+
             report.Players.Add(summary);
             players.Add(summary);
         }
@@ -183,8 +331,8 @@ public sealed partial class ReplayAnalyzer
                         ReflectionValue.Int(cond, "UseCard"),
                         ReflectionValue.Int(cond, "Gold"),
                         ReflectionValue.Int(hero, "Gold"),
-                        ReflectionValue.Int(cond, "SelfDie"),
-                        ReflectionValue.Int(cond, "KillPveMonster"));
+                        ReadCondDeaths(cond),
+                        ReadCondKills(cond));
                     boundaryHeroes[round] = hero;
                 }
             }
@@ -194,8 +342,8 @@ public sealed partial class ReplayAnalyzer
             int cards = ReflectionValue.Int(initialCond, "UseCard");
             int earnedGold = ReflectionValue.Int(initialCond, "Gold");
             int currentGold = ReflectionValue.Int(initialHero, "Gold");
-            int deaths = ReflectionValue.Int(initialCond, "SelfDie");
-            int kills = ReflectionValue.Int(initialCond, "KillPveMonster");
+            int deaths = ReadCondDeaths(initialCond);
+            int kills = ReadCondKills(initialCond);
 
             int effectiveDamageTotal = 0;
             int receivedTransferTotal = 0;
@@ -245,6 +393,9 @@ public sealed partial class ReplayAnalyzer
                     : 0;
                 var pointDeaths = Math.Max(totals.Deaths, eventDeaths);
                 if (isLastPoint) pointDeaths = Math.Max(pointDeaths, settlementDeaths);
+                var pointKills = isLastPoint ? Math.Max(totals.Kills, player.Kills) : totals.Kills;
+                var pointDamage = isLastPoint ? Math.Max(totals.Damage, player.Damage) : totals.Damage;
+                var pointTransfer = isLastPoint ? Math.Max(totals.Transfer, player.TransferGold) : totals.Transfer;
 
                 var deltaSources = new DamageSourceBreakdown
                 {
@@ -266,9 +417,9 @@ public sealed partial class ReplayAnalyzer
                 points.Add(new PerformancePoint
                 {
                     Round = round,
-                    Damage = totals.Damage,
+                    Damage = pointDamage,
                     EffectiveDamage = effectiveDamageTotal,
-                    Transfer = totals.Transfer,
+                    Transfer = pointTransfer,
                     ReceivedTransfer = receivedTransferTotal,
                     Cards = totals.Cards,
                     EarnedGold = totals.EarnedGold,
@@ -287,10 +438,10 @@ public sealed partial class ReplayAnalyzer
                     DamageTaken = totalSources.Total,
                     DamageTakenSources = totalSources,
                     Deaths = pointDeaths,
-                    Kills = totals.Kills,
-                    DamageDelta = totals.Damage - damage,
+                    Kills = pointKills,
+                    DamageDelta = pointDamage - damage,
                     EffectiveDamageDelta = effectiveDelta,
-                    TransferDelta = totals.Transfer - transfer,
+                    TransferDelta = pointTransfer - transfer,
                     ReceivedTransferDelta = receivedDelta,
                     CardsDelta = totals.Cards - cards,
                     EarnedGoldDelta = totals.EarnedGold - earnedGold,
@@ -298,15 +449,15 @@ public sealed partial class ReplayAnalyzer
                     DamageTakenDelta = deltaSources.Total,
                     DamageTakenDeltaSources = deltaSources,
                     DeathsDelta = pointDeaths - deaths,
-                    KillsDelta = totals.Kills - kills
+                    KillsDelta = pointKills - kills
                 });
-                damage = totals.Damage;
-                transfer = totals.Transfer;
+                damage = pointDamage;
+                transfer = pointTransfer;
                 cards = totals.Cards;
                 earnedGold = totals.EarnedGold;
                 currentGold = totals.CurrentGold;
                 deaths = pointDeaths;
-                kills = totals.Kills;
+                kills = pointKills;
             }
 
             if (performanceByPlayer.TryGetValue(player.Id, out var perf))
@@ -319,6 +470,7 @@ public sealed partial class ReplayAnalyzer
                 frameMetrics.SumAll(player.Id);
             player.EffectiveDamage = allEff;
             player.ReceivedTransferGold = allRecv;
+            player.Deaths = Math.Max(player.Deaths, deaths);
             player.DamageTakenSources = new DamageSourceBreakdown
             {
                 Battle = sumBattle,
@@ -395,12 +547,66 @@ public sealed partial class ReplayAnalyzer
         private readonly HashSet<long> _playerIds;
         private readonly Dictionary<long, EndedBattleInfo> _endedBattles = [];
         private readonly Dictionary<long, Dictionary<int, RoundBucket>> _byPlayerRound = [];
+        private readonly Dictionary<long, int> _buffByUniqueId = [];
 
         public ReplayFrameMetricsAccumulator(IEnumerable<long> playerIds)
         {
             _playerIds = [.. playerIds];
             foreach (var id in _playerIds) _byPlayerRound[id] = [];
         }
+
+        public void SeedRoom(object? room)
+        {
+            if (room is null) return;
+            foreach (var player in ReflectionValue.Items(ReflectionValue.Get(room, "Players")))
+                RegisterHeroBuffs(ReflectionValue.Get(player, "Hero"));
+            foreach (var monster in ReflectionValue.Items(ReflectionValue.Get(room, "Monsters")))
+                RegisterHeroBuffs(ReflectionValue.Get(monster, "Hero"));
+        }
+
+        public void RecordMonsterRefresh(object? monsterRefreshMsg)
+        {
+            if (monsterRefreshMsg is null) return;
+            var monster = ReflectionValue.Get(monsterRefreshMsg, "Monster");
+            RegisterHeroBuffs(ReflectionValue.Get(monster, "Hero"));
+        }
+
+        private void RegisterHeroBuffs(object? hero)
+        {
+            if (hero is null) return;
+            foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(hero, "Buffs")))
+            {
+                var buffInfo = ReflectionValue.Get(entry, "Value") ?? entry;
+                var uid = ReflectionValue.Long(buffInfo, "UniqueId");
+                if (uid <= 0) uid = ReflectionValue.Long(entry, "Key");
+                var buffId = ReflectionValue.Int(buffInfo, "BuffId");
+                if (uid > 0 && buffId > 0) _buffByUniqueId[uid] = buffId;
+            }
+        }
+
+        private void RegisterBuffChange(object? buffChange)
+        {
+            if (buffChange is null) return;
+            var single = ReflectionValue.Get(buffChange, "Buff");
+            if (single is not null)
+            {
+                var uid = ReflectionValue.Long(single, "UniqueId");
+                var buffId = ReflectionValue.Int(single, "BuffId");
+                if (uid > 0 && buffId > 0) _buffByUniqueId[uid] = buffId;
+            }
+            foreach (var item in ReflectionValue.Items(ReflectionValue.Get(buffChange, "Buffs")))
+            {
+                var uid = ReflectionValue.Long(item, "UniqueId");
+                var buffId = ReflectionValue.Int(item, "BuffId");
+                if (uid > 0 && buffId > 0) _buffByUniqueId[uid] = buffId;
+            }
+        }
+
+        private bool IsSharedHpMirror(string causeSource, long causeId)
+            => causeSource is "HeroBuff" or "heroBuff"
+               && causeId > 0
+               && _buffByUniqueId.TryGetValue(causeId, out var buffId)
+               && buffId is SharedHpBuffLion or SharedHpBuffPlatform;
 
         public void RecordBattle(object battleMessage)
         {
@@ -481,18 +687,33 @@ public sealed partial class ReplayAnalyzer
             var cause = ReflectionValue.Get(msg, "Cause");
             var causeSource = ReflectionValue.Text(cause, "S");
             var causeId = ReflectionValue.Long(cause, "Id");
+            var effectDatas = ReflectionValue.Items(ReflectionValue.Get(msg, "EffectDatas")).ToList();
 
-            foreach (var eff in ReflectionValue.Items(ReflectionValue.Get(msg, "EffectDatas")))
+            foreach (var eff in effectDatas)
+            {
+                var buffChange = ReflectionValue.Get(eff, "Buff");
+                if (buffChange is not null) RegisterBuffChange(buffChange);
+            }
+
+            var isSharedHpMirror = IsSharedHpMirror(causeSource, causeId);
+
+            foreach (var eff in effectDatas)
             {
                 var effPlayerId = ReflectionValue.Long(eff, "PlayerId");
 
                 var gold = ReflectionValue.Get(eff, "Gold");
-                if (gold is not null && causeSource == "ShopBuy")
+                if (gold is not null)
                 {
                     var changeGold = ReflectionValue.Int(gold, "ChangeGold");
                     var goldTarget = ReflectionValue.Long(gold, "PlayerId");
                     var receiverId = goldTarget != 0 ? goldTarget : effPlayerId;
-                    if (changeGold > 0 && receiverId != 0 && _playerIds.Contains(receiverId))
+                    var isShopTransfer = causeSource is "ShopBuy" or "shop_buy";
+                    var isSkillTransfer = causeSource is "Skill" or "skill"
+                                          && causeId == SkillHannahTransfer
+                                          && actorId != 0
+                                          && _playerIds.Contains(actorId)
+                                          && receiverId != actorId;
+                    if ((isShopTransfer || isSkillTransfer) && changeGold > 0 && receiverId != 0 && _playerIds.Contains(receiverId))
                     {
                         BucketOf(receiverId, round).ReceivedTransfer += changeGold;
                     }
@@ -530,7 +751,7 @@ public sealed partial class ReplayAnalyzer
                     }
                 }
 
-                if (effectiveDmg > 0 && _playerIds.Contains(killerId) && targetId != killerId)
+                if (!isSharedHpMirror && effectiveDmg > 0 && _playerIds.Contains(killerId) && targetId != killerId)
                 {
                     BucketOf(killerId, round).EffectiveDamage += effectiveDmg;
                 }

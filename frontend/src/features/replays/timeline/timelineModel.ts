@@ -29,6 +29,7 @@ export interface TimelineCategoryMeta {
 
 export const TIMELINE_CATEGORY_META: Record<string, TimelineCategoryMeta> = {
   kill: { label: '击败', color: '#ff5c7c', bg: 'rgba(255, 92, 124, 0.22)', border: 'rgba(255, 92, 124, 0.65)', priority: 10 },
+  death: { label: '倒地', color: '#f97316', bg: 'rgba(249, 115, 22, 0.20)', border: 'rgba(249, 115, 22, 0.60)', priority: 9 },
   battle: { label: '战斗', color: '#f43f7e', bg: 'rgba(244, 63, 126, 0.20)', border: 'rgba(244, 63, 126, 0.60)', priority: 9 },
   damage: { label: '伤害', color: '#fb7185', bg: 'rgba(251, 113, 133, 0.18)', border: 'rgba(251, 113, 133, 0.55)', priority: 8 },
   skill: { label: '技能', color: '#a78bfa', bg: 'rgba(167, 139, 250, 0.20)', border: 'rgba(167, 139, 250, 0.60)', priority: 7 },
@@ -74,7 +75,7 @@ export function matchesCategoryFilter(category: string, filter: TimelineCategory
   if (filter === 'all') return true;
   switch (filter) {
     case 'combat':
-      return category === 'battle' || category === 'damage' || category === 'heal' || category === 'kill';
+      return category === 'battle' || category === 'damage' || category === 'heal' || category === 'kill' || category === 'death';
     case 'card_skill':
       return category === 'skill' || category === 'card' || category === 'buff';
     case 'economy':
@@ -84,7 +85,7 @@ export function matchesCategoryFilter(category: string, filter: TimelineCategory
     case 'relic_shop':
       return category === 'relic' || category === 'shop';
     case 'event_kill':
-      return category === 'kill' || category === 'event' || category === 'mission' || category === 'turn';
+      return category === 'kill' || category === 'death' || category === 'event' || category === 'mission' || category === 'turn';
     default:
       return true;
   }
@@ -179,6 +180,8 @@ function mapLegacyTypeToCategory(type: string): string {
       return 'turn';
     case '击败':
       return 'kill';
+    case '阵亡':
+      return 'death';
     case '筹码':
       return 'relic';
     case '商店':

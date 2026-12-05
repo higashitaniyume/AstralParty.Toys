@@ -87,7 +87,9 @@ public partial class HybridWindow
                 isNewerVersion = gameVersion.Length > 0 && upgradeTargetVersion.Length > 0 && versionCompare > 0,
                 winnerText = Services.Common.NickSanitizer.Clean(meta?.WinnerName) is { Length: > 0 } winnerName
                     ? winnerName
-                    : meta is { WinnerId: > 0 } ? $"玩家 {meta.WinnerId}" : "—",
+                    : meta is { WinnerId: > 0 } && meta.Players.Any(p => p.Id == meta.WinnerId)
+                        ? $"玩家 {meta.WinnerId}"
+                        : "—",
                 playersText = meta is null || meta.Players.Count == 0
                     ? "—"
                     : string.Join(" · ", meta.Players.Select(p =>
@@ -811,7 +813,7 @@ public partial class HybridWindow
             sb.AppendLine($"  - 参战角色: {p.HeroName} (英雄ID: {p.HeroId} · 账号等级: {p.AccountLevel})");
             sb.AppendLine($"  - 最终状态: {p.FinalStatus}" + (p.FinalBossKill ? " [★ 最终首领击杀者/MVP]" : ""));
             sb.AppendLine($"  - 生命值: {p.HpText} | 拥有星币: {p.Gold} | 攻防属性: 攻击 {p.Attack} / 防御 {p.Defense}");
-            sb.AppendLine($"  - 输出伤害: {p.Damage:N0} | 承受伤害: {p.Injured:N0} | 击杀数: {p.Kills} | 治疗量: {p.Healing}");
+            sb.AppendLine($"  - 输出伤害: {p.Damage:N0}（有效 {p.EffectiveDamage:N0}） | 承受伤害: {p.Injured:N0} | 击杀数: {p.Kills} | 倒地次数: {p.Deaths} | 治疗量: {p.Healing}");
             sb.AppendLine($"  - 棋盘移动: {p.MovePoints} 点 | 卡牌使用: {p.UsedCards} 张 | 技能释放: {p.UsedSkills} 次");
             sb.AppendLine($"  - 筹码地块购买次数: {p.BoughtRelics} 次 | 最终持有筹码数: {p.SelectedRelicCount} 个");
             sb.AppendLine($"  - 最终持有筹码清单: {(string.IsNullOrWhiteSpace(p.SelectedRelicsText) ? "无" : p.SelectedRelicsText)}");
@@ -942,7 +944,7 @@ public partial class HybridWindow
         {
             x.Id, x.Nickname, x.Slot, x.AccountLevel, x.HeroId, x.HeroName,
             avatar = AssetUrl(x.AvatarPath), x.FinalStatus, x.Hp, x.MaxHp, x.HpText,
-            x.Gold, x.Attack, x.Defense, x.Damage, x.EffectiveDamage, x.Injured, x.DamageTakenSources, x.Kills, x.Healing,
+            x.Gold, x.Attack, x.Defense, x.Damage, x.EffectiveDamage, x.Injured, x.DamageTakenSources, x.Kills, x.Deaths, x.Healing,
             x.MovePoints, x.UsedCards, x.UsedSkills, x.TransferGold, x.ReceivedTransferGold, x.BoughtRelics,
             x.FinalBossKill, x.SelectedRelicCount, x.SelectedRelicsText,
             selectedRelics = x.SelectedRelics.Select(BuildClientRelic)

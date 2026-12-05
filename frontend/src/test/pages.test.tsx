@@ -1486,6 +1486,7 @@ describe('Full React WebUI page coverage & store flows', () => {
           { id: 1, frameIndex: 12, cmdId: 5056, messageName: 'UseEffectCardS2C', round: 1, lane: 'player', playerId: 101, playerName: '玩家甲', category: 'skill', isRoutine: false, title: '发动技能《治疗波动》', detail: '恢复生命', spanId: 'span-0' },
           { id: 2, frameIndex: 30, cmdId: 1007, messageName: 'BattleS2C', round: 1, lane: 'player', playerId: 101, playerName: '玩家甲', category: 'damage', isRoutine: false, title: '对「幽灵」造成 12 伤（有效 8）', detail: '命中目标造成 12 点战斗伤害', damageDealt: 12, effectiveDamageDealt: 8, spanId: 'span-1' },
           { id: 3, frameIndex: 70, cmdId: 1040, messageName: 'UpdateHeroAttrS2C', round: 2, lane: 'player', playerId: 102, playerName: '玩家乙', category: 'transfer', isRoutine: false, title: '收到转账 +4 星币', detail: '购物分红转账 +4 星币', goldDelta: 4, transferAmount: 4, spanId: 'span-2' },
+          { id: 4, frameIndex: 35, cmdId: 1115, messageName: 'ReplayDieS2C', round: 1, lane: 'player', playerId: 102, playerName: '玩家乙', category: 'death', isRoutine: false, title: '玩家倒地 · 玩家乙', detail: '玩家乙 被 幽灵 击倒进入休整', spanId: 'span-1' },
         ],
         snapshots: [
           {
@@ -1527,6 +1528,8 @@ describe('Full React WebUI page coverage & store flows', () => {
     // Summary tab
     fireEvent.click(screen.getByRole('tab', { name: /片段摘要/ }));
     expect(screen.getByText('片段战果与收支汇总')).toBeInTheDocument();
+    expect(screen.getByText('倒地 ×1')).toBeInTheDocument();
+    expect(screen.queryByText('击败 ×1')).not.toBeInTheDocument();
 
     // Snapshot diff tab
     fireEvent.click(screen.getByRole('tab', { name: /快照状态对比/ }));

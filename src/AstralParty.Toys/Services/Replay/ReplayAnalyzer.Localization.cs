@@ -46,6 +46,46 @@ public sealed partial class ReplayAnalyzer
         return names.Length > 0 ? _assets.Named(names) : "";
     }
 
+    private string LocalizeVictory() => _config.Language switch
+    {
+        AppLanguage.English => "Victory",
+        AppLanguage.Japanese => "勝利",
+        AppLanguage.TraditionalChinese => "勝利",
+        _ => "胜利"
+    };
+
+    private string LocalizeDefeat() => _config.Language switch
+    {
+        AppLanguage.English => "Defeat",
+        AppLanguage.Japanese => "敗北",
+        AppLanguage.TraditionalChinese => "失敗",
+        _ => "失败"
+    };
+
+    private string LocalizeWinnerLabel(string label) => _config.Language switch
+    {
+        AppLanguage.English => $"Winner {label}",
+        AppLanguage.Japanese => $"勝者 {label}",
+        AppLanguage.TraditionalChinese => $"獲勝方 {label}",
+        _ => $"获胜方 {label}"
+    };
+
+    private string LocalizePveClearWinner() => _config.Language switch
+    {
+        AppLanguage.English => "Winner All Players Cleared",
+        AppLanguage.Japanese => "勝者 全員クリア",
+        AppLanguage.TraditionalChinese => "獲勝方 全員通關",
+        _ => "获胜方 全员通关"
+    };
+
+    private string LocalizePveDefeatWinner() => _config.Language switch
+    {
+        AppLanguage.English => "Stage Failed",
+        AppLanguage.Japanese => "クリア失敗",
+        AppLanguage.TraditionalChinese => "未能通關",
+        _ => "未能通关"
+    };
+
     private string LocalizeWinner(long winner)
     {
         if (winner <= 0)
@@ -58,27 +98,12 @@ public sealed partial class ReplayAnalyzer
                 _ => "未记录获胜方"
             };
         }
-        return _config.Language switch
-        {
-            AppLanguage.English => $"Winner {winner}",
-            AppLanguage.Japanese => $"勝者 {winner}",
-            AppLanguage.TraditionalChinese => $"獲勝方 {winner}",
-            _ => $"获胜方 {winner}"
-        };
+        return LocalizeWinnerLabel(winner.ToString());
     }
 
     private string LocalizeResult(long winner)
     {
-        if (winner > 0)
-        {
-            return _config.Language switch
-            {
-                AppLanguage.English => "Victory",
-                AppLanguage.Japanese => "勝利",
-                AppLanguage.TraditionalChinese => "勝利",
-                _ => "胜利"
-            };
-        }
+        if (winner > 0) return LocalizeVictory();
         return _config.Language switch
         {
             AppLanguage.English => "Finished",

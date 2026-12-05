@@ -191,15 +191,100 @@ public sealed partial class ReplayAnalyzer
         }
     };
 
-    private string FindBossName(object? room)
+    private string FindBossName(
+        object? finalRoom,
+        IReadOnlyList<(ProtocolFrame Frame, object Value)>? snapshots = null,
+        object? initialRoom = null,
+        IEnumerable<object>? refreshedMonsters = null,
+        IReadOnlyList<MonsterRecord>? trackedMonsters = null)
     {
-        foreach (var monster in ReflectionValue.Items(ReflectionValue.Get(room, "Monsters")))
-        {
-            var hero = ReflectionValue.Get(monster, "Hero");
-            if (ReflectionValue.Text(hero, "MonsterType").Contains("BOSS", StringComparison.OrdinalIgnoreCase))
-                return _config.Monster(ReflectionValue.Int(hero, "HeroId"));
-        }
+        // 第一遍：优先按协议字段 Hero.MonsterType 含 "BOSS" 识别（保留多阶段首领与合成测试优先级）
+        if (TryFindBossAcrossSources(finalRoom, snapshots, initialRoom, refreshedMonsters, trackedMonsters, matchConfigFallback: false, out var name))
+            return name;
+
+        // 第二遍：部分地图（如《园林中庭》的失控凤凰）服务端将首领下发为 PveEliteMonster，回退到 Monster.bin 的 Boss 标记
+        if (TryFindBossAcrossSources(finalRoom, snapshots, initialRoom, refreshedMonsters, trackedMonsters, matchConfigFallback: true, out name))
+            return name;
+
         return "—";
+    }
+
+    private bool TryFindBossAcrossSources(
+        object? finalRoom,
+        IReadOnlyList<(ProtocolFrame Frame, object Value)>? snapshots,
+        object? initialRoom,
+        IEnumerable<object>? refreshedMonsters,
+        IReadOnlyList<MonsterRecord>? trackedMonsters,
+        bool matchConfigFallback,
+        out string name)
+    {
+        if (TryFindBossInMonsters(ReflectionValue.Get(finalRoom, "Monsters"), matchConfigFallback, out name))
+            return true;
+
+        if (snapshots is not null)
+        {
+            for (var i = snapshots.Count - 1; i >= 0; i--)
+            {
+                var room = ReflectionValue.Get(snapshots[i].Value, "Room");
+                if (TryFindBossInMonsters(ReflectionValue.Get(room, "Monsters"), matchConfigFallback, out name))
+                    return true;
+            }
+        }
+
+        if (refreshedMonsters is not null)
+        {
+            foreach (var monster in refreshedMonsters.Reverse())
+            {
+                if (TryFindBossInMonster(monster, matchConfigFallback, out name))
+                    return true;
+            }
+        }
+
+        if (TryFindBossInMonsters(ReflectionValue.Get(initialRoom, "Monsters"), matchConfigFallback, out name))
+            return true;
+
+        if (matchConfigFallback && trackedMonsters is not null)
+        {
+            for (var i = trackedMonsters.Count - 1; i >= 0; i--)
+            {
+                var heroId = trackedMonsters[i].HeroId;
+                if (heroId > 0 && _config.IsBossMonster(heroId))
+                {
+                    name = _config.Monster(heroId);
+                    return true;
+                }
+            }
+        }
+
+        name = "";
+        return false;
+    }
+
+    private bool TryFindBossInMonsters(object? monsters, bool matchConfigFallback, out string name)
+    {
+        foreach (var monster in ReflectionValue.Items(monsters))
+        {
+            if (TryFindBossInMonster(monster, matchConfigFallback, out name))
+                return true;
+        }
+        name = "";
+        return false;
+    }
+
+    private bool TryFindBossInMonster(object? monster, bool matchConfigFallback, out string name)
+    {
+        var hero = ReflectionValue.Get(monster, "Hero");
+        var heroId = ReflectionValue.Int(hero, "HeroId");
+        var isBoss = heroId > 0 && (matchConfigFallback
+            ? _config.IsBossMonster(heroId)
+            : ReflectionValue.Text(hero, "MonsterType").Contains("BOSS", StringComparison.OrdinalIgnoreCase));
+        if (isBoss)
+        {
+            name = _config.Monster(heroId);
+            return true;
+        }
+        name = "";
+        return false;
     }
 
     private static void FillStats(Dictionary<string, int> counts, int total, ICollection<StatItem> target)
