@@ -1,5 +1,14 @@
 import { create } from 'zustand';
 import { post, postWithFiles } from '@/bridge/host';
+import type {
+  CpAudioItem,
+  CpCardItem,
+  CpCharacterWorkspace,
+  CpHeroScopeSummary,
+  CpLegacyCandidate,
+  CpModSettings,
+  CpPackSummary,
+} from './cpTypes';
 
 export type SkinsTabId =
   | 'overview'
@@ -760,6 +769,33 @@ export interface SkinsStoreState {
   receiveBackgroundList: (payload: Record<string, unknown>) => void;
   receiveBackgroundFrameNeeded: (payload: Record<string, unknown>) => void;
 
+  // Content Patcher
+  cpLoaded: boolean;
+  cpPacksRoot: string;
+  cpSettings: CpModSettings | null;
+  cpPacks: CpPackSummary[];
+  cpLegacyCandidates: CpLegacyCandidate[];
+  cpSelectedPackId: string;
+  cpCardsLoadedForPack: string;
+  cpCards: CpCardItem[];
+  cpHeroesLoadedForPack: string;
+  cpHeroes: CpHeroScopeSummary[];
+  cpCharHeroId: number;
+  cpCharSkinId: number;
+  cpCharacterWorkspace: CpCharacterWorkspace | null;
+  cpAudioLoadedForPack: string;
+  cpAudioItems: CpAudioItem[];
+  cpAudioIndexReady: boolean;
+  cpAudioIndexEntries: number;
+  setCpSelectedPackId: (packId: string) => void;
+  setCpCharacterTarget: (heroId: number, skinItemId: number) => void;
+  receiveCpOverview: (payload: Record<string, unknown>) => void;
+  receiveCpPackCreated: (payload: Record<string, unknown>) => void;
+  receiveCpCards: (payload: Record<string, unknown>) => void;
+  receiveCpHeroes: (payload: Record<string, unknown>) => void;
+  receiveCpCharacterWorkspace: (payload: Record<string, unknown>) => void;
+  receiveCpAudio: (payload: Record<string, unknown>) => void;
+
   onHostError: () => void;
   onGameProfileChanged: () => void;
 }
@@ -823,14 +859,12 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
         : {}),
     });
     if (tab === 'overview') {
-      post({ type: 'skinsGetProfiles' });
-      post({ type: 'audioSkinsGetProfiles' });
-      post({ type: 'characterSkinsGet' });
+      post({ type: 'cpGetOverview' });
       post({ type: 'homeBgGetStatus' });
       post({ type: 'resourceModsStatus' });
-    } else if (tab === 'cards') post({ type: 'skinsGetProfiles' });
-    else if (tab === 'audio') post({ type: 'audioSkinsGetProfiles' });
-    else if (tab === 'resource') {
+    } else if (tab === 'cards' || tab === 'characters' || tab === 'audio') {
+      post({ type: 'cpGetOverview' });
+    } else if (tab === 'resource') {
       post({ type: 'resourceModsStatus' });
       try {
         if (window.localStorage.getItem('rmlInstallerNoticeSeen.v1') !== '1') {
@@ -840,10 +874,6 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
         set({ rmlNoticeOpen: true });
       }
     } else if (tab === 'fonts') post({ type: 'systemFonts' });
-    else if (tab === 'characters') {
-      post({ type: 'characterSkinsGet' });
-      post({ type: 'characterExportsGet' });
-    }
   },
 
   overviewInspecting: false,
@@ -1852,6 +1882,87 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     }));
   },
 
+  cpLoaded: false,
+  cpPacksRoot: '',
+  cpSettings: null,
+  cpPacks: [],
+  cpLegacyCandidates: [],
+  cpSelectedPackId: '',
+  cpCardsLoadedForPack: '',
+  cpCards: [],
+  cpHeroesLoadedForPack: '',
+  cpHeroes: [],
+  cpCharHeroId: 0,
+  cpCharSkinId: 0,
+  cpCharacterWorkspace: null,
+  cpAudioLoadedForPack: '',
+  cpAudioItems: [],
+  cpAudioIndexReady: false,
+  cpAudioIndexEntries: 0,
+
+  setCpSelectedPackId: (packId) => {
+    set({ cpSelectedPackId: packId, cpCharacterWorkspace: null });
+  },
+
+  setCpCharacterTarget: (heroId, skinItemId) => {
+    set({ cpCharHeroId: heroId, cpCharSkinId: skinItemId });
+    const packId = get().cpSelectedPackId;
+    if (packId && heroId > 0) {
+      post({ type: 'cpGetCharacterWorkspace', packId, heroId, skinItemId });
+    }
+  },
+
+  receiveCpOverview: (payload) => {
+    const packs = (payload?.packs as CpPackSummary[]) || [];
+    const curId = get().cpSelectedPackId;
+    const stillValid = curId && packs.some((p) => p.id === curId);
+    const nextId = stillValid ? curId : packs[0]?.id || '';
+    set({
+      cpLoaded: true,
+      cpPacksRoot: String(payload?.packsRoot || ''),
+      cpSettings: (payload?.settings as CpModSettings) || null,
+      cpPacks: packs,
+      cpLegacyCandidates: (payload?.legacyCandidates as CpLegacyCandidate[]) || [],
+      cpSelectedPackId: nextId,
+    });
+  },
+
+  receiveCpPackCreated: (payload) => {
+    const id = String(payload?.packId || '');
+    if (id) set({ cpSelectedPackId: id });
+  },
+
+  receiveCpCards: (payload) => {
+    set({
+      cpCardsLoadedForPack: String(payload?.packId || ''),
+      cpCards: (payload?.cards as CpCardItem[]) || [],
+    });
+  },
+
+  receiveCpHeroes: (payload) => {
+    const heroes = (payload?.heroes as CpHeroScopeSummary[]) || [];
+    const curHero = get().cpCharHeroId;
+    const nextHero = heroes.some((h) => h.heroId === curHero) ? curHero : heroes[0]?.heroId || 0;
+    set({
+      cpHeroesLoadedForPack: String(payload?.packId || ''),
+      cpHeroes: heroes,
+      cpCharHeroId: nextHero,
+    });
+  },
+
+  receiveCpCharacterWorkspace: (payload) => {
+    set({ cpCharacterWorkspace: payload as unknown as CpCharacterWorkspace });
+  },
+
+  receiveCpAudio: (payload) => {
+    set({
+      cpAudioLoadedForPack: String(payload?.packId || ''),
+      cpAudioItems: (payload?.items as CpAudioItem[]) || [],
+      cpAudioIndexReady: Boolean(payload?.indexReady),
+      cpAudioIndexEntries: Number(payload?.indexEntries || 0),
+    });
+  },
+
   receiveBackgroundList: (payload) => {
     set({ bgItems: (payload?.items as BackgroundItem[]) || [] });
   },
@@ -1880,23 +1991,23 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   onGameProfileChanged: () => {
     const t = get().tab;
     if (t === 'overview') {
-      post({ type: 'skinsGetProfiles' });
-      post({ type: 'audioSkinsGetProfiles' });
-      post({ type: 'characterSkinsGet' });
+      post({ type: 'cpGetOverview' });
       post({ type: 'homeBgGetStatus' });
       post({ type: 'resourceModsStatus' });
-    } else if (t === 'cards') post({ type: 'skinsGetProfiles' });
-    else if (t === 'audio') {
-      set({ audioBatchPreview: null, audioExtractProblem: null, audioExtractEmpty: false });
-      post({ type: 'audioSkinsGetProfiles' });
+    } else if (t === 'cards' || t === 'characters' || t === 'audio') {
+      set({
+        cpCardsLoadedForPack: '',
+        cpHeroesLoadedForPack: '',
+        cpCharacterWorkspace: null,
+        cpAudioLoadedForPack: '',
+      });
+      post({ type: 'cpGetOverview' });
     } else if (t === 'resource') post({ type: 'resourceModsStatus' });
     else if (t === 'fonts') post({ type: 'systemFonts' });
     else if (t === 'homebg') {
       set({ homeBgStatus: null, homeBgAsked: false });
     } else if (t === 'skinchance') {
       get().resetSkinChance();
-    } else if (t === 'characters') {
-      post({ type: 'characterSkinsGet' });
     }
   },
 }));

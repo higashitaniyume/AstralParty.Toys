@@ -257,6 +257,24 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'homeBgBusy':
         useSkinsStore.getState().receiveHomeBgBusy(msg.payload);
         break;
+      case 'cpOverviewData':
+        useSkinsStore.getState().receiveCpOverview(msg.payload);
+        break;
+      case 'cpPackCreated':
+        useSkinsStore.getState().receiveCpPackCreated(msg.payload);
+        break;
+      case 'cpCardsData':
+        useSkinsStore.getState().receiveCpCards(msg.payload);
+        break;
+      case 'cpHeroesData':
+        useSkinsStore.getState().receiveCpHeroes(msg.payload);
+        break;
+      case 'cpCharacterWorkspace':
+        useSkinsStore.getState().receiveCpCharacterWorkspace(msg.payload);
+        break;
+      case 'cpAudioData':
+        useSkinsStore.getState().receiveCpAudio(msg.payload);
+        break;
       case 'homeBgConfirmImageReplace': {
         const token = String(msg.payload?.token || '');
         const videoFile = String(msg.payload?.videoFile || '');

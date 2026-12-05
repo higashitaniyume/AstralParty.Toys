@@ -75,6 +75,14 @@ public partial class HybridWindow
             string message;
             switch (effectiveType)
             {
+                case "content_pack":
+                {
+                    var imported = await Task.Run(() => _contentPacks.ImportZip(game, path, overwrite: false));
+                    PushCpOverview(game);
+                    targetTab = "overview";
+                    message = $"已导入 Content Patcher 内容包「{imported.Name}」（{imported.TotalRules} 条规则）。";
+                    break;
+                }
                 case "card_skin":
                 {
                     var importedName = await Task.Run(() => _skinManager.ImportSkinZip(game, path));

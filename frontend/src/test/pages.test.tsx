@@ -485,58 +485,78 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(posted).toContainEqual({ type: 'gameDataMigrationCancel' });
   });
 
-  it('opens audio scheme detail view in SkinsAudioTab without React hook order error (#310)', () => {
+  it('renders Content Patcher audio editor, supports channel/volume updates and wav replacement', () => {
     useSkinsStore.setState({
       tab: 'audio',
-      audioProfilesLoaded: true,
-      activeAudioScheme: 'default',
-      selectedAudioScheme: 'custom-sfx',
-      audioScheme: null,
-      loadedAudioForScheme: 'custom-sfx',
-      audioProfiles: [
-        { id: 'default', name: '官方默认音效', ruleCount: 0 },
-        { id: 'custom-sfx', name: '自定义音效方案', author: 'Tester', ruleCount: 1 },
+      cpLoaded: true,
+      cpSelectedPackId: 'Test.Audio',
+      cpAudioLoadedForPack: 'Test.Audio',
+      cpPacks: [
+        {
+          folderName: 'Test.Audio',
+          id: 'Test.Audio',
+          name: '自定义音效包',
+          author: 'Tester',
+          version: '1.0.0',
+          description: '',
+          enabled: true,
+          totalRules: 1,
+          textureRules: 0,
+          characterAnimRules: 0,
+          audioRules: 1,
+          otherRules: 0,
+          totalBytes: 1024,
+          lastModified: '2026-12-04 19:00',
+          configSchema: {},
+          selectedOptions: {},
+        },
       ],
-      audioItems: [
+      cpAudioItems: [
         {
           id: 1,
-          name: 'SE_Click',
+          eventName: 'SE_Click',
           label: '点击音效',
           category: 'UI',
-          hasOriginal: true,
+          characterId: 0,
+          characterName: '',
+          skinName: '',
+          slotName: '',
           action: 'replace',
+          channel: 'Sfx',
+          volume: 1.0,
+          loop: true,
+          customFromFile: 'assets/audio/1_click.wav',
+          customAudioUrl: 'https://contentpacks.aspatoys.hiynet.localhost/Test.Audio/assets/audio/1_click.wav',
+          hasOriginal: true,
+          originalAudioUrl: 'https://audio.aspatoys.hiynet.localhost/original/1',
         },
       ],
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
 
-    const schemeBtn = screen.getByRole('button', { name: /自定义音效方案/ });
-    fireEvent.click(schemeBtn);
-    expect(useSkinsStore.getState().audioScheme).toBe('custom-sfx');
+    expect(screen.getByText('Content Patcher · 音效与 BGM')).toBeInTheDocument();
     expect(screen.getByText('点击音效')).toBeInTheDocument();
+    expect(screen.getByText(/已替换：assets\/audio\/1_click\.wav/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /批量替换/ }));
-    expect(posted).toContainEqual({ type: 'audioSkinsBatchPick', schemeId: 'custom-sfx' });
+    fireEvent.click(screen.getByRole('button', { name: /选 WAV/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'cpPickAudioWav',
+        packId: 'Test.Audio',
+        configId: 1,
+        eventName: 'SE_Click',
+      }),
+    );
 
-    act(() => {
-      dispatchHostMessage({
-        type: 'audioSkinBatchPreview',
-        payload: {
-          token: 'tok-1',
-          schemeId: 'custom-sfx',
-          matches: [{ id: 1, label: '点击音效', name: 'SE_Click', file: 'SE_Click.ogg' }],
-          skipped: [{ file: 'unknown.wav', reason: '文件名里没有音效名或编号' }],
-        },
-      });
-    });
-
-    expect(screen.getByText('批量替换')).toBeInTheDocument();
-    expect(screen.getByText('← SE_Click.ogg')).toBeInTheDocument();
-    expect(screen.getByText('覆盖原来的替换')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: '替换 1 条' }));
-    expect(posted).toContainEqual({ type: 'audioSkinsBatchApply', token: 'tok-1' });
+    fireEvent.click(screen.getByRole('button', { name: '静音' }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'cpMuteAudio',
+        packId: 'Test.Audio',
+        configId: 1,
+      }),
+    );
   });
 
   it('renders ModLoader storage breakdown, scope filter, and scanning animation in SettingsStorageTab', () => {
@@ -662,11 +682,48 @@ describe('Full React WebUI page coverage & store flows', () => {
     });
   });
 
-  it('inspects dropped archive on SkinsOverviewTab, shows full license text, and imports', () => {
+  it('renders Content Patcher overview, inspects dropped archive, and triggers import', () => {
     useSkinsStore.getState().clearOverviewInspection();
-    useSkinsStore.setState({ tab: 'overview' });
+    useSkinsStore.setState({
+      tab: 'overview',
+      cpLoaded: true,
+      cpSettings: {
+        modInstalled: true,
+        modEnabledInLoader: true,
+        enabled: true,
+        fixCharacterFlicker: true,
+        enableUsmCardVideos: true,
+        debugLogging: false,
+        disabledPacks: [],
+        packOptions: {},
+      },
+      cpPacks: [
+        {
+          folderName: 'NunNan_Cards',
+          id: 'NunNan.Cards',
+          name: 'NunNan 卡面',
+          author: 'NunNan',
+          version: '1.4.0',
+          description: '92 张卡牌替换',
+          enabled: true,
+          totalRules: 92,
+          textureRules: 92,
+          characterAnimRules: 0,
+          audioRules: 0,
+          otherRules: 0,
+          totalBytes: 1024 * 500,
+          lastModified: '2026-12-04 19:00',
+          configSchema: {},
+          selectedOptions: {},
+        },
+      ],
+      cpLegacyCandidates: [],
+    });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+
+    expect(screen.getByText('Content Patcher · 概览')).toBeInTheDocument();
+    expect(screen.getByText('NunNan 卡面')).toBeInTheDocument();
 
     act(() => {
       dispatchHostMessage({
@@ -674,42 +731,39 @@ describe('Full React WebUI page coverage & store flows', () => {
         payload: {
           ok: true,
           inspection: {
-            filePath: 'C:/tmp/sample-bundle.zip',
-            fileName: 'sample-bundle.zip',
+            filePath: 'C:/tmp/sample-pack.zip',
+            fileName: 'sample-pack.zip',
             fileSize: 1024 * 1024,
             fileCount: 5,
-            detectedType: 'rml_bundle',
-            typeLabel: 'Bundle 资源包',
-            subKind: 'legacy_bundle',
-            targetTab: 'resource',
+            detectedType: 'content_pack',
+            typeLabel: 'Content Patcher 内容包',
+            subKind: 'Content Patcher 内容包',
+            targetTab: 'overview',
             canImport: true,
-            reason: '检测到 5 个 .bundle 文件',
-            name: '示例视觉 Bundle 包',
+            reason: '检测到 manifest.json 与 content.json（包含 5 条资源补丁规则）。',
+            name: '示例内容包',
             author: '作者A',
             version: '1.0.0',
             summary: '测试摘要',
             hasResourceJson: false,
-            license: 'CC-BY-NC-4.0',
-            licenseTitle: '知识共享 署名-非商业性使用 4.0 (CC BY-NC 4.0)',
-            licenseSummary: '允许自由分享与二次改编，禁止商用。',
-            licenseText: 'FULL LICENSE CLAUSE TEST LINE',
-            licenseBadges: [{ label: '禁止商业用途', tone: 'deny' }],
-            highlights: ['包含 5 个 Bundle 文件'],
+            license: '',
+            licenseTitle: '',
+            licenseSummary: '',
+            licenseText: '',
+            licenseBadges: [],
+            highlights: ['5 条补丁规则'],
             warnings: [],
           },
         },
       });
     });
 
-    expect(screen.getByText('识别类型：Bundle 资源包')).toBeInTheDocument();
-    expect(screen.getByText('FULL LICENSE CLAUSE TEST LINE')).toBeInTheDocument();
-    expect(screen.getByText('禁止商业用途')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /确认并导入到/ }));
+    expect(screen.getByText('示例内容包')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
     expect(posted).toContainEqual({
       type: 'skinsOverviewImport',
-      filePath: 'C:/tmp/sample-bundle.zip',
-      targetType: 'rml_bundle',
+      filePath: 'C:/tmp/sample-pack.zip',
+      targetType: 'content_pack',
     });
   });
 
@@ -1082,159 +1136,227 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(screen.getByText('换成图片？')).toBeInTheDocument();
   });
 
-  it('renders scheme cover image when coverUrl is provided on card profiles', () => {
+  it('renders Content Patcher card editor with preview and crop trigger', () => {
     useSkinsStore.setState({
       tab: 'cards',
-      cardProfilesLoaded: true,
-      cardScheme: null,
-      activeSkin: 'custom',
-      cardProfiles: [
-        { name: '__game_default__', displayName: '游戏默认', cardCount: 0 },
+      cpLoaded: true,
+      cpSelectedPackId: 'My.Cards',
+      cpCardsLoadedForPack: 'My.Cards',
+      cpPacks: [
         {
-          name: 'custom',
-          displayName: '自制卡面',
-          cardCount: 12,
-          coverUrl: 'https://skins.aspatoys.hiynet.localhost/custom/UT_HandCard_101.png?v=ABC',
+          folderName: 'My.Cards',
+          id: 'My.Cards',
+          name: '自制卡面',
+          author: 'Tester',
+          version: '1.0.0',
+          description: '',
+          enabled: true,
+          totalRules: 1,
+          textureRules: 1,
+          characterAnimRules: 0,
+          audioRules: 0,
+          otherRules: 0,
+          totalBytes: 2048,
+          lastModified: '2026-12-04 19:00',
+          configSchema: {},
+          selectedOptions: {},
+        },
+      ],
+      cpCards: [
+        {
+          assetKey: 'UT_HandCard_101',
+          fileName: 'UT_HandCard_101.png',
+          cardId: 101,
+          cardName: '示例手牌',
+          category: '手牌卡',
+          isSfw: false,
+          isCustomized: true,
+          isVideo: false,
+          fullCard: false,
+          customFromFile: 'assets/cards/UT_HandCard_101.png',
+          previewUrl: 'https://contentpacks.aspatoys.hiynet.localhost/My.Cards/assets/cards/UT_HandCard_101.png?v=1',
+          defaultPreviewUrl: '',
         },
       ],
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
 
-    const customCard = screen.getByRole('button', { name: /自制卡面/ });
-    const img = customCard.querySelector('.thumb img');
+    const img = screen.getByRole('img', { name: '示例手牌' });
     expect(img).toHaveAttribute(
       'src',
-      'https://skins.aspatoys.hiynet.localhost/custom/UT_HandCard_101.png?v=ABC',
+      'https://contentpacks.aspatoys.hiynet.localhost/My.Cards/assets/cards/UT_HandCard_101.png?v=1',
     );
-  });
-
-  it('opens CreatePackageModal when clicking next to create package inside a character scheme', () => {
-    useSkinsStore.setState({
-      tab: 'characters',
-      charScheme: 'scheme-1',
-      charPkg: null,
-      charCreateModal: null,
-      charData: {
-        installed: true,
-        updateRequired: false,
-        gameDirectory: 'D:/Game/AstralParty',
-        heroes: [{ id: 104, name: '吉尔·斯汀雷' }],
-        targets: [{ heroId: 104, itemId: 100104001, name: '初始皮肤-吉尔' }],
-        profiles: [],
-        schemeProfiles: [
-          {
-            id: 'scheme-1',
-            active: false,
-            scheme: { id: 'scheme-1', name: '测试搭配', rules: [] },
-          },
-        ],
-      },
-    });
-    useAppStore.setState({ currentPage: 'skins' });
-    render(<App />);
-
-    fireEvent.click(screen.getByRole('button', { name: '添加人物' }));
-    fireEvent.click(screen.getByRole('button', { name: /吉尔·斯汀雷/ }));
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-    fireEvent.click(screen.getByRole('button', { name: /自己做一个/ }));
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-    fireEvent.click(screen.getByRole('button', { name: '下一步：创建皮肤包' }));
-
-    expect(screen.getByText('新建自定义皮肤包')).toBeInTheDocument();
-  });
-
-  it('allows replacing asset: slots and keeps them visible after restoring to original', () => {
-    useSkinsStore.setState({
-      tab: 'characters',
-      charScheme: null,
-      charPkg: 'pkg-jill',
-      charPkgTab: 'images',
-      charSlot: 'asset:UT_Hero_LevelUp_304',
-      charImgFilter: 'all',
-      charData: {
-        installed: true,
-        updateRequired: false,
-        gameDirectory: 'D:/Game/AstralParty',
-        heroes: [{ id: 104, name: '吉尔·斯汀雷' }],
-        targets: [{ heroId: 104, itemId: 100104001, name: '初始皮肤-吉尔' }],
-        imageSlots: ['Character', 'ProfilePhoto'],
-        slotSizes: {
-          'pkg-jill': {
-            Character: { width: 1024, height: 1024, verified: true },
-            ProfilePhoto: { width: 220, height: 220, verified: true },
-            'asset:UT_Hero_LevelUp_304': { width: 396, height: 764, verified: true },
-          },
-        },
-        profiles: [
-          {
-            id: 'pkg-jill',
-            active: false,
-            manifest: {
-              id: 'pkg-jill',
-              name: '吉尔皮肤',
-              heroId: 104,
-              skinItemId: 100104001,
-              images: {
-                'asset:UT_Hero_LevelUp_304': 'images/UT_Hero_LevelUp_304.png',
-              },
-            },
-          },
-        ],
-        schemeProfiles: [],
-      },
-    });
-    useAppStore.setState({ currentPage: 'skins' });
-    render(<App />);
-
-    const replaceBtn = screen.getByRole('button', { name: /更换图片（裁切）/ });
-    expect(replaceBtn).not.toBeDisabled();
-    fireEvent.click(replaceBtn);
+    fireEvent.click(screen.getByRole('button', { name: /选图裁剪/ }));
     expect(posted).toContainEqual({
-      type: 'characterSkinsImage',
-      id: 'pkg-jill',
-      slot: 'asset:UT_Hero_LevelUp_304',
+      type: 'cpPickCardImage',
+      packId: 'My.Cards',
+      assetKey: 'UT_HandCard_101',
     });
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: /恢复原版/ }));
-    const saveMsg = posted.find((m) => m.type === 'characterSkinsSave');
-    expect(saveMsg).toBeDefined();
-
-    // Simulate host saving manifest without the deleted asset: key and pushing updated charData
-    act(() => {
-      useSkinsStore.getState().receiveCharacterSkins({
-        installed: true,
-        updateRequired: false,
-        gameDirectory: 'D:/Game/AstralParty',
-        heroes: [{ id: 104, name: '吉尔·斯汀雷' }],
-        targets: [{ heroId: 104, itemId: 100104001, name: '初始皮肤-吉尔' }],
-        imageSlots: ['Character', 'ProfilePhoto'],
-        slotSizes: {
-          'pkg-jill': {
-            Character: { width: 1024, height: 1024, verified: true },
-            ProfilePhoto: { width: 220, height: 220, verified: true },
-            'asset:UT_Hero_LevelUp_304': { width: 396, height: 764, verified: true },
-          },
+  it('opens Create Pack modal from Content Patcher characters tab without schemes', () => {
+    useSkinsStore.setState({
+      tab: 'characters',
+      cpLoaded: true,
+      cpSelectedPackId: 'Taidao.Skin',
+      cpHeroesLoadedForPack: 'Taidao.Skin',
+      cpCharHeroId: 115,
+      cpCharSkinId: 100115001,
+      cpPacks: [
+        {
+          folderName: 'Taidao.Skin',
+          id: 'Taidao.Skin',
+          name: '太刀皮肤',
+          author: 'Tester',
+          version: '1.0.0',
+          description: '',
+          enabled: true,
+          totalRules: 1,
+          textureRules: 0,
+          characterAnimRules: 1,
+          audioRules: 0,
+          otherRules: 0,
+          totalBytes: 4096,
+          lastModified: '2026-12-04 19:00',
+          configSchema: {},
+          selectedOptions: {},
         },
-        profiles: [
+      ],
+      cpHeroes: [
+        {
+          heroId: 115,
+          heroName: '太刀',
+          customTextureCount: 0,
+          customAnimCount: 1,
+          skins: [
+            { skinItemId: 0, skinName: '全部皮肤通用', characterLabel: '', customAnimCount: 0 },
+            { skinItemId: 100115001, skinName: '太刀原皮', characterLabel: 'Chara_115', customAnimCount: 1 },
+          ],
+        },
+      ],
+      cpCharacterWorkspace: {
+        packId: 'Taidao.Skin',
+        heroId: 115,
+        heroName: '太刀',
+        skinItemId: 100115001,
+        skinName: '太刀原皮',
+        textureSlots: [],
+        animations: [
           {
-            id: 'pkg-jill',
-            active: false,
-            manifest: {
-              id: 'pkg-jill',
-              name: '吉尔皮肤',
-              heroId: 104,
-              skinItemId: 100104001,
-              images: {},
-            },
+            actionName: 'Idle',
+            target: 'CharacterAnim:115:100115001/Idle',
+            isCustomized: false,
+            mode: '',
+            atlasFile: '',
+            atlasData: '',
+            atlasPreviewUrl: '',
+            atlasDataUrl: '',
+            frameUrls: [],
+            frameCount: 0,
+            atlasWidth: 0,
+            atlasHeight: 0,
+            fps: 30,
+            loop: true,
+            pivotX: 0.5,
+            pivotY: 0.1,
+            pixelsPerUnit: 100,
+            scale: 1,
           },
         ],
-        schemeProfiles: [],
-      });
+      },
     });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
 
-    expect(screen.getByRole('heading', { name: '升级立绘' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /选择图片（裁切）/ })).not.toBeDisabled();
+    expect(screen.getByText('Content Patcher · 角色皮肤（无方案直编）')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /散帧生成雪碧图/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'cpPackCharacterFrames',
+        packId: 'Taidao.Skin',
+        heroId: 115,
+        skinItemId: 100115001,
+        actionName: 'Idle',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /新建包/ }));
+    expect(screen.getByText('新建 Content Patcher 内容包')).toBeInTheDocument();
+  });
+
+  it('allows replacing and removing static textures in Content Patcher characters tab', () => {
+    useSkinsStore.setState({
+      tab: 'characters',
+      cpLoaded: true,
+      cpSelectedPackId: 'Jill.Skin',
+      cpHeroesLoadedForPack: 'Jill.Skin',
+      cpCharHeroId: 104,
+      cpCharSkinId: 100104001,
+      cpPacks: [
+        {
+          folderName: 'Jill.Skin',
+          id: 'Jill.Skin',
+          name: '吉尔皮肤',
+          author: '',
+          version: '1.0.0',
+          description: '',
+          enabled: true,
+          totalRules: 1,
+          textureRules: 1,
+          characterAnimRules: 0,
+          audioRules: 0,
+          otherRules: 0,
+          totalBytes: 1024,
+          lastModified: '2026-12-04 19:00',
+          configSchema: {},
+          selectedOptions: {},
+        },
+      ],
+      cpHeroes: [
+        {
+          heroId: 104,
+          heroName: '吉尔·斯汀雷',
+          customTextureCount: 1,
+          customAnimCount: 0,
+          skins: [{ skinItemId: 100104001, skinName: '初始皮肤-吉尔', characterLabel: 'Chara_104', customAnimCount: 0 }],
+        },
+      ],
+      cpCharacterWorkspace: {
+        packId: 'Jill.Skin',
+        heroId: 104,
+        heroName: '吉尔·斯汀雷',
+        skinItemId: 100104001,
+        skinName: '初始皮肤-吉尔',
+        textureSlots: [
+          {
+            slot: 'Character',
+            label: '完整立绘',
+            assetKey: 'UT_Hero_Card_104',
+            isCustomized: true,
+            customFromFile: 'assets/images/UT_Hero_Card_104.png',
+            previewUrl: 'https://contentpacks.aspatoys.hiynet.localhost/Jill.Skin/assets/images/UT_Hero_Card_104.png',
+            recommendedWidth: 1024,
+            recommendedHeight: 1024,
+          },
+        ],
+        animations: [],
+      },
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /静态立绘与贴图/ }));
+    expect(screen.getByText('完整立绘')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /选择图片/ }));
+    expect(posted).toContainEqual({
+      type: 'cpPickCharacterTexture',
+      packId: 'Jill.Skin',
+      assetKey: 'UT_Hero_Card_104',
+      heroId: 104,
+      skinItemId: 100104001,
+    });
   });
 
   it('renders frame-level Timeline with round ticks, spans, events, snapshot diff, and raw frames', () => {

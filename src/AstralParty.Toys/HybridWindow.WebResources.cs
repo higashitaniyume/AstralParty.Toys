@@ -24,6 +24,50 @@ public partial class HybridWindow
             e.Response = CreateSkinResponse(uri);
         else if (uri.Host.Equals("audio.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
             e.Response = CreateAudioResponse(uri);
+        else if (uri.Host.Equals("contentpacks.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
+            e.Response = CreateContentPackResponse(uri);
+    }
+
+    private CoreWebView2WebResourceResponse CreateContentPackResponse(Uri uri)
+    {
+        try
+        {
+            var gameDirectory = _modManager.GetStatus().GameDirectory;
+            if (string.IsNullOrWhiteSpace(gameDirectory) || !Directory.Exists(gameDirectory))
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+
+            var parts = uri.AbsolutePath.TrimStart('/').Split(['/'], 2);
+            if (parts.Length != 2)
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+
+            var packId = Uri.UnescapeDataString(parts[0]);
+            var relPath = Uri.UnescapeDataString(parts[1]);
+            var packDir = _contentPacks.ResolvePackDirectoryById(gameDirectory, packId);
+            var filePath = _contentPacks.ResolveSafePackFilePath(packDir, relPath);
+            if (!File.Exists(filePath))
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+
+            var contentType = Path.GetExtension(filePath).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".webp" => "image/webp",
+                ".bmp" => "image/bmp",
+                ".json" => "application/json; charset=utf-8",
+                ".wav" => "audio/wav",
+                ".ogg" => "audio/ogg",
+                ".mp3" => "audio/mpeg",
+                _ => "image/png"
+            };
+
+            var stream = File.OpenRead(filePath);
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                new WebResourceStream(stream), 200, "OK",
+                $"Content-Type: {contentType}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
+        }
+        catch
+        {
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+        }
     }
 
     private CoreWebView2WebResourceResponse CreateSkinResponse(Uri uri)

@@ -469,7 +469,8 @@ export type HostMessage =
       payload: { saved: boolean; canceled?: boolean; path?: string; error?: string };
     }
   | { type: `hub${string}`; [key: string]: unknown }
-  | { type: `myAccount${string}`; [key: string]: unknown };
+  | { type: `myAccount${string}`; [key: string]: unknown }
+  | { type: `cp${string}`; payload: Record<string, unknown> };
 
 // Outbound messages sent from WebUI -> C# HybridWindow
 export type ClientMessage =
@@ -790,4 +791,5 @@ export type ClientMessage =
   | { type: 'deviceFileDelete'; [key: string]: unknown }
   | { type: 'deviceFileOpen'; [key: string]: unknown }
   | { type: `hub${string}`; [key: string]: unknown }
-  | { type: `myAccount${string}`; [key: string]: unknown };
+  | { type: `myAccount${string}`; [key: string]: unknown }
+  | { type: `cp${string}`; [key: string]: unknown };

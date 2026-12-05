@@ -230,9 +230,9 @@ export function SkinsSkeletonGrid({ count = 6 }: { count?: number }) {
 }
 
 export function postGameRefreshForTab(tab: string) {
-  if (tab === 'cards') post({ type: 'skinsGetProfiles' });
-  else if (tab === 'audio') post({ type: 'audioSkinsGetProfiles' });
-  else if (tab === 'resource') post({ type: 'resourceModsStatus' });
+  if (tab === 'overview') post({ type: 'cpGetOverview' });
+  else if (tab === 'cards' || tab === 'characters' || tab === 'audio') {
+    post({ type: 'cpGetOverview' });
+  } else if (tab === 'resource') post({ type: 'resourceModsStatus' });
   else if (tab === 'fonts') post({ type: 'systemFonts' });
-  else if (tab === 'characters') post({ type: 'characterSkinsGet' });
 }

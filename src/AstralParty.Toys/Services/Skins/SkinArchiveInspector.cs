@@ -131,6 +131,8 @@ public static class SkinArchiveInspector
 
         var charScheme = entries.FirstOrDefault(x => Path.GetFileName(x.Path).Equals("character-scheme.json", StringComparison.OrdinalIgnoreCase));
         var charSkin = entries.FirstOrDefault(x => Path.GetFileName(x.Path).Equals("character-skin.json", StringComparison.OrdinalIgnoreCase));
+        var cpManifest = entries.FirstOrDefault(x => Path.GetFileName(x.Path).Equals("manifest.json", StringComparison.OrdinalIgnoreCase));
+        var cpContent = entries.FirstOrDefault(x => Path.GetFileName(x.Path).Equals("content.json", StringComparison.OrdinalIgnoreCase));
         var audioScheme = entries.FirstOrDefault(x =>
             Path.GetFileName(x.Path).Equals("audio-scheme.json", StringComparison.OrdinalIgnoreCase)
             || Path.GetFileName(x.Path).Equals("scheme.json", StringComparison.OrdinalIgnoreCase));
@@ -150,7 +152,43 @@ public static class SkinArchiveInspector
         var audios = entries.Where(x => AudioExts.Contains(Path.GetExtension(x.Path))).ToList();
         var videos = entries.Where(x => VideoExts.Contains(Path.GetExtension(x.Path))).ToList();
 
-        // 3. 判定最终类别（resource.json 优先，其次按内容结构）
+        // 3. 判定最终类别（resource.json / ContentPatcher 优先，其次按内容结构）
+        if ((declaredType == "content_pack" || (cpManifest.Entry is not null && cpContent.Entry is not null))
+            && cpContent.Entry is not null)
+        {
+            result.DetectedType = "content_pack";
+            result.TypeLabel = "Content Patcher 内容包";
+            result.TargetTab = "overview";
+            result.CanImport = true;
+            if (cpManifest.Entry is not null && cpManifest.Entry.Length is > 0 and <= 512 * 1024)
+            {
+                try
+                {
+                    using var mDoc = JsonDocument.Parse(ReadText(cpManifest.Entry));
+                    var mr = mDoc.RootElement;
+                    if (TryGetStringIgnoreCase(mr, "Name", out var n) && !string.IsNullOrWhiteSpace(n)) result.Name = n;
+                    if (TryGetStringIgnoreCase(mr, "Author", out var a) && string.IsNullOrWhiteSpace(result.Author)) result.Author = a;
+                    if (TryGetStringIgnoreCase(mr, "Version", out var v) && string.IsNullOrWhiteSpace(result.Version)) result.Version = v;
+                    if (TryGetStringIgnoreCase(mr, "Description", out var d) && string.IsNullOrWhiteSpace(result.Summary)) result.Summary = d;
+                }
+                catch { }
+            }
+            int ruleCount = 0;
+            try
+            {
+                using var cDoc = JsonDocument.Parse(ReadText(cpContent.Entry));
+                if (cDoc.RootElement.TryGetProperty("Changes", out var ch) && ch.ValueKind == JsonValueKind.Array)
+                    ruleCount = ch.GetArrayLength();
+            }
+            catch { }
+            result.SubKind = "Content Patcher 内容包";
+            result.Reason = $"检测到 manifest.json 与 content.json（包含 {ruleCount} 条资源补丁规则）。";
+            result.Highlights.Add($"{ruleCount} 条补丁规则");
+            if (result.HasResourceJson) result.Highlights.Add("含 resource.json");
+            if (!string.IsNullOrWhiteSpace(result.LicenseText)) result.Highlights.Add("含许可证全文");
+            return result;
+        }
+
         var detected = ResolveType(
             declaredType,
             charScheme.Entry is not null,
