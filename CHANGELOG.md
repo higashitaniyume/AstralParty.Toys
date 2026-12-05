@@ -1,6 +1,45 @@
 # 更新日志 / Changelog
 
-欢迎您使用 **AstralParty.Toys**（吉星派对工具箱）与 **CesiumLoader** 模组加载器，衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
+## 感谢您使用 **AstralParty.Toys**！
+衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
+
+## [Unreleased]
+
+### 新增与改进
+
+- **Content Patcher 统一资源补丁工作台**：
+  - 自定义页面整合为 **Content Patcher** 内容包管理与编辑工作台，支持创建、启用/停用、导入与导出 `.zip` 内容包、编辑包信息与许可条款（`resource.json`），并在「总览」归档识别中自动识别 Content Patcher 内容包。
+  - 提供五类可视化编辑页签：
+    - **卡面**：支持静态图片与 `.usm` 动态卡面（普通卡面 / 全图动态卡面），提供首帧预览与普通/全图模式切换；
+    - **角色**：支持角色立绘与动作图集（Sprite Atlas）编辑与打包；
+    - **音效**：支持游戏音效与背景音乐（BGM）替换；
+    - **游戏视频（`Video:<Key>`）**：支持按视频键查看、导入与替换技能演出、骰子、主页背景等内置 `.usm` 视频；
+    - **自定义 Key**：支持手动指定任意目标 Key，自由添加、替换、启停或删除自定义资源补丁项。
+  - **旧版资源无缝过渡**：从资源市场下载旧版卡面、角色或音效包时自动转换为 Content Patcher 内容包；首次进入 Content Patcher 检测到旧版 `CardSkinMod`、`AudioSkinMod` 或 `CharacterSkinMod` 仍处于启用状态时，自动停用旧模组并启用 `ContentPatcherMod`，同时给出状态提示。
+- **FFmpeg 媒体工具与视频 / GIF 转 `.usm` 裁剪**：
+  - 在「系统设置 → 媒体工具」新增 FFmpeg 配置页：支持一键自动下载 Windows 64 位 FFmpeg / FFprobe（自动复用「网络」设置中的 GitHub 镜像加速，失败自动回退直连，支持实时进度与取消）、自动检测本机路径与 `mpeg1video` 编码器支持、手动指定路径及手动下载引导；旧版动态卡面转换工具同步复用该路径配置。
+  - 新增交互式视频 / GIF 转 `.usm` 导入与裁剪窗口：支持导入常见视频、GIF 或现成 `.usm` 文件，提供循环播放预览、画面拖拽与缩放裁剪、双滑块时间区间裁剪，以及普通卡面 / 全图卡面 / 通用视频预设比例，内置 CRI USM 封装并实时展示分阶段转换进度。
+- **技能演出动画生成器**：
+  - 在「自定义」新增「技能演出」工具页签，支持导入或拖放自定义角色立绘、自由调整缩放与位移、自动取色或自定义残影主色及多背景/辅助线预览，并一键导出为透明 WebM 视频或透明 APNG 动图。
+- **变速快捷键与界面优化**：
+  - 变速页新增热键与步进配置（含自定义按键、数字小键盘支持与切换恢复模式），实时同步至变速模组 `config.json`。
+  - 市场中安装或变更模组/资源后自动同步已装状态；升级右下角下载与任务进度提示；当前生效的模组方案卡片新增显示未纳入方案的新装模组数量；拓宽模组、自定义与移动设备页的响应式与分栏布局。
+- **移动端补丁支持**：
+  - 移动端程序集补丁新增 `__CesiumAssetHooks` 资源挂钩织入支持。
+
+### 修复
+
+- **对局复盘与时间线统计**：
+  - 修复战斗出牌事件未解析卡牌名称的问题，并将常规确认事件归类以减少时间线干扰。
+  - 修复玩家击倒/阵亡次数统计偏差，区分玩家阵亡与击杀事件，并避免战斗结算重复计入骰子点数。
+  - 有效伤害与时间线伤害统计排除共享血量 Boss 的镜像伤害；收到转账统计补全汉娜技能为队友提供的星币；汇总小偷/PVP 击杀并与结算成就数据对齐。
+  - 修复 PVE/PVP 对局胜负与队伍/名次胜者判定、完善多快照与刷新场景下的 Boss 名称识别，并补齐缺失的下行协议消息注册。
+- **资源模组跨版本兼容**：
+  - 修复跨 Unity 版本资产包的升级合并处理，并在检测到 Unity 版本不匹配时提供清晰警告提示。
+
+### 加载器
+
+- 适配 CesiumLoader `4.1.15` – `4.1.16`：随包新增底层资源路由网关 `AssetGateway` 与内置模组 `ContentPatcherMod 1.0.1`（移除旧版内置 `CardSkinMod`、`AudioSkinMod` 与 `CharacterSkinMod`），并优化自定义 `.usm` 动态卡面的常驻共享解码与边框显示，消除手牌移动、放大或出牌时的黑屏与闪回现象。
 
 ## [v2.6.3] - 2026-12-03
 
