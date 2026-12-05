@@ -192,4 +192,54 @@ public class ContentPackTests : IDisposable
         Assert.Contains("Non-commercial", inspect.LicenseText);
         Assert.True(inspect.HasResourceJson);
     }
+
+    [Fact]
+    public void EnsureContentPatcherModTransition_DisablesLegacyMods_AndEnablesContentPatcher()
+    {
+        string appDir = Path.Combine(_root, "app-cp-trans");
+        string gameDir = Path.Combine(_root, "game-cp-trans");
+        string modsDir = Path.Combine(gameDir, "AstralParty_ModLoader", "mods");
+        string disabledDir = Path.Combine(gameDir, "AstralParty_ModLoader", "disabled_mods");
+        Directory.CreateDirectory(appDir);
+
+        static void WriteMod(string rootDir, string modId, bool enabled)
+        {
+            string dir = Path.Combine(rootDir, modId);
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, modId + ".dll"), [0x4D, 0x5A, 0x00]);
+            File.WriteAllText(
+                Path.Combine(dir, modId + ".json"),
+                $$"""{"id":"{{modId}}","name":"{{modId}}","version":"1.0.0","enabled":{{(enabled ? "true" : "false")}}}""");
+        }
+
+        // 旧版三个替换 Mod 处于启用状态，ContentPatcherMod 处于停用状态
+        WriteMod(modsDir, "CardSkinMod", true);
+        WriteMod(modsDir, "CharacterSkinMod", true);
+        WriteMod(modsDir, "AudioSkinMod", true);
+        WriteMod(modsDir, "CombatOddsMod", true);
+        WriteMod(disabledDir, "ContentPatcherMod", false);
+
+        var modManager = new Services.Modding.ModManager(appDir, appDir);
+        var result = modManager.EnsureContentPatcherModTransition(gameDir);
+
+        Assert.True(result.LegacyModsFound);
+        Assert.Equal(3, result.DisabledLegacyMods.Count);
+        Assert.True(result.ContentPatcherInstalled);
+        Assert.True(result.EnabledContentPatcher);
+        Assert.Empty(result.FailedMods);
+        Assert.Contains("ContentPatcherMod", result.NoticeMessage);
+
+        // 旧替换 Mod 已移入 disabled_mods，其他无关 Mod 不受影响，ContentPatcherMod 已移入 mods
+        Assert.True(Directory.Exists(Path.Combine(disabledDir, "CardSkinMod")));
+        Assert.True(Directory.Exists(Path.Combine(disabledDir, "CharacterSkinMod")));
+        Assert.True(Directory.Exists(Path.Combine(disabledDir, "AudioSkinMod")));
+        Assert.True(Directory.Exists(Path.Combine(modsDir, "CombatOddsMod")));
+        Assert.True(Directory.Exists(Path.Combine(modsDir, "ContentPatcherMod")));
+        Assert.False(Directory.Exists(Path.Combine(modsDir, "CardSkinMod")));
+
+        // 再次检查时已无启用的旧替换 Mod，不再触发任何变更
+        var second = modManager.EnsureContentPatcherModTransition(gameDir);
+        Assert.False(second.LegacyModsFound);
+        Assert.Empty(second.DisabledLegacyMods);
+    }
 }

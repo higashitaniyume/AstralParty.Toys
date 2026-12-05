@@ -27,6 +27,9 @@ public partial class HybridWindow
                 case "cpGetOverview":
                 {
                     var game = _modManager.GetStatus().GameDirectory ?? "";
+                    bool onPageOpen = root.TryGetProperty("onPageOpen", out var openEl) && openEl.ValueKind == JsonValueKind.True;
+                    if (onPageOpen && !string.IsNullOrWhiteSpace(game))
+                        TryRunFirstOpenCpModTransition(game);
                     PushCpOverview(game);
                     return true;
                 }
@@ -306,18 +309,31 @@ public partial class HybridWindow
                     var game = RequireModGameDirectory();
                     var packId = GetStr(root, "packId");
                     int cardId = GetInt(root, "cardId");
-                    bool fullCard = root.TryGetProperty("fullCard", out var fEl) && fEl.GetBoolean();
-                    var dialog = new OpenFileDialog
-                    {
-                        Title = $"选择动态卡面视频 ({cardId}.usm)",
-                        Filter = "CRI 视频 (*.usm)|*.usm|所有文件 (*.*)|*.*",
-                        CheckFileExists = true
-                    };
-                    if (dialog.ShowDialog(this) != true) return true;
-
-                    _contentPacks.SetCardVideoFile(game, packId, cardId, dialog.FileName, fullCard);
+                    bool fullCard = root.TryGetProperty("fullCard", out var fEl) && fEl.ValueKind == JsonValueKind.True;
+                    var cardName = GetStr(root, "cardName", $"卡牌 #{cardId}");
+                    await StartUsmMediaPickFlowAsync(
+                        targetKind: "card_video",
+                        gameDirectory: game,
+                        packId: packId,
+                        cardId: cardId,
+                        videoKey: $"VCard_{cardId}",
+                        customTargetType: fullCard ? "CardVideoFull" : "CardVideo",
+                        customLogName: $"CardVideo {cardId}",
+                        targetLabel: cardName,
+                        suggestedWidth: fullCard ? 880 : 404,
+                        suggestedHeight: fullCard ? 1205 : 400,
+                        defaultFullCard: fullCard);
+                    return true;
+                }
+                case "cpSetCardVideoMode":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int cardId = GetInt(root, "cardId");
+                    bool fullCard = root.TryGetProperty("fullCard", out var fEl) && fEl.ValueKind == JsonValueKind.True;
+                    _contentPacks.UpdateCardVideoMode(game, packId, cardId, fullCard);
                     PushCpCardsAndOverview(game, packId);
-                    Post(new { type = "toast", message = $"已绑定动态卡面视频 (Card {cardId})。" });
+                    Post(new { type = "toast", message = $"已切换为{(fullCard ? "全图" : "普通")}动态卡面模式。" });
                     return true;
                 }
                 case "cpRemoveCard":
@@ -561,6 +577,164 @@ public partial class HybridWindow
                     PushCpAudioAndOverview(game, packId);
                     return true;
                 }
+
+                // ---- Videos (Video:<Key>) ----
+                case "cpGetVideos":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var items = await Task.Run(() => _contentPacks.GetVideosWorkspace(game, packId));
+                    Post(new { type = "cpVideosData", payload = new { packId, items } });
+                    return true;
+                }
+                case "cpPickVideo":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var videoKey = GetStr(root, "videoKey").Trim();
+                    if (videoKey.StartsWith("Video:", StringComparison.OrdinalIgnoreCase))
+                        videoKey = videoKey["Video:".Length..].Trim();
+                    if (string.IsNullOrWhiteSpace(videoKey))
+                        throw new InvalidOperationException("请先填写有效的视频 Key（如 VSkill_Hero124_03、VDice_72130）。");
+
+                    int w = GetInt(root, "recommendedWidth", 1280);
+                    int h = GetInt(root, "recommendedHeight", 720);
+                    var label = GetStr(root, "label", videoKey);
+                    await StartUsmMediaPickFlowAsync(
+                        targetKind: "video",
+                        gameDirectory: game,
+                        packId: packId,
+                        cardId: 0,
+                        videoKey: videoKey,
+                        customTargetType: "Video",
+                        customLogName: $"Video {videoKey}",
+                        targetLabel: label,
+                        suggestedWidth: w > 0 ? w : 1280,
+                        suggestedHeight: h > 0 ? h : 720,
+                        defaultFullCard: false);
+                    return true;
+                }
+                case "cpRemoveVideo":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var videoKey = GetStr(root, "videoKey");
+                    _contentPacks.RemoveVideoRule(game, packId, videoKey);
+                    PushCpVideosAndOverview(game, packId);
+                    Post(new { type = "toast", message = $"已移除视频规则 Video:{videoKey}。" });
+                    return true;
+                }
+
+                // ---- Custom Key Rules ----
+                case "cpGetCustomRules":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var items = await Task.Run(() => _contentPacks.GetCustomRulesWorkspace(game, packId));
+                    Post(new { type = "cpCustomRulesData", payload = new { packId, items } });
+                    return true;
+                }
+                case "cpPickCustomRuleFile":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var targetType = GetStr(root, "targetType", "Texture").Trim().TrimEnd(':');
+                    var targetKey = GetStr(root, "targetKey").Trim();
+                    var logName = GetStr(root, "logName");
+                    var channel = GetStr(root, "channel", "Sfx");
+                    float vol = GetFloat(root, "volume", 1.0f);
+                    bool loop = !root.TryGetProperty("loop", out var lpEl) || lpEl.GetBoolean();
+
+                    if (string.IsNullOrWhiteSpace(targetKey))
+                        throw new InvalidOperationException("请先填写目标资源的 Key。");
+
+                    bool isVideo = targetType.Equals("Video", StringComparison.OrdinalIgnoreCase)
+                                   || targetType.Equals("CardVideo", StringComparison.OrdinalIgnoreCase)
+                                   || targetType.Equals("CardVideoFull", StringComparison.OrdinalIgnoreCase);
+                    if (isVideo)
+                    {
+                        bool isFull = targetType.Equals("CardVideoFull", StringComparison.OrdinalIgnoreCase);
+                        int sw = isFull ? 880 : targetType.Equals("CardVideo", StringComparison.OrdinalIgnoreCase) ? 404 : 1280;
+                        int sh = isFull ? 1205 : targetType.Equals("CardVideo", StringComparison.OrdinalIgnoreCase) ? 400 : 720;
+                        await StartUsmMediaPickFlowAsync(
+                            targetKind: "custom_video",
+                            gameDirectory: game,
+                            packId: packId,
+                            cardId: 0,
+                            videoKey: targetKey,
+                            customTargetType: targetType,
+                            customLogName: string.IsNullOrWhiteSpace(logName) ? $"{targetType}:{targetKey}" : logName,
+                            targetLabel: $"{targetType}:{targetKey}",
+                            suggestedWidth: sw,
+                            suggestedHeight: sh,
+                            defaultFullCard: isFull);
+                        return true;
+                    }
+
+                    bool isAudio = targetType.Equals("Audio", StringComparison.OrdinalIgnoreCase);
+                    bool isImage = targetType.Equals("Texture", StringComparison.OrdinalIgnoreCase)
+                                   || targetType.Equals("Card", StringComparison.OrdinalIgnoreCase)
+                                   || targetType.Equals("CardSfw", StringComparison.OrdinalIgnoreCase);
+
+                    string filter = isAudio
+                        ? "WAV 音频 (*.wav)|*.wav|所有文件 (*.*)|*.*"
+                        : isImage
+                            ? "图片文件 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|所有文件 (*.*)|*.*"
+                            : "所有文件 (*.*)|*.*";
+
+                    var dialog = new OpenFileDialog
+                    {
+                        Title = $"选择替换资源 ({targetType}:{targetKey})",
+                        Filter = filter,
+                        CheckFileExists = true
+                    };
+                    if (dialog.ShowDialog(this) != true) return true;
+
+                    _contentPacks.UpsertCustomKeyRule(
+                        game, packId, targetType, targetKey, dialog.FileName,
+                        logName: logName,
+                        channel: channel,
+                        volume: vol,
+                        loop: loop,
+                        muteOnly: false);
+                    PushCpCustomRulesAndOverview(game, packId);
+                    Post(new { type = "toast", message = $"已保存自定义规则 {targetType}:{targetKey}。" });
+                    return true;
+                }
+                case "cpMuteCustomAudio":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var targetKey = GetStr(root, "targetKey").Trim();
+                    var logName = GetStr(root, "logName");
+                    var channel = GetStr(root, "channel", "Sfx");
+                    _contentPacks.UpsertCustomKeyRule(
+                        game, packId, "Audio", targetKey, null,
+                        logName: logName, channel: channel, volume: 1.0f, loop: true, muteOnly: true);
+                    PushCpCustomRulesAndOverview(game, packId);
+                    Post(new { type = "toast", message = $"已添加静音规则 Audio:{targetKey}。" });
+                    return true;
+                }
+                case "cpToggleCustomRule":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var target = GetStr(root, "target");
+                    bool enabled = root.TryGetProperty("enabled", out var enEl) && enEl.ValueKind == JsonValueKind.True;
+                    _contentPacks.ToggleCustomRuleEnabled(game, packId, target, enabled);
+                    PushCpCustomRulesAndOverview(game, packId);
+                    return true;
+                }
+                case "cpRemoveCustomRule":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    var target = GetStr(root, "target");
+                    _contentPacks.RemoveCustomRule(game, packId, target);
+                    PushCpCustomRulesAndOverview(game, packId);
+                    Post(new { type = "toast", message = $"已删除规则 {target}。" });
+                    return true;
+                }
             }
         }
         catch (Exception ex)
@@ -596,6 +770,76 @@ public partial class HybridWindow
         catch (Exception ex)
         {
             Post(new { type = "skinsCropSaved", payload = new { token, success = false, error = ex.Message } });
+        }
+    }
+
+    private void TryRunFirstOpenCpModTransition(string game)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(game) || !Directory.Exists(Path.Combine(game, Services.Modding.ModManager.LoaderFolderName)))
+                return;
+
+            var normalized = Path.GetFullPath(game).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var cfg = AppConfigStore.Load();
+            var checkedDirs = cfg.App.ContentPatcherLegacyCheckDirs ?? [];
+            if (checkedDirs.Any(d => string.Equals(d, normalized, StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            var transition = _modManager.EnsureContentPatcherModTransition(game);
+
+            // 停用旧模组后顺带确保 ContentPatcher 自身总开关处于开启状态
+            if (transition.LegacyModsFound
+                && transition.ContentPatcherInstalled
+                && (transition.EnabledContentPatcher || transition.ContentPatcherAlreadyEnabled))
+            {
+                var cpCfg = _contentPacks.GetModSettings(game);
+                if (!cpCfg.Enabled)
+                {
+                    cpCfg.Enabled = true;
+                    _contentPacks.SaveModSettings(game, cpCfg);
+                }
+            }
+
+            // 仅在没有文件占用失败时记为已处理；若因游戏运行失败，下次打开仍可自动重试
+            if (transition.FailedMods.Count == 0)
+            {
+                AppConfigStore.Update(c =>
+                {
+                    var list = c.App.ContentPatcherLegacyCheckDirs ?? [];
+                    if (!list.Any(d => string.Equals(d, normalized, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        list.Add(normalized);
+                        c.App.ContentPatcherLegacyCheckDirs = list;
+                    }
+                });
+            }
+
+            if (transition.LegacyModsFound)
+            {
+                _ = PushModStatusAsync();
+                if (!string.IsNullOrWhiteSpace(transition.NoticeMessage))
+                {
+                    Post(new
+                    {
+                        type = "cpTransitionNotice",
+                        payload = new
+                        {
+                            message = transition.NoticeMessage,
+                            disabledMods = transition.DisabledLegacyMods,
+                            enabledContentPatcher = transition.EnabledContentPatcher,
+                            contentPatcherInstalled = transition.ContentPatcherInstalled,
+                            failedMods = transition.FailedMods,
+                            severity = transition.FailedMods.Count > 0 || !transition.ContentPatcherInstalled ? "warn" : "info"
+                        }
+                    });
+                    Post(new { type = "toast", message = transition.NoticeMessage });
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogWarning(ex, "首次打开 Content Patcher 页检查旧版替换模组时异常");
         }
     }
 
@@ -642,6 +886,20 @@ public partial class HybridWindow
                 indexEntries = index?.Entries.Count ?? 0
             }
         });
+        PushCpOverview(game);
+    }
+
+    private void PushCpVideosAndOverview(string game, string packId)
+    {
+        var items = _contentPacks.GetVideosWorkspace(game, packId);
+        Post(new { type = "cpVideosData", payload = new { packId, items } });
+        PushCpOverview(game);
+    }
+
+    private void PushCpCustomRulesAndOverview(string game, string packId)
+    {
+        var items = _contentPacks.GetCustomRulesWorkspace(game, packId);
+        Post(new { type = "cpCustomRulesData", payload = new { packId, items } });
         PushCpOverview(game);
     }
 

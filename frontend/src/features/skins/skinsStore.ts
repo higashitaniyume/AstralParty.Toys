@@ -4,11 +4,17 @@ import type {
   CpAudioItem,
   CpCardItem,
   CpCharacterWorkspace,
+  CpCustomRuleItem,
   CpHeroScopeSummary,
   CpLegacyCandidate,
   CpMigrateProgress,
   CpModSettings,
   CpPackSummary,
+  CpTransitionNotice,
+  CpVideoItem,
+  UsmConvertProgress,
+  UsmCropOpenPayload,
+  UsmPrepareProgress,
 } from './cpTypes';
 
 export type SkinsTabId =
@@ -24,7 +30,7 @@ export type SkinsTabId =
   | 'cutin'
   | 'background';
 
-export type CpSubTabId = 'cards' | 'characters' | 'audio';
+export type CpSubTabId = 'cards' | 'characters' | 'audio' | 'videos' | 'custom';
 
 /* ---------- Types ---------- */
 
@@ -781,6 +787,7 @@ export interface SkinsStoreState {
   cpPacks: CpPackSummary[];
   cpLegacyCandidates: CpLegacyCandidate[];
   cpMigrateProgress: CpMigrateProgress | null;
+  cpTransitionNotice: CpTransitionNotice | null;
   cpSelectedPackId: string;
   cpEditingPackId: string | null;
   cpSubTab: CpSubTabId;
@@ -795,6 +802,15 @@ export interface SkinsStoreState {
   cpAudioItems: CpAudioItem[];
   cpAudioIndexReady: boolean;
   cpAudioIndexEntries: number;
+  cpVideosLoadedForPack: string;
+  cpVideos: CpVideoItem[];
+  cpCustomRulesLoadedForPack: string;
+  cpCustomRules: CpCustomRuleItem[];
+  usmPrepareProgress: UsmPrepareProgress | null;
+  usmCropModal: UsmCropOpenPayload | null;
+  usmConvertProgress: UsmConvertProgress | null;
+  usmConvertError: string;
+  usmFfmpegMissingMsg: string | null;
   setCpSelectedPackId: (packId: string) => void;
   openCpPack: (packId: string | null, subTab?: CpSubTabId) => void;
   setCpSubTab: (subTab: CpSubTabId) => void;
@@ -802,10 +818,21 @@ export interface SkinsStoreState {
   receiveCpOverview: (payload: Record<string, unknown>) => void;
   receiveCpPackCreated: (payload: Record<string, unknown>) => void;
   receiveCpMigrateProgress: (payload: Record<string, unknown>) => void;
+  receiveCpTransitionNotice: (payload: Record<string, unknown>) => void;
+  dismissCpTransitionNotice: () => void;
   receiveCpCards: (payload: Record<string, unknown>) => void;
   receiveCpHeroes: (payload: Record<string, unknown>) => void;
   receiveCpCharacterWorkspace: (payload: Record<string, unknown>) => void;
   receiveCpAudio: (payload: Record<string, unknown>) => void;
+  receiveCpVideos: (payload: Record<string, unknown>) => void;
+  receiveCpCustomRules: (payload: Record<string, unknown>) => void;
+  receiveUsmPrepareProgress: (payload: Record<string, unknown>) => void;
+  receiveUsmCropOpen: (payload: Record<string, unknown>) => void;
+  receiveUsmConvertProgress: (payload: Record<string, unknown>) => void;
+  receiveUsmConvertDone: (payload: Record<string, unknown>) => void;
+  receiveUsmFfmpegMissing: (payload: Record<string, unknown>) => void;
+  closeUsmCropModal: () => void;
+  dismissUsmFfmpegMissing: () => void;
 
   onHostError: () => void;
   onGameProfileChanged: () => void;
@@ -1922,6 +1949,7 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   cpPacks: [],
   cpLegacyCandidates: [],
   cpMigrateProgress: null,
+  cpTransitionNotice: null,
   cpSelectedPackId: '',
   cpEditingPackId: null,
   cpSubTab: 'cards',
@@ -1936,6 +1964,15 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   cpAudioItems: [],
   cpAudioIndexReady: false,
   cpAudioIndexEntries: 0,
+  cpVideosLoadedForPack: '',
+  cpVideos: [],
+  cpCustomRulesLoadedForPack: '',
+  cpCustomRules: [],
+  usmPrepareProgress: null,
+  usmCropModal: null,
+  usmConvertProgress: null,
+  usmConvertError: '',
+  usmFfmpegMissingMsg: null,
 
   setCpSelectedPackId: (packId) => {
     set((s) => ({
@@ -2008,6 +2045,25 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     });
   },
 
+  receiveCpTransitionNotice: (payload) => {
+    const message = String(payload?.message || '').trim();
+    if (!message) return;
+    set({
+      cpTransitionNotice: {
+        message,
+        disabledMods: Array.isArray(payload?.disabledMods) ? payload.disabledMods.map(String) : [],
+        enabledContentPatcher: Boolean(payload?.enabledContentPatcher),
+        contentPatcherInstalled: Boolean(payload?.contentPatcherInstalled),
+        failedMods: Array.isArray(payload?.failedMods) ? payload.failedMods.map(String) : [],
+        severity: payload?.severity === 'warn' ? 'warn' : 'info',
+      },
+    });
+  },
+
+  dismissCpTransitionNotice: () => {
+    set({ cpTransitionNotice: null });
+  },
+
   receiveCpCards: (payload) => {
     set({
       cpCardsLoadedForPack: String(payload?.packId || ''),
@@ -2037,6 +2093,95 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
       cpAudioIndexReady: Boolean(payload?.indexReady),
       cpAudioIndexEntries: Number(payload?.indexEntries || 0),
     });
+  },
+
+  receiveCpVideos: (payload) => {
+    set({
+      cpVideosLoadedForPack: String(payload?.packId || ''),
+      cpVideos: (payload?.items as CpVideoItem[]) || [],
+    });
+  },
+
+  receiveCpCustomRules: (payload) => {
+    set({
+      cpCustomRulesLoadedForPack: String(payload?.packId || ''),
+      cpCustomRules: (payload?.items as CpCustomRuleItem[]) || [],
+    });
+  },
+
+  receiveUsmPrepareProgress: (payload) => {
+    if (!payload?.active) {
+      set({ usmPrepareProgress: null });
+      return;
+    }
+    set({
+      usmPrepareProgress: {
+        active: true,
+        percent: typeof payload.percent === 'number' ? payload.percent : null,
+        message: String(payload.message || '正在准备视频预览…'),
+      },
+    });
+  },
+
+  receiveUsmCropOpen: (payload) => {
+    set({
+      usmPrepareProgress: null,
+      usmConvertProgress: null,
+      usmConvertError: '',
+      usmCropModal: payload as unknown as UsmCropOpenPayload,
+    });
+  },
+
+  receiveUsmConvertProgress: (payload) => {
+    if (!payload?.active) {
+      set({ usmConvertProgress: null });
+      return;
+    }
+    set({
+      usmConvertError: '',
+      usmConvertProgress: {
+        active: true,
+        token: String(payload.token || ''),
+        stage: String(payload.stage || 'encode'),
+        stageIndex: Number(payload.stageIndex || 1),
+        stageCount: Number(payload.stageCount || 4),
+        percent: Number(payload.percent || 0),
+        currentFrame: Number(payload.currentFrame || 0),
+        estimatedFrames: Number(payload.estimatedFrames || 0),
+        speedText: String(payload.speedText || ''),
+        message: String(payload.message || ''),
+      },
+    });
+  },
+
+  receiveUsmConvertDone: (payload) => {
+    if (payload?.success) {
+      set({ usmCropModal: null, usmConvertProgress: null, usmConvertError: '' });
+      return;
+    }
+    set({
+      usmConvertProgress: null,
+      usmConvertError: payload?.cancelled ? '' : String(payload?.error || '转换失败'),
+    });
+  },
+
+  receiveUsmFfmpegMissing: (payload) => {
+    set({
+      usmPrepareProgress: null,
+      usmFfmpegMissingMsg: String(
+        payload?.message || '转换视频或 GIF 为 .usm 需要 FFmpeg，请前往设置页下载或配置路径。',
+      ),
+    });
+  },
+
+  closeUsmCropModal: () => {
+    if (get().usmConvertProgress?.active) return;
+    post({ type: 'usmCropCancel' });
+    set({ usmCropModal: null, usmConvertError: '' });
+  },
+
+  dismissUsmFfmpegMissing: () => {
+    set({ usmFfmpegMissingMsg: null });
   },
 
   receiveBackgroundList: (payload) => {
@@ -2080,6 +2225,8 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
         cpHeroesLoadedForPack: '',
         cpCharacterWorkspace: null,
         cpAudioLoadedForPack: '',
+        cpVideosLoadedForPack: '',
+        cpCustomRulesLoadedForPack: '',
       });
       post({ type: 'cpGetOverview' });
     } else if (t === 'cards') {

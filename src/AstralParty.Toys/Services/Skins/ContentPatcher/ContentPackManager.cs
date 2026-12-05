@@ -262,12 +262,14 @@ public sealed partial class ContentPackManager
                         summary.CharacterAnimRules++;
                     else if (target.StartsWith("Audio:", StringComparison.OrdinalIgnoreCase))
                         summary.AudioRules++;
-                    else if (target.StartsWith("Texture:", StringComparison.OrdinalIgnoreCase)
-                          || target.StartsWith("Card:", StringComparison.OrdinalIgnoreCase)
-                          || target.StartsWith("CardFull:", StringComparison.OrdinalIgnoreCase)
-                          || target.StartsWith("Video:", StringComparison.OrdinalIgnoreCase)
+                    else if (target.StartsWith("Video:", StringComparison.OrdinalIgnoreCase)
                           || target.StartsWith("CardVideo:", StringComparison.OrdinalIgnoreCase)
                           || target.StartsWith("CardVideoFull:", StringComparison.OrdinalIgnoreCase))
+                        summary.VideoRules++;
+                    else if (target.StartsWith("Texture:", StringComparison.OrdinalIgnoreCase)
+                          || target.StartsWith("Card:", StringComparison.OrdinalIgnoreCase)
+                          || target.StartsWith("CardSfw:", StringComparison.OrdinalIgnoreCase)
+                          || target.StartsWith("CardFull:", StringComparison.OrdinalIgnoreCase))
                         summary.TextureRules++;
                     else
                         summary.OtherRules++;

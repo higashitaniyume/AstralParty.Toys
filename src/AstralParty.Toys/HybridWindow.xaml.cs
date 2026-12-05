@@ -206,6 +206,8 @@ public partial class HybridWindow : Window
                 "https://audio.aspatoys.hiynet.localhost/*", CoreWebView2WebResourceContext.All);
             WebView.CoreWebView2.AddWebResourceRequestedFilter(
                 "https://contentpacks.aspatoys.hiynet.localhost/*", CoreWebView2WebResourceContext.All);
+            WebView.CoreWebView2.AddWebResourceRequestedFilter(
+                "https://media-preview.aspatoys.hiynet.localhost/*", CoreWebView2WebResourceContext.All);
             WebView.CoreWebView2.WebResourceRequested += EmbeddedRequested;
             for (var index = 0; index < _materialDirectories.Count; index++)
                 WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(

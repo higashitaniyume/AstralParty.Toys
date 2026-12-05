@@ -18,6 +18,10 @@ public partial class HybridWindow
         StopMyAccount();
         _cardAnimationConversion?.Cancel();
         _pendingCardAnimation = null;
+        _ffmpegDownloadCts?.Cancel();
+        _usmPrepareCts?.Cancel();
+        _usmConvertCts?.Cancel();
+        ClearPendingUsmMedia();
         base.OnClosed(e);
     }
 

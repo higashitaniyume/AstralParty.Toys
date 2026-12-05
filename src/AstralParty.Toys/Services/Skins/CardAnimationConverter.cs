@@ -6,6 +6,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 
+using AstralParty.Toys.Services.Skins.Media;
+
 namespace AstralParty.Toys.Services.Skins;
 
 /// <summary>将视频/GIF 转成 CardSkinMod 可直接读取的有界 PNG 序列。</summary>
@@ -29,62 +31,19 @@ public static class CardAnimationConverter
     public const long MaxPixels = 60_000_000;
     public static bool IsMedia(string path) => new[] { ".gif", ".mp4", ".webm", ".mov", ".avi", ".mkv", ".m4v" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    public static string? FindFfmpeg()
-    {
-        var candidates = new List<string>();
-        var configured = Environment.GetEnvironmentVariable("ASTRAL_FFMPEG_PATH");
-        if (!string.IsNullOrWhiteSpace(configured)) candidates.Add(configured);
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg.exe"));
-        candidates.Add(ToysPaths.ToolsDirectory + Path.DirectorySeparatorChar + "ffmpeg.exe");
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-            if (!string.IsNullOrWhiteSpace(dir)) candidates.Add(Path.Combine(dir.Trim('"'), "ffmpeg.exe"));
-        return candidates.FirstOrDefault(File.Exists);
-    }
+    public static string? FindFfmpeg() => MediaToolsService.FindFfmpeg();
 
     public static async Task<string> EnsureFfmpegAsync(IProgress<string>? progress, CancellationToken cancellationToken)
     {
         if (FindFfmpeg() is { } existing) return existing;
-        if (!Environment.Is64BitOperatingSystem) throw new InvalidOperationException("请将适合本机的 ffmpeg.exe 放到程序旁 tools 目录，或设置 ASTRAL_FFMPEG_PATH 后重试。");
-        progress?.Report("首次使用：正在下载 FFmpeg 转换工具…");
-        var tools = ToysPaths.ToolsDirectory;
-        Directory.CreateDirectory(tools);
-        var temporary = Path.Combine(tools, Guid.NewGuid().ToString("N") + ".zip.partial");
-        var target = Path.Combine(tools, "ffmpeg.exe");
-        var executableTemp = target + ".partial";
-        try
-        {
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
-            using var response = await client.GetAsync("https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
-            await using (var output = File.Create(temporary))
+        var adapter = progress is null
+            ? null
+            : new Progress<MediaToolsDownloadProgress>(p =>
             {
-                var buffer = new byte[81920]; long size = 0; int count;
-                while ((count = await input.ReadAsync(buffer, cancellationToken)) > 0)
-                {
-                    size += count;
-                    if (size > 256L * 1024 * 1024) throw new InvalidOperationException("转换工具下载超过 256 MB。");
-                    await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
-                }
-            }
-            using var archive = ZipFile.OpenRead(temporary);
-            var entry = archive.Entries.Single(e => e.FullName.EndsWith("/bin/ffmpeg.exe", StringComparison.OrdinalIgnoreCase));
-            if (entry.Length > 256L * 1024 * 1024) throw new InvalidOperationException("转换工具体积不符合预期。");
-            entry.ExtractToFile(executableTemp, true);
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(executableTemp, target, true);
-            File.WriteAllText(Path.Combine(tools, "ffmpeg-source.txt"), "FFmpeg GPL build by BtbN\nhttps://github.com/BtbN/FFmpeg-Builds\nhttps://ffmpeg.org/legal.html\n");
-            return target;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            throw new InvalidOperationException("无法获取 FFmpeg。可将 ffmpeg.exe 放到程序旁 tools 目录，或设置 ASTRAL_FFMPEG_PATH。" + ex.Message, ex);
-        }
-        finally
-        {
-            if (File.Exists(temporary)) File.Delete(temporary);
-            if (File.Exists(executableTemp)) File.Delete(executableTemp);
-        }
+                var pct = p.Percent is { } v ? $" ({v}%)" : "";
+                progress.Report($"{p.Message}{pct}");
+            });
+        return await MediaToolsService.DownloadFfmpegAsync(adapter, cancellationToken);
     }
 
     public static async Task ExtractPreviewAsync(string executable, string source, string output, CancellationToken cancellationToken)

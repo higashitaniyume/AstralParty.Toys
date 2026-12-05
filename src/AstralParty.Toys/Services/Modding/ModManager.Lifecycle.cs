@@ -154,6 +154,127 @@ public sealed partial class ModManager
         return (ok, failed.ToArray());
     }
 
+    /// <summary>
+    /// 首次打开 Content Patcher 页面时执行：检测并停用旧版卡面/角色/音效替换 Mod，
+    /// 同时确保已安装的 <c>ContentPatcherMod</c> 处于启用状态，返回面向用户的提醒摘要。
+    /// </summary>
+    public ContentPatcherModTransitionResult EnsureContentPatcherModTransition(string gameDirectory)
+    {
+        var result = new ContentPatcherModTransitionResult();
+        if (string.IsNullOrWhiteSpace(gameDirectory) || !Directory.Exists(gameDirectory))
+            return result;
+
+        var loaderRoot = Path.Combine(gameDirectory, LoaderFolderName);
+        if (!Directory.Exists(loaderRoot))
+            return result;
+
+        var mods = ScanMods(Path.Combine(loaderRoot, ModsFolderName), Path.Combine(loaderRoot, DisabledModsFolderName));
+        if (mods.Count == 0) return result;
+
+        var legacyDefs = new (string Id, string Label)[]
+        {
+            ("CardSkinMod", "卡面皮肤 (CardSkinMod)"),
+            ("CharacterSkinMod", "角色皮肤 (CharacterSkinMod)"),
+            ("AudioSkinMod", "音效皮肤 (AudioSkinMod)")
+        };
+
+        var enabledLegacy = new List<(ModEntryInfo Mod, string Label)>();
+        ModEntryInfo? cpMod = null;
+
+        foreach (var mod in mods)
+        {
+            var id = !string.IsNullOrWhiteSpace(mod.Id) ? mod.Id : mod.Name;
+            var fileStem = Path.GetFileNameWithoutExtension(mod.FileName ?? "");
+
+            if (MatchesModId(id, mod.Name, fileStem, "ContentPatcherMod"))
+            {
+                cpMod ??= mod;
+                continue;
+            }
+
+            if (mod.DisabledFolder || !mod.Enabled) continue;
+
+            foreach (var (legacyId, label) in legacyDefs)
+            {
+                if (MatchesModId(id, mod.Name, fileStem, legacyId))
+                {
+                    enabledLegacy.Add((mod, label));
+                    break;
+                }
+            }
+        }
+
+        if (enabledLegacy.Count == 0)
+            return result;
+
+        result.LegacyModsFound = true;
+        result.ContentPatcherInstalled = cpMod is not null;
+
+        foreach (var (legacyMod, label) in enabledLegacy)
+        {
+            if (string.IsNullOrWhiteSpace(legacyMod.FileName)) continue;
+            try
+            {
+                ToggleMod(gameDirectory, legacyMod.FileName, enabled: false);
+                result.DisabledLegacyMods.Add(label);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "首次切换 Content Patcher 时停用旧模组失败：{Mod}", legacyMod.FileName);
+                result.FailedMods.Add(label);
+            }
+        }
+
+        if (cpMod is not null && !string.IsNullOrWhiteSpace(cpMod.FileName))
+        {
+            if (cpMod.DisabledFolder || !cpMod.Enabled)
+            {
+                try
+                {
+                    ToggleMod(gameDirectory, cpMod.FileName, enabled: true);
+                    result.EnabledContentPatcher = true;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "首次切换 Content Patcher 时启用 ContentPatcherMod 失败");
+                    result.FailedMods.Add("ContentPatcherMod");
+                }
+            }
+            else
+            {
+                result.ContentPatcherAlreadyEnabled = true;
+            }
+        }
+
+        var disabledText = string.Join("、", result.DisabledLegacyMods);
+        if (result.FailedMods.Count > 0)
+        {
+            var failedText = string.Join("、", result.FailedMods);
+            result.NoticeMessage = result.DisabledLegacyMods.Count > 0
+                ? $"已停用 {disabledText}，但以下模组切换失败（可能游戏正在运行）：{failedText}。请关闭游戏后重试或在「模组」页手动切换。"
+                : $"检测到旧版替换模组（{failedText}），但无法自动停用（可能游戏正在运行）。请关闭游戏后重新打开本页，或在「模组」页停用旧模组并启用 ContentPatcherMod。";
+        }
+        else if (!result.ContentPatcherInstalled)
+        {
+            result.NoticeMessage = $"已自动停用旧版替换模组（{disabledText}），但当前未检测到 ContentPatcherMod，请先在「模组」页更新加载器。";
+        }
+        else if (result.EnabledContentPatcher)
+        {
+            result.NoticeMessage = $"已自动停用旧版替换模组（{disabledText}）并启用 ContentPatcherMod；重启游戏后生效。";
+        }
+        else
+        {
+            result.NoticeMessage = $"已自动停用旧版替换模组（{disabledText}），当前仅启用 ContentPatcherMod；重启游戏后生效。";
+        }
+
+        return result;
+    }
+
+    private static bool MatchesModId(string id, string name, string fileStem, string targetId)
+        => string.Equals(id, targetId, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, targetId, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(fileStem, targetId, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>按文件名定位 mod（DLL 路径 + 文件夹名 + 所在根目录）。
     /// 新布局: {root}\{FolderName}\{FolderName}.dll; 旧布局: {root}\{FileName}.dll。
     /// 先找 <c>mods</c>（启用的），再找同级的 <c>disabled_mods</c>（停用的）。</summary>
@@ -244,4 +365,15 @@ public sealed partial class ModManager
         return (ok, failed.ToArray());
     }
 
+}
+
+public sealed class ContentPatcherModTransitionResult
+{
+    public bool LegacyModsFound { get; set; }
+    public List<string> DisabledLegacyMods { get; } = [];
+    public bool ContentPatcherInstalled { get; set; }
+    public bool EnabledContentPatcher { get; set; }
+    public bool ContentPatcherAlreadyEnabled { get; set; }
+    public List<string> FailedMods { get; } = [];
+    public string NoticeMessage { get; set; } = "";
 }

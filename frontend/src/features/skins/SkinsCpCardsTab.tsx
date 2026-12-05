@@ -115,7 +115,7 @@ export function CpCardsPanel({ packId }: { packId: string }) {
                   )}
                   {c.isCustomized ? (
                     <span className={`v2-badge ${c.isVideo ? 'blue' : 'pink'}`}>
-                      {c.isVideo ? '动态' : '已替换'}
+                      {c.isVideo ? (c.fullCard ? '全图动态' : '动态') : '已替换'}
                     </span>
                   ) : null}
                   {c.isSfw ? <span className="v2-badge" style={{ top: 6, left: 6 }}>SFW</span> : null}
@@ -142,18 +142,37 @@ export function CpCardsPanel({ packId }: { packId: string }) {
                       <button
                         type="button"
                         className="v2-btn ghost"
-                        title="动态卡面 (.usm)"
+                        title="动态卡面（导入视频 / GIF 裁剪转 .usm，或直接选 .usm）"
                         aria-label="绑定动态卡面"
                         onClick={() =>
                           post({
                             type: 'cpPickCardVideo',
                             packId,
                             cardId: c.cardId,
-                            fullCard: false,
+                            cardName: c.cardName,
+                            fullCard: c.fullCard,
                           })
                         }
                       >
                         <FilmIcon />
+                      </button>
+                    ) : null}
+                    {c.isVideo && c.cardId > 0 ? (
+                      <button
+                        type="button"
+                        className="v2-btn ghost"
+                        style={{ padding: '0 6px', fontSize: 11 }}
+                        title={c.fullCard ? '当前为全图动态，点击切换为普通动态' : '当前为普通动态，点击切换为全图动态'}
+                        onClick={() =>
+                          post({
+                            type: 'cpSetCardVideoMode',
+                            packId,
+                            cardId: c.cardId,
+                            fullCard: !c.fullCard,
+                          })
+                        }
+                      >
+                        {c.fullCard ? '全图' : '普通'}
                       </button>
                     ) : null}
                     {c.isCustomized ? (

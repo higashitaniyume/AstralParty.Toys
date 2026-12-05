@@ -4,6 +4,7 @@ import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { CloseIcon } from '@/ui/icons';
 import { ResourcePackageMetaModal } from './ResourcePackageMetaModal';
+import { UsmVideoModals } from './UsmVideoImportModal';
 import { useSkinsStore, type CharacterCropOpenPayload, type SkinCropSourcePayload } from './skinsStore';
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -982,6 +983,7 @@ export function SkinsGlobalModals() {
 
       <FloatingCharacterExportPanel />
       <ResourcePackageMetaModal />
+      <UsmVideoModals />
     </>
   );
 }

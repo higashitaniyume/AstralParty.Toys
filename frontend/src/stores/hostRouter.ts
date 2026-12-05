@@ -266,6 +266,9 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'cpMigrateProgress':
         useSkinsStore.getState().receiveCpMigrateProgress(msg.payload);
         break;
+      case 'cpTransitionNotice':
+        useSkinsStore.getState().receiveCpTransitionNotice(msg.payload);
+        break;
       case 'cpCardsData':
         useSkinsStore.getState().receiveCpCards(msg.payload);
         break;
@@ -277,6 +280,33 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         break;
       case 'cpAudioData':
         useSkinsStore.getState().receiveCpAudio(msg.payload);
+        break;
+      case 'cpVideosData':
+        useSkinsStore.getState().receiveCpVideos(msg.payload);
+        break;
+      case 'cpCustomRulesData':
+        useSkinsStore.getState().receiveCpCustomRules(msg.payload);
+        break;
+      case 'usmPrepareProgress':
+        useSkinsStore.getState().receiveUsmPrepareProgress(msg.payload);
+        break;
+      case 'usmCropOpen':
+        useSkinsStore.getState().receiveUsmCropOpen(msg.payload);
+        break;
+      case 'usmConvertProgress':
+        useSkinsStore.getState().receiveUsmConvertProgress(msg.payload);
+        break;
+      case 'usmConvertDone':
+        useSkinsStore.getState().receiveUsmConvertDone(msg.payload);
+        break;
+      case 'usmFfmpegMissing':
+        useSkinsStore.getState().receiveUsmFfmpegMissing(msg.payload);
+        break;
+      case 'mediaToolsStatus':
+        useSettingsStore.getState().setMediaToolsStatus(msg.payload as never);
+        break;
+      case 'mediaToolsDownloadProgress':
+        useSettingsStore.getState().setMediaToolsDownloadProgress(msg.payload as never);
         break;
       case 'homeBgConfirmImageReplace': {
         const token = String(msg.payload?.token || '');

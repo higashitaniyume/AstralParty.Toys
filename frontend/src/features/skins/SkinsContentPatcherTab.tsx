@@ -1,9 +1,10 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { post } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import {
   DownloadIcon,
+  FilmIcon,
   FolderIcon,
   GraphicEqIcon,
   MoreHorizontalIcon,
@@ -20,6 +21,8 @@ import type { CpPackSummary } from './cpTypes';
 import { CpAudioPanel } from './SkinsCpAudioTab';
 import { CpCardsPanel } from './SkinsCpCardsTab';
 import { CpCharactersPanel } from './SkinsCpCharactersTab';
+import { CpCustomRulesPanel } from './SkinsCpCustomTab';
+import { CpVideosPanel } from './SkinsCpVideosTab';
 import { fmtBytes, SkinsFrameHead, SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore, type CpSubTabId } from './skinsStore';
 
@@ -172,15 +175,21 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
   const packs = useSkinsStore((s) => s.cpPacks);
   const legacyCandidates = useSkinsStore((s) => s.cpLegacyCandidates);
   const migrateProgress = useSkinsStore((s) => s.cpMigrateProgress);
+  const transitionNotice = useSkinsStore((s) => s.cpTransitionNotice);
+  const dismissTransitionNotice = useSkinsStore((s) => s.dismissCpTransitionNotice);
   const editingPackId = useSkinsStore((s) => s.cpEditingPackId);
   const subTab = useSkinsStore((s) => s.cpSubTab);
   const openCpPack = useSkinsStore((s) => s.openCpPack);
   const setCpSubTab = useSkinsStore((s) => s.setCpSubTab);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const openSentRef = useRef(false);
 
   useEffect(() => {
-    if (!cpLoaded) post({ type: 'cpGetOverview' });
+    if (!cpLoaded || !openSentRef.current) {
+      openSentRef.current = true;
+      post({ type: 'cpGetOverview', onPageOpen: true });
+    }
   }, [cpLoaded]);
 
   const activePack = editingPackId ? packs.find((p) => p.id === editingPackId) || null : null;
@@ -195,8 +204,10 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
   if (activePack) {
     const moduleTabs: ReadonlyArray<{ id: CpSubTabId; label: string; count: number; icon: ReactNode }> = [
       { id: 'cards', label: '卡面皮肤', count: activePack.textureRules, icon: <PlayingCardsIcon /> },
+      { id: 'videos', label: '游戏视频', count: activePack.videoRules ?? 0, icon: <FilmIcon /> },
       { id: 'characters', label: '角色皮肤', count: activePack.characterAnimRules, icon: <NavAccountIcon /> },
       { id: 'audio', label: '音效', count: activePack.audioRules, icon: <GraphicEqIcon /> },
+      { id: 'custom', label: '自定义 Key', count: activePack.totalRules, icon: <SlidersIcon /> },
     ];
 
     return (
@@ -308,10 +319,14 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
         <div role="tabpanel" aria-labelledby={`cp-mod-tab-${subTab}`} className="cp-module-panel">
           {subTab === 'cards' ? (
             <CpCardsPanel packId={activePack.id} />
+          ) : subTab === 'videos' ? (
+            <CpVideosPanel packId={activePack.id} />
           ) : subTab === 'characters' ? (
             <CpCharactersPanel packId={activePack.id} />
-          ) : (
+          ) : subTab === 'audio' ? (
             <CpAudioPanel packId={activePack.id} />
+          ) : (
+            <CpCustomRulesPanel packId={activePack.id} />
           )}
         </div>
       </>
@@ -345,6 +360,26 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
           </div>
         }
       />
+
+      {transitionNotice ? (
+        <section
+          className={`v2-card cp-transition-notice${transitionNotice.severity === 'warn' ? ' is-warn' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.55 }}>
+            {transitionNotice.message}
+          </div>
+          <button
+            type="button"
+            className="v2-btn ghost"
+            style={{ flexShrink: 0 }}
+            onClick={dismissTransitionNotice}
+          >
+            知道了
+          </button>
+        </section>
+      ) : null}
 
       {settings ? (
         <section className="v2-card cp-status-bar">

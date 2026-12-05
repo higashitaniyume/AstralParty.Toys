@@ -168,6 +168,7 @@ public sealed class ContentPackSummary
     public bool Enabled { get; set; } = true;
     public int TotalRules { get; set; }
     public int TextureRules { get; set; }
+    public int VideoRules { get; set; }
     public int CharacterAnimRules { get; set; }
     public int AudioRules { get; set; }
     public int OtherRules { get; set; }
@@ -282,4 +283,37 @@ public sealed class ContentPackAudioItem
     public string CustomAudioUrl { get; set; } = "";
     public bool HasOriginal { get; set; }
     public string OriginalAudioUrl { get; set; } = "";
+}
+
+public sealed class ContentPackVideoItem
+{
+    public string VideoKey { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Category { get; set; } = "";
+    public int RecommendedWidth { get; set; }
+    public int RecommendedHeight { get; set; }
+    public bool IsCustomized { get; set; }
+    public bool IsCustomKey { get; set; }
+    public string CustomFromFile { get; set; } = "";
+    public string PosterUrl { get; set; } = "";
+    public long FileSizeBytes { get; set; }
+}
+
+public sealed class ContentPackCustomRuleItem
+{
+    public int Index { get; set; }
+    public string LogName { get; set; } = "";
+    public string Action { get; set; } = "Load";
+    public string Target { get; set; } = "";
+    public string TargetType { get; set; } = "";
+    public string TargetKey { get; set; } = "";
+    public string FromFile { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public bool FullCard { get; set; }
+    public string Channel { get; set; } = "";
+    public float? Volume { get; set; }
+    public bool? Loop { get; set; }
+    public string PreviewUrl { get; set; } = "";
+    public string MediaKind { get; set; } = "other"; // image | video | audio | anim | data | other
+    public long FileSizeBytes { get; set; }
 }

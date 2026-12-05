@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows.Media.Imaging;
+using AstralParty.Toys.Services.Skins.Media;
 
 namespace AstralParty.Toys.Services.Skins.ContentPatcher;
 
@@ -90,6 +91,7 @@ public sealed partial class ContentPackManager
                 item.FullCard = vidEntry.Target.StartsWith("CardVideoFull:", StringComparison.OrdinalIgnoreCase)
                                 || (vidEntry.FullCard ?? false);
                 item.CustomFromFile = vidEntry.FromFile ?? "";
+                item.PreviewUrl = TryResolveVideoPosterUrl(manifest.Id, packDir, item.CustomFromFile);
             }
             else if (ruleByTarget.TryGetValue($"Texture:{card.AssetKey}", out var texEntry)
                      || (card.CardId > 0 && ruleByTarget.TryGetValue($"Card:{card.CardId}", out texEntry)))
@@ -177,17 +179,22 @@ public sealed partial class ContentPackManager
         SavePackDocuments(packDir, manifest, doc);
     }
 
-    public void SetCardVideoFile(string gameDirectory, string packId, int cardId, string sourceUsmPath, bool fullCard)
+    public void SetCardVideoFile(string gameDirectory, string packId, int cardId, string sourceUsmPath, bool fullCard, string? posterPngPath = null)
     {
         if (cardId <= 0) throw new ArgumentException("需要有效的卡牌数字 ID。");
         if (!File.Exists(sourceUsmPath) || !sourceUsmPath.EndsWith(".usm", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("请选择 .usm 动态卡面视频文件。");
+        if (!CriUsmMuxer.IsValidUsmFile(sourceUsmPath, out var usmErr))
+            throw new InvalidOperationException(usmErr ?? "无效的 CRI USM 视频文件。");
 
         var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
         string rel = $"assets/videos/VCard_{cardId}.usm";
         string dst = ResolveSafePackFilePath(packDir, rel);
         Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-        File.Copy(sourceUsmPath, dst, overwrite: true);
+        if (!string.Equals(Path.GetFullPath(sourceUsmPath), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
+            File.Copy(sourceUsmPath, dst, overwrite: true);
+
+        CopyOptionalPoster(packDir, rel, posterPngPath);
 
         RemoveRule(doc, $"CardVideo:{cardId}");
         RemoveRule(doc, $"CardVideoFull:{cardId}");
@@ -197,6 +204,30 @@ public sealed partial class ContentPackManager
             Action = "Load",
             Target = (fullCard ? "CardVideoFull:" : "CardVideo:") + cardId,
             FromFile = rel,
+            FullCard = fullCard ? true : null
+        });
+        SavePackDocuments(packDir, manifest, doc);
+    }
+
+    public void UpdateCardVideoMode(string gameDirectory, string packId, int cardId, bool fullCard)
+    {
+        if (cardId <= 0) throw new ArgumentException("需要有效的卡牌数字 ID。");
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        var existing = doc.Changes.FirstOrDefault(e =>
+            e != null && (
+                string.Equals(e.Target, $"CardVideo:{cardId}", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(e.Target, $"CardVideoFull:{cardId}", StringComparison.OrdinalIgnoreCase)))
+            ?? throw new InvalidOperationException("该卡牌尚未绑定动态卡面视频。");
+
+        string fromFile = existing.FromFile ?? "";
+        RemoveRule(doc, $"CardVideo:{cardId}");
+        RemoveRule(doc, $"CardVideoFull:{cardId}");
+        UpsertRule(doc, new ContentPatchEntry
+        {
+            LogName = $"CardVideo {cardId}",
+            Action = "Load",
+            Target = (fullCard ? "CardVideoFull:" : "CardVideo:") + cardId,
+            FromFile = fromFile,
             FullCard = fullCard ? true : null
         });
         SavePackDocuments(packDir, manifest, doc);
@@ -729,6 +760,376 @@ public sealed partial class ContentPackManager
         if (configId > 0) RemoveRule(doc, $"Audio:{configId}");
         if (!string.IsNullOrWhiteSpace(eventName)) RemoveRule(doc, $"Audio:{eventName.Trim()}");
         SavePackDocuments(packDir, manifest, doc);
+    }
+
+    // ------------------------------------------------------------------ Videos Editor (Video:<Key>)
+
+    private static readonly (string Key, string Label, string Category, int W, int H)[] BuiltinVideoPresets =
+    [
+        ("VMonthlyCard", "月卡宣传视频", "界面视频", 1920, 1080),
+        ("VKVLoop_Default", "登录 / 活动主视觉循环", "主视觉", 1920, 1080),
+        ("VAccountBackground_Default", "个人信息动态背景", "界面背景", 1920, 1080),
+        ("VDice_72130", "骰子动画示例 (VDice_72130)", "骰子动画", 560, 314),
+        ("VSkill_Hero124_03", "技能演出示例 (VSkill_Hero124_03)", "技能演出", 1500, 1080),
+        ("VHandCard_13021002", "原生动态手牌示例 (VHandCard_13021002)", "动态手牌", 880, 1205)
+    ];
+
+    public List<ContentPackVideoItem> GetVideosWorkspace(string gameDirectory, string packId)
+    {
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        var byKey = new Dictionary<string, ContentPatchEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in doc.Changes)
+        {
+            if (e == null || !e.Enabled || string.IsNullOrWhiteSpace(e.Target)) continue;
+            if (e.Target.StartsWith("Video:", StringComparison.OrdinalIgnoreCase))
+            {
+                string key = e.Target["Video:".Length..].Trim();
+                if (key.Length > 0) byKey[key] = e;
+            }
+        }
+
+        var items = new List<ContentPackVideoItem>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 先放内容包中已配置的自定义 Video:<Key>
+        foreach (var (key, entry) in byKey)
+        {
+            seen.Add(key);
+            var preset = BuiltinVideoPresets.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
+            var (cat, rw, rh) = InferVideoSpec(key, preset.Category, preset.W, preset.H);
+            string rel = entry.FromFile ?? "";
+            items.Add(new ContentPackVideoItem
+            {
+                VideoKey = key,
+                Label = !string.IsNullOrWhiteSpace(preset.Label) ? preset.Label : (!string.IsNullOrWhiteSpace(entry.LogName) ? entry.LogName : key),
+                Category = cat,
+                RecommendedWidth = rw,
+                RecommendedHeight = rh,
+                IsCustomized = true,
+                IsCustomKey = string.IsNullOrEmpty(preset.Key),
+                CustomFromFile = rel,
+                PosterUrl = TryResolveVideoPosterUrl(manifest.Id, packDir, rel),
+                FileSizeBytes = TryGetPackFileSize(packDir, rel)
+            });
+        }
+
+        // 再放常用预设参考项
+        foreach (var (key, label, cat, rw, rh) in BuiltinVideoPresets)
+        {
+            if (!seen.Add(key)) continue;
+            items.Add(new ContentPackVideoItem
+            {
+                VideoKey = key,
+                Label = label,
+                Category = cat,
+                RecommendedWidth = rw,
+                RecommendedHeight = rh,
+                IsCustomized = false,
+                IsCustomKey = false
+            });
+        }
+
+        return items
+            .OrderByDescending(x => x.IsCustomized)
+            .ThenBy(x => x.Category)
+            .ThenBy(x => x.VideoKey, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public void SetVideoFile(string gameDirectory, string packId, string videoKey, string sourceUsmPath, string? posterPngPath = null)
+    {
+        var key = (videoKey ?? "").Trim();
+        if (key.StartsWith("Video:", StringComparison.OrdinalIgnoreCase))
+            key = key["Video:".Length..].Trim();
+        if (string.IsNullOrWhiteSpace(key))
+            throw new ArgumentException("请填写有效的视频 Key（如 VSkill_Hero124_03、VDice_72130）。");
+        if (!File.Exists(sourceUsmPath) || !sourceUsmPath.EndsWith(".usm", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("请选择有效的 .usm 视频文件。");
+        if (!CriUsmMuxer.IsValidUsmFile(sourceUsmPath, out var usmErr))
+            throw new InvalidOperationException(usmErr ?? "无效的 CRI USM 视频文件。");
+
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        string safeKey = SanitizeFolderName(key);
+        string rel = $"assets/videos/{safeKey}.usm";
+        string dst = ResolveSafePackFilePath(packDir, rel);
+        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+        if (!string.Equals(Path.GetFullPath(sourceUsmPath), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
+            File.Copy(sourceUsmPath, dst, overwrite: true);
+
+        CopyOptionalPoster(packDir, rel, posterPngPath);
+
+        UpsertRule(doc, new ContentPatchEntry
+        {
+            LogName = $"Video {key}",
+            Action = "Load",
+            Target = "Video:" + key,
+            FromFile = rel
+        });
+        SavePackDocuments(packDir, manifest, doc);
+    }
+
+    public void RemoveVideoRule(string gameDirectory, string packId, string videoKey)
+    {
+        var key = (videoKey ?? "").Trim();
+        if (key.StartsWith("Video:", StringComparison.OrdinalIgnoreCase))
+            key = key["Video:".Length..].Trim();
+        if (string.IsNullOrWhiteSpace(key)) return;
+
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        RemoveRule(doc, "Video:" + key);
+        SavePackDocuments(packDir, manifest, doc);
+    }
+
+    // ------------------------------------------------------------------ Custom Key Editor (All Targets)
+
+    public List<ContentPackCustomRuleItem> GetCustomRulesWorkspace(string gameDirectory, string packId)
+    {
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        var list = new List<ContentPackCustomRuleItem>(doc.Changes.Count);
+
+        for (int i = 0; i < doc.Changes.Count; i++)
+        {
+            var e = doc.Changes[i];
+            if (e == null || string.IsNullOrWhiteSpace(e.Target)) continue;
+
+            var target = e.Target.Trim();
+            var colon = target.IndexOf(':');
+            string targetType = colon > 0 ? target[..colon].Trim() : "Custom";
+            string targetKey = colon > 0 ? target[(colon + 1)..].Trim() : target;
+            string fromFile = e.FromFile ?? "";
+            string mediaKind = InferRuleMediaKind(targetType, fromFile, e);
+            string previewUrl = "";
+
+            if (mediaKind == "image" && !string.IsNullOrWhiteSpace(fromFile))
+                previewUrl = PackFileUrl(manifest.Id, packDir, fromFile);
+            else if (mediaKind == "video" && !string.IsNullOrWhiteSpace(fromFile))
+                previewUrl = TryResolveVideoPosterUrl(manifest.Id, packDir, fromFile);
+            else if (mediaKind == "audio" && !string.IsNullOrWhiteSpace(fromFile))
+                previewUrl = PackFileUrl(manifest.Id, packDir, fromFile);
+            else if (mediaKind == "anim" && !string.IsNullOrWhiteSpace(e.AtlasFile))
+                previewUrl = PackFileUrl(manifest.Id, packDir, e.AtlasFile);
+
+            list.Add(new ContentPackCustomRuleItem
+            {
+                Index = i,
+                LogName = e.LogName ?? "",
+                Action = string.IsNullOrWhiteSpace(e.Action) ? "Load" : e.Action,
+                Target = target,
+                TargetType = targetType,
+                TargetKey = targetKey,
+                FromFile = fromFile,
+                Enabled = e.Enabled,
+                FullCard = targetType.Equals("CardVideoFull", StringComparison.OrdinalIgnoreCase) || (e.FullCard ?? false),
+                Channel = e.Channel ?? "",
+                Volume = e.Volume,
+                Loop = e.Loop,
+                PreviewUrl = previewUrl,
+                MediaKind = mediaKind,
+                FileSizeBytes = TryGetPackFileSize(packDir, string.IsNullOrWhiteSpace(fromFile) ? (e.AtlasFile ?? "") : fromFile)
+            });
+        }
+
+        return list;
+    }
+
+    public void UpsertCustomKeyRule(
+        string gameDirectory,
+        string packId,
+        string targetType,
+        string targetKey,
+        string? sourceFilePath,
+        string? logName = null,
+        bool? fullCard = null,
+        string? channel = null,
+        float? volume = null,
+        bool? loop = null,
+        bool muteOnly = false,
+        string? posterPngPath = null)
+    {
+        var type = (targetType ?? "").Trim().TrimEnd(':');
+        var key = (targetKey ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(key))
+            throw new ArgumentException("请填写要替换的资源 Key。");
+
+        string fullTarget;
+        if (string.IsNullOrWhiteSpace(type) || type.Equals("Raw", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!key.Contains(':'))
+                throw new ArgumentException("完整 Target 必须包含类型前缀，例如 Texture:UT_... 或 Video:VSkill_...。");
+            fullTarget = key;
+            type = key[..key.IndexOf(':')].Trim();
+            key = key[(key.IndexOf(':') + 1)..].Trim();
+        }
+        else
+        {
+            if (key.StartsWith(type + ":", StringComparison.OrdinalIgnoreCase))
+                key = key[(type.Length + 1)..].Trim();
+            if (string.IsNullOrWhiteSpace(key))
+                throw new ArgumentException("资源 Key 不能为空。");
+            fullTarget = $"{type}:{key}";
+        }
+
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        string relPath = "";
+        bool isAudio = type.Equals("Audio", StringComparison.OrdinalIgnoreCase);
+        bool isVideo = type.Equals("Video", StringComparison.OrdinalIgnoreCase)
+                       || type.Equals("CardVideo", StringComparison.OrdinalIgnoreCase)
+                       || type.Equals("CardVideoFull", StringComparison.OrdinalIgnoreCase);
+        bool isImage = type.Equals("Texture", StringComparison.OrdinalIgnoreCase)
+                       || type.Equals("Card", StringComparison.OrdinalIgnoreCase)
+                       || type.Equals("CardSfw", StringComparison.OrdinalIgnoreCase);
+
+        if (!(isAudio && muteOnly))
+        {
+            if (string.IsNullOrWhiteSpace(sourceFilePath) || !File.Exists(sourceFilePath))
+                throw new FileNotFoundException("请选择要替换的资源文件。", sourceFilePath);
+
+            var ext = Path.GetExtension(sourceFilePath).ToLowerInvariant();
+            if (isImage && ext is not (".png" or ".jpg" or ".jpeg"))
+                throw new InvalidOperationException("贴图 / 卡面资源需要 PNG 或 JPG 图片文件。");
+            if (isVideo)
+            {
+                if (ext != ".usm")
+                    throw new InvalidOperationException("视频资源需要 .usm 文件（视频 / GIF 请通过转码窗口转换）。");
+                if (!CriUsmMuxer.IsValidUsmFile(sourceFilePath, out var usmErr))
+                    throw new InvalidOperationException(usmErr ?? "无效的 CRI USM 视频文件。");
+            }
+            if (isAudio && ext != ".wav")
+                throw new InvalidOperationException("音频替换需要 .wav 文件。");
+
+            string subDir = isVideo ? "videos" : isAudio ? "audio" : isImage ? "images" : "custom";
+            string safeName = SanitizeFolderName(key);
+            relPath = $"assets/{subDir}/{safeName}{ext}";
+            string dst = ResolveSafePackFilePath(packDir, relPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            if (!string.Equals(Path.GetFullPath(sourceFilePath), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
+                File.Copy(sourceFilePath, dst, overwrite: true);
+
+            if (isVideo)
+                CopyOptionalPoster(packDir, relPath, posterPngPath);
+        }
+
+        var entry = new ContentPatchEntry
+        {
+            LogName = string.IsNullOrWhiteSpace(logName) ? fullTarget : logName.Trim(),
+            Action = "Load",
+            Target = fullTarget,
+            FromFile = relPath,
+            Enabled = true
+        };
+
+        if (type.Equals("CardVideoFull", StringComparison.OrdinalIgnoreCase) || fullCard == true)
+            entry.FullCard = true;
+        if (isAudio)
+        {
+            entry.Channel = string.IsNullOrWhiteSpace(channel) ? "Sfx" : channel.Trim();
+            entry.Volume = Math.Clamp(volume ?? 1.0f, 0f, 2f);
+            if (string.Equals(entry.Channel, "Bgm", StringComparison.OrdinalIgnoreCase))
+                entry.Loop = loop ?? true;
+        }
+
+        UpsertRule(doc, entry);
+        SavePackDocuments(packDir, manifest, doc);
+    }
+
+    public void ToggleCustomRuleEnabled(string gameDirectory, string packId, string target, bool enabled)
+    {
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        var hit = doc.Changes.FirstOrDefault(e => e != null && string.Equals(e.Target, target.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("找不到目标规则：" + target);
+        hit.Enabled = enabled;
+        SavePackDocuments(packDir, manifest, doc);
+    }
+
+    public void RemoveCustomRule(string gameDirectory, string packId, string target)
+    {
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        RemoveRule(doc, target.Trim());
+        SavePackDocuments(packDir, manifest, doc);
+    }
+
+    private void CopyOptionalPoster(string packDir, string videoRelPath, string? posterPngPath)
+    {
+        if (string.IsNullOrWhiteSpace(posterPngPath) || !File.Exists(posterPngPath)) return;
+        try
+        {
+            string posterRel = Path.ChangeExtension(videoRelPath, ".poster.png").Replace('\\', '/');
+            string posterDst = ResolveSafePackFilePath(packDir, posterRel);
+            Directory.CreateDirectory(Path.GetDirectoryName(posterDst)!);
+            if (!string.Equals(Path.GetFullPath(posterPngPath), Path.GetFullPath(posterDst), StringComparison.OrdinalIgnoreCase))
+                File.Copy(posterPngPath, posterDst, overwrite: true);
+        }
+        catch { }
+    }
+
+    private string TryResolveVideoPosterUrl(string packId, string packDir, string videoRelPath)
+    {
+        if (string.IsNullOrWhiteSpace(videoRelPath)) return "";
+        try
+        {
+            string posterRel = Path.ChangeExtension(videoRelPath, ".poster.png").Replace('\\', '/');
+            string posterFull = ResolveSafePackFilePath(packDir, posterRel);
+            if (File.Exists(posterFull))
+                return PackFileUrl(packId, packDir, posterRel);
+        }
+        catch { }
+        return "";
+    }
+
+    private long TryGetPackFileSize(string packDir, string relPath)
+    {
+        if (string.IsNullOrWhiteSpace(relPath)) return 0;
+        try
+        {
+            string full = ResolveSafePackFilePath(packDir, relPath);
+            if (File.Exists(full)) return new FileInfo(full).Length;
+        }
+        catch { }
+        return 0;
+    }
+
+    private static (string Category, int Width, int Height) InferVideoSpec(string key, string? presetCat, int pw, int ph)
+    {
+        if (!string.IsNullOrWhiteSpace(presetCat) && pw > 0 && ph > 0)
+            return (presetCat, pw, ph);
+        if (key.StartsWith("VHandCard_", StringComparison.OrdinalIgnoreCase) || key.StartsWith("VCard_", StringComparison.OrdinalIgnoreCase))
+            return ("动态手牌", 880, 1205);
+        if (key.StartsWith("VSkill_", StringComparison.OrdinalIgnoreCase))
+            return ("技能演出", 1500, 1080);
+        if (key.StartsWith("VDice_", StringComparison.OrdinalIgnoreCase))
+            return ("骰子动画", 560, 314);
+        if (key.StartsWith("VSkin_", StringComparison.OrdinalIgnoreCase))
+            return ("皮肤演出", 704, 396);
+        if (key.StartsWith("VKVLoop_", StringComparison.OrdinalIgnoreCase))
+            return ("主视觉", 1920, 1080);
+        if (key.StartsWith("VAccountBackground_", StringComparison.OrdinalIgnoreCase))
+            return ("界面背景", 1920, 1080);
+        return ("自定义视频", 1280, 720);
+    }
+
+    private static string InferRuleMediaKind(string targetType, string fromFile, ContentPatchEntry entry)
+    {
+        if (targetType.Equals("Video", StringComparison.OrdinalIgnoreCase)
+            || targetType.Equals("CardVideo", StringComparison.OrdinalIgnoreCase)
+            || targetType.Equals("CardVideoFull", StringComparison.OrdinalIgnoreCase)
+            || fromFile.EndsWith(".usm", StringComparison.OrdinalIgnoreCase))
+            return "video";
+        if (targetType.Equals("Audio", StringComparison.OrdinalIgnoreCase)
+            || fromFile.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            return "audio";
+        if (targetType.Equals("CharacterAnim", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(entry.AtlasFile))
+            return "anim";
+        if (targetType.Equals("Data", StringComparison.OrdinalIgnoreCase))
+            return "data";
+        if (targetType.Equals("Texture", StringComparison.OrdinalIgnoreCase)
+            || targetType.Equals("Card", StringComparison.OrdinalIgnoreCase)
+            || targetType.Equals("CardSfw", StringComparison.OrdinalIgnoreCase)
+            || fromFile.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            || fromFile.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+            || fromFile.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase))
+            return "image";
+        return "other";
     }
 
     // ------------------------------------------------------------------ Helpers

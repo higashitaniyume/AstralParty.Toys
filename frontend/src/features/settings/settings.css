@@ -1219,3 +1219,58 @@
     transform: translateX(100%);
   }
 }
+
+/* 媒体工具 (FFmpeg) 设置页内边距与表单对齐 */
+.v2-media-card-body {
+  padding: 12px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.v2-media-dl-box {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v2-media-dl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.v2-media-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-media-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v2-text);
+}
+
+.v2-media-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-media-input-row .v2-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-media-actions-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

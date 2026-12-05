@@ -29,6 +29,7 @@ export interface CpPackSummary {
   enabled: boolean;
   totalRules: number;
   textureRules: number;
+  videoRules?: number;
   characterAnimRules: number;
   audioRules: number;
   otherRules: number;
@@ -55,6 +56,15 @@ export interface CpMigrateProgress {
   total: number;
   percent: number | null;
   stage: string;
+}
+
+export interface CpTransitionNotice {
+  message: string;
+  disabledMods: string[];
+  enabledContentPatcher: boolean;
+  contentPatcherInstalled: boolean;
+  failedMods: string[];
+  severity: 'info' | 'warn';
 }
 
 export interface CpCardItem {
@@ -146,4 +156,77 @@ export interface CpAudioItem {
   customAudioUrl: string;
   hasOriginal: boolean;
   originalAudioUrl: string;
+}
+
+export interface CpVideoItem {
+  videoKey: string;
+  label: string;
+  category: string;
+  recommendedWidth: number;
+  recommendedHeight: number;
+  isCustomized: boolean;
+  isCustomKey: boolean;
+  customFromFile: string;
+  posterUrl: string;
+  fileSizeBytes: number;
+}
+
+export interface CpCustomRuleItem {
+  index: number;
+  logName: string;
+  action: string;
+  target: string;
+  targetType: string;
+  targetKey: string;
+  fromFile: string;
+  enabled: boolean;
+  fullCard: boolean;
+  channel: string;
+  volume?: number | null;
+  loop?: boolean | null;
+  previewUrl: string;
+  mediaKind: 'image' | 'video' | 'audio' | 'anim' | 'data' | 'other' | string;
+  fileSizeBytes: number;
+}
+
+export interface UsmCropOpenPayload {
+  token: string;
+  targetKind: 'card_video' | 'video' | 'custom_video' | string;
+  targetLabel: string;
+  packId: string;
+  cardId: number;
+  videoKey: string;
+  customTargetType: string;
+  fileName: string;
+  fileSizeBytes: number;
+  isDirectUsm: boolean;
+  mediaUrl?: string;
+  isGif?: boolean;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  fps?: number;
+  codecName?: string;
+  defaultFullCard?: boolean;
+  suggestedWidth: number;
+  suggestedHeight: number;
+}
+
+export interface UsmPrepareProgress {
+  active: boolean;
+  percent: number | null;
+  message: string;
+}
+
+export interface UsmConvertProgress {
+  active: boolean;
+  token: string;
+  stage: 'prepare' | 'encode' | 'mux' | 'finalize' | 'done' | 'idle' | string;
+  stageIndex: number;
+  stageCount: number;
+  percent: number;
+  currentFrame: number;
+  estimatedFrames: number;
+  speedText: string;
+  message: string;
 }

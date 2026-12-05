@@ -32,6 +32,8 @@ public partial class HybridWindow
             if (HandleCutinMessage(type, root)) return;        // 新界面：自定义 → 技能切入生成
             if (HandleFontMessage(type, root)) return;         // 新界面：自定义 → 字体
             if (await HandleContentPatcherMessageAsync(type, root)) return; // 新界面：自定义 → Content Patcher
+            if (await HandleMediaToolsMessageAsync(type, root)) return;     // 新界面：设置 → FFmpeg / 媒体工具
+            if (await HandleUsmMediaMessageAsync(type, root)) return;       // 新界面：视频/GIF 裁剪转 USM
             if (HandleWindowChromeMessage(type, root)) return;   // 新界面自绘标题栏：拖动 / 最小化 / 最大化 / 关闭
             if (HandleDeviceMessage(type, root)) return;         // 新界面：移动设备（只读检测）
             if (HandleGameDataMigrationMessage(type, root)) return; // 新界面：设置 → C 盘迁移
