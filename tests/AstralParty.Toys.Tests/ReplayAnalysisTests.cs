@@ -177,6 +177,53 @@ public sealed class ReplayAnalysisTests
     }
 
     [Fact]
+    public void Analyze_CountsPlayerDeathsFromDieEvents_WhenSnapshotCounterIsEmpty()
+    {
+        using var sandbox = new TestSandbox("ap-analysis-player-death");
+        var (_, options, report) = ReportFactory.Create(sandbox, new ReplayFixtureOptions
+        {
+            ReplayId = ReplayId,
+            RoundCount = 3,
+            PlayerDeaths = 0,
+            EmitSnapshotSelfDie = false,
+            PlayerDeathRound = 2,
+            PlayerDeathIndex = 0
+        });
+
+        // 真实回放的快照 Cond.SelfDie 恒为 0，阵亡只能从 ReplayDieS2C 事件累计。
+        Assert.Equal(1, report.PlayerDeaths);
+
+        var victim = report.Performance.Single(item => item.PlayerId == options.PlayerIds[0]);
+        Assert.Equal([0, 0, 1], victim.Points.Select(item => item.Deaths));
+        Assert.Equal(1, victim.Points[^1].DeathsDelta);
+        Assert.Contains(report.Events, item => item.Type == "阵亡" && item.PlayerId == options.PlayerIds[0]);
+
+        // 其它玩家不应被算上阵亡。
+        Assert.All(report.Performance.Where(item => item.PlayerId != options.PlayerIds[0]),
+            item => Assert.All(item.Points, point => Assert.Equal(0, point.Deaths)));
+    }
+
+    [Fact]
+    public void Analyze_PrefersSettlementDeathTotals()
+    {
+        using var sandbox = new TestSandbox("ap-analysis-settlement-deaths");
+        var (_, options, report) = ReportFactory.Create(sandbox, new ReplayFixtureOptions
+        {
+            ReplayId = ReplayId,
+            RoundCount = 3,
+            PlayerDeaths = 0,
+            EmitSnapshotSelfDie = false,
+            SettlementDeaths = [0, 2, 0, 0]
+        });
+
+        Assert.Equal(2, report.PlayerDeaths);
+
+        // 结算帧的逐玩家 TotalDie 作为末点下限，事件缺失时曲线也不会归零。
+        var victim = report.Performance.Single(item => item.PlayerId == options.PlayerIds[1]);
+        Assert.Equal(2, victim.Points[^1].Deaths);
+    }
+
+    [Fact]
     public void Analyze_BuildsShopTimeline()
     {
         var (analyzer, options, report) = DefaultReport.Value;

@@ -6,8 +6,42 @@ namespace AstralParty.Toys.Services.Replay;
 
 public sealed partial class ReplayAnalyzer
 {
+    /// <summary>
+    /// 结算帧里的逐玩家阵亡次数。新版回放放在 <c>NewAchieve</c>（map&lt;playerId, PlayerFinishAchieve&gt;），
+    /// 旧版回放可能放在 <c>Achieve</c>（Type = TotalDie 的扁平记录）。
+    /// 快照里的 <c>Cond.SelfDie</c> 在真实回放中基本恒为 0，不能作为死亡数据来源。
+    /// </summary>
+    private readonly record struct SettlementDeaths(bool HasData, int Total, IReadOnlyDictionary<long, int> ByPlayer);
+
+    private const int FinishAchieveTypeTotalDie = 4;
+
+    private static SettlementDeaths ReadSettlementDeaths(object? finish)
+    {
+        var byPlayer = new Dictionary<long, int>();
+        var hasData = false;
+
+        foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(finish, "NewAchieve")))
+        {
+            var playerId = ReflectionValue.Long(entry, "Key");
+            if (playerId <= 0) continue;
+            hasData = true;
+            byPlayer[playerId] = ReflectionValue.Int(ReflectionValue.Get(entry, "Value"), "TotalDie");
+        }
+
+        foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(finish, "Achieve")))
+        {
+            if (ReflectionValue.Int(entry, "Type") != FinishAchieveTypeTotalDie) continue;
+            var playerId = ReflectionValue.Long(entry, "PlayerId");
+            if (playerId <= 0) continue;
+            hasData = true;
+            byPlayer[playerId] = byPlayer.GetValueOrDefault(playerId) + ReflectionValue.Int(entry, "Value");
+        }
+
+        return new SettlementDeaths(hasData, byPlayer.Values.Sum(), byPlayer);
+    }
+
     private void FillMatchSummary(ReplayReport report, object initialRoom, object? finalRoom, object? finish,
-        List<(ProtocolFrame Frame, object Value)> snapshots)
+        List<(ProtocolFrame Frame, object Value)> snapshots, SettlementDeaths settlementDeaths)
     {
         report.RoomId = ReflectionValue.Long(initialRoom, "Id");
         report.RoomServerId = ReflectionValue.Int(initialRoom, "RoomServerId");
@@ -16,7 +50,10 @@ public sealed partial class ReplayAnalyzer
         report.MapImagePath = _assets.Map(report.MapId, _config.MapAssets(report.MapId));
         report.MapType = ReflectionValue.Int(initialRoom, "MapType");
         report.Difficulty = ReflectionValue.Int(initialRoom, "Difficulty");
-        report.PlayerDeaths = ReflectionValue.Int(finalRoom, "PlayerTotalDie");
+        var roomDeaths = ReflectionValue.Int(finalRoom, "PlayerTotalDie");
+        report.PlayerDeaths = settlementDeaths.HasData
+            ? Math.Max(roomDeaths, settlementDeaths.Total)
+            : roomDeaths;
         report.GameProgress = ReflectionValue.Int(finalRoom, "GameProgress");
         report.GameMaxProgress = ReflectionValue.Int(finalRoom, "GameMaxProgress");
         report.RoundCount = snapshots.Select(x => ReflectionValue.Int(ReflectionValue.Get(x.Value, "Room"), "Round")).DefaultIfEmpty(0).Max();
@@ -99,7 +136,9 @@ public sealed partial class ReplayAnalyzer
         object? finalRoom,
         List<(ProtocolFrame Frame, object Value)> snapshots,
         ReplayFrameMetricsAccumulator frameMetrics,
-        Dictionary<long, PlayerPerformance> performanceByPlayer)
+        Dictionary<long, PlayerPerformance> performanceByPlayer,
+        IReadOnlyDictionary<long, List<int>> playerDeathRounds,
+        IReadOnlyDictionary<long, int> settlementDeathsByPlayer)
     {
         var initialPlayers = ReflectionValue.Items(ReflectionValue.Get(initialRoom, "Players"))
             .ToDictionary(x => ReflectionValue.Long(x, "Id"));
@@ -162,6 +201,11 @@ public sealed partial class ReplayAnalyzer
             int receivedTransferTotal = 0;
             int takenBattle = 0, takenSkill = 0, takenCard = 0, takenLandEvent = 0, takenOther = 0;
 
+            // 真实回放的快照几乎不携带 Cond.SelfDie（恒为 0），玩家阵亡要从 ReplayDieS2C 事件按回合累计；
+            // 结算帧里的逐玩家 TotalDie 作为末点下限，防止事件缺失时整条曲线归零。
+            var deathRounds = playerDeathRounds.GetValueOrDefault(player.Id);
+            var settlementDeaths = settlementDeathsByPlayer.GetValueOrDefault(player.Id);
+
             var roundKeys = rounds.Keys.ToList();
             var points = new List<PerformancePoint>(roundKeys.Count);
             var previousRound = 0;
@@ -195,6 +239,12 @@ public sealed partial class ReplayAnalyzer
                     ? initialHero
                     : (ownTurnHeroes.GetValueOrDefault(round) ?? boundaryHeroes.GetValueOrDefault(round));
                 var attackEval = EvaluateHeroAttack(attackHero);
+
+                var eventDeaths = deathRounds is { Count: > 0 }
+                    ? deathRounds.Count(deathRound => deathRound <= round || isLastPoint)
+                    : 0;
+                var pointDeaths = Math.Max(totals.Deaths, eventDeaths);
+                if (isLastPoint) pointDeaths = Math.Max(pointDeaths, settlementDeaths);
 
                 var deltaSources = new DamageSourceBreakdown
                 {
@@ -236,7 +286,7 @@ public sealed partial class ReplayAnalyzer
                         .ToArray(),
                     DamageTaken = totalSources.Total,
                     DamageTakenSources = totalSources,
-                    Deaths = totals.Deaths,
+                    Deaths = pointDeaths,
                     Kills = totals.Kills,
                     DamageDelta = totals.Damage - damage,
                     EffectiveDamageDelta = effectiveDelta,
@@ -247,7 +297,7 @@ public sealed partial class ReplayAnalyzer
                     CurrentGoldDelta = totals.CurrentGold - currentGold,
                     DamageTakenDelta = deltaSources.Total,
                     DamageTakenDeltaSources = deltaSources,
-                    DeathsDelta = totals.Deaths - deaths,
+                    DeathsDelta = pointDeaths - deaths,
                     KillsDelta = totals.Kills - kills
                 });
                 damage = totals.Damage;
@@ -255,7 +305,7 @@ public sealed partial class ReplayAnalyzer
                 cards = totals.Cards;
                 earnedGold = totals.EarnedGold;
                 currentGold = totals.CurrentGold;
-                deaths = totals.Deaths;
+                deaths = pointDeaths;
                 kills = totals.Kills;
             }
 
