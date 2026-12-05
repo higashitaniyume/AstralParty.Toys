@@ -26,6 +26,14 @@ internal sealed record ReplayFixtureOptions
     public int GameProgress { get; init; } = 3;
     public int GameMaxProgress { get; init; } = 9;
     public int PlayerDeaths { get; init; } = 2;
+    /// <summary>是否在末回合快照里写 Cond.SelfDie（真实回放基本不写，用于验证回退口径）。</summary>
+    public bool EmitSnapshotSelfDie { get; init; } = true;
+    /// <summary>在第几回合广播一次玩家阵亡（ReplayDieS2C）；0 表示不广播。</summary>
+    public int PlayerDeathRound { get; init; }
+    /// <summary>阵亡玩家在 <see cref="PlayerIds"/> 中的下标。</summary>
+    public int PlayerDeathIndex { get; init; }
+    /// <summary>结算帧 NewAchieve 里逐玩家的 TotalDie；空数组表示不写结算数据。</summary>
+    public int[] SettlementDeaths { get; init; } = [];
     public int[] HeroIds { get; init; } = [];
     public long[] PlayerIds { get; init; } = [11, 22, 33, 44];
     public string[] Nicks { get; init; } = ["测试一号", "测试二号", "测试三号", "测试四号"];
@@ -120,6 +128,17 @@ internal static class ReplayFixture
                 frames.Add((CmdReplayDie, Game.Value.Serialize(spawnedDie)));
             }
 
+            if (options.PlayerDeathRound == round)
+            {
+                var deathIndex = Math.Clamp(options.PlayerDeathIndex, 0, options.PlayerIds.Length - 1);
+                var deadPlayerId = options.PlayerIds[deathIndex];
+                var playerDie = Game.Value.New("party.protocol.ReplayDieS2C");
+                Game.Value.SetNumber(playerDie, "PlayerId", deadPlayerId);
+                Game.Value.SetNumber(playerDie, "HeroId", options.HeroIds[deathIndex % options.HeroIds.Length]);
+                Game.Value.SetNumber(playerDie, "KillerId", options.MonsterId * 1000L);
+                frames.Add((CmdReplayDie, Game.Value.Serialize(playerDie)));
+            }
+
             var relic = Game.Value.New("party.protocol.SelectRelicS2C");
             Game.Value.SetNumber(relic, "PlayerId", playerId);
             Game.Value.SetNumber(relic, "RelicId", relicId);
@@ -173,6 +192,16 @@ internal static class ReplayFixture
         Game.Value.SetText(finish, "ReplayId", options.ReplayId);
         Game.Value.SetText(finish, "Version", options.GameVersion);
         Game.Value.SetNumber(finish, "MapType", options.MapType);
+        if (options.SettlementDeaths.Length > 0)
+        {
+            for (var index = 0; index < options.PlayerIds.Length; index++)
+            {
+                var achieve = Game.Value.New("party.protocol.PlayerFinishAchieve");
+                var deaths = index < options.SettlementDeaths.Length ? options.SettlementDeaths[index] : 0;
+                Game.Value.SetNumber(achieve, "TotalDie", deaths);
+                Game.Value.SetMessageEntry(finish, "NewAchieve", options.PlayerIds[index], achieve);
+            }
+        }
         frames.Add((CmdGameFinish, Game.Value.Serialize(finish)));
 
         return FrameStream(frames);
@@ -341,7 +370,7 @@ internal static class ReplayFixture
             game.SetNumber(cond, "UseCard", round);
             game.SetNumber(cond, "UseSkill", index);
             game.SetNumber(cond, "MovePoint", index + round);
-            game.SetNumber(cond, "SelfDie", final && index == 1 ? 1 : 0);
+            game.SetNumber(cond, "SelfDie", options.EmitSnapshotSelfDie && final && index == 1 ? 1 : 0);
             game.SetNumber(cond, "KillPveMonster", round);
             game.SetMessage(hero, "Cond", cond);
             game.SetMessage(player, "Hero", hero);
@@ -428,17 +457,17 @@ internal sealed class GameProtocolTypes
         map.GetType().GetMethod("Add", [typeof(int), typeof(int)])!.Invoke(map, [key, value]);
     }
 
-    /// <summary>map&lt;int, 消息&gt; 的一条记录。</summary>
-    public void SetMessageEntry(object target, string name, int key, object value)
+    /// <summary>map&lt;int|long, 消息&gt; 的一条记录。</summary>
+    public void SetMessageEntry(object target, string name, long key, object value)
     {
         var map = Property(target, name).GetValue(target)!;
         var add = map.GetType().GetMethods()
             .FirstOrDefault(method => method.Name == "Add"
                                       && method.GetParameters().Length == 2
-                                      && method.GetParameters()[0].ParameterType == typeof(int)
                                       && method.GetParameters()[1].ParameterType.IsInstanceOfType(value))
             ?? throw new InvalidOperationException($"{target.GetType().Name}.{name} 没有可用的消息 Add。");
-        add.Invoke(map, [key, value]);
+        var keyType = add.GetParameters()[0].ParameterType;
+        add.Invoke(map, [Convert.ChangeType(key, keyType), value]);
     }
 
     /// <summary>repeated 字段追加一项。</summary>

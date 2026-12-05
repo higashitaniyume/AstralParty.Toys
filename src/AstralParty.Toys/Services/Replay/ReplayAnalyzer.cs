@@ -73,8 +73,9 @@ public sealed partial class ReplayAnalyzer
             .Select(x => (x.Frame, Value: x.Value!))
             .ToList();
         var finalRoom = snapshots.Count > 0 ? ReflectionValue.Get(snapshots[^1].Value, "Room") : initialRoom;
+        var settlementDeaths = ReadSettlementDeaths(finish);
 
-        FillMatchSummary(report, initialRoom, finalRoom, finish, snapshots);
+        FillMatchSummary(report, initialRoom, finalRoom, finish, snapshots, settlementDeaths);
         var players = FillPlayers(report, initialRoom, finalRoom);
         foreach (var player in players) report.Performance.Add(new PlayerPerformance { PlayerId = player.Id });
         var performanceByPlayer = report.Performance.ToDictionary(x => x.PlayerId);
@@ -103,6 +104,8 @@ public sealed partial class ReplayAnalyzer
         var landTypes = new Dictionary<int, int>();
         var lastPlayerNodes = new Dictionary<long, int>();
         var monsters = new Dictionary<long, MonsterRecord>();
+        // ReplayDieS2C 同时用于怪物与玩家阵亡；玩家阵亡按回合累计，供表现曲线使用。
+        var playerDeathRounds = new Dictionary<long, List<int>>();
         ReadLandTypes(initialRoom, landTypes);
         SeedPlayerNodes(initialRoom, lastPlayerNodes);
         TrackMonsters(initialRoom, runningFrame.Index, initialRound, landTypes, monsters, report);
@@ -365,7 +368,27 @@ public sealed partial class ReplayAnalyzer
                     var heroId = ReflectionValue.Int(decodedForTimeline, "HeroId");
                     var killerId = ReflectionValue.Long(decodedForTimeline, "KillerId");
                     var dyingId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
-                    if (!playerNames.ContainsKey(dyingId))
+                    if (playerNames.ContainsKey(dyingId))
+                    {
+                        var deathRound = Math.Max(initialRound, currentRound);
+                        if (!playerDeathRounds.TryGetValue(dyingId, out var deathRounds))
+                            playerDeathRounds[dyingId] = deathRounds = [];
+                        deathRounds.Add(deathRound);
+                        report.Events.Add(new TimelineEvent
+                        {
+                            FrameIndex = frame.Index,
+                            Round = deathRound,
+                            PlayerId = dyingId,
+                            PlayerName = PlayerName(playerNames, dyingId),
+                            Type = "阵亡",
+                            Title = $"玩家倒地 · {PlayerName(playerNames, dyingId)}",
+                            Description = killerId > 0
+                                ? $"{PlayerName(playerNames, dyingId)} 被 {PlayerName(playerNames, killerId)} 击倒"
+                                : $"{PlayerName(playerNames, dyingId)} 倒地进入休整",
+                            IconPath = EventIcon("monster")
+                        });
+                    }
+                    else
                     {
                         if (monsters.TryGetValue(dyingId, out var defeated))
                         {
@@ -394,18 +417,19 @@ public sealed partial class ReplayAnalyzer
                             monsters[dyingId] = deathOnly;
                             report.Monsters.Add(deathOnly);
                         }
+
+                        report.Events.Add(new TimelineEvent
+                        {
+                            FrameIndex = frame.Index,
+                            Round = currentRound,
+                            PlayerId = killerId,
+                            PlayerName = PlayerName(playerNames, killerId),
+                            Type = "击败",
+                            Title = $"击败 {_config.Monster(heroId)}",
+                            Description = $"目标 ID {heroId} · 击杀者 {PlayerName(playerNames, killerId)}",
+                            IconPath = _assets.Monster(heroId, _config.MonsterAssets(heroId)) is { Length: > 0 } monsterImage ? monsterImage : EventIcon("monster")
+                        });
                     }
-                    report.Events.Add(new TimelineEvent
-                    {
-                        FrameIndex = frame.Index,
-                        Round = currentRound,
-                        PlayerId = killerId,
-                        PlayerName = PlayerName(playerNames, killerId),
-                        Type = "击败",
-                        Title = $"击败 {_config.Monster(heroId)}",
-                        Description = $"目标 ID {heroId} · 击杀者 {PlayerName(playerNames, killerId)}",
-                        IconPath = _assets.Monster(heroId, _config.MonsterAssets(heroId)) is { Length: > 0 } monsterImage ? monsterImage : EventIcon("monster")
-                    });
                 }
             }
             else if (frame.CmdId is 5030 or 5216)
@@ -495,7 +519,15 @@ public sealed partial class ReplayAnalyzer
         report.Timeline = timelineBuilder.Timeline;
 
         FinalizeMonsters(report, snapshots.Count > 0 ? snapshots[^1].Frame.Index : -1);
-        PopulatePerformancePoints(players, initialRoom, finalRoom, snapshots, frameMetrics, performanceByPlayer);
+        PopulatePerformancePoints(players, initialRoom, finalRoom, snapshots, frameMetrics, performanceByPlayer,
+            playerDeathRounds, settlementDeaths.ByPlayer);
+
+        // 结算帧缺少逐玩家数据时，退回阵亡广播的计数（快照 Cond.SelfDie 不可靠）。
+        if (!settlementDeaths.HasData)
+        {
+            var eventDeaths = playerDeathRounds.Values.Sum(rounds => rounds.Count);
+            if (eventDeaths > 0) report.PlayerDeaths = eventDeaths;
+        }
 
         if (finishFrame is not null)
         {
