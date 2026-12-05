@@ -111,6 +111,7 @@ export interface ReplayPlayer {
   damageTakenSources?: ReplayDamageSources;
   healing?: number;
   kills?: number;
+  deaths?: number;
   movePoints?: number;
   usedCards?: number;
   usedSkills?: number;

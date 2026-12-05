@@ -528,7 +528,7 @@ public sealed class ReplayAnalysisTests
         var game = new GameProtocolTypes();
         var config = SharedAnalyzer.Value.Config;
         var mapId = config.MapIds.First();
-        var monsterId = config.MonsterIds.First();
+        var monsterId = config.MonsterIds.First(config.IsBossMonster);
         var itemId = config.ItemIds.First();
         var heroIds = config.CharacterIds.Take(2).ToArray();
         const long p1 = 101L;
@@ -734,5 +734,271 @@ public sealed class ReplayAnalysisTests
         var p1Snap = report.Timeline.Snapshots[1].Players.Single(p => p.PlayerId == p1);
         Assert.Equal(47, p1Snap.Attack);
         Assert.NotEqual("技能 10801", SharedAnalyzer.Value.Config.Skill(10801));
+    }
+
+    [Fact]
+    public void Analyze_ResolvesBattleCardUniqueIds_FiltersSharedHpMirror_AndCountsSkillTransferAndPveOutcome()
+    {
+        using var sandbox = new TestSandbox("ap-analysis-battle-cards-and-summary");
+        var game = new GameProtocolTypes();
+        var config = SharedAnalyzer.Value.Config;
+        var mapId = config.MapIds.First();
+        var monsterId = config.MonsterIds.First(config.IsBossMonster);
+        var itemId = config.ItemIds.First();
+        var heroIds = config.CharacterIds.Take(2).ToArray();
+        var cardIds = config.CardIds.Take(2).ToArray();
+        const long p1 = 500001L;
+        const long p2 = 500002L;
+        const long bossId = 99001L;
+        const long bossWingId = 99002L;
+
+        object BuildPveRoom(int round, bool includeBoss, int p1KillPve, int p1KillThief)
+        {
+            var room = game.New("party.model.Room");
+            game.SetNumber(room, "Id", 88001);
+            game.SetText(room, "Name", "战斗出牌与汇总校验");
+            game.SetNumber(room, "MapId", mapId);
+            game.SetNumber(room, "MapType", 4); // PVE
+            game.SetNumber(room, "State", 25);
+            game.SetNumber(room, "Round", round);
+            game.SetNumber(room, "StartTime", 1_760_000_000);
+
+            foreach (var (id, nick, slot, heroId, handUid, handCardId) in new[]
+            {
+                (p1, "攻方玩家", 0, heroIds[0], 1, cardIds[0]),
+                (p2, "守方玩家", 1, heroIds[1], 2, cardIds[1])
+            })
+            {
+                var pl = game.New("party.model.Player");
+                game.SetNumber(pl, "Id", id);
+                game.SetText(pl, "Nick", nick);
+                game.SetNumber(pl, "Slot", slot);
+                var h = game.New("party.model.Hero");
+                game.SetNumber(h, "PlayerId", id);
+                game.SetNumber(h, "HeroId", heroId);
+                game.SetNumber(h, "TeamId", 10);
+                game.SetNumber(h, "Attack", 4);
+                game.SetNumber(h, "Defense", 2);
+                game.SetNumber(h, "Gold", 20);
+                game.SetNumber(h, "Hp", 10);
+                game.SetNumber(h, "MaxHp", 10);
+
+                var cardInfo = game.New("party.model.CardInfo");
+                game.SetNumber(cardInfo, "UniqueId", handUid);
+                game.SetNumber(cardInfo, "CardId", handCardId);
+                game.Add(h, "Cards", cardInfo);
+
+                var cond = game.New("party.model.ConditionalInfo");
+                if (id == p1)
+                {
+                    game.SetNumber(cond, "TotalDamage", 10);
+                    game.SetNumber(cond, "KillPveMonster", p1KillPve);
+                    game.SetNumber(cond, "KillThief", p1KillThief);
+                    game.SetNumber(cond, "TransferGold", 3);
+                }
+                game.SetMessage(h, "Cond", cond);
+                game.SetMessage(pl, "Hero", h);
+                game.Add(room, "Players", pl);
+            }
+
+            if (includeBoss)
+            {
+                var boss = game.New("party.model.Player");
+                game.SetNumber(boss, "Id", bossId);
+                var bh = game.New("party.model.Hero");
+                game.SetNumber(bh, "HeroId", monsterId);
+                game.SetNumber(bh, "Hp", 50);
+                game.SetNumber(bh, "MaxHp", 50);
+                game.SetNumber(bh, "MonsterType", 12); // PveEliteMonster（模拟《园林中庭》等服务端标为精英但配表为 Boss 的首领）
+                var buff = game.New("party.model.Buff");
+                game.SetNumber(buff, "UniqueId", 77);
+                game.SetNumber(buff, "BuffId", 10141201); // 生命共享
+                game.SetMessageEntry(bh, "Buffs", 77, buff);
+                game.SetMessage(boss, "Hero", bh);
+                game.Add(room, "Monsters", boss);
+            }
+
+            return room;
+        }
+
+        var frames = new List<(int CmdId, byte[] Payload)>();
+        var running = game.New("party.protocol.RunningGameS2C");
+        game.SetMessage(running, "Room", BuildPveRoom(1, includeBoss: true, p1KillPve: 0, p1KillThief: 0));
+        frames.Add((1003, game.Serialize(running)));
+
+        var snap1 = game.New("party.protocol.ReplaySnapshotS2C");
+        game.SetNumber(snap1, "PlayerId", p1);
+        game.SetMessage(snap1, "Room", BuildPveRoom(1, includeBoss: true, p1KillPve: 2, p1KillThief: 1));
+        frames.Add((1113, game.Serialize(snap1)));
+
+        // 战斗开始：p1 攻 vs p2 守
+        var battleStart = game.New("party.protocol.BattleS2C");
+        var b0 = game.New("party.model.Battle");
+        game.SetNumber(b0, "BattleId", 66001);
+        game.SetFlag(b0, "IsEnd", false);
+        var b0Atk = game.New("party.model.BattleRole");
+        game.SetNumber(b0Atk, "PlayerId", p1);
+        game.SetNumber(b0Atk, "InitAtk", 4);
+        game.SetNumber(b0Atk, "Atk", 4);
+        var b0Def = game.New("party.model.BattleRole");
+        game.SetNumber(b0Def, "PlayerId", p2);
+        game.SetNumber(b0Def, "InitDef", 2);
+        game.SetNumber(b0Def, "Def", 2);
+        game.SetMessage(b0, "Attacker", b0Atk);
+        game.SetMessage(b0, "Defender", b0Def);
+        game.SetMessage(battleStart, "Battle", b0);
+        frames.Add((1007, game.Serialize(battleStart)));
+
+        // 5036: 攻方出 UniqueId=1，随后发送 CardId=0 结束出牌；守方出 UniqueId=2，随后发送 CardId=0 结束出牌
+        foreach (var (uidPlayer, cardUid, noCard) in new[]
+        {
+            (p1, 1, false),
+            (p1, 0, false),
+            (p2, 2, false),
+            (p2, 0, false)
+        })
+        {
+            var play = game.New("party.protocol.BattleUseCardS2C");
+            game.SetNumber(play, "PlayerId", uidPlayer);
+            game.SetNumber(play, "CardId", cardUid);
+            game.SetFlag(play, "NoCard", noCard);
+            frames.Add((5036, game.Serialize(play)));
+        }
+
+        // 战斗结束：Atk=11 (InitAtk 4 + Card 2 + Dice 5)，Def=7 (InitDef 2 + Card 1 + Dice 4)
+        var battleEnd = game.New("party.protocol.BattleS2C");
+        var b1 = game.New("party.model.Battle");
+        game.SetNumber(b1, "BattleId", 66001);
+        game.SetFlag(b1, "IsEnd", true);
+        var b1Atk = game.New("party.model.BattleRole");
+        game.SetNumber(b1Atk, "PlayerId", p1);
+        game.SetNumber(b1Atk, "InitAtk", 4);
+        game.SetNumber(b1Atk, "Atk", 11);
+        game.SetNumber(b1Atk, "Point", 5);
+        var atkCombat = game.New("party.model.cardCombat");
+        game.SetNumber(atkCombat, "CardId", cardIds[0]);
+        game.SetNumber(atkCombat, "CardBonus", 2);
+        game.Add(b1Atk, "CardCombatBonus", atkCombat);
+        var b1Def = game.New("party.model.BattleRole");
+        game.SetNumber(b1Def, "PlayerId", p2);
+        game.SetNumber(b1Def, "InitDef", 2);
+        game.SetNumber(b1Def, "Def", 7);
+        game.SetNumber(b1Def, "Point", 4);
+        var defCombat = game.New("party.model.cardCombat");
+        game.SetNumber(defCombat, "CardId", cardIds[1]);
+        game.SetNumber(defCombat, "CardBonus", 1);
+        game.Add(b1Def, "CardCombatBonus", defCombat);
+        game.SetMessage(b1, "Attacker", b1Atk);
+        game.SetMessage(b1, "Defender", b1Def);
+        game.SetMessage(battleEnd, "Battle", b1);
+        frames.Add((1007, game.Serialize(battleEnd)));
+
+        // 主体伤害 10（计入有效伤害）+ 生命共享 Buff 77 镜像扣血 10（不得重复计入有效伤害）
+        object BuildAttr(long actorId, int causeSource, long causeId, long targetId, int oriHp, int realDelta, long killer)
+        {
+            var m = game.New("party.protocol.UpdateHeroAttrS2C");
+            game.SetNumber(m, "PlayerId", actorId);
+            var c = game.New("party.protocol.CauseOrigin");
+            game.SetNumber(c, "S", causeSource);
+            game.SetNumber(c, "Id", causeId);
+            game.SetMessage(m, "Cause", c);
+            var e = game.New("party.protocol.HeroAttrEffect");
+            game.SetNumber(e, "PlayerId", targetId);
+            var hp = game.New("party.protocol.HeroHpChangeS2C");
+            game.SetNumber(hp, "PlayerId", targetId);
+            game.SetNumber(hp, "OriHp", oriHp);
+            game.SetNumber(hp, "ChangeHp", realDelta);
+            game.SetNumber(hp, "RealChangeHp", realDelta);
+            game.SetNumber(hp, "Killer", killer);
+            game.SetMessage(e, "Hp", hp);
+            game.Add(m, "EffectDatas", e);
+            return m;
+        }
+        frames.Add((1040, game.Serialize(BuildAttr(p1, 12 /* Battle */, 66001, bossId, 50, -10, p1))));
+        frames.Add((1040, game.Serialize(BuildAttr(bossId, 7 /* HeroBuff */, 77, bossWingId, 50, -10, p1))));
+
+        // 远野汉娜技能 30512 给队友 p2 发 +3 星币（计入 ReceivedTransferGold）
+        var skillGold = game.New("party.protocol.UpdateHeroAttrS2C");
+        game.SetNumber(skillGold, "PlayerId", p1);
+        var sc = game.New("party.protocol.CauseOrigin");
+        game.SetNumber(sc, "S", 1 /* Skill */);
+        game.SetNumber(sc, "Id", 30512);
+        game.SetMessage(skillGold, "Cause", sc);
+        var se = game.New("party.protocol.HeroAttrEffect");
+        game.SetNumber(se, "PlayerId", p2);
+        var sg = game.New("party.protocol.HeroGoldChangeS2C");
+        game.SetNumber(sg, "PlayerId", p2);
+        game.SetNumber(sg, "ChangeGold", 3);
+        game.SetMessage(se, "Gold", sg);
+        game.Add(skillGold, "EffectDatas", se);
+        frames.Add((1040, game.Serialize(skillGold)));
+
+        // 怪物击倒玩家 p2：时间轴必须标为 death，且不增加回合击杀数
+        var playerDie = game.New("party.protocol.ReplayDieS2C");
+        game.SetNumber(playerDie, "PlayerId", p2);
+        game.SetNumber(playerDie, "HeroId", heroIds[1]);
+        game.SetNumber(playerDie, "KillerId", bossId);
+        frames.Add((1115, game.Serialize(playerDie)));
+
+        // 末局快照不再包含 Boss（模拟一阶段 Boss 阵亡离场）
+        var snapFinal = game.New("party.protocol.ReplaySnapshotS2C");
+        game.SetNumber(snapFinal, "PlayerId", p2);
+        game.SetMessage(snapFinal, "Room", BuildPveRoom(2, includeBoss: false, p1KillPve: 5, p1KillThief: 2));
+        frames.Add((1113, game.Serialize(snapFinal)));
+
+        object BuildFinish(long winnerTeam)
+        {
+            var f = game.New("party.protocol.GameFinishS2C");
+            game.SetNumber(f, "RoomId", 88001);
+            game.SetNumber(f, "Winer", winnerTeam);
+            game.SetNumber(f, "FinishTime", 1_760_000_600);
+            game.SetEntry(f, "Awards", itemId, 1);
+            game.SetText(f, "ReplayId", "battle-card-test");
+            game.SetText(f, "Version", "0.0.0-test");
+            game.SetNumber(f, "MapType", 4);
+            return f;
+        }
+
+        // 情况 A：PVE 通关（Winer = 10）
+        var winFrames = new List<(int, byte[])>(frames) { (1016, game.Serialize(BuildFinish(10))) };
+        var winPath = sandbox.WriteFile("pve-win", ReplayFixture.FrameStream(winFrames));
+        var winReport = SharedAnalyzer.Value.Analyze(winPath);
+
+        Assert.Equal("胜利", winReport.ResultText);
+        Assert.Equal("获胜方 全员通关", winReport.WinnerText);
+        Assert.DoesNotContain("10", winReport.WinnerText);
+        Assert.Equal(config.Monster(monsterId), winReport.BossName);
+
+        var p1Summary = winReport.Players.Single(p => p.Id == p1);
+        var p2Summary = winReport.Players.Single(p => p.Id == p2);
+        Assert.Equal(7, p1Summary.Kills); // 5 PVE + 2 Thief
+        Assert.Equal(10, p1Summary.EffectiveDamage); // 生命共享镜像 10 不重复计入
+        Assert.True(p1Summary.EffectiveDamage <= p1Summary.Damage);
+        Assert.Equal(3, p2Summary.ReceivedTransferGold);
+        Assert.Equal(1, p2Summary.Deaths);
+
+        var atkCardName = config.Card(cardIds[0]);
+        var defCardName = config.Card(cardIds[1]);
+        var cardEvents = winReport.Timeline.Events.Where(ev => ev.CmdId == 5036).ToList();
+        Assert.Equal(4, cardEvents.Count);
+        Assert.Contains(cardEvents, ev => !ev.IsRoutine && ev.PlayerId == p1 && ev.CardId == cardIds[0] && ev.Title.Contains($"《{atkCardName}》"));
+        Assert.Contains(cardEvents, ev => !ev.IsRoutine && ev.PlayerId == p2 && ev.CardId == cardIds[1] && ev.Title.Contains($"《{defCardName}》"));
+        Assert.DoesNotContain(cardEvents, ev => ev.Title.Contains("卡牌 1") || ev.Title.Contains("卡牌 2") || ev.Title.Contains("《》"));
+        Assert.Equal(2, cardEvents.Count(ev => ev.IsRoutine && ev.Title == "确认战斗出牌"));
+
+        var battleEndEv = Assert.Single(winReport.Timeline.Events, ev => ev.Title == "战斗结算完成");
+        Assert.Contains("＝11", battleEndEv.Detail);
+        Assert.Contains("＝7", battleEndEv.Detail);
+
+        var deathEv = Assert.Single(winReport.Timeline.Events, ev => ev.CmdId == 1115 && ev.PlayerId == p2);
+        Assert.Equal("death", deathEv.Category);
+        Assert.Equal(0, winReport.Timeline.Rounds.Sum(r => r.KillCount));
+
+        // 情况 B：PVE 失败（Winer = 0）
+        var loseFrames = new List<(int, byte[])>(frames) { (1016, game.Serialize(BuildFinish(0))) };
+        var losePath = sandbox.WriteFile("pve-lose", ReplayFixture.FrameStream(loseFrames));
+        var loseReport = SharedAnalyzer.Value.Analyze(losePath);
+        Assert.Equal("失败", loseReport.ResultText);
+        Assert.Equal("未能通关", loseReport.WinnerText);
     }
 }

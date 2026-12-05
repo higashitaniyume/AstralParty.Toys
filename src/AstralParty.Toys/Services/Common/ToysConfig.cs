@@ -26,6 +26,8 @@ public sealed class ToysConfig
 
     public HubConfigSection Hub { get; set; } = new();
 
+    public MediaToolsConfigSection MediaTools { get; set; } = new();
+
     /// <summary>把外部写进来的值收拢到合法区间；文件被手改坏时也能继续用。</summary>
     public ToysConfig Normalize()
     {
@@ -39,10 +41,13 @@ public sealed class ToysConfig
         Mobile.AdbPath = (Mobile.AdbPath ?? "").Trim();
         Hub ??= new HubConfigSection();
         Hub.Normalize();
+        MediaTools ??= new MediaToolsConfigSection();
+        MediaTools.Normalize();
 
         App.Language = AppLanguage.Normalize(App.Language);
         App.Theme = string.Equals(App.Theme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
         App.HiddenSidebarPages = AppConfigSection.NormalizeHiddenSidebarPages(App.HiddenSidebarPages);
+        App.ContentPatcherLegacyCheckDirs = AppConfigSection.NormalizeDirectoryPaths(App.ContentPatcherLegacyCheckDirs);
 
         Logging.Normalize();
 
@@ -92,6 +97,23 @@ public sealed class AppConfigSection
     /// 显式空列表 <c>[]</c> 表示全部显示。
     /// </summary>
     public List<string>? HiddenSidebarPages { get; set; }
+
+    /// <summary>已完成首次打开 Content Patcher 页旧版替换 Mod 自动切换检查的游戏目录列表。</summary>
+    public List<string>? ContentPatcherLegacyCheckDirs { get; set; }
+
+    public static List<string> NormalizeDirectoryPaths(IEnumerable<string>? dirs)
+    {
+        if (dirs is null) return [];
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<string>();
+        foreach (var raw in dirs)
+        {
+            var trimmed = (raw ?? "").Trim().TrimEnd('\\', '/');
+            if (trimmed.Length > 0 && seen.Add(trimmed))
+                list.Add(trimmed);
+        }
+        return list;
+    }
 
     public static List<string> NormalizeHiddenSidebarPages(IEnumerable<string>? pages)
     {
@@ -201,6 +223,21 @@ public sealed class MobileConfigSection
 {
     /// <summary>玩家指定的 adb.exe 绝对路径；为空时自动按 SDK / PATH 查找。</summary>
     public string AdbPath { get; set; } = "";
+}
+
+public sealed class MediaToolsConfigSection
+{
+    /// <summary>玩家指定的 ffmpeg.exe 绝对路径；为空时自动按环境变量 / tools 目录 / PATH 查找。</summary>
+    public string FfmpegPath { get; set; } = "";
+
+    /// <summary>玩家指定的 ffprobe.exe 绝对路径；为空时自动与 ffmpeg 同目录或从 PATH 查找。</summary>
+    public string FfprobePath { get; set; } = "";
+
+    public void Normalize()
+    {
+        FfmpegPath = (FfmpegPath ?? "").Trim().Trim('"');
+        FfprobePath = (FfprobePath ?? "").Trim().Trim('"');
+    }
 }
 
 public sealed class HubConfigSection

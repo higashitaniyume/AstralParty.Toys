@@ -510,8 +510,15 @@ public sealed partial class ReplayLibraryService
             foreach (var player in loaded.Players)
                 player.Nick = Services.Common.NickSanitizer.Clean(player.Nick);
             loaded.WinnerName = Services.Common.NickSanitizer.Clean(loaded.WinnerName);
-            if (loaded.WinnerName.Length == 0 && loaded.WinnerId > 0)
+            if (loaded.WinnerId > 0 && loaded.Players.All(x => x.Id != loaded.WinnerId))
+            {
+                loaded.WinnerId = 0;
+                loaded.WinnerName = "";
+            }
+            else if (loaded.WinnerName.Length == 0 && loaded.WinnerId > 0)
+            {
                 loaded.WinnerName = loaded.Players.FirstOrDefault(x => x.Id == loaded.WinnerId)?.Nick ?? "";
+            }
             meta = loaded;
             return true;
         }
@@ -583,8 +590,27 @@ public sealed partial class ReplayLibraryService
             });
         }
 
-        meta.WinnerId = ReflectionValue.Long(finish, "Winer");
-        meta.WinnerName = meta.Players.FirstOrDefault(x => x.Id == meta.WinnerId)?.Nick ?? "";
+        var rawWinner = ReflectionValue.Long(finish, "Winer");
+        var directWinner = rawWinner > 0 ? meta.Players.FirstOrDefault(x => x.Id == rawWinner) : null;
+        if (directWinner is not null)
+        {
+            meta.WinnerId = directWinner.Id;
+            meta.WinnerName = directWinner.Nick;
+        }
+        else
+        {
+            var rankOneIds = ReflectionValue.Items(ReflectionValue.Get(finish, "Rank"))
+                .Where(entry => ReflectionValue.Int(entry, "Value") == 1)
+                .Select(entry => ReflectionValue.Long(entry, "Key"))
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+            var rankWinner = rankOneIds.Count == 1
+                ? meta.Players.FirstOrDefault(x => x.Id == rankOneIds[0])
+                : null;
+            meta.WinnerId = rankWinner?.Id ?? 0;
+            meta.WinnerName = rankWinner?.Nick ?? "";
+        }
         return meta;
     }
 

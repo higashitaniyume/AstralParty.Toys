@@ -10,6 +10,38 @@ public static class CharacterImageSize
         using var stream=typeof(CharacterImageSize).Assembly.GetManifestResourceStream("AstralParty.Toys.CharacterImageSizes.json")!;
         return JsonSerializer.Deserialize<Dictionary<string,int[]>>(stream)!;
     }
+    public static Dictionary<string,CharacterImageTarget> ResolveSlots(GameProtocolContext protocol,string data,int heroId,int skinItemId)
+    {
+        var map=new Dictionary<string,CharacterImageTarget>(StringComparer.Ordinal);
+        string charPath=Path.Combine(data,"Character.bin");
+        string skinPath=Path.Combine(data,"Skin.bin");
+        if(!File.Exists(charPath)||!File.Exists(skinPath))return map;
+        try
+        {
+            var characters=protocol.Decode("CharacterConfigure",File.ReadAllBytes(charPath));
+            var config=protocol.Decode("SkinConfigure",File.ReadAllBytes(skinPath));
+            var heroes=IndexByInt(ReflectionValue.Items(ReflectionValue.Get(characters,"Infos")),"Id");
+            var paintings=IndexByInt(ReflectionValue.Items(ReflectionValue.Get(config,"StandingPaintings")),"Id");
+            var probe=new CharacterSkinManifest{HeroId=heroId,SkinItemId=skinItemId};
+            foreach(var slot in CharacterSkinRules.ImageSlots)
+            {
+                var target=ResolveFromDecoded(heroes,paintings,probe,slot,throwOnMissing:false);
+                if(target!=null&&!string.IsNullOrEmpty(target.Asset))map[slot]=target;
+            }
+            var defaultSkin=ResolveSkinItem(heroes,paintings,probe);
+            if(defaultSkin!=null)
+            {
+                string levelUp=ReflectionValue.Text(defaultSkin,"CharacterLevelUp");
+                if(!string.IsNullOrEmpty(levelUp))
+                    map["CharacterLevelUp"]=Sizes.TryGetValue(levelUp,out var lvSize)
+                        ? new(lvSize[0],lvSize[1],levelUp,true)
+                        : new(1024,1024,levelUp,false);
+            }
+        }
+        catch{}
+        return map;
+    }
+
     public static CharacterImageTarget Resolve(GameProtocolContext protocol,string data,CharacterSkinManifest manifest,string slot)
     {
         if(slot.StartsWith("asset:",StringComparison.Ordinal))

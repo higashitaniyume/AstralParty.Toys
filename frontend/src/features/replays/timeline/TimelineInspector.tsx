@@ -116,6 +116,7 @@ export function TimelineInspector({
         goldDelta: number;
         transferIn: number;
         kills: number;
+        deaths: number;
       }
     >();
     const ensureImpact = (pid: string | number) => {
@@ -133,6 +134,7 @@ export function TimelineInspector({
           goldDelta: 0,
           transferIn: 0,
           kills: 0,
+          deaths: 0,
         };
         playerImpact.set(key, cur);
       }
@@ -156,6 +158,7 @@ export function TimelineInspector({
         imp.goldDelta += ev.goldDelta ?? 0;
         imp.transferIn += ev.transferAmount ?? 0;
         if (ev.category === 'kill') imp.kills += 1;
+        if (ev.category === 'death') imp.deaths += 1;
       }
       if ((ev.damageTaken ?? 0) > 0) {
         const victim =
@@ -197,7 +200,8 @@ export function TimelineInspector({
           x.heal ||
           x.goldDelta ||
           x.transferIn ||
-          x.kills,
+          x.kills ||
+          x.deaths,
       ),
       involvedRelics,
       involvedMonsters,
@@ -580,6 +584,9 @@ export function TimelineInspector({
                           ) : null}
                           {imp.kills > 0 ? (
                             <span className="tl-delta-pill dmg">击败 ×{imp.kills}</span>
+                          ) : null}
+                          {imp.deaths > 0 ? (
+                            <span className="tl-delta-pill dmg">倒地 ×{imp.deaths}</span>
                           ) : null}
                         </div>
                       </div>

@@ -13,11 +13,13 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@radix-ui/react-slider": "^1.6.1",
     "@radix-ui/react-tooltip": "^1.4.1",
     "highlight.js": "^11.11.1",
     "lucide-react": "^1.84.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "react-easy-crop": "^6.2.5",
     "react-markdown": "^10.1.0",
     "recharts": "^3.11.3",
     "rehype-highlight": "^7.0.2",

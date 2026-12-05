@@ -71,6 +71,16 @@ export function ReplaysPlayersTab({ report }: { report: ReplayReportPayload }) {
                 <div style={{ fontWeight: 700 }}>{fmtNum(p.injured)}</div>
               </div>
               <div>
+                <small style={{ color: 'var(--gp-text-muted)', fontSize: 11 }}>{ts('击杀 / 倒地')}</small>
+                <div style={{ fontWeight: 700 }}>
+                  {fmtNum(p.kills ?? 0)} / {fmtNum(p.deaths ?? 0)}
+                </div>
+              </div>
+              <div>
+                <small style={{ color: 'var(--gp-text-muted)', fontSize: 11 }}>{ts('治疗量')}</small>
+                <div style={{ fontWeight: 700, color: '#34d399' }}>{fmtNum(p.healing ?? 0)}</div>
+              </div>
+              <div>
                 <small style={{ color: 'var(--gp-text-muted)', fontSize: 11 }}>{ts('移动点数')}</small>
                 <div style={{ fontWeight: 700 }}>{fmtNum(p.movePoints)}</div>
               </div>

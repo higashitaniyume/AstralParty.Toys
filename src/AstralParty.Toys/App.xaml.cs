@@ -102,6 +102,12 @@ public partial class App : Application
         services.AddSingleton<CharacterSkinManager>();
         services.AddSingleton<AudioSkinSchemeManager>();
         services.AddSingleton<CharacterExportQueue>();
+        services.AddSingleton(sp => new Services.Skins.ContentPatcher.ContentPackManager(
+            appDirectory,
+            sp.GetRequiredService<SkinManager>(),
+            sp.GetRequiredService<CharacterSkinManager>(),
+            sp.GetRequiredService<AudioSkinSchemeManager>(),
+            sp.GetRequiredService<ILogger<Services.Skins.ContentPatcher.ContentPackManager>>()));
         services.AddSingleton<HybridWindow>();
     }
 

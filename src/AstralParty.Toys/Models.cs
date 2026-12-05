@@ -74,6 +74,7 @@ public sealed class PlayerSummary
     public int Damage { get; set; }
     public int Injured { get; set; }
     public int Kills { get; set; }
+    public int Deaths { get; set; }
     public int Healing { get; set; }
     public int MovePoints { get; set; }
     public int UsedCards { get; set; }

@@ -138,6 +138,36 @@ export interface UninstallResult {
   exePath?: string;
 }
 
+export interface MediaToolsStatus {
+  configuredFfmpegPath: string;
+  configuredFfprobePath: string;
+  resolvedFfmpegPath: string;
+  ffmpegSource: 'custom' | 'env' | 'app_tools' | 'toys_tools' | 'path' | 'none' | string;
+  ffmpegReady: boolean;
+  ffmpegVersion: string;
+  hasMpeg1Encoder: boolean;
+  hasH264Encoder: boolean;
+  ffmpegError: string;
+  resolvedFfprobePath: string;
+  ffprobeSource: 'custom' | 'sibling' | 'app_tools' | 'toys_tools' | 'path' | 'none' | string;
+  ffprobeReady: boolean;
+  ffprobeVersion: string;
+  toolsDirectory: string;
+  officialDownloadUrl: string;
+  windowsBuildsUrl: string;
+  gyanBuildsUrl: string;
+}
+
+export interface MediaToolsDownloadProgress {
+  active: boolean;
+  phase: 'idle' | 'downloading' | 'extracting' | 'done' | string;
+  percent: number | null;
+  downloadedBytes: number;
+  totalBytes: number;
+  bytesPerSecond: number;
+  message: string;
+}
+
 export interface LogEntryItem extends ToysLogEntry {
   time?: string;
   area?: string;
@@ -165,6 +195,10 @@ interface SettingsStoreState {
   migrationPicked: MigrationPickedPreview | null;
   migrationProgress: MigrationProgress | null;
   migrationDone: { ok: boolean; cancelled?: boolean; message?: string; warning?: string } | null;
+
+  mediaTools: MediaToolsStatus | null;
+  mediaToolsLoading: boolean;
+  mediaToolsDownload: MediaToolsDownloadProgress | null;
 
   uninstallState:
     | { kind: 'closed' }
@@ -202,6 +236,10 @@ interface SettingsStoreState {
   setMigrationDone: (payload: { ok?: boolean; message?: string; warning?: string; status?: MigrationStatus }) => void;
   clearMigrationResult: () => void;
 
+  requestMediaToolsStatus: () => void;
+  setMediaToolsStatus: (status: MediaToolsStatus | null) => void;
+  setMediaToolsDownloadProgress: (progress: MediaToolsDownloadProgress | null) => void;
+
   openUninstallInfo: (info: UninstallInfo) => void;
   setUninstallRunning: () => void;
   setUninstallResult: (result: UninstallResult) => void;
@@ -228,6 +266,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   migrationPicked: null,
   migrationProgress: null,
   migrationDone: null,
+
+  mediaTools: null,
+  mediaToolsLoading: false,
+  mediaToolsDownload: null,
 
   uninstallState: { kind: 'closed' },
 
@@ -386,6 +428,14 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   },
 
   clearMigrationResult: () => set({ migrationDone: null }),
+
+  requestMediaToolsStatus: () => {
+    set({ mediaToolsLoading: true });
+    post({ type: 'mediaToolsGetStatus' });
+  },
+  setMediaToolsStatus: (mediaTools) => set({ mediaTools, mediaToolsLoading: false }),
+  setMediaToolsDownloadProgress: (mediaToolsDownload) =>
+    set({ mediaToolsDownload: mediaToolsDownload?.active ? mediaToolsDownload : null }),
 
   openUninstallInfo: (info) => set({ uninstallState: { kind: 'confirm', info } }),
   setUninstallRunning: () => set({ uninstallState: { kind: 'running' } }),

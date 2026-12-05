@@ -24,6 +24,160 @@ public partial class HybridWindow
             e.Response = CreateSkinResponse(uri);
         else if (uri.Host.Equals("audio.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
             e.Response = CreateAudioResponse(uri);
+        else if (uri.Host.Equals("contentpacks.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
+            e.Response = CreateContentPackResponse(uri);
+        else if (uri.Host.Equals("media-preview.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
+            e.Response = CreateMediaPreviewResponse(e.Request, uri);
+    }
+
+    private CoreWebView2WebResourceResponse CreateMediaPreviewResponse(CoreWebView2WebResourceRequest request, Uri uri)
+    {
+        try
+        {
+            var token = Uri.UnescapeDataString(uri.AbsolutePath.Trim('/'));
+            var filePath = TryResolvePendingMediaPreviewPath(token);
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+
+            var ext = Path.GetExtension(filePath).ToLowerInvariant();
+            var contentType = ext switch
+            {
+                ".mp4" or ".m4v" => "video/mp4",
+                ".webm" => "video/webm",
+                ".gif" => "image/gif",
+                ".webp" => "image/webp",
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                _ => "application/octet-stream"
+            };
+
+            var fileInfo = new FileInfo(filePath);
+            long totalLength = fileInfo.Length;
+
+            string? rangeHeader = null;
+            try
+            {
+                if (request.Headers.Contains("Range"))
+                    rangeHeader = request.Headers.GetHeader("Range");
+            }
+            catch { }
+
+            if (!string.IsNullOrWhiteSpace(rangeHeader)
+                && rangeHeader.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
+            {
+                var spec = rangeHeader["bytes=".Length..].Split(',')[0].Trim();
+                var dash = spec.IndexOf('-');
+                if (dash >= 0)
+                {
+                    long start = 0;
+                    long end = totalLength - 1;
+                    var startStr = spec[..dash].Trim();
+                    var endStr = spec[(dash + 1)..].Trim();
+
+                    if (startStr.Length > 0 && long.TryParse(startStr, out var s))
+                    {
+                        start = Math.Clamp(s, 0, Math.Max(0, totalLength - 1));
+                        if (endStr.Length > 0 && long.TryParse(endStr, out var e))
+                            end = Math.Clamp(e, start, Math.Max(0, totalLength - 1));
+                    }
+                    else if (endStr.Length > 0 && long.TryParse(endStr, out var suffix))
+                    {
+                        start = Math.Max(0, totalLength - suffix);
+                    }
+
+                    long sliceLen = Math.Max(0, end - start + 1);
+                    var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    fs.Seek(start, SeekOrigin.Begin);
+                    var bounded = new BoundedReadStream(fs, sliceLen);
+                    return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                        new WebResourceStream(bounded),
+                        206,
+                        "Partial Content",
+                        $"Content-Type: {contentType}\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {start}-{end}/{totalLength}\r\nContent-Length: {sliceLen}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
+                }
+            }
+
+            var fullStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                new WebResourceStream(fullStream),
+                200,
+                "OK",
+                $"Content-Type: {contentType}\r\nAccept-Ranges: bytes\r\nContent-Length: {totalLength}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
+        }
+        catch
+        {
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 500, "Internal Error", "Content-Type: text/plain");
+        }
+    }
+
+    private sealed class BoundedReadStream(Stream inner, long length) : Stream
+    {
+        private readonly long _length = length;
+        private long _remaining = length;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => _length;
+        public override long Position { get => _length - _remaining; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_remaining <= 0) return 0;
+            int toRead = (int)Math.Min(count, _remaining);
+            int read = inner.Read(buffer, offset, toRead);
+            _remaining -= read;
+            return read;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) inner.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    private CoreWebView2WebResourceResponse CreateContentPackResponse(Uri uri)
+    {
+        try
+        {
+            var gameDirectory = _modManager.GetStatus().GameDirectory;
+            if (string.IsNullOrWhiteSpace(gameDirectory) || !Directory.Exists(gameDirectory))
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+
+            var parts = uri.AbsolutePath.TrimStart('/').Split(['/'], 2);
+            if (parts.Length != 2)
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+
+            var packId = Uri.UnescapeDataString(parts[0]);
+            var relPath = Uri.UnescapeDataString(parts[1]);
+            var packDir = _contentPacks.ResolvePackDirectoryById(gameDirectory, packId);
+            var filePath = _contentPacks.ResolveSafePackFilePath(packDir, relPath);
+            if (!File.Exists(filePath))
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+
+            var contentType = Path.GetExtension(filePath).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".webp" => "image/webp",
+                ".bmp" => "image/bmp",
+                ".json" => "application/json; charset=utf-8",
+                ".wav" => "audio/wav",
+                ".ogg" => "audio/ogg",
+                ".mp3" => "audio/mpeg",
+                _ => "image/png"
+            };
+
+            var stream = File.OpenRead(filePath);
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                new WebResourceStream(stream), 200, "OK",
+                $"Content-Type: {contentType}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
+        }
+        catch
+        {
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "Content-Type: text/plain");
+        }
     }
 
     private CoreWebView2WebResourceResponse CreateSkinResponse(Uri uri)

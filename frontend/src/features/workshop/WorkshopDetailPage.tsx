@@ -77,6 +77,7 @@ export function WorkshopDetailPage() {
       return;
     }
     const tabMap: Record<string, SkinsTabId> = {
+      contentPatcher: 'contentPatcher',
       skins: 'cards',
       characterSkins: 'characters',
       audioSkins: 'audio',
@@ -85,6 +86,9 @@ export function WorkshopDetailPage() {
     };
     const nextTab = tabMap[jumpPage];
     if (nextTab) {
+      if (nextTab === 'contentPatcher') {
+        useSkinsStore.getState().openCpPack(null);
+      }
       useSkinsStore.getState().setTab(nextTab);
     }
     navigate('skins');
@@ -148,7 +152,9 @@ export function WorkshopDetailPage() {
   const showJump = lastInstalledJump?.id === detail.id && lastInstalledJump.jumpPage;
 
   const pct =
-    isInstallingThis && progress?.phase === 'download' && typeof progress.percent === 'number'
+    isInstallingThis &&
+    (progress?.phase === 'download' || progress?.phase === 'install') &&
+    typeof progress.percent === 'number'
       ? progress.percent
       : null;
 

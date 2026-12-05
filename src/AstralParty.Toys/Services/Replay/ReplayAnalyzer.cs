@@ -74,15 +74,18 @@ public sealed partial class ReplayAnalyzer
             .ToList();
         var finalRoom = snapshots.Count > 0 ? ReflectionValue.Get(snapshots[^1].Value, "Room") : initialRoom;
         var settlementDeaths = ReadSettlementDeaths(finish);
+        var settlementStats = ReadSettlementPlayerStats(finish);
 
-        FillMatchSummary(report, initialRoom, finalRoom, finish, snapshots, settlementDeaths);
-        var players = FillPlayers(report, initialRoom, finalRoom);
+        var players = FillPlayers(report, initialRoom, finalRoom, settlementStats);
+        FillMatchSummary(report, initialRoom, finalRoom, finish, snapshots, settlementDeaths, players);
         foreach (var player in players) report.Performance.Add(new PlayerPerformance { PlayerId = player.Id });
         var performanceByPlayer = report.Performance.ToDictionary(x => x.PlayerId);
         var frameMetrics = new ReplayFrameMetricsAccumulator(players.Select(p => p.Id));
+        frameMetrics.SeedRoom(initialRoom);
         var playerNames = players.ToDictionary(x => x.Id, x => x.Nickname);
         var playerHeroes = players.ToDictionary(x => x.Id, x => x.HeroName);
-        report.BossName = FindBossName(finalRoom);
+        var refreshedMonsters = new List<object>();
+        report.BossName = FindBossName(finalRoom, snapshots, initialRoom);
 
         var commandCounts = frames.GroupBy(x => x.CmdId).ToDictionary(x => x.Key, x => x.Count());
         report.CommandTypeCount = commandCounts.Count;
@@ -116,7 +119,10 @@ public sealed partial class ReplayAnalyzer
             ReflectionValue.Long(initialRoom, "StartTime"),
             ReflectionValue.Long(finish, "FinishTime"),
             players,
-            landTypes);
+            landTypes,
+            report.ResultText,
+            report.WinnerText);
+        timelineBuilder.SeedBattleCardFallback(frames);
         timelineBuilder.SeedInitialRoom(runningFrame, initialRoom, initialRound);
 
         foreach (var frame in frames)
@@ -132,6 +138,16 @@ public sealed partial class ReplayAnalyzer
                 decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
                 if (decodedForTimeline is not null)
                     frameMetrics.RecordAttrMessage(frame.CmdId, decodedForTimeline, Math.Max(initialRound, currentRound));
+            }
+            else if (frame.Index > runningFrame.Index && frame.CmdId == 1018)
+            {
+                decodedForTimeline = _protocol.TryDecode(1018, frame.Payload);
+                if (decodedForTimeline is not null)
+                {
+                    frameMetrics.RecordMonsterRefresh(decodedForTimeline);
+                    var refreshedMonster = ReflectionValue.Get(decodedForTimeline, "Monster");
+                    if (refreshedMonster is not null) refreshedMonsters.Add(refreshedMonster);
+                }
             }
             else if (frame.CmdId == 5022)
             {
@@ -197,6 +213,7 @@ public sealed partial class ReplayAnalyzer
                     currentPlayer = ReflectionValue.Long(decodedForTimeline, "PlayerId");
                     var room = ReflectionValue.Get(decodedForTimeline, "Room");
                     currentRound = ReflectionValue.Int(room, "Round");
+                    frameMetrics.SeedRoom(room);
                     ReadLandTypes(room, landTypes);
                     var steps = TrackMonsterTileSteps(room, frame.Index, currentRound, landTypes, lastPlayerNodes, playerNames, report);
                     var spawnedMonsters = TrackMonsters(room, frame.Index, currentRound, landTypes, monsters, report);
@@ -519,6 +536,7 @@ public sealed partial class ReplayAnalyzer
         report.Timeline = timelineBuilder.Timeline;
 
         FinalizeMonsters(report, snapshots.Count > 0 ? snapshots[^1].Frame.Index : -1);
+        report.BossName = FindBossName(finalRoom, snapshots, initialRoom, refreshedMonsters, report.Monsters);
         PopulatePerformancePoints(players, initialRoom, finalRoom, snapshots, frameMetrics, performanceByPlayer,
             playerDeathRounds, settlementDeaths.ByPlayer);
 
@@ -542,9 +560,27 @@ public sealed partial class ReplayAnalyzer
             });
         }
 
+        var finalPlayersById = ReflectionValue.Items(ReflectionValue.Get(finalRoom, "Players"))
+            .ToDictionary(x => ReflectionValue.Long(x, "Id"));
         foreach (var player in players)
         {
-            if (!selectedByPlayer.TryGetValue(player.Id, out var ids)) continue;
+            if (!selectedByPlayer.TryGetValue(player.Id, out var ids) || ids.Count == 0)
+            {
+                if (settlementStats.TryGetValue(player.Id, out var s) && s.Relics.Length > 0)
+                {
+                    ids = [.. s.Relics];
+                }
+                else if (finalPlayersById.TryGetValue(player.Id, out var fp))
+                {
+                    var heroRelics = ReflectionValue.Items(ReflectionValue.Get(ReflectionValue.Get(fp, "Hero"), "SelectRelics"))
+                        .Where(x => ReflectionValue.Bool(x, "Value"))
+                        .Select(x => ReflectionValue.Int(x, "Key"))
+                        .Where(id => id > 0)
+                        .ToList();
+                    if (heroRelics.Count > 0) ids = heroRelics;
+                }
+            }
+            if (ids is null || ids.Count == 0) continue;
             player.SelectedRelicCount = ids.Count;
             player.SelectedRelicsText = string.Join("、", ids.Select(_config.Relic));
             player.SelectedRelics = ids.Select(BuildRelicDisplay).ToArray();

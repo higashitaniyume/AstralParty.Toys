@@ -54,6 +54,7 @@ public partial class HybridWindow : Window
     private readonly CharacterSkinManager _characterSkins;
     private readonly AudioSkinSchemeManager _audioSkins;
     private readonly CharacterExportQueue _characterExports;
+    private readonly Services.Skins.ContentPatcher.ContentPackManager _contentPacks;
     private ReplayAnalyzer? _analyzer;
     private ReplayReport? _report;
     private CoreWebView2Environment? _webEnvironment;
@@ -81,7 +82,8 @@ public partial class HybridWindow : Window
         ResourceModManager resourceModManager,
         CharacterSkinManager characterSkins,
         AudioSkinSchemeManager audioSkins,
-        CharacterExportQueue characterExports)
+        CharacterExportQueue characterExports,
+        Services.Skins.ContentPatcher.ContentPackManager contentPacks)
     {
         InitializeComponent();
         _loggerFactory = loggerFactory;
@@ -110,6 +112,7 @@ public partial class HybridWindow : Window
         _characterSkins = characterSkins;
         _audioSkins = audioSkins;
         _characterExports = characterExports;
+        _contentPacks = contentPacks;
         // 界面上的「运行日志」：每次写日志都转发一条给网页（Post 会自己切到 UI 线程）
         Services.ToysLog.Written += OnToysLogWritten;
         EventHandler onProcessExit = (_, _) => CleanupHubRoomOnExit();
@@ -201,6 +204,10 @@ public partial class HybridWindow : Window
                 "https://characters.aspatoys.hiynet.localhost/*", CoreWebView2WebResourceContext.Image);
             WebView.CoreWebView2.AddWebResourceRequestedFilter(
                 "https://audio.aspatoys.hiynet.localhost/*", CoreWebView2WebResourceContext.All);
+            WebView.CoreWebView2.AddWebResourceRequestedFilter(
+                "https://contentpacks.aspatoys.hiynet.localhost/*", CoreWebView2WebResourceContext.All);
+            WebView.CoreWebView2.AddWebResourceRequestedFilter(
+                "https://media-preview.aspatoys.hiynet.localhost/*", CoreWebView2WebResourceContext.All);
             WebView.CoreWebView2.WebResourceRequested += EmbeddedRequested;
             for (var index = 0; index < _materialDirectories.Count; index++)
                 WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(

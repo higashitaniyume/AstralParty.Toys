@@ -4,7 +4,6 @@ import {
   CloseIcon,
   CopyIcon,
   FolderZipIcon,
-  FontDownloadIcon,
   GraphicEqIcon,
   InfoIcon,
   NavAccountIcon,
@@ -17,17 +16,19 @@ import { fmtBytes, SkinsFrameHead } from './skinsHelpers';
 import { useSkinsStore, type SkinsTabId } from './skinsStore';
 
 const TARGET_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string; tab: SkinsTabId }> = [
-  { value: 'card_skin', label: '卡面方案', tab: 'cards' },
-  { value: 'audio_skin', label: '音效皮肤', tab: 'audio' },
-  { value: 'character_skin', label: '角色皮肤', tab: 'characters' },
+  { value: 'content_pack', label: 'Content Patcher 内容包', tab: 'contentPatcher' },
+  { value: 'card_skin', label: '旧版卡面方案', tab: 'cards' },
+  { value: 'audio_skin', label: '旧版音效皮肤', tab: 'audio' },
+  { value: 'character_skin', label: '旧版角色皮肤', tab: 'characters' },
   { value: 'home_background', label: '主页背景', tab: 'homebg' },
   { value: 'rml_bundle', label: 'Bundle 资源包', tab: 'resource' },
 ];
 
 const TYPE_LABEL_MAP: Record<string, string> = {
-  card_skin: '卡面方案',
-  audio_skin: '音效皮肤',
-  character_skin: '角色皮肤',
+  content_pack: 'Content Patcher 内容包',
+  card_skin: '旧版卡面方案',
+  audio_skin: '旧版音效皮肤',
+  character_skin: '旧版角色皮肤',
   home_background: '主页背景',
   rml_bundle: 'Bundle 资源包',
 };
@@ -63,6 +64,7 @@ function licenseToneStyle(tone: string): { background: string; color: string; bo
 
 export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void }) {
   const setTab = useSkinsStore((s) => s.setTab);
+  const openCpPack = useSkinsStore((s) => s.openCpPack);
   const inspecting = useSkinsStore((s) => s.overviewInspecting);
   const inspection = useSkinsStore((s) => s.overviewInspection);
   const inspectError = useSkinsStore((s) => s.overviewInspectError);
@@ -74,7 +76,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
   const importOverviewPackage = useSkinsStore((s) => s.importOverviewPackage);
   const clearOverviewInspection = useSkinsStore((s) => s.clearOverviewInspection);
 
-  // Live resource counts for the 5 marketplace resource types
+  const cpPacks = useSkinsStore((s) => s.cpPacks);
   const cardProfiles = useSkinsStore((s) => s.cardProfiles);
   const activeSkin = useSkinsStore((s) => s.activeSkin);
   const audioProfiles = useSkinsStore((s) => s.audioProfiles);
@@ -120,11 +122,12 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
     }
   };
 
+  const cpEnabledCount = cpPacks.filter((p) => p.enabled).length;
   const charSchemesCount = charData?.schemeProfiles?.length ?? 0;
   const bundleCount = resourceStatus?.mods?.length ?? 0;
   const bundleEnabledCount = resourceStatus?.mods?.filter((m) => m.enabled).length ?? 0;
 
-  const summaryCards: ReadonlyArray<{
+  const primaryCards: ReadonlyArray<{
     tab: SkinsTabId;
     title: string;
     subtitle: string;
@@ -132,25 +135,11 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
     icon: ReactNode;
   }> = [
     {
-      tab: 'cards',
-      title: '卡面',
-      subtitle: '牌面图片与动态卡面',
-      stat: `${cardProfiles.length} 个方案 · 当前 ${activeSkin || 'default'}`,
+      tab: 'contentPatcher',
+      title: 'Content Patcher',
+      subtitle: '卡面、角色皮肤与音效内容包',
+      stat: `${cpPacks.length} 个内容包 · ${cpEnabledCount} 启用`,
       icon: <PlayingCardsIcon />,
-    },
-    {
-      tab: 'audio',
-      title: '音效皮肤',
-      subtitle: '角色语音 / 音效替换',
-      stat: `${audioProfiles.length} 个方案 · 当前 ${activeAudioScheme || 'default'}`,
-      icon: <GraphicEqIcon />,
-    },
-    {
-      tab: 'characters',
-      title: '角色皮肤',
-      subtitle: '角色皮肤搭配方案',
-      stat: `${charSchemesCount} 个搭配方案`,
-      icon: <NavAccountIcon />,
     },
     {
       tab: 'homebg',
@@ -168,8 +157,34 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
       tab: 'resource',
       title: 'Bundle 包',
       subtitle: 'AssetBundle 与 Prism 资源包',
-      stat: `${bundleCount} 个已导入（${bundleEnabledCount} 启用）`,
+      stat: `${bundleCount} 个已导入 · ${bundleEnabledCount} 启用`,
       icon: <FolderZipIcon />,
+    },
+  ];
+
+  const legacyCards: ReadonlyArray<{
+    tab: SkinsTabId;
+    title: string;
+    stat: string;
+    icon: ReactNode;
+  }> = [
+    {
+      tab: 'cards',
+      title: '旧版卡面',
+      stat: `${cardProfiles.length} 个方案 · ${activeSkin || 'default'}`,
+      icon: <PlayingCardsIcon />,
+    },
+    {
+      tab: 'characters',
+      title: '旧版角色皮肤',
+      stat: `${charSchemesCount} 个搭配方案`,
+      icon: <NavAccountIcon />,
+    },
+    {
+      tab: 'audio',
+      title: '旧版音效',
+      stat: `${audioProfiles.length} 个方案 · ${activeAudioScheme || 'default'}`,
+      icon: <GraphicEqIcon />,
     },
   ];
 
@@ -186,6 +201,15 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
     } catch {
       /* clipboard blocked */
     }
+  };
+
+  const handleGoToImported = () => {
+    if (!importResult?.targetTab) return;
+    const target = importResult.targetTab as SkinsTabId;
+    if (target === 'contentPatcher' && importResult.packId) {
+      openCpPack(importResult.packId);
+    }
+    setTab(target);
   };
 
   return (
@@ -228,13 +252,13 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
           <div>
             <div style={{ fontSize: 15, fontWeight: 600 }}>
               {inspecting
-                ? '正在分析压缩包内容…'
+                ? '正在识别压缩包…'
                 : dragOver
-                  ? '松开鼠标，立即识别压缩包类型'
-                  : '把任意皮肤 / 资源压缩包 (.zip) 拖到这里，或点击选择文件'}
+                  ? '松开鼠标开始识别'
+                  : '把皮肤 / 资源压缩包 (.zip) 拖到这里，或点击选择文件'}
             </div>
             <div className="v2-muted" style={{ fontSize: 12, marginTop: 4 }}>
-              支持自动识别：卡面方案、音效皮肤、角色皮肤方案 / 皮肤包、主页背景包、纯 .bundle / Prism Bundle 资源包
+              支持 Content Patcher 内容包、主页背景、Bundle 包，以及旧版卡面 / 角色 / 音效包
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
@@ -255,7 +279,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
                 onClick={clearOverviewInspection}
               >
                 <CloseIcon />
-                清空识别结果
+                清空
               </button>
             ) : null}
           </div>
@@ -272,27 +296,25 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
         </div>
       ) : null}
 
-      {/* Inspection Result + Prominent License Card */}
+      {/* Inspection Result + License Card */}
       {inspection ? (
         <div className="v2-card" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
             <div style={{ flex: '1 1 280px', minWidth: 0 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <b style={{ fontSize: 16 }}>{inspection.name || inspection.fileName}</b>
-                <span className="v2-tag blue">识别类型：{inspection.typeLabel}</span>
+                <span className="v2-tag blue">{inspection.typeLabel}</span>
                 {inspection.hasResourceJson ? (
                   <span className="v2-badge">含 resource.json</span>
-                ) : (
-                  <span className="v2-badge warn">未含 resource.json（可在导入后编辑并导出补齐）</span>
-                )}
+                ) : null}
                 {inspection.license ? (
-                  <span className="v2-tag">许可证：{inspection.license}</span>
+                  <span className="v2-tag">{inspection.license}</span>
                 ) : null}
               </div>
               <div className="v2-muted" style={{ fontSize: 12, marginTop: 6 }}>
-                文件：{inspection.fileName} · {fmtBytes(inspection.fileSize)} · {inspection.fileCount} 个文件
+                {inspection.fileName} · {fmtBytes(inspection.fileSize)} · {inspection.fileCount} 个文件
                 {inspection.version ? ` · v${inspection.version}` : ''}
-                {inspection.author ? ` · 作者 ${inspection.author}` : ''}
+                {inspection.author ? ` · ${inspection.author}` : ''}
               </div>
               {inspection.summary ? (
                 <div style={{ fontSize: 13, marginTop: 6 }}>{inspection.summary}</div>
@@ -304,12 +326,12 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
                 <span className="v2-muted">导入分类：</span>
                 <select
                   className="v2-input"
-                  style={{ width: 'auto', minWidth: 140, height: 32, padding: '0 8px' }}
+                  style={{ width: 'auto', minWidth: 150, height: 32, padding: '0 8px' }}
                   aria-label="选择导入资源类型"
                   value={effectiveType}
                   onChange={(e) => setOverrideType(e.target.value)}
                 >
-                  <option value="">请手动选择类型…</option>
+                  <option value="">请选择类型…</option>
                   {TARGET_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
@@ -325,7 +347,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
                 onClick={() => importOverviewPackage(inspection.filePath, effectiveType)}
               >
                 <CheckIcon />
-                {importing ? '正在导入…' : `确认并导入到「${effectiveLabel}」`}
+                {importing ? '正在导入…' : `导入到「${effectiveLabel}」`}
               </button>
             </div>
           </div>
@@ -362,7 +384,6 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
             </div>
           ) : null}
 
-          {/* Prominent License Box & Full Text */}
           <div
             style={{
               padding: '14px 16px',
@@ -375,14 +396,14 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <ShieldIcon size={16} />
                 <strong style={{ fontSize: 14 }}>
-                  许可证与授权条款：{inspection.licenseTitle || inspection.license || '未声明许可证'}
+                  许可证：{inspection.licenseTitle || inspection.license || '未声明'}
                 </strong>
                 {inspection.license ? <span className="v2-tag blue">{inspection.license}</span> : null}
               </div>
               {inspection.licenseText ? (
                 <button type="button" className="v2-btn line" style={{ height: 28, fontSize: 12 }} onClick={handleCopyLicense}>
                   <CopyIcon size={14} />
-                  {copiedLicense ? '已复制全文' : '复制许可证全文'}
+                  {copiedLicense ? '已复制' : '复制全文'}
                 </button>
               ) : null}
             </div>
@@ -440,7 +461,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
               </pre>
             ) : (
               <div className="v2-muted" style={{ marginTop: 8, fontSize: 12 }}>
-                该压缩包内未包含 LICENSE.txt 或完整许可证全文。导入并整理后，可在对应导出弹窗中补充许可证再重新打包分享。
+                未包含许可证全文
               </div>
             )}
           </div>
@@ -490,11 +511,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
                 {importResult.ok ? importResult.message || '导入成功。' : `导入失败：${importResult.error || '未知错误'}`}
               </span>
               {importResult.ok && importResult.targetTab ? (
-                <button
-                  type="button"
-                  className="v2-btn primary"
-                  onClick={() => setTab(importResult.targetTab as SkinsTabId)}
-                >
+                <button type="button" className="v2-btn primary" onClick={handleGoToImported}>
                   前往管理
                 </button>
               ) : null}
@@ -503,38 +520,22 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
         </div>
       ) : null}
 
-      {/* Unified 5 Resource Types Quick Overview */}
-      <div className="v2-card" style={{ padding: '16px 18px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <b style={{ fontSize: 14 }}>市场支持的 5 类自定义资源</b>
-          <span className="v2-muted" style={{ fontSize: 12 }}>
-            所有类别导出均会自动写入 <code>resource.json</code> 与许可证文件，可直接上传到创意工坊市场
-          </span>
-        </div>
+      {/* Resource Quick Overview */}
+      <div className="v2-card" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <b style={{ fontSize: 14 }}>资源与皮肤</b>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
             gap: 10,
           }}
         >
-          {summaryCards.map((card) => (
+          {primaryCards.map((card) => (
             <button
               key={card.tab}
               type="button"
               onClick={() => setTab(card.tab)}
-              style={{
-                textAlign: 'left',
-                padding: '12px 14px',
-                borderRadius: 10,
-                border: '1px solid var(--border, rgba(148, 163, 184, 0.22))',
-                background: 'var(--bg-subtle, rgba(148, 163, 184, 0.05))',
-                color: 'inherit',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 6,
-              }}
+              className="cp-overview-card"
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {card.icon}
@@ -547,9 +548,35 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
             </button>
           ))}
         </div>
-        <div className="v2-muted" style={{ fontSize: 12, marginTop: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <FontDownloadIcon size={14} />
-          <span>其他外观设置（字体、战损立绘、Toys 窗口背景）请在左侧对应分类查看。</span>
+
+        <div style={{ borderTop: '1px solid var(--v2-border)', paddingTop: 12 }}>
+          <div className="v2-muted" style={{ fontSize: 12, marginBottom: 8 }}>
+            旧版皮肤（兼容）
+          </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+              gap: 8,
+            }}
+          >
+            {legacyCards.map((card) => (
+              <button
+                key={card.tab}
+                type="button"
+                onClick={() => setTab(card.tab)}
+                className="cp-overview-card is-compact"
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {card.icon}
+                  <strong style={{ fontSize: 13 }}>{card.title}</strong>
+                </div>
+                <div className="v2-muted" style={{ fontSize: 12 }}>
+                  {card.stat}
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </>

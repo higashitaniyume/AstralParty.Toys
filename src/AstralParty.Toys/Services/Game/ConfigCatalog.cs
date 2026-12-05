@@ -22,6 +22,7 @@ public sealed class ConfigCatalog
     private readonly Dictionary<int, string[]> _mapAssets = [];
     private readonly Dictionary<int, string[]> _monsterAssets = [];
     private readonly Dictionary<int, string[]> _relicAssets = [];
+    private readonly HashSet<int> _bossMonsters = [];
 
     private string _language;
 
@@ -56,6 +57,7 @@ public sealed class ConfigCatalog
         _mapAssets.Clear();
         _monsterAssets.Clear();
         _relicAssets.Clear();
+        _bossMonsters.Clear();
         Load();
     }
 
@@ -192,6 +194,7 @@ public sealed class ConfigCatalog
     public string[] MapAssets(int id) => _mapAssets.GetValueOrDefault(id) ?? [];
     public string[] MonsterAssets(int id) => _monsterAssets.GetValueOrDefault(id) ?? [];
     public string[] RelicAssets(int id) => _relicAssets.GetValueOrDefault(id) ?? [];
+    public bool IsBossMonster(int id) => _bossMonsters.Contains(id);
     public IEnumerable<int> CharacterIds => _characters.Keys.OrderBy(id => id);
     public IEnumerable<int> MapIds => _maps.Keys.OrderBy(id => id);
     public IEnumerable<int> MonsterIds => _monsters.Keys.OrderBy(id => id);
@@ -220,6 +223,7 @@ public sealed class ConfigCatalog
         LoadAssets("CharacterConfigure", "Character.bin", _characterAssets, "CharacterMap");
         LoadAssets("MapConfigure", "Map.bin", _mapAssets, "MapImage", "MapSceneImage");
         LoadAssets("MonsterConfigure", "Monster.bin", _monsterAssets, "CharacterMap");
+        LoadBossMonsters();
 
         // Profile-only tables; optional so older data folders keep working.
         if (File.Exists(Path.Combine(_dataDirectory, "Achieve.bin")) && File.Exists(Path.Combine(_dataDirectory, "STRAchieve.bin")))
@@ -279,6 +283,17 @@ public sealed class ConfigCatalog
             target[id] = properties.Select(property => ReflectionValue.Text(info, property))
                 .Where(value => value.Length > 0)
                 .ToArray();
+        }
+    }
+
+    private void LoadBossMonsters()
+    {
+        var config = DecodeFile("MonsterConfigure", "Monster.bin");
+        foreach (var info in ReflectionValue.Items(ReflectionValue.Get(config, "Infos")))
+        {
+            var id = ReflectionValue.Int(info, "Id");
+            if (id > 0 && ReflectionValue.Text(info, "MonsterType").Contains("Boss", StringComparison.OrdinalIgnoreCase))
+                _bossMonsters.Add(id);
         }
     }
 

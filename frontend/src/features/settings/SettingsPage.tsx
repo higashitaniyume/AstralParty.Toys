@@ -11,6 +11,7 @@ import { Dialog } from '@/ui/Dialog';
 import {
   CloseIcon,
   CopyIcon,
+  FilmIcon,
   FolderIcon,
   HeartIcon,
   InfoIcon,
@@ -23,6 +24,7 @@ import {
   TrashIcon,
 } from '@/ui/icons';
 import { SettingsLogsTab } from './SettingsLogsTab';
+import { SettingsMediaTab } from './SettingsMediaTab';
 import { SettingsStorageTab } from './SettingsStorageTab';
 import { useSettingsStore } from './settingsStore';
 import './settings.css';
@@ -31,6 +33,7 @@ const TABS: ReadonlyArray<{ id: string; label: string; icon: ReactNode; danger?:
   { id: 'credits', label: '感谢', icon: <HeartIcon /> },
   { id: 'ui', label: '界面', icon: <NavSettingsIcon /> },
   { id: 'game', label: '游戏目录', icon: <FolderIcon /> },
+  { id: 'media', label: '媒体工具', icon: <FilmIcon /> },
   { id: 'storage', label: '存储与清理', icon: <TrashIcon /> },
   { id: 'lib', label: '回放库', icon: <FolderIcon /> },
   { id: 'net', label: '网络', icon: <RefreshIcon /> },
@@ -186,6 +189,7 @@ export function SettingsPage() {
 
         <div className="v2-settings-main" role="tabpanel">
           {activeTab === 'credits' ? <CreditsPanel /> : null}
+          {activeTab === 'media' ? <SettingsMediaTab /> : null}
 
           {activeTab === 'ui' ? (
             <>

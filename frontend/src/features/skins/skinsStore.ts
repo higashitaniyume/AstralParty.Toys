@@ -1,8 +1,25 @@
 import { create } from 'zustand';
 import { post, postWithFiles } from '@/bridge/host';
+import type {
+  CpAudioItem,
+  CpCardItem,
+  CpCharacterWorkspace,
+  CpCustomRuleItem,
+  CpHeroScopeSummary,
+  CpLegacyCandidate,
+  CpMigrateProgress,
+  CpModSettings,
+  CpPackSummary,
+  CpTransitionNotice,
+  CpVideoItem,
+  UsmConvertProgress,
+  UsmCropOpenPayload,
+  UsmPrepareProgress,
+} from './cpTypes';
 
 export type SkinsTabId =
   | 'overview'
+  | 'contentPatcher'
   | 'cards'
   | 'audio'
   | 'resource'
@@ -12,6 +29,8 @@ export type SkinsTabId =
   | 'characters'
   | 'cutin'
   | 'background';
+
+export type CpSubTabId = 'cards' | 'characters' | 'audio' | 'videos' | 'custom';
 
 /* ---------- Types ---------- */
 
@@ -208,13 +227,14 @@ export interface OverviewImportResult {
   ok: boolean;
   targetType?: string;
   targetTab?: string;
+  packId?: string;
   message?: string;
   error?: string;
 }
 
 export interface ExportMetaModalState {
   open: boolean;
-  mode: 'export' | 'edit_bundle';
+  mode: 'export' | 'edit_bundle' | 'edit_content_pack';
   kind: string;
   id: string;
   title: string;
@@ -657,7 +677,7 @@ export interface SkinsStoreState {
   pickOverviewFile: () => void;
   importOverviewPackage: (filePath: string, targetType?: string) => void;
   clearOverviewInspection: () => void;
-  openExportMetaModal: (kind: string, id: string, title: string, mode?: 'export' | 'edit_bundle') => void;
+  openExportMetaModal: (kind: string, id: string, title: string, mode?: 'export' | 'edit_bundle' | 'edit_content_pack') => void;
   closeExportMetaModal: () => void;
   submitExportMetaModal: (metadata: ResourcePackageMetadata) => void;
 
@@ -760,6 +780,60 @@ export interface SkinsStoreState {
   receiveBackgroundList: (payload: Record<string, unknown>) => void;
   receiveBackgroundFrameNeeded: (payload: Record<string, unknown>) => void;
 
+  // Content Patcher
+  cpLoaded: boolean;
+  cpPacksRoot: string;
+  cpSettings: CpModSettings | null;
+  cpPacks: CpPackSummary[];
+  cpLegacyCandidates: CpLegacyCandidate[];
+  cpMigrateProgress: CpMigrateProgress | null;
+  cpTransitionNotice: CpTransitionNotice | null;
+  cpSelectedPackId: string;
+  cpEditingPackId: string | null;
+  cpSubTab: CpSubTabId;
+  cpCardsLoadedForPack: string;
+  cpCards: CpCardItem[];
+  cpHeroesLoadedForPack: string;
+  cpHeroes: CpHeroScopeSummary[];
+  cpCharHeroId: number;
+  cpCharSkinId: number;
+  cpCharacterWorkspace: CpCharacterWorkspace | null;
+  cpAudioLoadedForPack: string;
+  cpAudioItems: CpAudioItem[];
+  cpAudioIndexReady: boolean;
+  cpAudioIndexEntries: number;
+  cpVideosLoadedForPack: string;
+  cpVideos: CpVideoItem[];
+  cpCustomRulesLoadedForPack: string;
+  cpCustomRules: CpCustomRuleItem[];
+  usmPrepareProgress: UsmPrepareProgress | null;
+  usmCropModal: UsmCropOpenPayload | null;
+  usmConvertProgress: UsmConvertProgress | null;
+  usmConvertError: string;
+  usmFfmpegMissingMsg: string | null;
+  setCpSelectedPackId: (packId: string) => void;
+  openCpPack: (packId: string | null, subTab?: CpSubTabId) => void;
+  setCpSubTab: (subTab: CpSubTabId) => void;
+  setCpCharacterTarget: (heroId: number, skinItemId: number) => void;
+  receiveCpOverview: (payload: Record<string, unknown>) => void;
+  receiveCpPackCreated: (payload: Record<string, unknown>) => void;
+  receiveCpMigrateProgress: (payload: Record<string, unknown>) => void;
+  receiveCpTransitionNotice: (payload: Record<string, unknown>) => void;
+  dismissCpTransitionNotice: () => void;
+  receiveCpCards: (payload: Record<string, unknown>) => void;
+  receiveCpHeroes: (payload: Record<string, unknown>) => void;
+  receiveCpCharacterWorkspace: (payload: Record<string, unknown>) => void;
+  receiveCpAudio: (payload: Record<string, unknown>) => void;
+  receiveCpVideos: (payload: Record<string, unknown>) => void;
+  receiveCpCustomRules: (payload: Record<string, unknown>) => void;
+  receiveUsmPrepareProgress: (payload: Record<string, unknown>) => void;
+  receiveUsmCropOpen: (payload: Record<string, unknown>) => void;
+  receiveUsmConvertProgress: (payload: Record<string, unknown>) => void;
+  receiveUsmConvertDone: (payload: Record<string, unknown>) => void;
+  receiveUsmFfmpegMissing: (payload: Record<string, unknown>) => void;
+  closeUsmCropModal: () => void;
+  dismissUsmFfmpegMissing: () => void;
+
   onHostError: () => void;
   onGameProfileChanged: () => void;
 }
@@ -823,14 +897,22 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
         : {}),
     });
     if (tab === 'overview') {
+      post({ type: 'cpGetOverview' });
       post({ type: 'skinsGetProfiles' });
       post({ type: 'audioSkinsGetProfiles' });
       post({ type: 'characterSkinsGet' });
       post({ type: 'homeBgGetStatus' });
       post({ type: 'resourceModsStatus' });
-    } else if (tab === 'cards') post({ type: 'skinsGetProfiles' });
-    else if (tab === 'audio') post({ type: 'audioSkinsGetProfiles' });
-    else if (tab === 'resource') {
+    } else if (tab === 'contentPatcher') {
+      post({ type: 'cpGetOverview' });
+    } else if (tab === 'cards') {
+      post({ type: 'skinsGetProfiles' });
+    } else if (tab === 'audio') {
+      post({ type: 'audioSkinsGetProfiles' });
+    } else if (tab === 'characters') {
+      post({ type: 'characterSkinsGet' });
+      post({ type: 'characterExportsGet' });
+    } else if (tab === 'resource') {
       post({ type: 'resourceModsStatus' });
       try {
         if (window.localStorage.getItem('rmlInstallerNoticeSeen.v1') !== '1') {
@@ -840,10 +922,6 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
         set({ rmlNoticeOpen: true });
       }
     } else if (tab === 'fonts') post({ type: 'systemFonts' });
-    else if (tab === 'characters') {
-      post({ type: 'characterSkinsGet' });
-      post({ type: 'characterExportsGet' });
-    }
   },
 
   overviewInspecting: false,
@@ -1463,8 +1541,20 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
       });
       return;
     }
+    if (modal.mode === 'edit_content_pack') {
+      set({ exportMetaModal: { ...modal, saving: true, error: undefined } });
+      post({
+        type: 'cpSavePackageMeta',
+        packId: modal.id,
+        metadata: metadata as unknown as Record<string, unknown>,
+      });
+      return;
+    }
     const metaObj = metadata as unknown as Record<string, unknown>;
     switch (modal.kind) {
+      case 'content_pack':
+        post({ type: 'cpExportZip', packId: modal.id, metadata: metaObj });
+        break;
       case 'card_skin':
         post({ type: 'skinsExportZip', name: modal.id, metadata: metaObj });
         break;
@@ -1508,6 +1598,7 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
         ok: Boolean(payload?.ok),
         targetType: typeof payload?.targetType === 'string' ? payload.targetType : undefined,
         targetTab: typeof payload?.targetTab === 'string' ? payload.targetTab : undefined,
+        packId: typeof payload?.packId === 'string' ? payload.packId : undefined,
         message: typeof payload?.message === 'string' ? payload.message : undefined,
         error: typeof payload?.error === 'string' ? payload.error : undefined,
       },
@@ -1852,6 +1943,247 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
     }));
   },
 
+  cpLoaded: false,
+  cpPacksRoot: '',
+  cpSettings: null,
+  cpPacks: [],
+  cpLegacyCandidates: [],
+  cpMigrateProgress: null,
+  cpTransitionNotice: null,
+  cpSelectedPackId: '',
+  cpEditingPackId: null,
+  cpSubTab: 'cards',
+  cpCardsLoadedForPack: '',
+  cpCards: [],
+  cpHeroesLoadedForPack: '',
+  cpHeroes: [],
+  cpCharHeroId: 0,
+  cpCharSkinId: 0,
+  cpCharacterWorkspace: null,
+  cpAudioLoadedForPack: '',
+  cpAudioItems: [],
+  cpAudioIndexReady: false,
+  cpAudioIndexEntries: 0,
+  cpVideosLoadedForPack: '',
+  cpVideos: [],
+  cpCustomRulesLoadedForPack: '',
+  cpCustomRules: [],
+  usmPrepareProgress: null,
+  usmCropModal: null,
+  usmConvertProgress: null,
+  usmConvertError: '',
+  usmFfmpegMissingMsg: null,
+
+  setCpSelectedPackId: (packId) => {
+    set((s) => ({
+      cpSelectedPackId: packId,
+      cpEditingPackId: s.cpEditingPackId ? packId || null : null,
+      cpCharacterWorkspace: null,
+    }));
+  },
+
+  openCpPack: (packId, subTab) => {
+    set((s) => ({
+      cpEditingPackId: packId,
+      ...(packId ? { cpSelectedPackId: packId } : {}),
+      ...(subTab ? { cpSubTab: subTab } : {}),
+      ...(packId && packId !== s.cpSelectedPackId ? { cpCharacterWorkspace: null } : {}),
+    }));
+  },
+
+  setCpSubTab: (subTab) => {
+    set({ cpSubTab: subTab });
+  },
+
+  setCpCharacterTarget: (heroId, skinItemId) => {
+    set({ cpCharHeroId: heroId, cpCharSkinId: skinItemId });
+    const packId = get().cpEditingPackId || get().cpSelectedPackId;
+    if (packId && heroId > 0) {
+      post({ type: 'cpGetCharacterWorkspace', packId, heroId, skinItemId });
+    }
+  },
+
+  receiveCpOverview: (payload) => {
+    const packs = (payload?.packs as CpPackSummary[]) || [];
+    const st = get();
+    const stillValid = st.cpSelectedPackId && packs.some((p) => p.id === st.cpSelectedPackId);
+    const nextId = stillValid ? st.cpSelectedPackId : packs[0]?.id || '';
+    const editingValid = st.cpEditingPackId && packs.some((p) => p.id === st.cpEditingPackId);
+    set({
+      cpLoaded: true,
+      cpPacksRoot: String(payload?.packsRoot || ''),
+      cpSettings: (payload?.settings as CpModSettings) || null,
+      cpPacks: packs,
+      cpLegacyCandidates: (payload?.legacyCandidates as CpLegacyCandidate[]) || [],
+      cpSelectedPackId: nextId,
+      cpEditingPackId: editingValid ? st.cpEditingPackId : null,
+    });
+  },
+
+  receiveCpPackCreated: (payload) => {
+    const id = String(payload?.packId || '');
+    if (id) set({ cpSelectedPackId: id, cpEditingPackId: id });
+  },
+
+  receiveCpMigrateProgress: (payload) => {
+    const active = Boolean(payload?.active);
+    if (!active) {
+      set({ cpMigrateProgress: null });
+      return;
+    }
+    set({
+      cpMigrateProgress: {
+        active: true,
+        kind: String(payload?.kind || ''),
+        sourceId: String(payload?.sourceId || ''),
+        name: String(payload?.name || ''),
+        current: Number(payload?.current || 0),
+        total: Number(payload?.total || 0),
+        percent: typeof payload?.percent === 'number' ? payload.percent : null,
+        stage: String(payload?.stage || ''),
+      },
+    });
+  },
+
+  receiveCpTransitionNotice: (payload) => {
+    const message = String(payload?.message || '').trim();
+    if (!message) return;
+    set({
+      cpTransitionNotice: {
+        message,
+        disabledMods: Array.isArray(payload?.disabledMods) ? payload.disabledMods.map(String) : [],
+        enabledContentPatcher: Boolean(payload?.enabledContentPatcher),
+        contentPatcherInstalled: Boolean(payload?.contentPatcherInstalled),
+        failedMods: Array.isArray(payload?.failedMods) ? payload.failedMods.map(String) : [],
+        severity: payload?.severity === 'warn' ? 'warn' : 'info',
+      },
+    });
+  },
+
+  dismissCpTransitionNotice: () => {
+    set({ cpTransitionNotice: null });
+  },
+
+  receiveCpCards: (payload) => {
+    set({
+      cpCardsLoadedForPack: String(payload?.packId || ''),
+      cpCards: (payload?.cards as CpCardItem[]) || [],
+    });
+  },
+
+  receiveCpHeroes: (payload) => {
+    const heroes = (payload?.heroes as CpHeroScopeSummary[]) || [];
+    const curHero = get().cpCharHeroId;
+    const nextHero = heroes.some((h) => h.heroId === curHero) ? curHero : heroes[0]?.heroId || 0;
+    set({
+      cpHeroesLoadedForPack: String(payload?.packId || ''),
+      cpHeroes: heroes,
+      cpCharHeroId: nextHero,
+    });
+  },
+
+  receiveCpCharacterWorkspace: (payload) => {
+    set({ cpCharacterWorkspace: payload as unknown as CpCharacterWorkspace });
+  },
+
+  receiveCpAudio: (payload) => {
+    set({
+      cpAudioLoadedForPack: String(payload?.packId || ''),
+      cpAudioItems: (payload?.items as CpAudioItem[]) || [],
+      cpAudioIndexReady: Boolean(payload?.indexReady),
+      cpAudioIndexEntries: Number(payload?.indexEntries || 0),
+    });
+  },
+
+  receiveCpVideos: (payload) => {
+    set({
+      cpVideosLoadedForPack: String(payload?.packId || ''),
+      cpVideos: (payload?.items as CpVideoItem[]) || [],
+    });
+  },
+
+  receiveCpCustomRules: (payload) => {
+    set({
+      cpCustomRulesLoadedForPack: String(payload?.packId || ''),
+      cpCustomRules: (payload?.items as CpCustomRuleItem[]) || [],
+    });
+  },
+
+  receiveUsmPrepareProgress: (payload) => {
+    if (!payload?.active) {
+      set({ usmPrepareProgress: null });
+      return;
+    }
+    set({
+      usmPrepareProgress: {
+        active: true,
+        percent: typeof payload.percent === 'number' ? payload.percent : null,
+        message: String(payload.message || '正在准备视频预览…'),
+      },
+    });
+  },
+
+  receiveUsmCropOpen: (payload) => {
+    set({
+      usmPrepareProgress: null,
+      usmConvertProgress: null,
+      usmConvertError: '',
+      usmCropModal: payload as unknown as UsmCropOpenPayload,
+    });
+  },
+
+  receiveUsmConvertProgress: (payload) => {
+    if (!payload?.active) {
+      set({ usmConvertProgress: null });
+      return;
+    }
+    set({
+      usmConvertError: '',
+      usmConvertProgress: {
+        active: true,
+        token: String(payload.token || ''),
+        stage: String(payload.stage || 'encode'),
+        stageIndex: Number(payload.stageIndex || 1),
+        stageCount: Number(payload.stageCount || 4),
+        percent: Number(payload.percent || 0),
+        currentFrame: Number(payload.currentFrame || 0),
+        estimatedFrames: Number(payload.estimatedFrames || 0),
+        speedText: String(payload.speedText || ''),
+        message: String(payload.message || ''),
+      },
+    });
+  },
+
+  receiveUsmConvertDone: (payload) => {
+    if (payload?.success) {
+      set({ usmCropModal: null, usmConvertProgress: null, usmConvertError: '' });
+      return;
+    }
+    set({
+      usmConvertProgress: null,
+      usmConvertError: payload?.cancelled ? '' : String(payload?.error || '转换失败'),
+    });
+  },
+
+  receiveUsmFfmpegMissing: (payload) => {
+    set({
+      usmPrepareProgress: null,
+      usmFfmpegMissingMsg: String(
+        payload?.message || '转换视频或 GIF 为 .usm 需要 FFmpeg，请前往设置页下载或配置路径。',
+      ),
+    });
+  },
+
+  closeUsmCropModal: () => {
+    if (get().usmConvertProgress?.active) return;
+    post({ type: 'usmCropCancel' });
+    set({ usmCropModal: null, usmConvertError: '' });
+  },
+
+  dismissUsmFfmpegMissing: () => {
+    set({ usmFfmpegMissingMsg: null });
+  },
+
   receiveBackgroundList: (payload) => {
     set({ bgItems: (payload?.items as BackgroundItem[]) || [] });
   },
@@ -1880,23 +2212,38 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   onGameProfileChanged: () => {
     const t = get().tab;
     if (t === 'overview') {
+      post({ type: 'cpGetOverview' });
       post({ type: 'skinsGetProfiles' });
       post({ type: 'audioSkinsGetProfiles' });
       post({ type: 'characterSkinsGet' });
       post({ type: 'homeBgGetStatus' });
       post({ type: 'resourceModsStatus' });
-    } else if (t === 'cards') post({ type: 'skinsGetProfiles' });
-    else if (t === 'audio') {
-      set({ audioBatchPreview: null, audioExtractProblem: null, audioExtractEmpty: false });
+    } else if (t === 'contentPatcher') {
+      set({
+        cpEditingPackId: null,
+        cpCardsLoadedForPack: '',
+        cpHeroesLoadedForPack: '',
+        cpCharacterWorkspace: null,
+        cpAudioLoadedForPack: '',
+        cpVideosLoadedForPack: '',
+        cpCustomRulesLoadedForPack: '',
+      });
+      post({ type: 'cpGetOverview' });
+    } else if (t === 'cards') {
+      set({ cardScheme: null, loadedCardsForSkin: '' });
+      post({ type: 'skinsGetProfiles' });
+    } else if (t === 'audio') {
+      set({ audioScheme: null, loadedAudioForScheme: '' });
       post({ type: 'audioSkinsGetProfiles' });
+    } else if (t === 'characters') {
+      set({ charScheme: null, charPkg: null });
+      post({ type: 'characterSkinsGet' });
     } else if (t === 'resource') post({ type: 'resourceModsStatus' });
     else if (t === 'fonts') post({ type: 'systemFonts' });
     else if (t === 'homebg') {
       set({ homeBgStatus: null, homeBgAsked: false });
     } else if (t === 'skinchance') {
       get().resetSkinChance();
-    } else if (t === 'characters') {
-      post({ type: 'characterSkinsGet' });
     }
   },
 }));

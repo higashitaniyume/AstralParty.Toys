@@ -1192,6 +1192,11 @@ public partial class HybridWindow
     private void HandleSaveSkinCrop(JsonElement root)
     {
         var token = root.TryGetProperty("token", out var value) ? value.GetString() : null;
+        if (!string.IsNullOrEmpty(token) && _pendingCpCrop is { } cpPending && cpPending.Token == token)
+        {
+            HandleSaveCpCardCrop(root, token, cpPending);
+            return;
+        }
         try
         {
             if (_pendingSkinCrop is not { } pending || pending.Token != token) throw new InvalidOperationException("裁剪已取消或过期，请重新选择图片。");

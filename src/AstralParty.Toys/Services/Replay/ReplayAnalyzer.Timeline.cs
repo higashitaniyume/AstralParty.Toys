@@ -24,15 +24,23 @@ public sealed partial class ReplayAnalyzer
         private readonly Dictionary<long, string> _playerHeroes;
         private readonly Dictionary<long, MonsterMeta> _monsters = [];
         private readonly Dictionary<int, int> _landTypes;
-        private readonly Dictionary<long, string> _battleCardNames = [];
+        private readonly Dictionary<(long EntityId, int UniqueId), int> _cardInstances = [];
+        private readonly Dictionary<int, int> _cardInstancesAnyOwner = [];
+        private readonly Dictionary<(long EntityId, int UniqueId), int> _battleCardFallback = [];
+        private readonly Dictionary<long, int> _buffByUniqueId = [];
+        private readonly Dictionary<long, int> _playerDeathsSoFar = [];
         private readonly Dictionary<int, TimelineRoundSegment> _roundMap = [];
         private readonly Dictionary<long, (int Level, string Source)> _pendingRelicMeta = [];
         private readonly Dictionary<long, TimelineActionSpan> _activeRelicSpans = [];
+        private readonly string _resultText;
+        private readonly string _winnerText;
 
         private int _nextEventId;
         private int _nextSpanSeq;
         private int _currentRound;
         private long _currentTurnPlayerId;
+        private long _lastBattleAttackerId;
+        private long _lastBattleDefenderId;
         private TimelineActionSpan? _activeTurnSpan;
         private ActiveSubSpan? _activeSubSpan;
         private readonly HashSet<long> _activeBattles = [];
@@ -50,7 +58,9 @@ public sealed partial class ReplayAnalyzer
             public bool PendingCloseAftermath { get; set; }
             public int? DamageAccum { get; set; }
             public int EffectiveDamageAccum { get; set; }
+            public int DamageTakenAccum { get; set; }
             public int KillsAccum { get; set; }
+            public int DeathsAccum { get; set; }
             public int TransferAccum { get; set; }
             public int GoldSpentAccum { get; set; }
             public string? Highlight { get; set; }
@@ -62,7 +72,9 @@ public sealed partial class ReplayAnalyzer
             long startUnix,
             long finishUnix,
             IReadOnlyList<PlayerSummary> players,
-            IReadOnlyDictionary<int, int> landTypes)
+            IReadOnlyDictionary<int, int> landTypes,
+            string resultText = "",
+            string winnerText = "")
         {
             _owner = owner;
             _config = owner._config;
@@ -72,10 +84,108 @@ public sealed partial class ReplayAnalyzer
             _playerNames = players.ToDictionary(p => p.Id, p => p.Nickname);
             _playerHeroes = players.ToDictionary(p => p.Id, p => p.HeroName);
             _landTypes = new Dictionary<int, int>(landTypes);
+            _resultText = resultText;
+            _winnerText = winnerText;
             Timeline.FrameCount = frameCount;
             Timeline.MatchStartUnix = startUnix;
             Timeline.MatchFinishUnix = finishUnix;
         }
+
+        public void SeedBattleCardFallback(IEnumerable<ProtocolFrame> frames)
+        {
+            foreach (var frame in frames)
+            {
+                if (frame.CmdId != 1007) continue;
+                var msg = _protocol.TryDecode(1007, frame.Payload);
+                var battle = ReflectionValue.Get(msg, "Battle");
+                if (battle is null) continue;
+                RegisterBattleRoleCards(ReflectionValue.Get(battle, "Attacker"));
+                RegisterBattleRoleCards(ReflectionValue.Get(battle, "Defender"));
+            }
+        }
+
+        private void RegisterBattleRoleCards(object? role)
+        {
+            if (role is null) return;
+            var ownerId = ReflectionValue.Long(role, "PlayerId");
+            if (ownerId == 0) return;
+            var useCards = ReflectionValue.Items(ReflectionValue.Get(role, "UseCards"))
+                .Select(Convert.ToInt32)
+                .ToArray();
+            if (useCards.Length == 0) return;
+            var bonuses = ReflectionValue.Items(ReflectionValue.Get(role, "CardCombatBonus")).ToArray();
+            var count = Math.Min(useCards.Length, bonuses.Length);
+            for (var i = 0; i < count; i++)
+            {
+                var uid = useCards[i];
+                var cid = ReflectionValue.Int(bonuses[i], "CardId");
+                if (uid > 0 && cid > 0)
+                {
+                    _battleCardFallback[(ownerId, uid)] = cid;
+                }
+            }
+        }
+
+        private void RegisterCardItems(long entityId, object? cardsCollection)
+        {
+            if (cardsCollection is null) return;
+            foreach (var card in ReflectionValue.Items(cardsCollection))
+            {
+                var uid = ReflectionValue.Int(card, "UniqueId");
+                var cid = ReflectionValue.Int(card, "CardId");
+                if (uid > 0 && cid > 0)
+                {
+                    if (entityId != 0) _cardInstances[(entityId, uid)] = cid;
+                    _cardInstancesAnyOwner[uid] = cid;
+                }
+            }
+        }
+
+        private void RegisterHeroBuffs(object? hero)
+        {
+            if (hero is null) return;
+            foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(hero, "Buffs")))
+            {
+                var buffInfo = ReflectionValue.Get(entry, "Value") ?? entry;
+                var uid = ReflectionValue.Long(buffInfo, "UniqueId");
+                if (uid <= 0) uid = ReflectionValue.Long(entry, "Key");
+                var buffId = ReflectionValue.Int(buffInfo, "BuffId");
+                if (uid > 0 && buffId > 0) _buffByUniqueId[uid] = buffId;
+            }
+        }
+
+        private void RegisterBuffChange(object? buffChange)
+        {
+            if (buffChange is null) return;
+            var single = ReflectionValue.Get(buffChange, "Buff");
+            if (single is not null)
+            {
+                var uid = ReflectionValue.Long(single, "UniqueId");
+                var buffId = ReflectionValue.Int(single, "BuffId");
+                if (uid > 0 && buffId > 0) _buffByUniqueId[uid] = buffId;
+            }
+            foreach (var item in ReflectionValue.Items(ReflectionValue.Get(buffChange, "Buffs")))
+            {
+                var uid = ReflectionValue.Long(item, "UniqueId");
+                var buffId = ReflectionValue.Int(item, "BuffId");
+                if (uid > 0 && buffId > 0) _buffByUniqueId[uid] = buffId;
+            }
+        }
+
+        private int ResolveCardConfigId(long entityId, int rawId)
+        {
+            if (rawId <= 0) return 0;
+            if (entityId != 0 && _cardInstances.TryGetValue((entityId, rawId), out var cid)) return cid;
+            if (entityId != 0 && _battleCardFallback.TryGetValue((entityId, rawId), out cid)) return cid;
+            if (_cardInstancesAnyOwner.TryGetValue(rawId, out cid)) return cid;
+            return rawId >= 10000 ? rawId : 0;
+        }
+
+        private bool IsSharedHpMirror(string causeSource, long causeId)
+            => causeSource == "heroBuff"
+               && causeId > 0
+               && _buffByUniqueId.TryGetValue(causeId, out var buffId)
+               && buffId is SharedHpBuffLion or SharedHpBuffPlatform;
 
         public void SeedInitialRoom(ProtocolFrame runningFrame, object initialRoom, int initialRound)
         {
@@ -125,6 +235,9 @@ public sealed partial class ReplayAnalyzer
                     break;
                 case 5056: // UseEffectCardS2C
                     HandleUseEffectCard(frame);
+                    break;
+                case 5074: // UseQuickCardS2C
+                    HandleUseQuickCard(frame);
                     break;
                 case 5048: // AskBattleS2C
                     HandleAskBattle(frame);
@@ -176,7 +289,7 @@ public sealed partial class ReplayAnalyzer
                     HandleDie(frame, preDecoded, effectiveRound);
                     break;
                 case 1018: // MonsterRefreshS2C
-                    HandleMonsterRefresh(frame, effectiveRound);
+                    HandleMonsterRefresh(frame, preDecoded, effectiveRound);
                     break;
                 case 1071: // GameProgressChangeS2C
                     HandleProgressChange(frame, effectiveRound);
@@ -554,6 +667,30 @@ public sealed partial class ReplayAnalyzer
             }
         }
 
+        private void HandleUseQuickCard(ProtocolFrame frame)
+        {
+            var msg = _protocol.TryDecode(5074, frame.Payload);
+            if (msg is null) return;
+            var playerId = ReflectionValue.Long(msg, "PlayerId");
+            var cardId = ReflectionValue.Int(msg, "CardId");
+            if (cardId <= 0) return;
+            var cardName = _config.Card(cardId);
+            var cardImg = CardImage(cardId);
+            AddEvent(
+                frame,
+                _currentRound,
+                LaneOf(playerId),
+                playerId,
+                "card",
+                isRoutine: false,
+                title: $"使用快捷卡《{cardName}》",
+                detail: $"{EntityName(playerId)} 使用了快捷卡《{cardName}》",
+                iconPath: cardImg,
+                iconKey: "card",
+                spanId: _activeSubSpan?.Span.Id,
+                cardId: cardId);
+        }
+
         private void HandleAskBattle(ProtocolFrame frame)
         {
             var msg = _protocol.TryDecode(5048, frame.Payload);
@@ -596,13 +733,21 @@ public sealed partial class ReplayAnalyzer
             var isFightBack = ReflectionValue.Bool(battle, "FightBack");
             var atk = ReflectionValue.Get(battle, "Attacker");
             var def = ReflectionValue.Get(battle, "Defender");
+            RegisterBattleRoleCards(atk);
+            RegisterBattleRoleCards(def);
             var atkId = ReflectionValue.Long(atk, "PlayerId");
             var defId = ReflectionValue.Long(def, "PlayerId");
+            var atkInit = ReflectionValue.Int(atk, "InitAtk");
             var atkAtk = ReflectionValue.Int(atk, "Atk");
             var atkBonus = ReflectionValue.Int(atk, "AttackBonus");
             var atkPoint = ReflectionValue.Int(atk, "Point");
+            var atkCardBonus = ReflectionValue.Items(ReflectionValue.Get(atk, "CardCombatBonus"))
+                .Sum(x => ReflectionValue.Int(x, "CardBonus"));
+            var defInit = ReflectionValue.Int(def, "InitDef");
             var defDef = ReflectionValue.Int(def, "Def");
             var defPoint = ReflectionValue.Int(def, "Point");
+            var defCardBonus = ReflectionValue.Items(ReflectionValue.Get(def, "CardCombatBonus"))
+                .Sum(x => ReflectionValue.Int(x, "CardBonus"));
             var defDodge = ReflectionValue.Bool(def, "Dodge");
             if (_monsters.ContainsKey(defId) == false && ReflectionValue.Int(def, "HeroId") > 0 && !_playerIds.Contains(defId))
                 RegisterMonster(defId, ReflectionValue.Int(def, "HeroId"));
@@ -612,6 +757,8 @@ public sealed partial class ReplayAnalyzer
             _battleAttackers[battleId] = (int)Math.Clamp(atkId, int.MinValue, int.MaxValue);
             _battleInitiators[battleId] = atkId;
             _battleTargets[battleId] = defId;
+            _lastBattleAttackerId = atkId;
+            _lastBattleDefenderId = defId;
 
             var lanePlayer = _playerIds.Contains(atkId) ? atkId : (_playerIds.Contains(defId) ? defId : _currentTurnPlayerId);
             var opponentId = lanePlayer == atkId ? defId : atkId;
@@ -642,8 +789,15 @@ public sealed partial class ReplayAnalyzer
             }
             else if (isEnd)
             {
-                var atkTotal = atkAtk + atkBonus + atkPoint;
-                var defLabel = defDodge ? $"闪避判定 {defPoint}" : $"防御 {defDef}+{defPoint}";
+                string FormatSigned(int val, string prefix) => val > 0 ? $"+{prefix}{val}" : $"{prefix}{val}";
+                var atkSummary = atkInit + atkCardBonus + atkBonus + atkPoint == atkAtk
+                    ? $"基础{atkInit}{(atkCardBonus != 0 ? FormatSigned(atkCardBonus, "卡") : "")}{(atkBonus != 0 ? FormatSigned(atkBonus, "加成") : "")}+骰{atkPoint}＝{atkAtk}"
+                    : $"总攻 {atkAtk}（基础{atkInit}，骰{atkPoint}{(atkCardBonus != 0 ? $"，卡{(atkCardBonus > 0 ? "+" : "")}{atkCardBonus}" : "")}{(atkBonus != 0 ? $"，加成{(atkBonus > 0 ? "+" : "")}{atkBonus}" : "")}）";
+                var defLabel = defDodge
+                    ? $"闪避判定 {defPoint}"
+                    : defInit + defCardBonus + defPoint == defDef
+                        ? $"基础{defInit}{(defCardBonus != 0 ? FormatSigned(defCardBonus, "卡") : "")}+骰{defPoint}＝{defDef}"
+                        : $"总防 {defDef}（基础{defInit}，骰{defPoint}{(defCardBonus != 0 ? $"，卡{(defCardBonus > 0 ? "+" : "")}{defCardBonus}" : "")}）";
                 AddEvent(
                     frame,
                     _currentRound,
@@ -653,7 +807,7 @@ public sealed partial class ReplayAnalyzer
                     isRoutine: false,
                     targetId: opponentId,
                     title: "战斗结算完成",
-                    detail: $"{EntityName(atkId)}（面板{atkAtk}+骰{atkPoint}{(atkBonus != 0 ? $"+加成{atkBonus}" : "")}＝{atkTotal}） vs {EntityName(defId)}（{defLabel}）",
+                    detail: $"{EntityName(atkId)}（{atkSummary}） vs {EntityName(defId)}（{defLabel}）",
                     iconKey: "attack",
                     spanId: battleSpan.Id);
                 _activeSubSpan.PendingCloseAftermath = true;
@@ -680,23 +834,62 @@ public sealed partial class ReplayAnalyzer
             var msg = _protocol.TryDecode(5036, frame.Payload);
             if (msg is null) return;
             var playerId = ReflectionValue.Long(msg, "PlayerId");
-            var cardId = ReflectionValue.Int(msg, "CardId");
+            var rawCardId = ReflectionValue.Int(msg, "CardId");
             var noCard = ReflectionValue.Bool(msg, "NoCard");
-            var cardName = cardId > 0 ? _config.Card(cardId) : "";
-            var cardImg = cardId > 0 ? CardImage(cardId) : "";
+
+            if (noCard)
+            {
+                AddEvent(
+                    frame,
+                    _currentRound,
+                    LaneOf(playerId),
+                    playerId,
+                    "card",
+                    isRoutine: true,
+                    title: "跳过战斗出牌",
+                    detail: $"{EntityName(playerId)} 本次交战不出战斗牌",
+                    iconKey: "card",
+                    spanId: _activeSubSpan?.Span.Id);
+                return;
+            }
+
+            if (rawCardId <= 0)
+            {
+                AddEvent(
+                    frame,
+                    _currentRound,
+                    LaneOf(playerId),
+                    playerId,
+                    "card",
+                    isRoutine: true,
+                    title: "确认战斗出牌",
+                    detail: $"{EntityName(playerId)} 结束战斗出牌阶段",
+                    iconKey: "card",
+                    spanId: _activeSubSpan?.Span.Id);
+                return;
+            }
+
+            var resolvedCardId = ResolveCardConfigId(playerId, rawCardId);
+            var cardName = resolvedCardId > 0 ? _config.Card(resolvedCardId) : $"未知手牌 #{rawCardId}";
+            var cardImg = resolvedCardId > 0 ? CardImage(resolvedCardId) : "";
+            var (roleTitle, roleDetail) = _lastBattleAttackerId != _lastBattleDefenderId && playerId == _lastBattleAttackerId
+                ? ("进攻出牌", "在进攻阶段打出战斗牌")
+                : _lastBattleAttackerId != _lastBattleDefenderId && playerId == _lastBattleDefenderId
+                    ? ("防守出牌", "在防守阶段打出战斗牌")
+                    : ("战斗出牌", "在战斗中使用了");
             AddEvent(
                 frame,
                 _currentRound,
                 LaneOf(playerId),
                 playerId,
                 "card",
-                isRoutine: noCard,
-                title: noCard ? "跳过战斗出牌" : $"战斗出牌《{cardName}》",
-                detail: noCard ? $"{EntityName(playerId)} 本次交战不出战斗牌" : $"{EntityName(playerId)} 在战斗中使用了《{cardName}》",
+                isRoutine: false,
+                title: $"{roleTitle}《{cardName}》",
+                detail: $"{EntityName(playerId)} {roleDetail}《{cardName}》",
                 iconPath: cardImg,
                 iconKey: "card",
                 spanId: _activeSubSpan?.Span.Id,
-                cardId: cardId);
+                cardId: resolvedCardId);
         }
 
         private void HandleBattleDiceOrChoice(ProtocolFrame frame, object? decoded)
@@ -1022,7 +1215,15 @@ public sealed partial class ReplayAnalyzer
             var cause = ReflectionValue.Get(msg, "Cause");
             var causeSource = NormalizeCause(ReflectionValue.Text(cause, "S"));
             var causeId = ReflectionValue.Long(cause, "Id");
+
+            foreach (var eff in effectDatas)
+            {
+                if (ReflectionValue.Text(eff, "DataCase") == "Buff")
+                    RegisterBuffChange(ReflectionValue.Get(eff, "Buff"));
+            }
+
             var causeLabel = DescribeCause(causeSource, causeId);
+            var isSharedHpMirror = IsSharedHpMirror(causeSource, causeId);
 
             foreach (var eff in effectDatas)
             {
@@ -1047,29 +1248,41 @@ public sealed partial class ReplayAnalyzer
                         var effDmg = Math.Min(raw, oriHp);
                         if (causeSource == "battle" && killerId == 0 && _battleInitiators.TryGetValue(causeId, out var initId) && targetId != initId)
                             killerId = initId;
-                        var ownerId = _playerIds.Contains(killerId) && killerId != targetId
+                        var isPlayerDealt = !isSharedHpMirror && _playerIds.Contains(killerId) && killerId != targetId;
+                        var isPlayerTaken = _playerIds.Contains(targetId);
+                        var ownerId = isPlayerDealt
                             ? killerId
-                            : (_playerIds.Contains(targetId) ? targetId : (_playerIds.Contains(actorId) ? actorId : targetId));
+                            : (isPlayerTaken ? targetId : (_playerIds.Contains(actorId) ? actorId : targetId));
 
-                        var isFriendlyPlayerHit = _playerIds.Contains(targetId) && killerId != targetId && killerId != 0;
                         var srcName = causeLabel.Length > 0 ? causeLabel : ClassifyDamageTerm(causeSource, dmgType);
                         var targetName = EntityName(targetId);
                         var killerName = killerId > 0 ? EntityName(killerId) : "环境/未知来源";
 
-                        var rSeg = EnsureRound(round, frame.Index);
-                        rSeg.DamageTotal += raw;
-                        if (_activeSubSpan is not null)
+                        if (isPlayerDealt)
                         {
-                            _activeSubSpan.DamageAccum = (_activeSubSpan.DamageAccum ?? 0) + raw;
-                            if (_playerIds.Contains(killerId))
+                            var rSeg = EnsureRound(round, frame.Index);
+                            rSeg.DamageTotal += raw;
+                            if (_activeSubSpan is not null)
+                            {
+                                _activeSubSpan.DamageAccum = (_activeSubSpan.DamageAccum ?? 0) + raw;
                                 _activeSubSpan.EffectiveDamageAccum += effDmg;
+                            }
+                        }
+                        if (isPlayerTaken && _activeSubSpan is not null && _activeSubSpan.Span.PlayerId == targetId)
+                        {
+                            _activeSubSpan.DamageTakenAccum += raw;
                         }
 
                         var cardId = causeSource == "card" ? (int)causeId : 0;
                         var skillId = causeSource == "skill" ? (int)causeId : 0;
-                        var title = killerId > 0 && killerId != targetId
-                            ? $"对「{targetName}」造成 {raw} 伤（有效 {effDmg}）"
-                            : $"受到 {raw} 点{srcName}伤害";
+                        var title = isSharedHpMirror
+                            ? $"生命共享同步 -{raw} HP（{targetName}）"
+                            : killerId > 0 && killerId != targetId
+                                ? $"对「{targetName}」造成 {raw} 伤（有效 {effDmg}）"
+                                : $"受到 {raw} 点{srcName}伤害";
+                        var detail = isSharedHpMirror
+                            ? $"{targetName} 因【{srcName}】同步扣除 {raw} 点生命（HP {oriHp} → {currHp}，不重复计入输出伤害）"
+                            : $"{killerName} 通过【{srcName}】对 {targetName} 造成 {raw} 点伤害（有效伤害 {effDmg}，HP {oriHp} → {currHp}）";
 
                         AddEvent(
                             frame,
@@ -1077,16 +1290,16 @@ public sealed partial class ReplayAnalyzer
                             LaneOf(ownerId),
                             ownerId,
                             "damage",
-                            isRoutine: false,
+                            isRoutine: isSharedHpMirror,
                             targetId: killerId > 0 && ownerId != targetId ? targetId : killerId,
                             title: title,
-                            detail: $"{killerName} 通过【{srcName}】对 {targetName} 造成 {raw} 点伤害（有效伤害 {effDmg}，HP {oriHp} → {currHp}）",
+                            detail: detail,
                             iconPath: cardId > 0 ? CardImage(cardId) : "",
                             iconKey: "damage",
                             spanId: _activeSubSpan?.Span.Id,
-                            damageDealt: _playerIds.Contains(killerId) && killerId != targetId ? raw : 0,
-                            effectiveDamageDealt: _playerIds.Contains(killerId) && killerId != targetId ? effDmg : 0,
-                            damageTaken: _playerIds.Contains(targetId) ? raw : 0,
+                            damageDealt: isPlayerDealt ? raw : 0,
+                            effectiveDamageDealt: isPlayerDealt ? effDmg : 0,
+                            damageTaken: isPlayerTaken ? raw : 0,
                             cardId: cardId,
                             skillId: skillId);
                     }
@@ -1120,14 +1333,25 @@ public sealed partial class ReplayAnalyzer
                     var curr = ReflectionValue.Int(gold, "CurrGold");
                     if (delta == 0) continue;
 
-                    var isTransfer = causeSource == "shop_buy" && delta > 0 && _playerIds.Contains(targetId);
+                    var isShopTransfer = causeSource == "shop_buy" && delta > 0 && _playerIds.Contains(targetId);
+                    var isSkillTransfer = causeSource == "skill"
+                                          && causeId == SkillHannahTransfer
+                                          && delta > 0
+                                          && _playerIds.Contains(actorId)
+                                          && _playerIds.Contains(targetId)
+                                          && actorId != targetId;
+                    var isTransfer = isShopTransfer || isSkillTransfer;
                     if (isTransfer && _activeSubSpan is not null)
                         _activeSubSpan.TransferAccum += delta;
                     if (causeSource == "shop_buy" && delta < 0 && _activeSubSpan is not null)
                         _activeSubSpan.GoldSpentAccum += -delta;
 
                     var category = isTransfer ? "transfer" : "gold";
-                    var srcText = isTransfer ? "购物分红转账" : (causeLabel.Length > 0 ? causeLabel : "星币结算");
+                    var srcText = isShopTransfer
+                        ? "购物分红转账"
+                        : isSkillTransfer
+                            ? $"技能《{_config.Skill(SkillHannahTransfer)}》转账"
+                            : (causeLabel.Length > 0 ? causeLabel : "星币结算");
                     var sign = delta > 0 ? $"+{delta}" : delta.ToString();
                     AddEvent(
                         frame,
@@ -1189,12 +1413,13 @@ public sealed partial class ReplayAnalyzer
                 {
                     var cardChange = ReflectionValue.Get(eff, "Card");
                     var targetId = NonZeroLong(ReflectionValue.Long(cardChange, "PlayerId"), effPlayerId);
-                    var cardIds = ReflectionValue.Items(ReflectionValue.Get(cardChange, "Cards"))
+                    var cardsObj = ReflectionValue.Get(cardChange, "Cards");
+                    RegisterCardItems(targetId, cardsObj);
+                    var cardIds = ReflectionValue.Items(cardsObj)
                         .Select(c => ReflectionValue.Int(c, "CardId"))
                         .Where(id => id > 0)
                         .ToArray();
                     if (cardIds.Length == 0) continue;
-                    foreach (var cid in cardIds) _battleCardNames[cid] = _config.Card(cid);
                     var cardList = string.Join("、", cardIds.Take(4).Select(id => $"《{_config.Card(id)}》")) +
                                    (cardIds.Length > 4 ? $" 等 {cardIds.Length} 张" : "");
                     var isShopOpenHint = causeSource == "shop_open";
@@ -1309,30 +1534,48 @@ public sealed partial class ReplayAnalyzer
             var dyingId = ReflectionValue.Long(decoded, "PlayerId");
             var killerId = ReflectionValue.Long(decoded, "KillerId");
             var heroId = ReflectionValue.Int(decoded, "HeroId");
-            if (!_playerIds.Contains(dyingId) && heroId > 0)
+            var isPlayerDying = _playerIds.Contains(dyingId);
+            var isPlayerKiller = _playerIds.Contains(killerId) && killerId != dyingId;
+            if (!isPlayerDying && heroId > 0)
                 RegisterMonster(dyingId, heroId);
 
             var dyingName = EntityName(dyingId);
             var killerName = killerId > 0 ? EntityName(killerId) : "系统/效果";
-            var monsterImg = !_playerIds.Contains(dyingId) && heroId > 0
+            var monsterImg = !isPlayerDying && heroId > 0
                 ? _assets.Monster(heroId, _config.MonsterAssets(heroId))
                 : "";
-            EnsureRound(round, frame.Index).KillCount++;
-            if (_activeSubSpan is not null) _activeSubSpan.KillsAccum++;
 
-            var ownerId = _playerIds.Contains(killerId) ? killerId : (_playerIds.Contains(dyingId) ? dyingId : 0);
+            if (isPlayerDying)
+            {
+                _playerDeathsSoFar[dyingId] = _playerDeathsSoFar.GetValueOrDefault(dyingId) + 1;
+            }
+
+            if (isPlayerKiller)
+            {
+                EnsureRound(round, frame.Index).KillCount++;
+                if (_activeSubSpan is not null) _activeSubSpan.KillsAccum++;
+            }
+            else if (isPlayerDying && _activeSubSpan is not null)
+            {
+                _activeSubSpan.DeathsAccum++;
+            }
+
+            var isPlayerDeathEvent = isPlayerDying && !isPlayerKiller;
+            var ownerId = isPlayerDeathEvent
+                ? dyingId
+                : (isPlayerKiller ? killerId : (isPlayerDying ? dyingId : 0));
             AddEvent(
                 frame,
                 round,
                 ownerId != 0 ? LaneOf(ownerId) : "system",
                 ownerId,
-                "kill",
+                isPlayerDeathEvent ? "death" : "kill",
                 isRoutine: false,
-                targetId: dyingId,
-                targetHeroId: heroId,
+                targetId: isPlayerDeathEvent ? killerId : dyingId,
+                targetHeroId: isPlayerDeathEvent ? 0 : heroId,
                 targetAvatarPath: monsterImg,
-                title: _playerIds.Contains(dyingId) ? $"玩家倒地 · {dyingName}" : $"击败 {dyingName}",
-                detail: _playerIds.Contains(dyingId)
+                title: isPlayerDying ? $"玩家倒地 · {dyingName}" : $"击败 {dyingName}",
+                detail: isPlayerDying
                     ? $"{dyingName} 被 {killerName} 击倒进入休整"
                     : $"{killerName} 击杀了 {dyingName}",
                 iconPath: monsterImg,
@@ -1340,9 +1583,9 @@ public sealed partial class ReplayAnalyzer
                 spanId: _activeSubSpan?.Span.Id);
         }
 
-        private void HandleMonsterRefresh(ProtocolFrame frame, int round)
+        private void HandleMonsterRefresh(ProtocolFrame frame, object? decoded, int round)
         {
-            var msg = _protocol.TryDecode(1018, frame.Payload);
+            var msg = decoded ?? _protocol.TryDecode(1018, frame.Payload);
             if (msg is null) return;
             var monster = ReflectionValue.Get(msg, "Monster");
             if (monster is null) return;
@@ -1353,6 +1596,8 @@ public sealed partial class ReplayAnalyzer
             var atk = ReflectionValue.Int(hero, "Attack");
             var def = ReflectionValue.Int(hero, "Defense");
             RegisterMonster(id, heroId);
+            RegisterHeroBuffs(hero);
+            RegisterCardItems(id, ReflectionValue.Get(hero, "Cards"));
             var mName = _config.Monster(heroId);
             var mImg = _assets.Monster(heroId, _config.MonsterAssets(heroId));
             AddEvent(
@@ -1478,7 +1723,9 @@ public sealed partial class ReplayAnalyzer
             var msg = _protocol.TryDecode(1109, frame.Payload);
             if (msg is null) return;
             var playerId = ReflectionValue.Long(msg, "PlayerId");
-            var cardIds = ReflectionValue.Items(ReflectionValue.Get(msg, "Cards"))
+            var cardsObj = ReflectionValue.Get(msg, "Cards");
+            RegisterCardItems(playerId, cardsObj);
+            var cardIds = ReflectionValue.Items(cardsObj)
                 .Select(c => ReflectionValue.Int(c, "CardId"))
                 .Where(id => id > 0)
                 .ToArray();
@@ -1550,10 +1797,34 @@ public sealed partial class ReplayAnalyzer
                     break;
                 }
                 case 5076: // AbandonCardS2C
+                {
+                    var rawUids = ReflectionValue.Items(ReflectionValue.Get(decoded, "CardUniqueIds"))
+                        .Select(Convert.ToInt32)
+                        .ToArray();
+                    if (rawUids.Length == 0)
+                    {
+                        rawUids = ReflectionValue.Items(ReflectionValue.Get(decoded, "Cards"))
+                            .Select(Convert.ToInt32)
+                            .ToArray();
+                    }
+                    var resolvedIds = rawUids
+                        .Select(uid => ResolveCardConfigId(playerId, uid))
+                        .Where(cid => cid > 0)
+                        .ToArray();
+                    var cardList = resolvedIds.Length > 0
+                        ? string.Join("、", resolvedIds.Select(cid => $"《{_config.Card(cid)}》"))
+                        : "";
                     AddEvent(frame, round, LaneOf(playerId), playerId, "card", false,
-                        title: "弃牌结算", detail: $"{EntityName(playerId)} 完成回合末弃牌",
-                        iconKey: "card", spanId: _activeSubSpan?.Span.Id);
+                        title: resolvedIds.Length > 0 ? $"弃牌结算（{resolvedIds.Length} 张）" : "弃牌结算",
+                        detail: cardList.Length > 0
+                            ? $"{EntityName(playerId)} 回合末弃置手牌：{cardList}"
+                            : $"{EntityName(playerId)} 完成回合末弃牌",
+                        iconPath: resolvedIds.Length > 0 ? CardImage(resolvedIds[0]) : "",
+                        iconKey: "card",
+                        spanId: _activeSubSpan?.Span.Id,
+                        cardId: resolvedIds.FirstOrDefault());
                     break;
+                }
                 case 5078: // StopOrContinueS2C
                 {
                     var stop = ReflectionValue.Bool(decoded, "Stop");
@@ -1632,6 +1903,8 @@ public sealed partial class ReplayAnalyzer
             CloseSubSpan(frame.Index);
             CloseTurnSpan(frame.Index);
             var winner = ReflectionValue.Long(decoded, "Winer");
+            var resultLabel = !string.IsNullOrEmpty(_resultText) ? _resultText : _owner.LocalizeResult(winner);
+            var winnerLabel = !string.IsNullOrEmpty(_winnerText) ? _winnerText : _owner.LocalizeWinner(winner);
             AddEvent(
                 frame,
                 round,
@@ -1640,7 +1913,7 @@ public sealed partial class ReplayAnalyzer
                 "turn",
                 isRoutine: false,
                 title: "对局终局结算",
-                detail: $"对局正式结束，{_owner.LocalizeResult(winner)}（{_owner.LocalizeWinner(winner)}）",
+                detail: $"对局正式结束，{resultLabel}（{winnerLabel}）",
                 iconPath: EventIcon("finish"),
                 iconKey: "turn");
         }
@@ -1688,8 +1961,8 @@ public sealed partial class ReplayAnalyzer
                     HandCardCount = ReflectionValue.Items(ReflectionValue.Get(hero, "Cards")).Count(),
                     RelicCount = ReflectionValue.Items(ReflectionValue.Get(hero, "SelectRelics"))
                         .Count(x => ReflectionValue.Bool(x, "Value")),
-                    Kills = ReflectionValue.Int(cond, "KillPveMonster"),
-                    Deaths = ReflectionValue.Int(cond, "SelfDie"),
+                    Kills = ReadCondKills(cond),
+                    Deaths = Math.Max(ReadCondDeaths(cond), _playerDeathsSoFar.GetValueOrDefault(pid)),
                     BuffIds = buffIds,
                     BuffNames = buffIds.Select(_config.Buff).ToArray()
                 });
@@ -1707,11 +1980,21 @@ public sealed partial class ReplayAnalyzer
                 var lt = ReflectionValue.Int(ReflectionValue.Get(land, "Value"), "LandType");
                 if (nodeId > 0 && lt > 0) _landTypes[nodeId] = lt;
             }
+            foreach (var player in ReflectionValue.Items(ReflectionValue.Get(room, "Players")))
+            {
+                var pid = ReflectionValue.Long(player, "Id");
+                var hero = ReflectionValue.Get(player, "Hero");
+                RegisterHeroBuffs(hero);
+                RegisterCardItems(pid, ReflectionValue.Get(hero, "Cards"));
+            }
             foreach (var monster in ReflectionValue.Items(ReflectionValue.Get(room, "Monsters")))
             {
                 var id = ReflectionValue.Long(monster, "Id");
-                var heroId = ReflectionValue.Int(ReflectionValue.Get(monster, "Hero"), "HeroId");
+                var hero = ReflectionValue.Get(monster, "Hero");
+                var heroId = ReflectionValue.Int(hero, "HeroId");
                 if (id != 0 && heroId > 0) RegisterMonster(id, heroId);
+                RegisterHeroBuffs(hero);
+                RegisterCardItems(id, ReflectionValue.Get(hero, "Cards"));
             }
         }
 
@@ -1781,7 +2064,9 @@ public sealed partial class ReplayAnalyzer
                 var parts = new List<string>();
                 if ((sub.DamageAccum ?? 0) > 0)
                     parts.Add($"伤害 {sub.DamageAccum}（有效 {sub.EffectiveDamageAccum}）");
+                if (sub.DamageTakenAccum > 0) parts.Add($"承伤 {sub.DamageTakenAccum}");
                 if (sub.KillsAccum > 0) parts.Add($"击杀 ×{sub.KillsAccum}");
+                if (sub.DeathsAccum > 0) parts.Add($"倒地 ×{sub.DeathsAccum}");
                 if (sub.TransferAccum > 0) parts.Add($"分红转账 +{sub.TransferAccum}");
                 if (sub.GoldSpentAccum > 0) parts.Add($"消费 {sub.GoldSpentAccum} 星币");
                 if (!string.IsNullOrEmpty(sub.Highlight)) parts.Add(sub.Highlight);
@@ -1940,7 +2225,9 @@ public sealed partial class ReplayAnalyzer
             "card" => causeId > 0 ? $"卡牌《{_config.Card((int)causeId)}》" : "效果卡牌",
             "shop_buy" => "商店交易",
             "shop_open" => "打开商店",
-            "heroBuff" => causeId > 0 ? $"角色状态" : "角色 Buff",
+            "heroBuff" => causeId > 0 && _buffByUniqueId.TryGetValue(causeId, out var buffId) && buffId > 0
+                ? $"状态《{_config.Buff(buffId)}》"
+                : causeId > 0 ? "角色状态" : "角色 Buff",
             "landBuff" => "地块效果",
             "land" => causeId > 0 ? _config.Land((int)causeId) : "地块触发",
             "event" => causeId > 0 ? $"事件《{_config.Card((int)causeId)}》" : "随机事件",
