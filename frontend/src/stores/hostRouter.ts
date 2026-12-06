@@ -512,6 +512,16 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'workshopResourceList': {
         const ws = useWorkshopStore.getState();
         ws.setListResult('resources', msg.payload);
+        const resourceIds = ((msg.payload.items as WorkshopItem[] | undefined) ?? []).map((x) => x.id);
+        if (resourceIds.length) {
+          let voterId = 'anon';
+          try {
+            voterId = localStorage.getItem('forge.voter') || 'anon';
+          } catch {
+            // ignore
+          }
+          post({ type: 'workshopResourceStickers', resourceIds, voterId });
+        }
         const pendingRes = ws.pendingExternalResource;
         if (pendingRes && !msg.payload.error) {
           ws.setPendingExternalResource(null);
@@ -537,8 +547,51 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         }
         break;
       }
-      case 'workshopResourceDetail':
-        useWorkshopStore.getState().setDetailResult('resource', msg.payload);
+      case 'workshopResourceDetail': {
+        const ws = useWorkshopStore.getState();
+        ws.setDetailResult('resource', msg.payload);
+        const res = msg.payload.resource as WorkshopItem | undefined;
+        const detailId = res?.id || String(msg.payload.id ?? '');
+        if (detailId && !ws.stickerCountsByResource[detailId]) {
+          let voterId = 'anon';
+          try {
+            voterId = localStorage.getItem('forge.voter') || 'anon';
+          } catch {
+            // ignore
+          }
+          post({ type: 'workshopResourceStickers', resourceIds: [detailId], voterId });
+        }
+        break;
+      }
+      case 'workshopAuthor': {
+        const ws = useWorkshopStore.getState();
+        ws.setAuthorResult(msg.payload);
+        const author = msg.payload.author as { mods?: WorkshopItem[]; resources?: WorkshopItem[] } | undefined;
+        if (author) {
+          let voterId = 'anon';
+          try {
+            voterId = localStorage.getItem('forge.voter') || 'anon';
+          } catch {
+            // ignore
+          }
+          const modIds = (author.mods ?? []).map((m) => m.id).filter(Boolean);
+          const resourceIds = (author.resources ?? []).map((r) => r.id).filter(Boolean);
+          if (modIds.length) post({ type: 'workshopStickers', modIds, voterId });
+          if (resourceIds.length) post({ type: 'workshopResourceStickers', resourceIds, voterId });
+        }
+        break;
+      }
+      case 'workshopPostCommentResult': {
+        useWorkshopStore.getState().applyCommentResult(msg.payload);
+        if (msg.payload.ok) {
+          store.showToast('留言已发送给作者');
+        } else if (msg.payload.error) {
+          store.showToast(String(msg.payload.error));
+        }
+        break;
+      }
+      case 'workshopMediaCached':
+        useWorkshopStore.getState().applyMediaCached(msg.payload);
         break;
       case 'workshopOpenMod': {
         const ws = useWorkshopStore.getState();
@@ -672,6 +725,12 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         break;
       case 'workshopStickerToggle':
         useWorkshopStore.getState().applyStickerToggle(msg.payload);
+        break;
+      case 'workshopResourceStickers':
+        useWorkshopStore.getState().applyResourceStickersBulk(msg.payload);
+        break;
+      case 'workshopResourceStickerToggle':
+        useWorkshopStore.getState().applyResourceStickerToggle(msg.payload);
         break;
       case 'modProfiles':
         store.setModProfiles(msg.payload);

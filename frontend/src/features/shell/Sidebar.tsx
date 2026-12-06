@@ -61,7 +61,8 @@ export function Sidebar() {
   const reducedMotion = useReducedMotion();
 
   const hiddenSet = new Set(hiddenSidebarPages);
-  const activePage: PageId = currentPage === 'workshopDetail' ? 'workshop' : currentPage;
+  const activePage: PageId =
+    currentPage === 'workshopDetail' || currentPage === 'workshopAuthor' ? 'workshop' : currentPage;
   const isLight = theme === 'light';
   const nextThemeLabel = ts(isLight ? '深色' : '浅色');
   const themeTitle = ts(isLight ? '切换到深色模式' : '切换到浅色模式');

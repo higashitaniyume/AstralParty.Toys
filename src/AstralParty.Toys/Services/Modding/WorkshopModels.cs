@@ -33,6 +33,9 @@ public sealed class WorkshopModSummary
 
     /// <summary>版本声明的支持平台；空 = 没声明（按双平台处理），只用于界面标注。</summary>
     public List<string> Platforms { get; set; } = new();
+
+    /// <summary>归属的 Forge 账号信息（用于跳转作者主页与头像展示）。</summary>
+    public WorkshopAuthorRef? Owner { get; set; }
 }
 
 /// <summary>目录快照 <c>GET /api/mod-catalog</c> 中单个语言包的本地化文本。</summary>
@@ -64,6 +67,7 @@ public sealed class WorkshopSnapshotItem
     public long Downloads30Days { get; set; }
     public bool Featured { get; set; }
     public string Origin { get; set; } = "official";
+    public WorkshopAuthorRef? Owner { get; set; }
     public Dictionary<string, WorkshopSnapshotLocale> Locales { get; set; } = new();
 }
 
@@ -95,6 +99,7 @@ public sealed class WorkshopModDetail
     public string UpdatedAt { get; set; } = "";
     public string LatestVersion { get; set; } = "";
     public long Downloads { get; set; }
+    public WorkshopAuthorRef? Owner { get; set; }
     public List<WorkshopModVersion> Versions { get; set; } = new();
 }
 
@@ -151,6 +156,59 @@ public sealed class ModStickersPayload
 {
     public string GeneratedAt { get; set; } = "";
     public List<ModStickerState> Items { get; set; } = new();
+}
+
+/// <summary>单个资源包的贴纸回应状态（批量查询与点选切换都返回这个形状）。</summary>
+public sealed class ResourceStickerState
+{
+    public string ResourceId { get; set; } = "";
+    public List<StickerCount> Stickers { get; set; } = new();
+    public long ReactionTotal { get; set; }
+}
+
+/// <summary>批量资源包贴纸回应接口的返回（与 Forge 的 <c>/api/resource-stickers</c> 对应）。</summary>
+public sealed class ResourceStickersPayload
+{
+    public string GeneratedAt { get; set; } = "";
+    public List<ResourceStickerState> Items { get; set; } = new();
+}
+
+/// <summary>作品归属的 Forge 作者账号摘要。</summary>
+public sealed class WorkshopAuthorRef
+{
+    public long PublicUid { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string? Handle { get; set; }
+    public string? AvatarUrl { get; set; }
+}
+
+/// <summary>作者公开主页统计数据。</summary>
+public sealed class WorkshopAuthorStats
+{
+    public int ModCount { get; set; }
+    public int ResourceCount { get; set; }
+    public long TotalDownloads { get; set; }
+}
+
+/// <summary>作者公开主页响应（与 Forge 的 <c>GET /api/authors/{slug}</c> 对应）。</summary>
+public sealed class WorkshopAuthorProfile
+{
+    public long PublicUid { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string? Handle { get; set; }
+    public string? Bio { get; set; }
+    public string? AvatarUrl { get; set; }
+    public string JoinedAt { get; set; } = "";
+    public WorkshopAuthorStats Stats { get; set; } = new();
+    public List<WorkshopModSummary> Mods { get; set; } = new();
+    public List<WorkshopResourceSummary> Resources { get; set; } = new();
+}
+
+/// <summary>向作者提交站内留言的结果。</summary>
+public sealed class WorkshopCommentResult
+{
+    public bool Success { get; set; }
+    public string CreatedAt { get; set; } = "";
 }
 
 /// <summary>市场贴纸目录：<c>GET /api/stickers</c> 的返回（与 Forge 的贴纸目录对应）。</summary>

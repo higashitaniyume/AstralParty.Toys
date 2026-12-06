@@ -11,6 +11,7 @@ import { SettingsPage } from '@/features/settings/SettingsPage';
 import { SkinsPage } from '@/features/skins/SkinsPage';
 import { SpeedhackPage } from '@/features/speedhack/SpeedhackPage';
 import { WikiPage } from '@/features/wiki/WikiPage';
+import { WorkshopAuthorPage } from '@/features/workshop/WorkshopAuthorPage';
 import { WorkshopDetailPage } from '@/features/workshop/WorkshopDetailPage';
 import { WorkshopPage } from '@/features/workshop/WorkshopPage';
 import { I18nProvider } from '@/i18n/context';
@@ -29,6 +30,8 @@ function renderPage(page: PageId) {
       return <WorkshopPage />;
     case 'workshopDetail':
       return <WorkshopDetailPage />;
+    case 'workshopAuthor':
+      return <WorkshopAuthorPage />;
     case 'skins':
       return <SkinsPage />;
     case 'profiles':

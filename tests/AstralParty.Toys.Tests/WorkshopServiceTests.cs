@@ -985,6 +985,203 @@ public sealed class WorkshopServiceTests
         Assert.Null(await harness.Service.CacheStickerImageAsync(Forge, null));
     }
 
+    // ============================== 作者主页、站内留言与资源贴纸 ==============================
+
+    [Fact]
+    public async Task GetAuthorProfileAsync_ParsesAuthorProfileModsAndResources()
+    {
+        using var harness = new Harness();
+        harness.Handler.Payload = Encoding.UTF8.GetBytes("""
+            {
+              "publicUid": 1000000009,
+              "displayName": "Shimi",
+              "handle": "shimi",
+              "bio": "**Modder** & artist",
+              "avatarUrl": "/api/authors/1000000009/avatar?v=abc",
+              "joinedAt": "2026-01-01T00:00:00Z",
+              "stats": { "modCount": 1, "resourceCount": 1, "totalDownloads": 420 },
+              "mods": [
+                {
+                  "id": "ModA",
+                  "name": "Mod A",
+                  "author": "Shimi",
+                  "latestVersion": "1.2.0",
+                  "downloads": 300,
+                  "owner": { "publicUid": 1000000009, "displayName": "Shimi", "handle": "shimi" }
+                }
+              ],
+              "resources": [
+                {
+                  "id": "res-pack",
+                  "type": "content_pack",
+                  "typeName": "内容包",
+                  "name": "Res Pack",
+                  "author": "Shimi",
+                  "latestVersion": "2.0.0",
+                  "downloads": 120
+                }
+              ]
+            }
+            """);
+
+        var profile = await harness.Service.GetAuthorProfileAsync(Forge, "shimi", "zh-Hans");
+
+        Assert.Equal(1000000009, profile.PublicUid);
+        Assert.Equal("Shimi", profile.DisplayName);
+        Assert.Equal("shimi", profile.Handle);
+        Assert.Equal("**Modder** & artist", profile.Bio);
+        Assert.Equal(420, profile.Stats.TotalDownloads);
+        Assert.Single(profile.Mods);
+        Assert.Equal("ModA", profile.Mods[0].Id);
+        Assert.Single(profile.Resources);
+        Assert.Equal("res-pack", profile.Resources[0].Id);
+        Assert.Contains("/api/authors/shimi?lang=zh-Hans", harness.Handler.Requests[0]);
+    }
+
+    [Fact]
+    public async Task GetAuthorProfileAsync_ThrowsFriendlyErrorOn404()
+    {
+        using var harness = new Harness();
+        harness.Handler.Status = HttpStatusCode.NotFound;
+
+        var ex = await Assert.ThrowsAsync<WorkshopException>(
+            () => harness.Service.GetAuthorProfileAsync(Forge, "nobody", "zh-Hans"));
+        Assert.Contains("找不到该作者主页", ex.Message);
+    }
+
+    [Fact]
+    public async Task PostCommentAsync_SendsModAndResourceCommentsAndParsesRateLimitProblem()
+    {
+        using var harness = new Harness();
+        harness.Handler.Payload = Encoding.UTF8.GetBytes("""{"success":true,"createdAt":"2026-12-06T12:00:00Z"}""");
+
+        var modResult = await harness.Service.PostCommentAsync(
+            Forge, "mod", "CombatOddsMod", "玩家甲", "很好用！", "voter-42");
+        var resResult = await harness.Service.PostCommentAsync(
+            Forge, "resource", "skin-pack-1", "", "卡面很棒", "voter-42");
+
+        Assert.True(modResult.Success);
+        Assert.True(resResult.Success);
+        Assert.Equal("POST", harness.Handler.Methods[0]);
+        Assert.EndsWith("/api/mods/CombatOddsMod/comments", harness.Handler.Requests[0]);
+        Assert.Equal("voter-42", harness.Handler.Voters[0]);
+        using (var doc = System.Text.Json.JsonDocument.Parse(harness.Handler.Bodies[0]))
+        {
+            Assert.Equal("玩家甲", doc.RootElement.GetProperty("authorName").GetString());
+            Assert.Equal("很好用！", doc.RootElement.GetProperty("content").GetString());
+        }
+        Assert.EndsWith("/api/resources/skin-pack-1/comments", harness.Handler.Requests[1]);
+
+        harness.Handler.ResponseFor = _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent("""{"detail":"一小时内最多留言 5 条"}""", Encoding.UTF8, "application/problem+json")
+        };
+
+        var rateEx = await Assert.ThrowsAsync<WorkshopException>(
+            () => harness.Service.PostCommentAsync(Forge, "mod", "CombatOddsMod", "", "再来一条", "voter-42"));
+        Assert.Equal("一小时内最多留言 5 条", rateEx.Message);
+    }
+
+    [Fact]
+    public async Task ResourceStickers_FetchesAndTogglesWithVoterHeader()
+    {
+        using var harness = new Harness();
+        harness.Handler.PayloadFor = uri =>
+        {
+            if (uri.AbsolutePath.EndsWith("/reactions", StringComparison.Ordinal))
+                return Encoding.UTF8.GetBytes("""{"resourceId":"res-1","reactionTotal":3,"stickers":[{"stickerId":"s1","imageUrl":"/stickers/101/a.webp","count":3,"reactedByMe":true}]}""");
+            return Encoding.UTF8.GetBytes("""{"generatedAt":"2026-12-06T00:00:00Z","items":[{"resourceId":"res-1","reactionTotal":2,"stickers":[{"stickerId":"s1","imageUrl":"/stickers/101/a.webp","count":2,"reactedByMe":false}]}]}""");
+        };
+
+        var bulk = await harness.Service.GetResourceStickersAsync(Forge, ["res-1"], "voter-9");
+        var toggled = await harness.Service.ToggleResourceStickerAsync(Forge, "res-1", "s1", "voter-9");
+
+        Assert.Single(bulk.Items);
+        Assert.Equal("res-1", bulk.Items[0].ResourceId);
+        Assert.Equal(2, bulk.Items[0].ReactionTotal);
+        Assert.True(toggled.Stickers[0].ReactedByMe);
+        Assert.Equal(3, toggled.ReactionTotal);
+        Assert.Contains("/api/resource-stickers?resourceIds=res-1", harness.Handler.Requests[0]);
+        Assert.Contains("/api/resource-stickers/res-1/reactions", harness.Handler.Requests[1]);
+        Assert.Equal("voter-9", harness.Handler.Voters[0]);
+        Assert.Equal("voter-9", harness.Handler.Voters[1]);
+    }
+
+    [Fact]
+    public async Task CacheAvatarAsync_CachesPngAndDeduplicatesOnSecondRead()
+    {
+        using var harness = new Harness();
+        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
+        harness.Handler.Payload = pngBytes;
+
+        var first = await harness.Service.CacheAvatarAsync(Forge, "/api/authors/1000000009/avatar?v=1");
+        var second = await harness.Service.CacheAvatarAsync(Forge, "/api/authors/1000000009/avatar?v=1");
+
+        Assert.NotNull(first);
+        Assert.StartsWith(WorkshopService.CoverOrigin + "avatars/", first);
+        Assert.EndsWith(".png", first);
+        Assert.Equal(first, second);
+        Assert.Single(harness.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task TryGetCachedMediaUrls_ReturnNullWithoutNetworkAndHitAfterCaching()
+    {
+        using var harness = new Harness();
+        const string coverUrl = "/api/mods/ModX/cover?v=deadbeef";
+        const string resCoverUrl = "/api/resources/res-x/cover?v=11223344";
+        const string previewUrl = "/api/resources/res-x/previews/abcdef123456";
+        const string avatarUrl = "/api/authors/1000000009/avatar?v=99";
+
+        Assert.Null(harness.Service.TryGetCachedCoverUrl("ModX", coverUrl));
+        Assert.Null(harness.Service.TryGetCachedResourceCoverUrl("res-x", resCoverUrl));
+        Assert.Null(harness.Service.TryGetCachedResourcePreviewUrl("res-x", "abcdef1234567890", previewUrl));
+        Assert.Null(harness.Service.TryGetCachedAvatarUrl(Forge, avatarUrl));
+        Assert.Empty(harness.Handler.Requests);
+
+        harness.Handler.Payload = Harness.WebpBytes;
+        var cachedCover = await harness.Service.CacheCoverAsync(Forge, "ModX", coverUrl);
+        var cachedResCover = await harness.Service.CacheResourceCoverAsync(Forge, "res-x", resCoverUrl);
+        var cachedPreview = await harness.Service.CacheResourcePreviewAsync(Forge, "res-x", "abcdef1234567890", previewUrl);
+        var cachedAvatar = await harness.Service.CacheAvatarAsync(Forge, avatarUrl);
+
+        Assert.Equal(cachedCover, harness.Service.TryGetCachedCoverUrl("ModX", coverUrl));
+        Assert.Equal(cachedResCover, harness.Service.TryGetCachedResourceCoverUrl("res-x", resCoverUrl));
+        Assert.Equal(cachedPreview, harness.Service.TryGetCachedResourcePreviewUrl("res-x", "abcdef1234567890", previewUrl));
+        Assert.Equal(cachedAvatar, harness.Service.TryGetCachedAvatarUrl(Forge, avatarUrl));
+    }
+
+    [Fact]
+    public void QueryCatalogSnapshot_PreservesOwnerAndSearchesOwnerFields()
+    {
+        var snapshot = new WorkshopCatalogSnapshot
+        {
+            ApiVersion = 2,
+            Items =
+            [
+                new WorkshopSnapshotItem
+                {
+                    Id = "TestMod",
+                    Name = "Test Mod",
+                    Author = "DeclaredAlias",
+                    Owner = new WorkshopAuthorRef
+                    {
+                        PublicUid = 1000000009,
+                        DisplayName = "AccountName",
+                        Handle = "uniquehandle",
+                        AvatarUrl = "/api/authors/1000000009/avatar"
+                    }
+                }
+            ]
+        };
+
+        var byHandle = WorkshopService.QueryCatalogSnapshot(snapshot, "zh-Hans", "uniquehandle", null, "updated", 1, 24);
+        Assert.Single(byHandle.Items);
+        Assert.NotNull(byHandle.Items[0].Owner);
+        Assert.Equal(1000000009, byHandle.Items[0].Owner!.PublicUid);
+        Assert.Equal("AccountName", byHandle.Items[0].Owner!.DisplayName);
+    }
+
     // ============================== 夹具 ==============================
 
     /// <summary>沙箱化的市场客户端：假 HTTP 管道 + 独立封面目录。</summary>

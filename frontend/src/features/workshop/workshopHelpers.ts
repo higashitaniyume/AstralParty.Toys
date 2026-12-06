@@ -1,4 +1,57 @@
-import type { WorkshopItem, WorkshopProgress } from './workshopStore';
+import type { WorkshopAuthorRef, WorkshopItem, WorkshopProgress } from './workshopStore';
+
+const VOTER_KEY = 'forge.voter';
+
+export function ensureVoterId(): string {
+  try {
+    let val = localStorage.getItem(VOTER_KEY) || '';
+    if (!val) {
+      val =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(VOTER_KEY, val);
+    }
+    return val;
+  } catch {
+    return 'anon';
+  }
+}
+
+export function authorSlugFor(owner?: WorkshopAuthorRef | null): string {
+  if (!owner) return '';
+  const handle = String(owner.handle || '').trim();
+  if (handle) return handle;
+  const uid = Number(owner.publicUid || 0);
+  return uid > 0 ? String(uid) : '';
+}
+
+export function authorUrl(
+  baseUrl: string,
+  slug: string,
+  fallbackUrl?: string,
+): string {
+  const base = String(baseUrl || fallbackUrl || 'https://forge.hiynet.com').replace(/\/+$/, '');
+  const cleanSlug = String(slug || '').trim();
+  if (!/^https?:\/\//i.test(base) || !cleanSlug) return '';
+  return `${base}/authors/${encodeURIComponent(cleanSlug)}`;
+}
+
+export function formatAuthorByline(
+  owner: WorkshopAuthorRef | null | undefined,
+  declaredAuthor: string | undefined,
+  anonymousFallback: string,
+): { primary: string; secondary: string } {
+  const accountName = String(owner?.displayName || '').trim();
+  const declared = String(declaredAuthor || '').trim();
+  if (accountName) {
+    if (declared && declared.toLowerCase() !== accountName.toLowerCase()) {
+      return { primary: accountName, secondary: declared };
+    }
+    return { primary: accountName, secondary: '' };
+  }
+  return { primary: declared || anonymousFallback, secondary: '' };
+}
 
 export function formatBytes(bytes?: number): string {
   const val = Number(bytes || 0);

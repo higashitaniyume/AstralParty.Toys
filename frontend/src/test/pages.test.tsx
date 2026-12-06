@@ -390,6 +390,225 @@ describe('Full React WebUI page coverage & store flows', () => {
     expect(document.querySelector('.forge-sticker-picker')).toBeNull();
   });
 
+  it('opens in-app WorkshopAuthorPage from AuthorByline and renders author bio, stats, and works', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      catalog: 'mods',
+      viewMode: 'list',
+      items: [
+        {
+          id: 'mod-owner-1',
+          name: 'Owner Mod',
+          author: 'DeclaredAlias',
+          latestVersion: '1.0.0',
+          downloads: 99,
+          owner: {
+            publicUid: 1000000009,
+            displayName: 'Shimi',
+            handle: 'shimi',
+            avatarUrl: 'https://workshop.aspatoys.hiynet.localhost/avatars/a.webp',
+          },
+        },
+      ],
+      total: 1,
+    });
+    useAppStore.setState({ currentPage: 'workshop' });
+    render(<App />);
+
+    const authorBtn = screen.getByRole('button', { name: 'Shimi' });
+    fireEvent.click(authorBtn);
+
+    expect(useAppStore.getState().currentPage).toBe('workshopAuthor');
+    expect(posted.some((m) => m.type === 'workshopAuthor' && m.slug === 'shimi')).toBe(true);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopAuthor',
+        payload: {
+          baseUrl: 'https://forge.hiynet.com',
+          slug: 'shimi',
+          author: {
+            publicUid: 1000000009,
+            displayName: 'Shimi',
+            handle: 'shimi',
+            bio: '**Creator** of cool mods',
+            avatarUrl: 'https://workshop.aspatoys.hiynet.localhost/avatars/a.webp',
+            joinedAt: '2026-01-01T00:00:00Z',
+            stats: { modCount: 1, resourceCount: 1, totalDownloads: 500 },
+            mods: [{ id: 'mod-owner-1', name: 'Owner Mod', latestVersion: '1.0.0', downloads: 300 }],
+            resources: [
+              {
+                id: 'res-owner-1',
+                type: 'content_pack',
+                typeName: '内容包',
+                name: 'Owner Pack',
+                latestVersion: '2.0.0',
+                downloads: 200,
+              },
+            ],
+          },
+        },
+      });
+    });
+
+    expect(screen.getByText('Creator')).toBeInTheDocument();
+    expect(screen.getByText('@shimi')).toBeInTheDocument();
+    expect(screen.getByText('UID 1000000009')).toBeInTheDocument();
+    expect(screen.getByText('Owner Mod')).toBeInTheDocument();
+    expect(screen.getByText('Owner Pack')).toBeInTheDocument();
+    expect(posted.some((m) => m.type === 'workshopResourceStickers')).toBe(true);
+  });
+
+  it('submits in-app private comment on WorkshopDetailPage and supports resource StickerBar', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      detailKind: 'resource',
+      detailId: 'res-comment-1',
+      detailTab: 'details',
+      detail: {
+        id: 'res-comment-1',
+        name: 'Cool Skin Pack',
+        type: 'content_pack',
+        typeName: '内容包',
+        author: 'Shimi',
+        latestVersion: '1.0.0',
+        downloads: 50,
+      },
+      stickerCatalogReady: true,
+      stickerCatalogItems: [
+        {
+          stickerId: 'stk-like',
+          groupId: 'g1',
+          groupName: 'G1',
+          imageUrl: 'https://workshop.aspatoys.hiynet.localhost/stickers/101/a.webp',
+          kind: 'static',
+        },
+      ],
+      stickerCountsByResource: {
+        'res-comment-1': [{ stickerId: 'stk-like', count: 3, reacted: false }],
+      },
+    });
+    useAppStore.setState({ currentPage: 'workshopDetail' });
+    render(<App />);
+
+    // Resource StickerBar pill is rendered and toggles via workshopResourceStickerToggle
+    const pill = document.querySelector('.forge-sticker-pill') as HTMLButtonElement | null;
+    expect(pill).toBeInTheDocument();
+    fireEvent.click(pill!);
+    expect(
+      posted.some(
+        (m) =>
+          m.type === 'workshopResourceStickerToggle' &&
+          m.resourceId === 'res-comment-1' &&
+          m.stickerId === 'stk-like',
+      ),
+    ).toBe(true);
+
+    // Click hero "给作者留言" button switches to in-app comments tab
+    fireEvent.click(screen.getByRole('button', { name: '给作者留言' }));
+    expect(useWorkshopStore.getState().detailTab).toBe('comments');
+
+    fireEvent.change(screen.getByLabelText('你的称呼（选填）'), { target: { value: '玩家A' } });
+    fireEvent.change(screen.getByLabelText('留言内容'), { target: { value: '非常好看的皮肤包！' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送留言' }));
+
+    const sent = posted.find((m) => m.type === 'workshopPostComment') as Record<string, unknown> | undefined;
+    expect(sent).toBeTruthy();
+    expect(sent?.kind).toBe('resource');
+    expect(sent?.id).toBe('res-comment-1');
+    expect(sent?.authorName).toBe('玩家A');
+    expect(sent?.content).toBe('非常好看的皮肤包！');
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopPostCommentResult',
+        payload: {
+          requestId: sent?.requestId,
+          kind: 'resource',
+          id: 'res-comment-1',
+          ok: true,
+          createdAt: '2026-12-06T12:00:00Z',
+        },
+      });
+    });
+
+    expect(
+      screen.getByText('留言已发送！作者可在 Forge 作者中心查看你的反馈。'),
+    ).toBeInTheDocument();
+  });
+
+  it('progressively patches covers, avatars, and resource previews on workshopMediaCached', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      catalog: 'mods',
+      items: [
+        {
+          id: 'mod-cold',
+          name: 'Cold Mod',
+          coverUrl: '',
+          owner: { publicUid: 1000000009, displayName: 'Shimi', handle: 'shimi', avatarUrl: '' },
+        },
+      ],
+      detailKind: 'resource',
+      detailId: 'res-cold',
+      detail: {
+        id: 'res-cold',
+        name: 'Cold Resource',
+        coverUrl: '',
+        owner: { publicUid: 1000000009, displayName: 'Shimi', handle: 'shimi', avatarUrl: '' },
+        previews: [{ sha256: 'abc123', url: '', caption: 'Shot 1' }],
+      },
+      authorProfile: {
+        publicUid: 1000000009,
+        displayName: 'Shimi',
+        handle: 'shimi',
+        avatarUrl: '',
+        stats: { modCount: 1, resourceCount: 1, totalDownloads: 10 },
+        mods: [{ id: 'mod-cold', name: 'Cold Mod', coverUrl: '' }],
+        resources: [{ id: 'res-cold', name: 'Cold Resource', coverUrl: '' }],
+      },
+    });
+    useAppStore.setState({ currentPage: 'workshopDetail' });
+    render(<App />);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopMediaCached',
+        payload: {
+          modCovers: { 'mod-cold': 'https://workshop.aspatoys.hiynet.localhost/mod-cold.webp' },
+          resourceCovers: { 'res-cold': 'https://workshop.aspatoys.hiynet.localhost/res-cold.webp' },
+          avatars: { '1000000009': 'https://workshop.aspatoys.hiynet.localhost/avatars/a.webp' },
+          resourcePreviews: {
+            'res-cold': { abc123: 'https://workshop.aspatoys.hiynet.localhost/p1.webp' },
+          },
+        },
+      });
+    });
+
+    const state = useWorkshopStore.getState();
+    expect(state.items[0]?.coverUrl).toBe('https://workshop.aspatoys.hiynet.localhost/mod-cold.webp');
+    expect(state.items[0]?.owner?.avatarUrl).toBe(
+      'https://workshop.aspatoys.hiynet.localhost/avatars/a.webp',
+    );
+    expect(state.detail?.coverUrl).toBe('https://workshop.aspatoys.hiynet.localhost/res-cold.webp');
+    expect(state.detail?.previews?.[0]?.url).toBe(
+      'https://workshop.aspatoys.hiynet.localhost/p1.webp',
+    );
+    expect(state.authorProfile?.avatarUrl).toBe(
+      'https://workshop.aspatoys.hiynet.localhost/avatars/a.webp',
+    );
+    expect(state.authorProfile?.mods[0]?.coverUrl).toBe(
+      'https://workshop.aspatoys.hiynet.localhost/mod-cold.webp',
+    );
+    expect(state.authorProfile?.resources[0]?.coverUrl).toBe(
+      'https://workshop.aspatoys.hiynet.localhost/res-cold.webp',
+    );
+  });
+
   it('renders SettingsStorageTab pie chart, hardlink notice, and dispatches cancel during cleanup', () => {
     useSettingsStore.setState({
       cleanupLoading: false,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
@@ -7,7 +7,9 @@ import { MarkdownView } from '@/ui/MarkdownView';
 import { ProgressBar } from '@/ui/ProgressBar';
 import { ArrowLeftIcon, CloseIcon, RefreshIcon, ShieldIcon } from '@/ui/icons';
 import { useSkinsStore, type SkinsTabId } from '@/features/skins/skinsStore';
+import { AuthorByline } from './AuthorByline';
 import { StickerBar } from './StickerBar';
+import { WorkshopCommentForm } from './WorkshopCommentForm';
 import {
   actionForItem,
   commentUrl,
@@ -44,6 +46,14 @@ export function WorkshopDetailPage() {
   const startInstall = useWorkshopStore((s) => s.startInstall);
 
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  const openCommentsTab = () => {
+    setDetailTab('comments');
+    window.requestAnimationFrame(() => {
+      tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   const requestRefresh = () => {
     if (!detailId) return;
@@ -148,7 +158,8 @@ export function WorkshopDetailPage() {
   const permissions = describePermissions(latestVer?.permissions, t);
   const platforms = describePlatforms(latestVer?.platforms, t);
   const attrs = formatAttributes(detail.attributes);
-  const previews = (detail.previews ?? []).filter((p) => p && p.url);
+  const previews = (detail.previews ?? []).filter((p) => Boolean(p));
+  const readyPreviews = previews.filter((p) => Boolean(p.url));
   const showJump = lastInstalledJump?.id === detail.id && lastInstalledJump.jumpPage;
 
   const pct =
@@ -207,8 +218,14 @@ export function WorkshopDetailPage() {
                 </div>
               ) : null}
               <div className="workshop-detail-meta">
-                <span>
-                  {t('workshop.author')} {detail.author || t('workshop.anonymous')}
+                <span className="workshop-detail-author-slot">
+                  {t('workshop.author')}{' '}
+                  <AuthorByline
+                    owner={detail.owner}
+                    declaredAuthor={detail.author}
+                    returnPage="workshopDetail"
+                    showAvatar
+                  />
                 </span>
                 <span>
                   {t('workshop.latest')} v{detail.latestVersion || '—'}
@@ -278,20 +295,16 @@ export function WorkshopDetailPage() {
                   </button>
                 ) : null}
 
-                {commentsLink ? (
-                  <a
-                    className="v2-btn line"
-                    style={{ textDecoration: 'none' }}
-                    href={commentsLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {t('workshop.comments')}
-                  </a>
-                ) : null}
+                <button
+                  type="button"
+                  className="v2-btn line"
+                  onClick={openCommentsTab}
+                >
+                  {t('workshop.comments')}
+                </button>
               </div>
 
-              {!isRes ? <StickerBar modId={detail.id} /> : null}
+              <StickerBar kind={isRes ? 'resource' : 'mod'} modId={detail.id} />
 
               {isInstallingThis ? (
                 <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>
@@ -314,28 +327,39 @@ export function WorkshopDetailPage() {
                 </span>
               </div>
               <div className="workshop-preview-strip">
-                {previews.map((p, idx) => (
-                  <button
-                    key={p.url}
-                    type="button"
-                    className="workshop-preview-thumb"
-                    onClick={() => setLightboxIdx(idx)}
-                  >
-                    <img src={p.url} alt={p.caption || detail.name || ''} loading="lazy" />
-                  </button>
-                ))}
+                {previews.map((p, idx) => {
+                  const readyIdx = p.url ? readyPreviews.indexOf(p) : -1;
+                  return (
+                    <button
+                      key={p.sha256 || p.url || `preview-${idx}`}
+                      type="button"
+                      className={`workshop-preview-thumb${p.url ? '' : ' is-loading'}`}
+                      disabled={!p.url}
+                      onClick={() => {
+                        if (readyIdx >= 0) setLightboxIdx(readyIdx);
+                      }}
+                    >
+                      {p.url ? (
+                        <img src={p.url} alt={p.caption || detail.name || ''} loading="lazy" />
+                      ) : (
+                        <span className="workshop-preview-placeholder" aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </section>
           ) : null}
 
           {/* Detail Tabs */}
-          <div className="workshop-tabs" role="tablist" aria-label={t('workshop.tablist_label')}>
+          <div ref={tabsRef} className="workshop-tabs" role="tablist" aria-label={t('workshop.tablist_label')}>
             {(
               [
                 ['details', t('workshop.tab_details')],
                 ['versions', t('workshop.tab_versions', { count: versions.length })],
                 ['readme', t('workshop.tab_readme')],
                 ['license', t('workshop.tab_license')],
+                ['comments', t('workshop.tab_comments')],
               ] as Array<[WorkshopDetailTab, string]>
             ).map(([tabId, label]) => (
               <button
@@ -367,7 +391,14 @@ export function WorkshopDetailPage() {
                 ) : null}
                 <div className="workshop-fact">
                   <dt>{t('workshop.author')}</dt>
-                  <dd>{detail.author || t('workshop.anonymous')}</dd>
+                  <dd>
+                    <AuthorByline
+                      owner={detail.owner}
+                      declaredAuthor={detail.author}
+                      returnPage="workshopDetail"
+                      showAvatar
+                    />
+                  </dd>
                 </div>
                 <div className="workshop-fact">
                   <dt>{t('workshop.latest')}</dt>
@@ -595,12 +626,26 @@ export function WorkshopDetailPage() {
               )}
             </div>
           ) : null}
+
+          {/* Comments TabPanel */}
+          {detailTab === 'comments' ? (
+            <div role="tabpanel" className="workshop-detail-section">
+              <WorkshopCommentForm kind={detailKind} targetId={detail.id} />
+              {commentsLink ? (
+                <div className="workshop-comment-web-hint">
+                  <a href={commentsLink} target="_blank" rel="noopener noreferrer">
+                    {t('workshop.comment_open_web')}
+                  </a>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
 
       {/* Preview Lightbox */}
       <Dialog
-        open={lightboxIdx !== null && Boolean(previews[lightboxIdx ?? 0])}
+        open={lightboxIdx !== null && Boolean(readyPreviews[lightboxIdx ?? 0])}
         onClose={() => setLightboxIdx(null)}
         closedby="any"
         size="wide"
@@ -612,38 +657,38 @@ export function WorkshopDetailPage() {
             <CloseIcon />
           </button>
         </div>
-        {lightboxIdx !== null && previews[lightboxIdx] ? (
+        {lightboxIdx !== null && readyPreviews[lightboxIdx] ? (
           <div style={{ padding: 16, display: 'grid', gap: 10 }}>
             <div style={{ display: 'grid', placeItems: 'center', maxHeight: '70vh', overflow: 'hidden', background: '#080a12', borderRadius: 10 }}>
               <img
-                src={previews[lightboxIdx]!.url}
-                alt={previews[lightboxIdx]!.caption || ''}
+                src={readyPreviews[lightboxIdx]!.url}
+                alt={readyPreviews[lightboxIdx]!.caption || ''}
                 style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }}
               />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span className="v2-muted" style={{ fontSize: 12 }}>
-                {previews[lightboxIdx]!.caption || previews[lightboxIdx]!.sourcePath || ''}
+                {readyPreviews[lightboxIdx]!.caption || readyPreviews[lightboxIdx]!.sourcePath || ''}
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <button
                   type="button"
                   className="v2-btn line"
-                  disabled={previews.length <= 1}
+                  disabled={readyPreviews.length <= 1}
                   onClick={() =>
-                    setLightboxIdx((lightboxIdx - 1 + previews.length) % previews.length)
+                    setLightboxIdx((lightboxIdx - 1 + readyPreviews.length) % readyPreviews.length)
                   }
                 >
                   ‹
                 </button>
                 <span style={{ fontSize: 12 }}>
-                  {lightboxIdx + 1} / {previews.length}
+                  {lightboxIdx + 1} / {readyPreviews.length}
                 </span>
                 <button
                   type="button"
                   className="v2-btn line"
-                  disabled={previews.length <= 1}
-                  onClick={() => setLightboxIdx((lightboxIdx + 1) % previews.length)}
+                  disabled={readyPreviews.length <= 1}
+                  onClick={() => setLightboxIdx((lightboxIdx + 1) % readyPreviews.length)}
                 >
                   ›
                 </button>

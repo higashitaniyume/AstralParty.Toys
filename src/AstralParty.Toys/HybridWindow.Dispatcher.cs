@@ -737,6 +737,20 @@ public partial class HybridWindow
                 case "workshopStickerToggle":
                     await HandleWorkshopStickerToggleAsync(root);
                     break;
+                case "workshopResourceStickers":
+                    await HandleWorkshopResourceStickersAsync(root);
+                    break;
+                case "workshopResourceStickerToggle":
+                    await HandleWorkshopResourceStickerToggleAsync(root);
+                    break;
+                case "workshopAuthor":
+                    if (root.TryGetProperty("slug", out var workshopAuthorSlug) &&
+                        workshopAuthorSlug.GetString() is { Length: > 0 } authorSlugValue)
+                        await HandleWorkshopAuthorAsync(authorSlugValue);
+                    break;
+                case "workshopPostComment":
+                    await HandleWorkshopPostCommentAsync(root);
+                    break;
                 case "workshopInstallConfirmAnswer":
                     HandleWorkshopInstallConfirmAnswer(
                         root.TryGetProperty("accept", out var workshopAccept) && workshopAccept.GetBoolean());

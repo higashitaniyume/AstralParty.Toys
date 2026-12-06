@@ -175,6 +175,8 @@ public sealed partial class WorkshopService
             rows = rows.Where(row =>
                 row.Item.Id.Contains(needle, StringComparison.OrdinalIgnoreCase)
                 || row.Item.Author.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                || (row.Item.Owner?.DisplayName?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (row.Item.Owner?.Handle?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false)
                 || row.Locale.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
                 || row.Locale.Summary.Contains(needle, StringComparison.OrdinalIgnoreCase)
                 || row.Locale.Description.Contains(needle, StringComparison.OrdinalIgnoreCase));
@@ -219,7 +221,8 @@ public sealed partial class WorkshopService
                 Downloads = row.Item.Downloads,
                 Downloads7Days = row.Item.Downloads7Days,
                 Downloads30Days = row.Item.Downloads30Days,
-                Featured = row.Item.Featured
+                Featured = row.Item.Featured,
+                Owner = row.Item.Owner
             })
             .ToList();
 

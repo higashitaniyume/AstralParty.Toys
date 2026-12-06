@@ -98,6 +98,7 @@ public partial class HybridWindow
             || type.StartsWith("get", StringComparison.Ordinal)
             || type is "ready" or "changelogGet" or "loaderChangelogGet" or "systemFonts"
                 or "libraryGetSettings" or "workshopModVersions" or "workshopStickers"
+                or "workshopResourceStickers" or "workshopAuthor"
                 or "workshopStickerCatalog" or "workshopResourceList" or "workshopResourceDetail"
                 or "workshopList" or "workshopDetail" or "modRollbackList" or "modReadConfigFields"
                 or "modReadLoaderConfig" or "modSyncSpeedhack" or "speedModeRead" or "modHistoryList"

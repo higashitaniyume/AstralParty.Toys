@@ -13,6 +13,9 @@ public partial class HybridWindow
     /// <summary>下载中的取消源；同一时刻只允许一个市场安装。</summary>
     private CancellationTokenSource? _workshopDownloadCts;
 
+    /// <summary>限制后台图片缓存的并发数，防止快速翻页或外链头像慢速响应打满连接池。</summary>
+    private readonly SemaphoreSlim _workshopMediaGate = new(6, 6);
+
     private bool _workshopBusy;
 
     /// <summary>等待用户回答「包内版本比已装的旧，仍要安装吗」的待装包。</summary>
@@ -129,17 +132,15 @@ public partial class HybridWindow
             var installed = await BuildInstalledModMapForTargetAsync();
             var builtIn = new HashSet<string>(ModManager.BuiltInModIds, StringComparer.OrdinalIgnoreCase);
 
-            var covers = await Task.WhenAll(list.Items.Select(item =>
-                _workshopService.CacheCoverAsync(baseUrl, item.Id, item.CoverUrl)));
-
-            var items = list.Items.Select((item, index) => new
+            var items = list.Items.Select(item => new
             {
                 id = item.Id,
                 name = item.Name,
                 summary = item.Summary,
                 author = item.Author,
+                owner = SerializeWorkshopOwner(item.Owner, _workshopService.TryGetCachedAvatarUrl(baseUrl, item.Owner?.AvatarUrl)),
                 tags = item.Tags,
-                coverUrl = covers[index] ?? "",
+                coverUrl = _workshopService.TryGetCachedCoverUrl(item.Id, item.CoverUrl) ?? "",
                 latestVersion = item.LatestVersion,
                 sdkVersion = item.SdkVersion,
                 sizeBytes = item.SizeBytes,
@@ -169,6 +170,11 @@ public partial class HybridWindow
                     items
                 }
             });
+
+            QueueWorkshopMediaCaching(
+                baseUrl,
+                modCovers: list.Items.Select(item => (item.Id, item.CoverUrl)),
+                owners: list.Items.Select(item => item.Owner));
         }
         catch (Exception ex)
         {
@@ -185,7 +191,8 @@ public partial class HybridWindow
         {
             var detail = await _workshopService.GetDetailAsync(
                 baseUrl, id, _libraryService.Settings.Language);
-            var cover = await _workshopService.CacheCoverAsync(baseUrl, detail.Id, detail.CoverUrl);
+            var cover = _workshopService.TryGetCachedCoverUrl(detail.Id, detail.CoverUrl);
+            var cachedAvatar = _workshopService.TryGetCachedAvatarUrl(baseUrl, detail.Owner?.AvatarUrl);
             var installed = await BuildInstalledModMapForTargetAsync();
             var builtIn = ModManager.BuiltInModIds.Contains(detail.Id, StringComparer.OrdinalIgnoreCase);
             installed.TryGetValue(detail.Id, out var entry);
@@ -204,6 +211,7 @@ public partial class HybridWindow
                         summary = detail.Summary,
                         description = detail.Description,
                         author = detail.Author,
+                        owner = SerializeWorkshopOwner(detail.Owner, cachedAvatar),
                         tags = detail.Tags,
                         repositoryUrl = detail.RepositoryUrl,
                         license = detail.License,
@@ -236,10 +244,355 @@ public partial class HybridWindow
                     }
                 }
             });
+
+            QueueWorkshopMediaCaching(
+                baseUrl,
+                modCovers: [(detail.Id, detail.CoverUrl)],
+                owners: [detail.Owner]);
         }
         catch (Exception ex)
         {
             Post(new { type = "workshopDetail", payload = new { id, baseUrl, error = DescribeWorkshopError(ex) } });
+        }
+    }
+
+    private static object? SerializeWorkshopOwner(
+        WorkshopAuthorRef? owner,
+        IReadOnlyDictionary<string, string>? avatarMap)
+    {
+        if (owner is null) return null;
+        var cachedAvatar = "";
+        if (!string.IsNullOrWhiteSpace(owner.AvatarUrl) && avatarMap is not null)
+            avatarMap.TryGetValue(owner.AvatarUrl.Trim(), out cachedAvatar);
+        return SerializeWorkshopOwner(owner, cachedAvatar);
+    }
+
+    private static object? SerializeWorkshopOwner(WorkshopAuthorRef? owner, string? cachedAvatarUrl)
+    {
+        if (owner is null) return null;
+        return new
+        {
+            publicUid = owner.PublicUid,
+            displayName = owner.DisplayName,
+            handle = owner.Handle ?? "",
+            avatarUrl = cachedAvatarUrl ?? ""
+        };
+    }
+
+    private async Task HandleWorkshopAuthorAsync(string slug)
+    {
+        if (!RequireWorkshopConsent()) return;
+
+        var baseUrl = WorkshopBaseUrl;
+        try
+        {
+            var profile = await _workshopService.GetAuthorProfileAsync(
+                baseUrl, slug, _libraryService.Settings.Language);
+
+            var installedModsTask = BuildInstalledModMapForTargetAsync();
+            var installedResTask = BuildInstalledResourceMapForTargetAsync();
+            await Task.WhenAll(installedModsTask, installedResTask);
+
+            var authorAvatar = _workshopService.TryGetCachedAvatarUrl(baseUrl, profile.AvatarUrl) ?? "";
+            var installedMods = installedModsTask.Result;
+            var installedRes = installedResTask.Result;
+            var builtIn = new HashSet<string>(ModManager.BuiltInModIds, StringComparer.OrdinalIgnoreCase);
+
+            var ownerRef = new WorkshopAuthorRef
+            {
+                PublicUid = profile.PublicUid,
+                DisplayName = profile.DisplayName,
+                Handle = profile.Handle,
+                AvatarUrl = profile.AvatarUrl
+            };
+
+            var mods = profile.Mods.Select(item => new
+            {
+                id = item.Id,
+                name = item.Name,
+                summary = item.Summary,
+                author = item.Author,
+                owner = SerializeWorkshopOwner(item.Owner ?? ownerRef, authorAvatar),
+                tags = item.Tags,
+                coverUrl = _workshopService.TryGetCachedCoverUrl(item.Id, item.CoverUrl) ?? "",
+                latestVersion = item.LatestVersion,
+                sdkVersion = item.SdkVersion,
+                sizeBytes = item.SizeBytes,
+                sha256 = item.Sha256,
+                updatedAt = item.UpdatedAt,
+                downloads = item.Downloads,
+                downloads7Days = item.Downloads7Days,
+                downloads30Days = item.Downloads30Days,
+                featured = item.Featured,
+                platforms = item.Platforms,
+                builtIn = builtIn.Contains(item.Id),
+                installedVersion = installedMods.TryGetValue(item.Id, out var entry) ? entry.Version : "",
+                enabled = !installedMods.TryGetValue(item.Id, out var installedEntry) || installedEntry.Enabled
+            }).ToList();
+
+            var resources = profile.Resources.Select(item =>
+            {
+                installedRes.TryGetValue(item.Id, out var inst);
+                return new
+                {
+                    id = item.Id,
+                    type = item.Type,
+                    typeName = item.TypeName,
+                    name = item.Name,
+                    summary = item.Summary,
+                    author = item.Author,
+                    owner = SerializeWorkshopOwner(item.Owner ?? ownerRef, authorAvatar),
+                    tags = item.Tags,
+                    contentRating = item.ContentRating,
+                    attributes = item.Attributes,
+                    coverUrl = _workshopService.TryGetCachedResourceCoverUrl(item.Id, item.CoverUrl) ?? "",
+                    previewCount = item.PreviewCount,
+                    latestVersion = item.LatestVersion,
+                    gameVersion = item.GameVersion,
+                    platforms = item.Platforms,
+                    sizeBytes = item.SizeBytes,
+                    fileCount = item.FileCount,
+                    hosted = item.Hosted,
+                    sha256 = item.Sha256,
+                    updatedAt = item.UpdatedAt,
+                    downloads = item.Downloads,
+                    downloads7Days = item.Downloads7Days,
+                    downloads30Days = item.Downloads30Days,
+                    featured = item.Featured,
+                    installedVersion = inst?.Version ?? "",
+                    installedTargetId = inst?.TargetId ?? "",
+                    isMobileSupported = string.Equals(item.Type, "card_skin", StringComparison.OrdinalIgnoreCase)
+                };
+            }).ToList();
+
+            Post(new
+            {
+                type = "workshopAuthor",
+                payload = new
+                {
+                    baseUrl,
+                    slug,
+                    target = DescribeWorkshopTarget(),
+                    downloadThreads = _libraryService.Settings.WorkshopDownloadThreads,
+                    author = new
+                    {
+                        publicUid = profile.PublicUid,
+                        displayName = profile.DisplayName,
+                        handle = profile.Handle ?? "",
+                        bio = profile.Bio ?? "",
+                        avatarUrl = authorAvatar,
+                        joinedAt = profile.JoinedAt,
+                        stats = new
+                        {
+                            modCount = profile.Stats.ModCount,
+                            resourceCount = profile.Stats.ResourceCount,
+                            totalDownloads = profile.Stats.TotalDownloads
+                        },
+                        mods,
+                        resources
+                    }
+                }
+            });
+
+            QueueWorkshopMediaCaching(
+                baseUrl,
+                modCovers: profile.Mods.Select(item => (item.Id, item.CoverUrl)),
+                resourceCovers: profile.Resources.Select(item => (item.Id, item.CoverUrl)),
+                owners: [ownerRef]);
+        }
+        catch (Exception ex)
+        {
+            Post(new { type = "workshopAuthor", payload = new { baseUrl, slug, error = DescribeWorkshopError(ex) } });
+        }
+    }
+
+    /// <summary>
+    /// 在后台异步缓存缺失的封面、预览图与作者头像，每张落盘后立即增量推送给前端，不阻塞首屏列表与详情加载。
+    /// </summary>
+    private void QueueWorkshopMediaCaching(
+        string baseUrl,
+        IEnumerable<(string Id, string? CoverUrl)>? modCovers = null,
+        IEnumerable<(string Id, string? CoverUrl)>? resourceCovers = null,
+        IEnumerable<WorkshopAuthorRef?>? owners = null,
+        IEnumerable<(string ResourceId, string Sha256, string? Url)>? resourcePreviews = null)
+    {
+        var pendingModCovers = (modCovers ?? [])
+            .Where(x => !string.IsNullOrWhiteSpace(x.Id) && !string.IsNullOrWhiteSpace(x.CoverUrl)
+                        && _workshopService.TryGetCachedCoverUrl(x.Id, x.CoverUrl) is null)
+            .GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+
+        var pendingResourceCovers = (resourceCovers ?? [])
+            .Where(x => !string.IsNullOrWhiteSpace(x.Id) && !string.IsNullOrWhiteSpace(x.CoverUrl)
+                        && _workshopService.TryGetCachedResourceCoverUrl(x.Id, x.CoverUrl) is null)
+            .GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+
+        var pendingAvatars = (owners ?? [])
+            .Where(o => o is not null && o.PublicUid > 0 && !string.IsNullOrWhiteSpace(o.AvatarUrl)
+                        && _workshopService.TryGetCachedAvatarUrl(baseUrl, o.AvatarUrl) is null)
+            .GroupBy(o => o!.PublicUid)
+            .Select(g => (PublicUid: g.Key, AvatarUrl: g.First()!.AvatarUrl!.Trim()))
+            .ToList();
+
+        var pendingPreviews = (resourcePreviews ?? [])
+            .Where(x => !string.IsNullOrWhiteSpace(x.ResourceId) && !string.IsNullOrWhiteSpace(x.Sha256)
+                        && !string.IsNullOrWhiteSpace(x.Url)
+                        && _workshopService.TryGetCachedResourcePreviewUrl(x.ResourceId, x.Sha256, x.Url) is null)
+            .GroupBy(x => $"{x.ResourceId}:{x.Sha256}", StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+
+        if (pendingModCovers.Count == 0 && pendingResourceCovers.Count == 0
+            && pendingAvatars.Count == 0 && pendingPreviews.Count == 0)
+            return;
+
+        ObserveTask(Task.Run(async () =>
+        {
+            var tasks = new List<Task>(
+                pendingModCovers.Count + pendingResourceCovers.Count + pendingAvatars.Count + pendingPreviews.Count);
+
+            foreach (var item in pendingModCovers)
+            {
+                tasks.Add(RunGatedAsync(async () =>
+                {
+                    var local = await _workshopService.CacheCoverAsync(baseUrl, item.Id, item.CoverUrl);
+                    if (!string.IsNullOrEmpty(local))
+                    {
+                        Post(new
+                        {
+                            type = "workshopMediaCached",
+                            payload = new
+                            {
+                                modCovers = new Dictionary<string, string> { [item.Id] = local }
+                            }
+                        });
+                    }
+                }));
+            }
+
+            foreach (var item in pendingResourceCovers)
+            {
+                tasks.Add(RunGatedAsync(async () =>
+                {
+                    var local = await _workshopService.CacheResourceCoverAsync(baseUrl, item.Id, item.CoverUrl);
+                    if (!string.IsNullOrEmpty(local))
+                    {
+                        Post(new
+                        {
+                            type = "workshopMediaCached",
+                            payload = new
+                            {
+                                resourceCovers = new Dictionary<string, string> { [item.Id] = local }
+                            }
+                        });
+                    }
+                }));
+            }
+
+            foreach (var preview in pendingPreviews)
+            {
+                tasks.Add(RunGatedAsync(async () =>
+                {
+                    var local = await _workshopService.CacheResourcePreviewAsync(
+                        baseUrl, preview.ResourceId, preview.Sha256, preview.Url);
+                    if (!string.IsNullOrEmpty(local))
+                    {
+                        Post(new
+                        {
+                            type = "workshopMediaCached",
+                            payload = new
+                            {
+                                resourcePreviews = new Dictionary<string, Dictionary<string, string>>
+                                {
+                                    [preview.ResourceId] = new Dictionary<string, string> { [preview.Sha256] = local }
+                                }
+                            }
+                        });
+                    }
+                }));
+            }
+
+            foreach (var avatar in pendingAvatars)
+            {
+                tasks.Add(RunGatedAsync(async () =>
+                {
+                    var local = await _workshopService.CacheAvatarAsync(baseUrl, avatar.AvatarUrl);
+                    if (!string.IsNullOrEmpty(local))
+                    {
+                        Post(new
+                        {
+                            type = "workshopMediaCached",
+                            payload = new
+                            {
+                                avatars = new Dictionary<string, string> { [avatar.PublicUid.ToString()] = local }
+                            }
+                        });
+                    }
+                }));
+            }
+
+            await Task.WhenAll(tasks);
+        }), _workshopLogger, "缓存市场图片", notifyUser: false);
+
+        async Task RunGatedAsync(Func<Task> work)
+        {
+            await _workshopMediaGate.WaitAsync();
+            try
+            {
+                await work();
+            }
+            finally
+            {
+                _workshopMediaGate.Release();
+            }
+        }
+    }
+
+    private async Task HandleWorkshopPostCommentAsync(JsonElement root)
+    {
+        if (!RequireWorkshopConsent()) return;
+
+        var requestId = root.TryGetProperty("requestId", out var reqEl) ? reqEl.GetString() ?? "" : "";
+        var kind = root.TryGetProperty("kind", out var kindEl) ? kindEl.GetString() ?? "mod" : "mod";
+        var id = root.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "" : "";
+        var authorName = root.TryGetProperty("authorName", out var authorEl) ? authorEl.GetString() ?? "" : "";
+        var content = root.TryGetProperty("content", out var contentEl) ? contentEl.GetString() ?? "" : "";
+        var voterId = root.TryGetProperty("voterId", out var voterEl) ? voterEl.GetString() ?? "" : "";
+        var baseUrl = WorkshopBaseUrl;
+
+        try
+        {
+            var result = await _workshopService.PostCommentAsync(baseUrl, kind, id, authorName, content, voterId);
+            Post(new
+            {
+                type = "workshopPostCommentResult",
+                payload = new
+                {
+                    requestId,
+                    kind,
+                    id,
+                    ok = true,
+                    createdAt = result.CreatedAt
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Post(new
+            {
+                type = "workshopPostCommentResult",
+                payload = new
+                {
+                    requestId,
+                    kind,
+                    id,
+                    ok = false,
+                    error = DescribeWorkshopError(ex)
+                }
+            });
         }
     }
 

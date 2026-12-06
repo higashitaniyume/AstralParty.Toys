@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { TargetGuardNotice } from '@/ui/TargetGuardNotice';
 import { CloseIcon, RefreshIcon, SearchIcon } from '@/ui/icons';
+import { AuthorByline } from './AuthorByline';
 import { StickerBar } from './StickerBar';
 import { actionForItem, formatBytes } from './workshopHelpers';
 import {
@@ -493,7 +494,12 @@ export function WorkshopPage() {
                     </div>
                     <p className="workshop-row-desc">{item.summary || t('workshop.no_summary')}</p>
                     <div className="workshop-row-meta">
-                      <span>{item.author || t('workshop.anonymous')}</span>
+                      <AuthorByline
+                        owner={item.owner}
+                        declaredAuthor={item.author}
+                        returnPage="workshop"
+                        showAvatar
+                      />
                       <span>·</span>
                       <span>{formatBytes(item.sizeBytes)}</span>
                       <span>·</span>
@@ -506,7 +512,7 @@ export function WorkshopPage() {
                         </div>
                       ) : null}
                     </div>
-                    {catalog === 'mods' ? <StickerBar modId={item.id} /> : null}
+                    <StickerBar kind={catalog === 'resources' ? 'resource' : 'mod'} modId={item.id} />
                   </div>
                   <div className="workshop-row-actions">
                     <button
@@ -573,13 +579,18 @@ export function WorkshopPage() {
                       </div>
                     ) : null}
                     <div className="workshop-card-meta">
-                      <span>{item.author || t('workshop.anonymous')}</span>
+                      <AuthorByline
+                        owner={item.owner}
+                        declaredAuthor={item.author}
+                        returnPage="workshop"
+                        showAvatar
+                      />
                       <span>·</span>
                       <span>{formatBytes(item.sizeBytes)}</span>
                       <span>·</span>
                       <span>{t('workshop.downloads_short', { count: formatNumber(item.downloads ?? 0) })}</span>
                     </div>
-                    {catalog === 'mods' ? <StickerBar modId={item.id} /> : null}
+                    <StickerBar kind={catalog === 'resources' ? 'resource' : 'mod'} modId={item.id} />
                     <div className="workshop-card-foot">
                       <span>{renderChip(item)}</span>
                       <button

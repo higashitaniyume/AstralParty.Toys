@@ -8,6 +8,7 @@ export type PageId =
   | 'mods'
   | 'workshop'
   | 'workshopDetail'
+  | 'workshopAuthor'
   | 'skins'
   | 'profiles'
   | 'account'
@@ -411,6 +412,11 @@ export type HostMessage =
   | { type: 'workshopStickerCatalog'; payload: Record<string, unknown> }
   | { type: 'workshopStickerCatalogProgress'; payload: Record<string, unknown> }
   | { type: 'workshopStickerToggle'; payload: Record<string, unknown> }
+  | { type: 'workshopResourceStickers'; payload: Record<string, unknown> }
+  | { type: 'workshopResourceStickerToggle'; payload: Record<string, unknown> }
+  | { type: 'workshopAuthor'; payload: Record<string, unknown> }
+  | { type: 'workshopPostCommentResult'; payload: Record<string, unknown> }
+  | { type: 'workshopMediaCached'; payload: Record<string, unknown> }
   | { type: 'resourceModsStatus'; payload: Record<string, unknown> }
   | { type: 'resourceModsProgress'; payload: Record<string, unknown> }
   | { type: 'resourceModsPaused'; payload: { paused: boolean } }
@@ -670,6 +676,18 @@ export type ClientMessage =
   | { type: 'workshopStickers'; [key: string]: unknown }
   | { type: 'workshopStickerCatalog'; [key: string]: unknown }
   | { type: 'workshopStickerToggle'; [key: string]: unknown }
+  | { type: 'workshopResourceStickers'; [key: string]: unknown }
+  | { type: 'workshopResourceStickerToggle'; [key: string]: unknown }
+  | { type: 'workshopAuthor'; slug: string }
+  | {
+      type: 'workshopPostComment';
+      requestId: string;
+      kind: 'mod' | 'resource';
+      id: string;
+      authorName: string;
+      content: string;
+      voterId: string;
+    }
   | { type: 'resourceModsStatus' }
   | { type: 'resourceModsImport'; [key: string]: unknown }
   | { type: 'resourceModsGetMeta'; id: string }

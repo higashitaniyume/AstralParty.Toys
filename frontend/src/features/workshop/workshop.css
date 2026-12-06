@@ -798,6 +798,25 @@
   object-fit: cover;
 }
 
+.workshop-preview-thumb.is-loading {
+  cursor: default;
+  background: var(--v2-panel-2);
+}
+
+.workshop-preview-placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+  background-size: 200% 100%;
+  animation: workshop-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes workshop-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 .workshop-license-head {
   display: flex;
   align-items: center;
@@ -1426,4 +1445,313 @@
 
 .forge-sticker-hint-dim {
   opacity: 0.6;
+}
+
+/* ==================== Author Byline, Circular Avatars & Profile ==================== */
+
+.workshop-tabs {
+  scrollbar-width: none;
+}
+
+.workshop-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.workshop-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--v2-border);
+  background: linear-gradient(135deg, rgba(255, 23, 118, 0.22), rgba(56, 189, 248, 0.22));
+  color: var(--v2-text);
+  font-weight: 700;
+  user-select: none;
+}
+
+.workshop-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.06);
+}
+
+.workshop-avatar-xs {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+
+.workshop-avatar-lg {
+  width: 88px;
+  height: 88px;
+  font-size: 32px;
+  border-width: 2px;
+  border-color: var(--v2-border-strong);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+
+.workshop-author-byline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workshop-author-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gp-text-sub);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.workshop-author-link:hover {
+  color: var(--gp-pink);
+}
+
+.workshop-author-link:hover .workshop-author-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.workshop-author-declared {
+  color: var(--gp-text-muted);
+}
+
+.workshop-detail-author-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.workshop-author-hero {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  padding: 20px 22px;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border);
+  border-radius: 12px;
+}
+
+@media (max-width: 680px) {
+  .workshop-author-hero {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .workshop-author-hero-title,
+  .workshop-author-stats {
+    justify-content: center;
+  }
+}
+
+.workshop-author-hero-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.workshop-author-hero-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workshop-author-hero-title h3 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.workshop-author-hero-title .is-mono {
+  font-family: var(--v2-mono);
+}
+
+.workshop-author-joined {
+  color: var(--gp-text-muted);
+  font-size: 12px;
+}
+
+.workshop-author-bio {
+  color: var(--gp-text-sub);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.workshop-author-bio-empty {
+  margin: 0;
+  color: var(--gp-text-muted);
+  font-size: 13px;
+}
+
+.workshop-author-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.workshop-author-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel-2);
+}
+
+.workshop-author-stat strong {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--v2-text);
+}
+
+.workshop-author-stat span {
+  font-size: 12px;
+  color: var(--gp-text-muted);
+}
+
+/* ==================== In-App Private Comment Form ==================== */
+
+.workshop-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.workshop-comment-head h4 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.workshop-comment-privacy {
+  margin: 0;
+  color: var(--gp-text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.workshop-comment-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.workshop-comment-field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gp-text-sub);
+}
+
+.workshop-comment-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workshop-comment-counter {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gp-text-muted);
+}
+
+.workshop-comment-field input,
+.workshop-comment-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--ui-input-border, var(--v2-border-strong));
+  border-radius: 8px;
+  background: var(--v2-panel-2);
+  color: var(--v2-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.workshop-comment-field textarea {
+  resize: vertical;
+  min-height: 110px;
+}
+
+.workshop-comment-field input:focus,
+.workshop-comment-field textarea:focus {
+  outline: none;
+  border-color: var(--gp-pink);
+  box-shadow: 0 0 0 3px var(--ui-pink-ring, rgba(255, 23, 118, 0.18));
+}
+
+.workshop-comment-feedback {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.workshop-comment-feedback.is-ok {
+  border: 1px solid rgba(163, 230, 53, 0.45);
+  background: rgba(163, 230, 53, 0.12);
+  color: var(--gp-green);
+}
+
+.workshop-comment-feedback.is-err {
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.12);
+  color: #f87171;
+}
+
+:root[data-theme="light"] .workshop-comment-feedback.is-ok {
+  color: #15803d;
+  border-color: rgba(21, 128, 61, 0.35);
+  background: rgba(22, 163, 74, 0.1);
+}
+
+:root[data-theme="light"] .workshop-comment-feedback.is-err {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.workshop-comment-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.workshop-comment-web-hint {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--v2-border);
+  font-size: 12px;
+  color: var(--gp-text-muted);
+}
+
+.workshop-comment-web-hint a {
+  color: var(--gp-pink);
+  text-decoration: none;
+}
+
+.workshop-comment-web-hint a:hover {
+  text-decoration: underline;
 }

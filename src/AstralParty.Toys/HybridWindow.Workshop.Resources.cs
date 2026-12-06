@@ -116,10 +116,7 @@ public partial class HybridWindow
             var resourceTypes = typesTask.Result.Count > 0 ? typesTask.Result : list.Types;
             var installed = await BuildInstalledResourceMapForTargetAsync();
 
-            var covers = await Task.WhenAll(list.Items.Select(item =>
-                _workshopService.CacheResourceCoverAsync(baseUrl, item.Id, item.CoverUrl)));
-
-            var items = list.Items.Select((item, index) =>
+            var items = list.Items.Select(item =>
             {
                 installed.TryGetValue(item.Id, out var inst);
                 return new
@@ -130,10 +127,11 @@ public partial class HybridWindow
                     name = item.Name,
                     summary = item.Summary,
                     author = item.Author,
+                    owner = SerializeWorkshopOwner(item.Owner, _workshopService.TryGetCachedAvatarUrl(baseUrl, item.Owner?.AvatarUrl)),
                     tags = item.Tags,
                     contentRating = item.ContentRating,
                     attributes = item.Attributes,
-                    coverUrl = covers[index] ?? "",
+                    coverUrl = _workshopService.TryGetCachedResourceCoverUrl(item.Id, item.CoverUrl) ?? "",
                     previewCount = item.PreviewCount,
                     latestVersion = item.LatestVersion,
                     gameVersion = item.GameVersion,
@@ -175,6 +173,11 @@ public partial class HybridWindow
                     items
                 }
             });
+
+            QueueWorkshopMediaCaching(
+                baseUrl,
+                resourceCovers: list.Items.Select(item => (item.Id, item.CoverUrl)),
+                owners: list.Items.Select(item => item.Owner));
         }
         catch (Exception ex)
         {
@@ -192,26 +195,23 @@ public partial class HybridWindow
             var detail = await _workshopService.GetResourceDetailAsync(
                 baseUrl, id, _libraryService.Settings.Language);
 
-            var coverTask = _workshopService.CacheResourceCoverAsync(baseUrl, detail.Id, detail.CoverUrl);
+            var cachedCover = _workshopService.TryGetCachedResourceCoverUrl(detail.Id, detail.CoverUrl);
+            var cachedAvatar = _workshopService.TryGetCachedAvatarUrl(baseUrl, detail.Owner?.AvatarUrl);
             var previewSlice = detail.Previews.Take(12).ToList();
-            var previewTasks = previewSlice.Select(p =>
-                _workshopService.CacheResourcePreviewAsync(baseUrl, detail.Id, p.Sha256, p.Url)).ToArray();
-
-            await Task.WhenAll(previewTasks.Prepend(coverTask));
 
             var installedResources = await BuildInstalledResourceMapForTargetAsync();
             var installedMods = await Task.Run(BuildInstalledModMap);
             installedResources.TryGetValue(detail.Id, out var installedRes);
 
-            var previews = previewSlice.Select((p, idx) => new
+            var previews = previewSlice.Select(p => new
             {
                 sha256 = p.Sha256,
-                url = previewTasks[idx].Result ?? "",
+                url = _workshopService.TryGetCachedResourcePreviewUrl(detail.Id, p.Sha256, p.Url) ?? "",
                 width = p.Width,
                 height = p.Height,
                 caption = p.Caption,
                 sourcePath = p.SourcePath
-            }).Where(p => !string.IsNullOrEmpty(p.url)).ToList();
+            }).ToList();
 
             Post(new
             {
@@ -230,6 +230,7 @@ public partial class HybridWindow
                         summary = detail.Summary,
                         description = detail.Description,
                         author = detail.Author,
+                        owner = SerializeWorkshopOwner(detail.Owner, cachedAvatar),
                         tags = detail.Tags,
                         contentRating = detail.ContentRating,
                         attributes = detail.Attributes,
@@ -238,7 +239,7 @@ public partial class HybridWindow
                         licenseText = detail.LicenseText,
                         readme = detail.Readme,
                         credits = detail.Credits,
-                        coverUrl = coverTask.Result ?? "",
+                        coverUrl = cachedCover ?? "",
                         previews,
                         featured = detail.Featured,
                         createdAt = detail.CreatedAt,
@@ -274,6 +275,12 @@ public partial class HybridWindow
                     }
                 }
             });
+
+            QueueWorkshopMediaCaching(
+                baseUrl,
+                resourceCovers: [(detail.Id, detail.CoverUrl)],
+                owners: [detail.Owner],
+                resourcePreviews: previewSlice.Select(p => (detail.Id, p.Sha256, (string?)p.Url)));
         }
         catch (Exception ex)
         {
@@ -615,6 +622,108 @@ public partial class HybridWindow
         catch
         {
             // 页面尚未打开时部分 Push 可能跳过，不影响安装成功结果
+        }
+    }
+
+    private async Task HandleWorkshopResourceStickersAsync(JsonElement root)
+    {
+        if (!RequireWorkshopConsent()) return;
+
+        var resourceIds = new List<string>();
+        if (root.TryGetProperty("resourceIds", out var idsElement) && idsElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in idsElement.EnumerateArray())
+            {
+                var id = item.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(id)) resourceIds.Add(id!);
+            }
+        }
+        else if (root.TryGetProperty("resourceId", out var singleElement) && singleElement.GetString() is { Length: > 0 } single)
+        {
+            resourceIds.Add(single);
+        }
+
+        var voterId = root.TryGetProperty("voterId", out var voterElement) ? voterElement.GetString() ?? "" : "";
+        var baseUrl = WorkshopBaseUrl;
+
+        try
+        {
+            var payload = await _workshopService.GetResourceStickersAsync(baseUrl, resourceIds, voterId);
+            foreach (var item in payload.Items)
+            {
+                await _workshopService.RewriteStickerCountsAsync(baseUrl, item.Stickers);
+            }
+
+            Post(new
+            {
+                type = "workshopResourceStickers",
+                payload = new
+                {
+                    baseUrl,
+                    generatedAt = payload.GeneratedAt,
+                    items = payload.Items.Select(item => new
+                    {
+                        resourceId = item.ResourceId,
+                        reactionTotal = item.ReactionTotal,
+                        stickers = item.Stickers.Select(sticker => new
+                        {
+                            stickerId = sticker.StickerId,
+                            imageUrl = sticker.ImageUrl,
+                            count = sticker.Count,
+                            reactedByMe = sticker.ReactedByMe
+                        }).ToList()
+                    }).ToList()
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Post(new
+            {
+                type = "workshopResourceStickers",
+                payload = new { baseUrl, error = DescribeWorkshopError(ex), items = Array.Empty<object>() }
+            });
+        }
+    }
+
+    private async Task HandleWorkshopResourceStickerToggleAsync(JsonElement root)
+    {
+        if (!RequireWorkshopConsent()) return;
+
+        var resourceId = root.TryGetProperty("resourceId", out var resElement) ? resElement.GetString() ?? "" : "";
+        var stickerId = root.TryGetProperty("stickerId", out var stickerElement) ? stickerElement.GetString() ?? "" : "";
+        var voterId = root.TryGetProperty("voterId", out var voterElement) ? voterElement.GetString() ?? "" : "";
+        var baseUrl = WorkshopBaseUrl;
+
+        try
+        {
+            var state = await _workshopService.ToggleResourceStickerAsync(baseUrl, resourceId, stickerId, voterId);
+            await _workshopService.RewriteStickerCountsAsync(baseUrl, state.Stickers);
+            Post(new
+            {
+                type = "workshopResourceStickerToggle",
+                payload = new
+                {
+                    baseUrl,
+                    resourceId = state.ResourceId,
+                    reactionTotal = state.ReactionTotal,
+                    stickers = state.Stickers.Select(sticker => new
+                    {
+                        stickerId = sticker.StickerId,
+                        imageUrl = sticker.ImageUrl,
+                        count = sticker.Count,
+                        reactedByMe = sticker.ReactedByMe
+                    }).ToList()
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Post(new
+            {
+                type = "workshopResourceStickerToggle",
+                payload = new { baseUrl, resourceId, error = DescribeWorkshopError(ex) }
+            });
         }
     }
 }

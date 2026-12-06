@@ -122,6 +122,10 @@ public sealed partial class WorkshopService
         }
     }
 
+    /// <summary>同步检查资源封面是否已命中本地缓存，不触发网络请求。</summary>
+    public string? TryGetCachedResourceCoverUrl(string resourceId, string? coverUrl)
+        => TryGetCachedCoverUrl($"resource-{resourceId}", coverUrl);
+
     /// <summary>缓存资源封面图到本地虚拟域名。</summary>
     public Task<string?> CacheResourceCoverAsync(
         string baseUrl,
@@ -130,6 +134,10 @@ public sealed partial class WorkshopService
         CancellationToken cancellationToken = default)
         => CacheCoverAsync(baseUrl, $"resource-{resourceId}", coverUrl, cancellationToken);
 
+    /// <summary>同步检查资源预览图是否已命中本地缓存，不触发网络请求。</summary>
+    public string? TryGetCachedResourcePreviewUrl(string resourceId, string sha256, string? previewUrl)
+        => TryGetCachedCoverUrl(BuildResourcePreviewKey(resourceId, sha256), previewUrl);
+
     /// <summary>缓存资源预览画廊图片到本地虚拟域名。</summary>
     public Task<string?> CacheResourcePreviewAsync(
         string baseUrl,
@@ -137,10 +145,13 @@ public sealed partial class WorkshopService
         string sha256,
         string? previewUrl,
         CancellationToken cancellationToken = default)
+        => CacheCoverAsync(baseUrl, BuildResourcePreviewKey(resourceId, sha256), previewUrl, cancellationToken);
+
+    private static string BuildResourcePreviewKey(string resourceId, string sha256)
     {
         var shortSha = string.IsNullOrWhiteSpace(sha256)
             ? "0"
             : sha256.Trim().Length > 12 ? sha256.Trim()[..12] : sha256.Trim();
-        return CacheCoverAsync(baseUrl, $"resource-{resourceId}-p-{shortSha}", previewUrl, cancellationToken);
+        return $"resource-{resourceId}-p-{shortSha}";
     }
 }

@@ -3,27 +3,11 @@ import { createPortal } from 'react-dom';
 import { Clock, Plus, Search, Sparkles, Star, X } from 'lucide-react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
+import { ensureVoterId } from './workshopHelpers';
 import { type StickerCatalogItem, type StickerCountItem, useWorkshopStore } from './workshopStore';
 
 const RECENT_KEY = 'forge.sticker.recent.v1';
 const FAVORITES_KEY = 'forge.sticker.favorites.v1';
-const VOTER_KEY = 'forge.voter';
-
-function ensureVoterId(): string {
-  try {
-    let val = localStorage.getItem(VOTER_KEY) || '';
-    if (!val) {
-      val =
-        typeof crypto !== 'undefined' && 'randomUUID' in crypto
-          ? crypto.randomUUID()
-          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-      localStorage.setItem(VOTER_KEY, val);
-    }
-    return val;
-  } catch {
-    return 'anon';
-  }
-}
 
 function loadList(key: string): string[] {
   try {
@@ -45,9 +29,17 @@ function saveList(key: string, list: string[]) {
 
 const EMPTY_STICKER_COUNTS: StickerCountItem[] = [];
 
-export function StickerBar({ modId }: { modId: string }) {
+export function StickerBar({
+  modId,
+  kind = 'mod',
+}: {
+  modId: string;
+  kind?: 'mod' | 'resource';
+}) {
   const { t, ts } = useI18n();
-  const rawCounts = useWorkshopStore((s) => s.stickerCountsByMod[modId]);
+  const rawCounts = useWorkshopStore((s) =>
+    kind === 'resource' ? s.stickerCountsByResource[modId] : s.stickerCountsByMod[modId],
+  );
   const counts = rawCounts ?? EMPTY_STICKER_COUNTS;
   const catalogReady = useWorkshopStore((s) => s.stickerCatalogReady);
   const catalogLoading = useWorkshopStore((s) => s.stickerCatalogLoading);
@@ -172,12 +164,21 @@ export function StickerBar({ modId }: { modId: string }) {
     window.setTimeout(() => {
       setPoppedId((cur) => (cur === stickerId ? null : cur));
     }, 650);
-    post({
-      type: 'workshopStickerToggle',
-      modId,
-      stickerId,
-      voterId: ensureVoterId(),
-    });
+    if (kind === 'resource') {
+      post({
+        type: 'workshopResourceStickerToggle',
+        resourceId: modId,
+        stickerId,
+        voterId: ensureVoterId(),
+      });
+    } else {
+      post({
+        type: 'workshopStickerToggle',
+        modId,
+        stickerId,
+        voterId: ensureVoterId(),
+      });
+    }
   };
 
   const toggleFav = (stickerId: string) => {

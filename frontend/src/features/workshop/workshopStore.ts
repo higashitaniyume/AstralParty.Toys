@@ -5,7 +5,9 @@ export type WorkshopCatalog = 'mods' | 'resources';
 export type WorkshopViewMode = 'list' | 'grid';
 export type WorkshopSortMode = 'updated' | 'downloads' | 'name' | 'size';
 export type WorkshopStatusFilter = 'all' | 'updatable' | 'installed' | 'not_installed' | 'builtin';
-export type WorkshopDetailTab = 'details' | 'versions' | 'readme' | 'license';
+export type WorkshopDetailTab = 'details' | 'versions' | 'readme' | 'license' | 'comments';
+export type WorkshopAuthorTab = 'all' | 'mods' | 'resources';
+export type WorkshopAuthorReturnPage = 'workshop' | 'workshopDetail';
 export type WorkshopConsentState = 'unknown' | 'required' | 'granted';
 
 const SORT_KEY = 'workshop_sort';
@@ -54,6 +56,7 @@ export interface WorkshopVersion {
 }
 
 export interface WorkshopPreview {
+  sha256?: string;
   url: string;
   caption?: string;
   sourcePath?: string;
@@ -66,10 +69,36 @@ export interface WorkshopCredit {
   note?: string;
 }
 
+export interface WorkshopAuthorRef {
+  publicUid: number;
+  displayName: string;
+  handle?: string;
+  avatarUrl?: string;
+}
+
+export interface WorkshopAuthorStats {
+  modCount: number;
+  resourceCount: number;
+  totalDownloads: number;
+}
+
+export interface WorkshopAuthorProfile {
+  publicUid: number;
+  displayName: string;
+  handle?: string;
+  bio?: string;
+  avatarUrl?: string;
+  joinedAt?: string;
+  stats: WorkshopAuthorStats;
+  mods: WorkshopItem[];
+  resources: WorkshopItem[];
+}
+
 export interface WorkshopItem {
   id: string;
   name?: string;
   author?: string;
+  owner?: WorkshopAuthorRef | null;
   summary?: string;
   description?: string;
   coverUrl?: string;
@@ -169,6 +198,20 @@ interface WorkshopState {
   pendingExternalMod: { id: string; version?: string } | null;
   pendingExternalResource: { id: string; version?: string } | null;
 
+  // Author public profile
+  authorSlug: string;
+  authorLoading: boolean;
+  authorError: string;
+  authorProfile: WorkshopAuthorProfile | null;
+  authorTab: WorkshopAuthorTab;
+  authorReturnPage: WorkshopAuthorReturnPage;
+
+  // In-app private comment submission
+  commentRequestId: string;
+  commentPending: boolean;
+  commentStatus: '' | 'success' | 'error';
+  commentMessage: string;
+
   installingId: string;
   installingKind: 'mod' | 'resource';
   installName: string;
@@ -186,6 +229,7 @@ interface WorkshopState {
   stickerCatalogItems: StickerCatalogItem[];
   stickerCatalogProgress: { active: boolean; downloaded: number; total: number; percent: number };
   stickerCountsByMod: Record<string, StickerCountItem[]>;
+  stickerCountsByResource: Record<string, StickerCountItem[]>;
 
   setCatalog: (catalog: WorkshopCatalog) => void;
   setQuery: (query: string) => void;
@@ -208,6 +252,14 @@ interface WorkshopState {
   setPendingExternalMod: (payload: { id: string; version?: string } | null) => void;
   setPendingExternalResource: (payload: { id: string; version?: string } | null) => void;
 
+  openAuthorState: (slug: string, returnPage?: WorkshopAuthorReturnPage) => void;
+  setAuthorTab: (tab: WorkshopAuthorTab) => void;
+  setAuthorResult: (payload: Record<string, unknown>) => void;
+
+  startCommentPost: (requestId: string) => void;
+  applyCommentResult: (payload: Record<string, unknown>) => void;
+  resetCommentState: () => void;
+
   startInstall: (id: string, version: string, kind: 'mod' | 'resource', displayName: string) => void;
   setProgress: (payload: WorkshopProgress) => void;
   setInstallResult: (kind: 'mod' | 'resource', payload: Record<string, unknown>) => void;
@@ -220,6 +272,9 @@ interface WorkshopState {
   applyStickerCatalogProgress: (payload: Record<string, unknown>) => void;
   applyStickersBulk: (payload: Record<string, unknown>) => void;
   applyStickerToggle: (payload: Record<string, unknown>) => void;
+  applyResourceStickersBulk: (payload: Record<string, unknown>) => void;
+  applyResourceStickerToggle: (payload: Record<string, unknown>) => void;
+  applyMediaCached: (payload: Record<string, unknown>) => void;
 }
 
 export const useWorkshopStore = create<WorkshopState>((set) => ({
@@ -254,6 +309,18 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
   pendingExternalMod: null,
   pendingExternalResource: null,
 
+  authorSlug: '',
+  authorLoading: false,
+  authorError: '',
+  authorProfile: null,
+  authorTab: 'all',
+  authorReturnPage: 'workshop',
+
+  commentRequestId: '',
+  commentPending: false,
+  commentStatus: '',
+  commentMessage: '',
+
   installingId: '',
   installingKind: 'mod',
   installName: '',
@@ -270,6 +337,7 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
   stickerCatalogItems: [],
   stickerCatalogProgress: { active: false, downloaded: 0, total: 0, percent: 0 },
   stickerCountsByMod: {},
+  stickerCountsByResource: {},
 
   setCatalog: (catalog) =>
     set((s) => ({
@@ -366,6 +434,10 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
       detailTab: tab ?? 'details',
       detail: null,
       detailError: '',
+      commentRequestId: '',
+      commentPending: false,
+      commentStatus: '',
+      commentMessage: '',
     }),
   setDetailTab: (detailTab) => set({ detailTab }),
   setDetailResult: (kind, payload) =>
@@ -388,6 +460,66 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
     }),
   setPendingExternalMod: (pendingExternalMod) => set({ pendingExternalMod }),
   setPendingExternalResource: (pendingExternalResource) => set({ pendingExternalResource }),
+
+  openAuthorState: (authorSlug, returnPage) =>
+    set((s) => ({
+      authorSlug,
+      authorLoading: true,
+      authorError: '',
+      authorProfile: s.authorSlug.toLowerCase() === authorSlug.toLowerCase() ? s.authorProfile : null,
+      authorTab: 'all',
+      authorReturnPage: returnPage ?? s.authorReturnPage,
+    })),
+  setAuthorTab: (authorTab) => set({ authorTab }),
+  setAuthorResult: (payload) =>
+    set((s) => {
+      const slug = String(payload.slug ?? '').trim();
+      if (slug && s.authorSlug && slug.toLowerCase() !== s.authorSlug.toLowerCase()) {
+        return s;
+      }
+      if (payload.error) {
+        return {
+          authorLoading: false,
+          authorError: String(payload.error),
+          authorProfile: null,
+        };
+      }
+      const author = payload.author as WorkshopAuthorProfile | undefined;
+      if (!author) return { authorLoading: false };
+      return {
+        baseUrl: (payload.baseUrl as string) || s.baseUrl,
+        downloadThreads: Number(payload.downloadThreads || s.downloadThreads),
+        authorLoading: false,
+        authorError: '',
+        authorProfile: author,
+      };
+    }),
+
+  startCommentPost: (commentRequestId) =>
+    set({
+      commentRequestId,
+      commentPending: true,
+      commentStatus: '',
+      commentMessage: '',
+    }),
+  applyCommentResult: (payload) =>
+    set((s) => {
+      const reqId = String(payload.requestId ?? '');
+      if (reqId && s.commentRequestId && reqId !== s.commentRequestId) return s;
+      const ok = Boolean(payload.ok);
+      return {
+        commentPending: false,
+        commentStatus: ok ? 'success' : 'error',
+        commentMessage: ok ? '' : String(payload.error ?? ''),
+      };
+    }),
+  resetCommentState: () =>
+    set({
+      commentRequestId: '',
+      commentPending: false,
+      commentStatus: '',
+      commentMessage: '',
+    }),
 
   startInstall: (installingId, installVersion, installingKind, installName) =>
     set({
@@ -449,9 +581,40 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
             }
           : s.detail;
 
+      const nextAuthorProfile =
+        canPatchInstalled && s.authorProfile
+          ? {
+              ...s.authorProfile,
+              mods:
+                kind === 'mod'
+                  ? s.authorProfile.mods.map((item) =>
+                      item.id.toLowerCase() === targetId.toLowerCase()
+                        ? {
+                            ...item,
+                            installedVersion: targetVersion || item.installedVersion || '',
+                            enabled: !isPreservedDisabled,
+                          }
+                        : item,
+                    )
+                  : s.authorProfile.mods,
+              resources:
+                kind === 'resource'
+                  ? s.authorProfile.resources.map((item) =>
+                      item.id.toLowerCase() === targetId.toLowerCase()
+                        ? {
+                            ...item,
+                            installedVersion: targetVersion || item.installedVersion || '',
+                          }
+                        : item,
+                    )
+                  : s.authorProfile.resources,
+            }
+          : s.authorProfile;
+
       return {
         items: nextItems,
         detail: nextDetail,
+        authorProfile: nextAuthorProfile,
         installStatus: payload.success ? 'success' : payload.cancelled ? 'cancelled' : 'failed',
         installMessage: String(payload.message ?? ''),
         installingId: '',
@@ -601,4 +764,134 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
       stickerCountsByMod: { ...s.stickerCountsByMod, [modId]: items },
     }));
   },
+  applyResourceStickersBulk: (payload) => {
+    const normalizeList = (raw: unknown): StickerCountItem[] =>
+      Array.isArray(raw)
+        ? (raw as StickerCountItem[]).map((s) => ({
+            ...s,
+            reacted: Boolean(s.reactedByMe ?? s.reacted),
+          }))
+        : [];
+
+    if (Array.isArray(payload.items)) {
+      const next: Record<string, StickerCountItem[]> = {};
+      for (const entry of payload.items as Array<{
+        resourceId?: string;
+        stickers?: StickerCountItem[];
+      }>) {
+        if (!entry?.resourceId) continue;
+        next[entry.resourceId] = normalizeList(entry.stickers);
+      }
+      set((s) => ({
+        stickerCountsByResource: { ...s.stickerCountsByResource, ...next },
+      }));
+    }
+  },
+  applyResourceStickerToggle: (payload) => {
+    const resourceId = String(payload.resourceId ?? '');
+    const rawItems = payload.stickers ?? payload.items ?? payload.counts;
+    if (!resourceId || !Array.isArray(rawItems)) return;
+    const items = (rawItems as StickerCountItem[]).map((s) => ({
+      ...s,
+      reacted: Boolean(s.reactedByMe ?? s.reacted),
+    }));
+    set((s) => ({
+      stickerCountsByResource: { ...s.stickerCountsByResource, [resourceId]: items },
+    }));
+  },
+  applyMediaCached: (payload) =>
+    set((s) => {
+      const modCovers = (payload.modCovers as Record<string, string> | undefined) ?? null;
+      const resourceCovers = (payload.resourceCovers as Record<string, string> | undefined) ?? null;
+      const avatars = (payload.avatars as Record<string, string> | undefined) ?? null;
+      const resourcePreviews =
+        (payload.resourcePreviews as Record<string, Record<string, string>> | undefined) ?? null;
+
+      const patchOwner = (owner?: WorkshopAuthorRef | null): WorkshopAuthorRef | null | undefined => {
+        if (!owner || !avatars) return owner;
+        const nextUrl = avatars[String(owner.publicUid)];
+        if (!nextUrl || owner.avatarUrl === nextUrl) return owner;
+        return { ...owner, avatarUrl: nextUrl };
+      };
+
+      const patchItem = (item: WorkshopItem, kind: 'mod' | 'resource'): WorkshopItem => {
+        const coverMap = kind === 'resource' ? resourceCovers : modCovers;
+        const nextCover = coverMap?.[item.id];
+        const nextOwner = patchOwner(item.owner);
+        const previewMap = kind === 'resource' ? resourcePreviews?.[item.id] : undefined;
+
+        let nextPreviews = item.previews;
+        if (previewMap && item.previews?.length) {
+          let previewChanged = false;
+          const mapped = item.previews.map((p) => {
+            if (!p.sha256) return p;
+            const url = previewMap[p.sha256];
+            if (!url || p.url === url) return p;
+            previewChanged = true;
+            return { ...p, url };
+          });
+          if (previewChanged) nextPreviews = mapped;
+        }
+
+        const coverChanged = Boolean(nextCover && item.coverUrl !== nextCover);
+        const ownerChanged = nextOwner !== item.owner;
+        const previewsChanged = nextPreviews !== item.previews;
+        if (!coverChanged && !ownerChanged && !previewsChanged) return item;
+
+        return {
+          ...item,
+          ...(coverChanged ? { coverUrl: nextCover } : {}),
+          ...(ownerChanged ? { owner: nextOwner } : {}),
+          ...(previewsChanged ? { previews: nextPreviews } : {}),
+        };
+      };
+
+      const itemKind: 'mod' | 'resource' = s.catalog === 'resources' ? 'resource' : 'mod';
+      let itemsChanged = false;
+      const nextItems = s.items.map((item) => {
+        const patched = patchItem(item, itemKind);
+        if (patched !== item) itemsChanged = true;
+        return patched;
+      });
+
+      const nextDetail = s.detail ? patchItem(s.detail, s.detailKind) : s.detail;
+      const detailChanged = nextDetail !== s.detail;
+
+      let nextAuthor = s.authorProfile;
+      let authorChanged = false;
+      if (s.authorProfile) {
+        const nextAuthorAvatar = avatars?.[String(s.authorProfile.publicUid)];
+        const avatarUpdated = Boolean(
+          nextAuthorAvatar && s.authorProfile.avatarUrl !== nextAuthorAvatar,
+        );
+        let authorModsChanged = false;
+        const nextAuthorMods = s.authorProfile.mods.map((m) => {
+          const patched = patchItem(m, 'mod');
+          if (patched !== m) authorModsChanged = true;
+          return patched;
+        });
+        let authorResChanged = false;
+        const nextAuthorRes = s.authorProfile.resources.map((r) => {
+          const patched = patchItem(r, 'resource');
+          if (patched !== r) authorResChanged = true;
+          return patched;
+        });
+        if (avatarUpdated || authorModsChanged || authorResChanged) {
+          authorChanged = true;
+          nextAuthor = {
+            ...s.authorProfile,
+            ...(avatarUpdated ? { avatarUrl: nextAuthorAvatar } : {}),
+            ...(authorModsChanged ? { mods: nextAuthorMods } : {}),
+            ...(authorResChanged ? { resources: nextAuthorRes } : {}),
+          };
+        }
+      }
+
+      if (!itemsChanged && !detailChanged && !authorChanged) return s;
+      return {
+        ...(itemsChanged ? { items: nextItems } : {}),
+        ...(detailChanged ? { detail: nextDetail } : {}),
+        ...(authorChanged ? { authorProfile: nextAuthor } : {}),
+      };
+    }),
 }));

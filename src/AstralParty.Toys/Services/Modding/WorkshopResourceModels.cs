@@ -66,6 +66,7 @@ public sealed class WorkshopResourceSummary
     public long Downloads30Days { get; set; }
     public bool Featured { get; set; }
     public string Origin { get; set; } = "community";
+    public WorkshopAuthorRef? Owner { get; set; }
 }
 
 public sealed class WorkshopResourceListResponse
@@ -129,5 +130,6 @@ public sealed class WorkshopResourceDetail
     public string UpdatedAt { get; set; } = "";
     public string LatestVersion { get; set; } = "";
     public long Downloads { get; set; }
+    public WorkshopAuthorRef? Owner { get; set; }
     public List<WorkshopResourceVersion> Versions { get; set; } = [];
 }

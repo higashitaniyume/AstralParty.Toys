@@ -6,6 +6,24 @@ namespace AstralParty.Toys.Services.Modding;
 
 public sealed partial class WorkshopService
 {
+    /// <summary>同步检查封面是否已命中本地缓存，不触发任何网络请求。</summary>
+    public string? TryGetCachedCoverUrl(string modId, string? coverUrl)
+    {
+        if (string.IsNullOrWhiteSpace(coverUrl)) return null;
+        try
+        {
+            var fileName = Sanitize(modId) + "-" + ExtractCoverToken(coverUrl) + ".webp";
+            var path = Path.Combine(CoverRoot, fileName);
+            return File.Exists(path) && new FileInfo(path).Length > 0
+                ? CoverOrigin + fileName
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// 确保封面已缓存在本地，返回页面可用的虚拟地址。失败返回 null（页面显示占位符）。
     /// 文件名里带版本标识，换封面后不会读到旧图。
@@ -51,7 +69,9 @@ public sealed partial class WorkshopService
                 return null;
             }
 
-            File.WriteAllBytes(path, bytes);
+            var partPath = path + "." + Guid.NewGuid().ToString("N")[..8] + ".part";
+            File.WriteAllBytes(partPath, bytes);
+            File.Move(partPath, path, overwrite: true);
             _logger.LogTrace("已写入封面缓存：{ModId} ({Bytes} B)", modId, bytes.Length);
             return CoverOrigin + fileName;
         }
