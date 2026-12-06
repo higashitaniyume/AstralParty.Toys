@@ -692,3 +692,166 @@ body.reduce-motion .v2-modp.is-indeterminate .v2-modp-bar i {
 .util-check-row input {
   accent-color: var(--gp-pink);
 }
+
+/* Export Logs Modal */
+.v2-modal-title-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--v2-text);
+}
+
+.log-export-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.log-export-fieldset > legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gp-text-muted);
+}
+
+.log-export-option,
+.log-export-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel-2);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.log-export-option:hover,
+.log-export-check:hover {
+  border-color: var(--v2-border-strong);
+}
+
+.log-export-option.on {
+  border-color: var(--gp-pink);
+  background: color-mix(in srgb, var(--gp-pink) 9%, var(--v2-panel-2));
+}
+
+.log-export-option input[type='radio'],
+.log-export-check input[type='checkbox'] {
+  margin-top: 3px;
+  accent-color: var(--gp-pink);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.log-export-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+}
+
+.log-export-option-body small {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.log-export-recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.log-export-count-select {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.log-export-path {
+  font-family: var(--v2-mono);
+  word-break: break-all;
+}
+
+.log-export-error {
+  color: #f43f5e;
+}
+
+.log-export-check-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel-2);
+}
+
+.log-export-check-card:hover {
+  border-color: var(--v2-border-strong);
+}
+
+.log-export-check-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.log-export-check-head input[type='checkbox'] {
+  margin-top: 3px;
+  accent-color: var(--gp-pink);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.log-export-dump-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-inline-start: 25px;
+}
+
+.log-export-dump-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel);
+  font-size: 12px;
+  color: var(--v2-text-soft);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.log-export-dump-pill:hover {
+  border-color: var(--v2-border-strong);
+}
+
+.log-export-dump-pill.on {
+  border-color: var(--gp-pink);
+  background: color-mix(in srgb, var(--gp-pink) 12%, var(--v2-panel));
+  color: var(--v2-text);
+  font-weight: 600;
+}
+
+.log-export-dump-pill input[type='radio'] {
+  accent-color: var(--gp-pink);
+  margin: 0;
+  cursor: pointer;
+}

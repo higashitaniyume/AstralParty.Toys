@@ -265,4 +265,68 @@ public class ContentPackTests : IDisposable
         Assert.Equal(2, pngs.Length);
         Assert.All(pngs, p => Assert.True(new FileInfo(p).Length > 64));
     }
+
+    [Fact]
+    public void CharacterAnimationPerFrameEditing_SupportsReplaceInsertMoveDeleteAndSingleExport()
+    {
+        var gameDir = Path.Combine(_root, "game_per_frame");
+        Directory.CreateDirectory(gameDir);
+
+        var frameA = Path.Combine(_root, "pf0.png");
+        var frameB = Path.Combine(_root, "pf1.png");
+        var frameC = Path.Combine(_root, "pf2.png");
+        var replacement = Path.Combine(_root, "pf_replace.png");
+        CreateSolidPng(frameA, 60, 60, 10, 10, 20, 40);
+        CreateSolidPng(frameB, 60, 60, 14, 12, 24, 38);
+        CreateSolidPng(frameC, 60, 60, 8, 8, 28, 44);
+        CreateSolidPng(replacement, 80, 80, 16, 16, 48, 48);
+
+        var mgr = CreateManager();
+        mgr.CreatePack(gameDir, "Test.PerFrame", "Per Frame Pack", "Tester");
+        mgr.PackCharacterAnimationFromFrames(gameDir, "Test.PerFrame", 101, 0, "Idle", [frameA, frameB], 30f, true, 0.5f, 0.1f, 100f, 1f);
+
+        // 替换第 2 帧（索引 1）并保留第 1 帧原始尺寸与锚点
+        var repRes = mgr.ReplaceCharacterAnimationFrame(gameDir, "Test.PerFrame", 101, 0, "Idle", 1, replacement);
+        Assert.Equal(2, repRes.FrameCount);
+
+        var atlasJsonPath = Path.Combine(
+            ContentPackManager.PacksRoot(gameDir),
+            "Test.PerFrame",
+            "assets",
+            "atlases",
+            "101_Idle.atlas.json");
+        using (var doc = JsonDocument.Parse(File.ReadAllText(atlasJsonPath)))
+        {
+            var frames = doc.RootElement.GetProperty("frames");
+            Assert.Equal(2, frames.GetArrayLength());
+            Assert.Equal(20, frames[0].GetProperty("frame").GetProperty("w").GetInt32());
+            Assert.Equal(48, frames[1].GetProperty("frame").GetProperty("w").GetInt32());
+        }
+
+        // 在第 2 帧后插入第 3 帧
+        var insRes = mgr.InsertCharacterAnimationFrames(gameDir, "Test.PerFrame", 101, 0, "Idle", 2, [frameC]);
+        Assert.Equal(3, insRes.FrameCount);
+
+        // 把索引 2（宽 28）移到索引 0
+        var moveRes = mgr.MoveCharacterAnimationFrame(gameDir, "Test.PerFrame", 101, 0, "Idle", 2, 0);
+        Assert.Equal(3, moveRes.FrameCount);
+        using (var doc = JsonDocument.Parse(File.ReadAllText(atlasJsonPath)))
+        {
+            var frames = doc.RootElement.GetProperty("frames");
+            Assert.Equal(28, frames[0].GetProperty("frame").GetProperty("w").GetInt32());
+            Assert.Equal(20, frames[1].GetProperty("frame").GetProperty("w").GetInt32());
+        }
+
+        // 导出单帧并校验可读 PNG
+        var exportedSingle = Path.Combine(_root, "single_frame_0.png");
+        mgr.ExportCharacterAnimationSingleFrame(gameDir, "Test.PerFrame", 101, 0, "Idle", 0, exportedSingle);
+        Assert.True(File.Exists(exportedSingle));
+        Assert.True(new FileInfo(exportedSingle).Length > 64);
+
+        // 删除 2 帧，剩 1 帧后再删应拒绝
+        Assert.Equal(2, mgr.DeleteCharacterAnimationFrame(gameDir, "Test.PerFrame", 101, 0, "Idle", 1).FrameCount);
+        Assert.Equal(1, mgr.DeleteCharacterAnimationFrame(gameDir, "Test.PerFrame", 101, 0, "Idle", 0).FrameCount);
+        Assert.Throws<InvalidOperationException>(() =>
+            mgr.DeleteCharacterAnimationFrame(gameDir, "Test.PerFrame", 101, 0, "Idle", 0));
+    }
 }

@@ -2047,4 +2047,208 @@ describe('Full React WebUI page coverage & store flows', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('opens Mods Export Logs modal with default Today scope and posts modLogExport', () => {
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        status: {
+          gameDirectory: 'C:/Games/AstralParty',
+          installed: true,
+          loaderPresent: true,
+          loaderManaged: true,
+          installedVersion: '4.1.19',
+          mods: [],
+        },
+        builtInMods: [],
+      },
+    });
+    render(<App />);
+
+    const exportBtn = screen.getByRole('button', { name: /导出日志/ });
+    fireEvent.click(exportBtn);
+    expect(posted).toContainEqual({ type: 'modLogExportPreview' });
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'modLogExportPreview',
+        payload: {
+          todaySessions: 2,
+          todayLoaderFiles: 5,
+          totalSessions: 6,
+          totalLoaderFiles: 13,
+          recentFileCounts: { '1': 3, '3': 7, '5': 11, '10': 13 },
+          totalCrashDumpCount: 4,
+          totalCrashDumpBytes: 2621440,
+          latest3CrashDumpCount: 3,
+          latest3CrashDumpBytes: 1966080,
+          todayCrashDumpCount: 1,
+          todayCrashDumpBytes: 655360,
+          recentCrashDumpCounts: { '1': 1, '3': 2, '5': 4, '10': 4 },
+          recentCrashDumpBytes: { '1': 655360, '3': 1310720, '5': 2621440, '10': 2621440 },
+          unityLogDirectory: 'C:\\Users\\Test\\AppData\\LocalLow\\feimo\\吉星派对',
+          unityProductName: '吉星派对',
+          hasPlayerLog: true,
+          hasPlayerPrevLog: true,
+          unityLogFiles: ['Player.log', 'Player-prev.log'],
+          desktopDirectory: 'C:\\Users\\Test\\Desktop',
+          defaultFileName: 'AstralParty-Logs-20261206-185000.zip',
+          toysLogFileCount: 2,
+        },
+      });
+    });
+
+    const heading = screen.getByRole('heading', { name: '导出日志' });
+    const dialog = heading.closest('dialog')!;
+    expect(within(dialog).getByText(/2 次启动 · 5 个文件/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/LocalLow\\feimo\\吉星派对/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 个 · 640\.0 KB/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: '最近 3 个' }));
+    expect(within(dialog).getByText(/3 个 · 1\.88 MB/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /导出 ZIP/ }));
+    expect(posted).toContainEqual({
+      type: 'modLogExport',
+      scope: 'today',
+      recentCount: 3,
+      includePlayerLog: true,
+      includeCrashDumps: true,
+      crashDumpScope: 'latest3',
+      includeToysLogs: false,
+      destination: 'desktop',
+    });
+  });
+
+  it('renders per-frame editing controls and thumbnails in Content Patcher character animations', async () => {
+    const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      strokeStyle: '',
+      lineWidth: 1,
+    } as unknown as CanvasRenderingContext2D);
+
+    class FakeImage {
+      width = 64;
+      height = 64;
+      naturalWidth = 64;
+      naturalHeight = 64;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_v: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', FakeImage);
+
+    try {
+      useSkinsStore.setState({
+        tab: 'contentPatcher',
+        cpLoaded: true,
+        cpSelectedPackId: 'PerFrame.Pack',
+        cpEditingPackId: 'PerFrame.Pack',
+        cpSubTab: 'characters',
+        cpHeroesLoadedForPack: 'PerFrame.Pack',
+        cpCharHeroId: 101,
+        cpCharSkinId: 0,
+        cpSettings: {
+          modInstalled: true,
+          modEnabledInLoader: true,
+          enabled: true,
+          fixCharacterFlicker: true,
+          enableUsmCardVideos: true,
+          debugLogging: false,
+          disabledPacks: [],
+          packOptions: {},
+        },
+        cpPacks: [
+          {
+            folderName: 'PerFrame.Pack',
+            id: 'PerFrame.Pack',
+            name: '单帧测试包',
+            author: 'Tester',
+            version: '1.0.0',
+            description: '',
+            enabled: true,
+            totalRules: 1,
+            textureRules: 0,
+            characterAnimRules: 1,
+            audioRules: 0,
+            otherRules: 0,
+            totalBytes: 2048,
+            lastModified: '2026-12-06 18:50',
+            configSchema: {},
+            selectedOptions: {},
+          },
+        ],
+        cpHeroes: [
+          {
+            heroId: 101,
+            heroName: '帕露南',
+            customTextureCount: 0,
+            customAnimCount: 1,
+            skins: [{ skinItemId: 0, skinName: '全部皮肤', characterLabel: '', customAnimCount: 1 }],
+          },
+        ],
+        cpCharacterWorkspace: {
+          packId: 'PerFrame.Pack',
+          heroId: 101,
+          heroName: '帕露南',
+          skinItemId: 0,
+          skinName: '全部皮肤',
+          textureSlots: [],
+          animations: [
+            {
+              actionName: 'Idle',
+              target: 'CharacterAnim:101/Idle',
+              isCustomized: true,
+              mode: 'frames',
+              atlasFile: '',
+              atlasData: '',
+              atlasPreviewUrl: '',
+              atlasDataUrl: '',
+              frameUrls: [
+                'https://contentpacks.aspatoys.hiynet.localhost/PerFrame.Pack/f0.png',
+                'https://contentpacks.aspatoys.hiynet.localhost/PerFrame.Pack/f1.png',
+              ],
+              frameCount: 2,
+              atlasWidth: 0,
+              atlasHeight: 0,
+              fps: 30,
+              loop: true,
+              pivotX: 0.5,
+              pivotY: 0.1,
+              pixelsPerUnit: 100,
+              scale: 1,
+            },
+          ],
+        },
+      });
+      useAppStore.setState({ currentPage: 'skins' });
+      render(<App />);
+
+      const replaceBtn = await screen.findByRole('button', { name: /替换当前帧/ });
+      expect(screen.getByRole('button', { name: /#2/ })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /#2/ }));
+      fireEvent.click(replaceBtn);
+      expect(posted).toContainEqual(
+        expect.objectContaining({
+          type: 'cpReplaceCharacterAnimFrame',
+          packId: 'PerFrame.Pack',
+          heroId: 101,
+          skinItemId: 0,
+          actionName: 'Idle',
+          frameIndex: 1,
+        }),
+      );
+    } finally {
+      getContextSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });

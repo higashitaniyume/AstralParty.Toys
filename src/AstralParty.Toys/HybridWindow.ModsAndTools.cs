@@ -424,6 +424,137 @@ public partial class HybridWindow
         ModManager.OpenInExplorer(folder);
     }
 
+    private async Task HandleModLogExportPreviewAsync()
+    {
+        try
+        {
+            var directory = RequireModGameDirectory();
+            var preview = await Task.Run(() =>
+            {
+                string? activeProfile = null;
+                try { activeProfile = _modManager.ReadLoaderConfig(directory).Profile; } catch { }
+                return ModLogExportService.Inspect(directory, activeAccountProfile: activeProfile);
+            });
+            Post(new { type = "modLogExportPreview", payload = preview });
+        }
+        catch (Exception ex)
+        {
+            Post(new { type = "modLogExportPreview", payload = new { error = ex.Message } });
+        }
+    }
+
+    private bool _modLogExportRunning;
+
+    private async Task HandleModLogExportAsync(JsonElement root)
+    {
+        if (_modLogExportRunning)
+        {
+            Post(new { type = "toast", message = "正在导出日志，请稍候。" });
+            return;
+        }
+        _modLogExportRunning = true;
+        try
+        {
+            var directory = RequireModGameDirectory();
+            var scopeRaw = root.TryGetProperty("scope", out var scEl) ? scEl.GetString() : "today";
+            var scope = ModLogExportService.ParseScope(scopeRaw);
+            var recentCount = root.TryGetProperty("recentCount", out var rcEl) && rcEl.TryGetInt32(out var parsedRecent)
+                ? Math.Clamp(parsedRecent, 1, 50)
+                : 3;
+            var includePlayerLog = !root.TryGetProperty("includePlayerLog", out var plEl)
+                || plEl.ValueKind != JsonValueKind.False;
+            var includeCrashDumps = !root.TryGetProperty("includeCrashDumps", out var cdEl)
+                || cdEl.ValueKind != JsonValueKind.False;
+            var crashDumpScopeRaw = root.TryGetProperty("crashDumpScope", out var cdsEl) ? cdsEl.GetString() : "follow";
+            var crashDumpScope = ModLogExportService.ParseCrashDumpScope(crashDumpScopeRaw);
+            var includeToysLogs = root.TryGetProperty("includeToysLogs", out var tlEl)
+                && tlEl.ValueKind == JsonValueKind.True;
+            var destination = root.TryGetProperty("destination", out var dstEl)
+                ? (dstEl.GetString() ?? "desktop").Trim().ToLowerInvariant()
+                : "desktop";
+
+            string outputZipPath;
+            var defaultDir = ModLogExportService.ResolveDefaultExportDirectory();
+            if (destination == "browse")
+            {
+                var save = new SaveFileDialog
+                {
+                    Title = "导出模组与游戏日志 (.zip)",
+                    Filter = "ZIP 压缩包 (*.zip)|*.zip",
+                    DefaultExt = ".zip",
+                    AddExtension = true,
+                    InitialDirectory = defaultDir,
+                    FileName = ModLogExportService.BuildDefaultFileName()
+                };
+                if (save.ShowDialog(this) != true || string.IsNullOrWhiteSpace(save.FileName))
+                {
+                    Post(new { type = "modLogExportResult", payload = new { ok = false, canceled = true } });
+                    return;
+                }
+                outputZipPath = save.FileName;
+            }
+            else
+            {
+                outputZipPath = ModLogExportService.ResolveUniqueZipPath(defaultDir);
+            }
+
+            var options = new ModLogExportOptions(scope, recentCount, includePlayerLog, includeCrashDumps, includeToysLogs, crashDumpScope);
+            var result = await Task.Run(() =>
+            {
+                ModStatus? status = null;
+                LoaderConfig? loaderConfig = null;
+                try { status = _modManager.GetStatus(); } catch { }
+                try { loaderConfig = _modManager.ReadLoaderConfig(directory); } catch { }
+                return ModLogExportService.ExportToZip(directory, outputZipPath, options, status, loaderConfig, loaderConfig?.Profile);
+            });
+
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{result.ZipPath}\"") { UseShellExecute = true });
+            }
+            catch
+            {
+                // 打不开资源管理器不影响导出成功结果
+            }
+
+            var fileName = Path.GetFileName(result.ZipPath);
+            var destHint = destination == "browse" ? result.ZipPath : $"桌面\\{fileName}";
+            var summary = $"已导出 {result.TotalFiles} 个日志文件到 {destHint}";
+            if (result.Notes.Length > 0)
+                summary += $"（{string.Join("；", result.Notes)}）";
+
+            Post(new
+            {
+                type = "modLogExportResult",
+                payload = new
+                {
+                    ok = true,
+                    zipPath = result.ZipPath,
+                    fileName,
+                    totalFiles = result.TotalFiles,
+                    loaderLogFiles = result.LoaderLogFiles,
+                    crashTextFiles = result.CrashTextFiles,
+                    crashDumpFiles = result.CrashDumpFiles,
+                    unityLogFiles = result.UnityLogFiles,
+                    toysLogFiles = result.ToysLogFiles,
+                    zipBytes = result.ZipBytes,
+                    notes = result.Notes
+                }
+            });
+            Post(new { type = "toast", message = summary });
+        }
+        catch (Exception ex)
+        {
+            _modLogger.LogError(ex, "导出日志失败：{Message}", ex.Message);
+            Post(new { type = "modLogExportResult", payload = new { ok = false, error = ex.Message } });
+            Post(new { type = "toast", message = $"导出日志失败：{ex.Message}" });
+        }
+        finally
+        {
+            _modLogExportRunning = false;
+        }
+    }
+
     private bool _modImportRunning;
 
     /// <summary>等待界面回答「是否降级导入」的模组包路径；空 = 没有待确认的导入。</summary>

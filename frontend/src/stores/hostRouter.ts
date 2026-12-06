@@ -471,6 +471,12 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
             ((msg.payload?.versions as ModRollbackVersion[]) ?? []),
           );
         break;
+      case 'modLogExportPreview':
+        useModsStore.getState().setLogExportPreview(msg.payload as never);
+        break;
+      case 'modLogExportResult':
+        useModsStore.getState().setLogExportResult(msg.payload as never);
+        break;
       case 'workshopModVersions': {
         const wsPayload = msg.payload as { consentGranted?: boolean; source?: string; versions?: Record<string, string> };
         if (typeof wsPayload.consentGranted === 'boolean') {

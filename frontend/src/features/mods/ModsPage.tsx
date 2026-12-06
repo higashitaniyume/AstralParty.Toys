@@ -10,6 +10,7 @@ import {
   CloseIcon,
   DownloadIcon,
   FolderIcon,
+  FolderZipIcon,
   InfoIcon,
   RefreshIcon,
   SearchIcon,
@@ -126,6 +127,7 @@ export function ModsPage() {
   const setBusy = useModsStore((s) => s.setBusy);
   const setRecoveryBusy = useModsStore((s) => s.setRecoveryBusy);
   const openPackageImport = useModsStore((s) => s.openPackageImport);
+  const openLogExport = useModsStore((s) => s.openLogExport);
 
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortMode>(() => readPref(PREF_SORT_KEY, 'installed'));
@@ -577,6 +579,19 @@ export function ModsPage() {
         >
           <FolderIcon style={{ width: 15, height: 15 }} />
           {ts('打开日志文件夹')}
+        </button>
+        <button
+          type="button"
+          className="v2-btn line"
+          disabled={!canOpen}
+          title={ts('按日期或近几次启动打包加载器日志与 LocalLow 的 Player.log 为 ZIP')}
+          onClick={() => {
+            openLogExport();
+            post({ type: 'modLogExportPreview' });
+          }}
+        >
+          <FolderZipIcon style={{ width: 15, height: 15 }} />
+          {ts('导出日志')}
         </button>
         <button
           type="button"

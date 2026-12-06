@@ -373,6 +373,8 @@ export type HostMessage =
   | { type: 'modPackageImportResult'; payload: Record<string, unknown> }
   | { type: 'modImportConfirm'; payload: Record<string, unknown> }
   | { type: 'modRollbackVersions'; payload: Record<string, unknown> }
+  | { type: 'modLogExportPreview'; payload: Record<string, unknown> }
+  | { type: 'modLogExportResult'; payload: Record<string, unknown> }
   | { type: 'modProfiles'; payload: ModProfilesPayload }
   | { type: 'modProfilePlan'; payload: Record<string, unknown> }
   | { type: 'modProfileApplyResult'; payload: Record<string, unknown> }
@@ -587,6 +589,17 @@ export type ClientMessage =
   | { type: 'modOpenModsFolder' }
   | { type: 'modOpenSdkFolder' }
   | { type: 'modOpenLogsFolder' }
+  | { type: 'modLogExportPreview' }
+  | {
+      type: 'modLogExport';
+      scope: 'today' | 'recent' | 'all';
+      recentCount?: number;
+      includePlayerLog?: boolean;
+      includeCrashDumps?: boolean;
+      crashDumpScope?: 'follow' | 'latest3' | 'all';
+      includeToysLogs?: boolean;
+      destination?: 'desktop' | 'browse';
+    }
   | { type: 'modRollbackList' }
   | { type: 'modRollbackApply'; version: string }
   | { type: 'modSyncSpeedhack' }

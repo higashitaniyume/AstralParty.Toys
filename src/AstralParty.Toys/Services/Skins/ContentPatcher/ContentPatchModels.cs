@@ -248,6 +248,8 @@ public sealed class ContentPackHeroAnimEntry
     public string AtlasDataUrl { get; set; } = "";
     public List<string> FrameUrls { get; set; } = [];
     public int FrameCount { get; set; }
+    public int Cols { get; set; }
+    public int Rows { get; set; }
     public int AtlasWidth { get; set; }
     public int AtlasHeight { get; set; }
     public float Fps { get; set; } = 30f;

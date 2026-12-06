@@ -9,6 +9,8 @@ namespace AstralParty.Toys.Services.Skins.ContentPatcher;
 
 public sealed record SpriteFrameInput(string SourceFilePath, double PivotX = 0.5, double PivotY = 0.1);
 
+public sealed record SpriteBitmapInput(BitmapSource Image, double PivotX = 0.5, double PivotY = 0.1, bool Trim = true);
+
 public sealed record AtlasPackResult(
     int Width,
     int Height,
@@ -44,14 +46,33 @@ public static class SpriteAtlasPacker
         if (frames == null || frames.Count == 0)
             throw new InvalidOperationException("请至少提供一张动画帧图片。");
 
-        var trimmed = new List<TrimmedFrame>(frames.Count);
+        var inputs = new List<SpriteBitmapInput>(frames.Count);
         for (int i = 0; i < frames.Count; i++)
         {
             var input = frames[i];
             if (!File.Exists(input.SourceFilePath))
                 throw new FileNotFoundException("找不到动画帧文件: " + input.SourceFilePath, input.SourceFilePath);
 
-            trimmed.Add(LoadAndTrim(i, input.SourceFilePath, input.PivotX, input.PivotY));
+            inputs.Add(new SpriteBitmapInput(DecodeImage(input.SourceFilePath), input.PivotX, input.PivotY, Trim: true));
+        }
+
+        return PackFromBitmaps(inputs, outputPngPath, outputAtlasJsonPath, maxWidth);
+    }
+
+    public static AtlasPackResult PackFromBitmaps(
+        IReadOnlyList<SpriteBitmapInput> frames,
+        string outputPngPath,
+        string outputAtlasJsonPath,
+        int maxWidth = DefaultMaxWidth)
+    {
+        if (frames == null || frames.Count == 0)
+            throw new InvalidOperationException("请至少提供一张动画帧图片。");
+
+        var trimmed = new List<TrimmedFrame>(frames.Count);
+        for (int i = 0; i < frames.Count; i++)
+        {
+            var input = frames[i];
+            trimmed.Add(PrepareFrame(i, input.Image, input.PivotX, input.PivotY, input.Trim));
         }
 
         var (atlasW, atlasH, placements) = ArrangeShelf(trimmed, maxWidth);
@@ -62,14 +83,27 @@ public static class SpriteAtlasPacker
         return new AtlasPackResult(atlasW, atlasH, frames.Count, pngBytes, atlasW > 4096 || atlasH > 4096);
     }
 
-    private static TrimmedFrame LoadAndTrim(int index, string filePath, double pivotX, double pivotY)
+    private static TrimmedFrame PrepareFrame(int index, BitmapSource src, double pivotX, double pivotY, bool trim)
     {
-        BitmapSource src = DecodeImage(filePath);
         if (src.Format != PixelFormats.Bgra32)
+        {
             src = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+            if (src.CanFreeze) src.Freeze();
+        }
 
         int w = src.PixelWidth;
         int h = src.PixelHeight;
+        if (!trim)
+        {
+            if (w <= 0 || h <= 0)
+            {
+                var blank = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, new byte[16], 8);
+                blank.Freeze();
+                return new TrimmedFrame(index, blank, 2, 2, 0.5, 0.5);
+            }
+            return new TrimmedFrame(index, src, w, h, pivotX, pivotY);
+        }
+
         int stride = w * 4;
         var pixels = new byte[h * stride];
         src.CopyPixels(pixels, stride, 0);
@@ -108,7 +142,7 @@ public static class SpriteAtlasPacker
         return new TrimmedFrame(index, cropped, cw, ch, trimmedPx, trimmedPy);
     }
 
-    private static BitmapSource DecodeImage(string filePath)
+    internal static BitmapSource DecodeImage(string filePath)
     {
         using var fs = File.OpenRead(filePath);
         var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);

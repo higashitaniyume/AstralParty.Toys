@@ -498,6 +498,12 @@ public partial class HybridWindow
                 case "modOpenLogsFolder":
                     HandleModOpenFolder(ModManager.LogsFolderName);
                     break;
+                case "modLogExportPreview":
+                    ObserveTask(HandleModLogExportPreviewAsync(), _modLogger, "读取可导出日志信息");
+                    break;
+                case "modLogExport":
+                    ObserveTask(HandleModLogExportAsync(root), _modLogger, "导出模组与游戏日志", notifyUser: true);
+                    break;
                 case "modImport":
                     if (root.TryGetProperty("path", out var modPathElement) &&
                         modPathElement.GetString() is { Length: > 0 } modPath)

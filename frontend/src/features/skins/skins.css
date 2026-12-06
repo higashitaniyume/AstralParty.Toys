@@ -3397,8 +3397,105 @@ progress.cp-progress::-moz-progress-bar {
 .cp-anim-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
+  flex-wrap: wrap;
+}
+
+.cp-anim-controls input[type="range"] {
+  accent-color: var(--gp-pink);
+  min-width: 120px;
+}
+
+.cp-frame-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px dashed var(--v2-border);
+}
+
+.cp-frame-toolbar .v2-btn {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.cp-frame-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-height: 210px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel);
+}
+
+.cp-frame-thumb {
+  display: grid;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel-2);
+  color: var(--gp-text-sub);
+  text-align: center;
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.cp-frame-thumb:hover {
+  border-color: var(--v2-border-strong);
+}
+
+.cp-frame-thumb:focus-visible {
+  outline: 2px solid var(--gp-pink);
+  outline-offset: 1px;
+}
+
+.cp-frame-thumb.on {
+  border-color: var(--gp-pink);
+  box-shadow: 0 0 0 1px var(--gp-pink);
+  background: var(--ui-pink-ring);
+  color: var(--v2-text);
+  font-weight: 600;
+}
+
+.cp-frame-thumb-box {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 5px;
+  overflow: clip;
+  display: grid;
+  place-items: center;
+  background-color: #161820;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 12px 12px;
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+}
+
+.cp-frame-thumb-box img,
+.cp-frame-thumb-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .cp-anim-params {

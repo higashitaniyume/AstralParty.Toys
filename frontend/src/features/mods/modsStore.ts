@@ -39,6 +39,49 @@ export interface ModImportDowngradePackage {
   mods: Array<{ name: string; from: string; to: string }>;
 }
 
+export interface ModLogExportPreview {
+  gameDirectory?: string;
+  loaderLogsDirectory?: string;
+  totalSessions?: number;
+  totalLoaderFiles?: number;
+  todaySessions?: number;
+  todayLoaderFiles?: number;
+  recentFileCounts?: Record<string, number>;
+  totalCrashDumpCount?: number;
+  totalCrashDumpBytes?: number;
+  latest3CrashDumpCount?: number;
+  latest3CrashDumpBytes?: number;
+  todayCrashDumpCount?: number;
+  todayCrashDumpBytes?: number;
+  recentCrashDumpCounts?: Record<string, number>;
+  recentCrashDumpBytes?: Record<string, number>;
+  unityLogDirectory?: string | null;
+  unityProductName?: string | null;
+  hasPlayerLog?: boolean;
+  hasPlayerPrevLog?: boolean;
+  unityLogFiles?: string[];
+  desktopDirectory?: string;
+  defaultFileName?: string;
+  toysLogFileCount?: number;
+  error?: string;
+}
+
+export interface ModLogExportResult {
+  ok?: boolean;
+  canceled?: boolean;
+  error?: string;
+  zipPath?: string;
+  fileName?: string;
+  totalFiles?: number;
+  loaderLogFiles?: number;
+  crashTextFiles?: number;
+  crashDumpFiles?: number;
+  unityLogFiles?: number;
+  toysLogFiles?: number;
+  zipBytes?: number;
+  notes?: string[];
+}
+
 export interface ModProfilePlan {
   name: string;
   blocked?: boolean;
@@ -169,6 +212,12 @@ interface ModsState {
   packageImportResult: { message?: string; success?: boolean } | null;
   downgradeConfirmPackages: ModImportDowngradePackage[] | null;
 
+  logExportOpen: boolean;
+  logExportLoading: boolean;
+  logExportPending: boolean;
+  logExportPreview: ModLogExportPreview | null;
+  logExportResult: ModLogExportResult | null;
+
   // Profiles modals
   profileBusy: boolean;
   profilePlanModal: ModProfilePlan | null;
@@ -195,6 +244,12 @@ interface ModsState {
   setPackagePickedPath: (path: string) => void;
   setPackageImportResult: (res: ModsState['packageImportResult']) => void;
   setDowngradeConfirmPackages: (pkgs: ModImportDowngradePackage[] | null) => void;
+
+  openLogExport: () => void;
+  closeLogExport: () => void;
+  setLogExportPreview: (preview: ModLogExportPreview) => void;
+  setLogExportPending: (pending: boolean) => void;
+  setLogExportResult: (result: ModLogExportResult) => void;
 
   setProfileBusy: (busy: boolean) => void;
   setProfilePlanModal: (plan: ModProfilePlan | null) => void;
@@ -231,6 +286,12 @@ export const useModsStore = create<ModsState>((set) => ({
   packagePickedPath: '',
   packageImportResult: null,
   downgradeConfirmPackages: null,
+
+  logExportOpen: false,
+  logExportLoading: false,
+  logExportPending: false,
+  logExportPreview: null,
+  logExportResult: null,
 
   profileBusy: false,
   profilePlanModal: null,
@@ -297,6 +358,30 @@ export const useModsStore = create<ModsState>((set) => ({
   setPackageImportResult: (packageImportResult) =>
     set({ packageImportPending: false, packageImportResult }),
   setDowngradeConfirmPackages: (downgradeConfirmPackages) => set({ downgradeConfirmPackages }),
+
+  openLogExport: () =>
+    set({
+      logExportOpen: true,
+      logExportLoading: true,
+      logExportPending: false,
+      logExportPreview: null,
+      logExportResult: null,
+    }),
+  closeLogExport: () =>
+    set({
+      logExportOpen: false,
+      logExportLoading: false,
+      logExportPending: false,
+    }),
+  setLogExportPreview: (logExportPreview) =>
+    set({ logExportPreview, logExportLoading: false }),
+  setLogExportPending: (logExportPending) => set({ logExportPending }),
+  setLogExportResult: (logExportResult) =>
+    set((s) => ({
+      logExportPending: false,
+      logExportResult,
+      logExportOpen: logExportResult.ok ? false : s.logExportOpen,
+    })),
 
   setProfileBusy: (profileBusy) => set({ profileBusy }),
   setProfilePlanModal: (profilePlanModal) => set({ profilePlanModal }),

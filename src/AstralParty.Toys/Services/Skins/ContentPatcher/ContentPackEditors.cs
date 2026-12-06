@@ -495,7 +495,9 @@ public sealed partial class ContentPackManager
                     }
                     else
                     {
-                        item.FrameCount = entry.FrameCount ?? ((entry.Cols ?? 1) * (entry.Rows ?? 1));
+                        item.Cols = entry.Cols ?? 1;
+                        item.Rows = entry.Rows ?? 1;
+                        item.FrameCount = entry.FrameCount ?? (item.Cols * item.Rows);
                     }
                 }
                 else if (entry.Frames is { Count: > 0 })

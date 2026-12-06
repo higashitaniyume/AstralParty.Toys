@@ -459,9 +459,303 @@ public sealed partial class ContentPackManager
             return written;
         }
 
-        // 情况 2：图集模式（AtlasFile + AtlasData JSON）
+        var (atlas, rects) = LoadAtlasAndRects(packDir, entry);
+
+        // 统一画布并按各帧 pivot 对齐，确保导出的散帧在外部绘图软件里脚底位置稳定不抖动
+        var (canvasW, canvasH, maxLeft, maxAbove) = ComputeUnifiedCanvas(rects);
+
+        for (int i = 0; i < rects.Count; i++)
+        {
+            var r = rects[i];
+            var frameBmp = RenderAlignedFrame(atlas, r, canvasW, canvasH, maxLeft, maxAbove);
+            if (frameBmp == null) continue;
+            SaveBitmapPng(frameBmp, Path.Combine(destinationFolder, $"{safeAct}_{i:D3}.png"));
+        }
+
+        return rects.Count;
+    }
+
+    /// <summary>
+    /// 替换当前内容包中某个角色动作的指定单帧图片；图集模式会自动保留其余帧像素与锚点并重新打包图集。
+    /// </summary>
+    public AtlasPackResult ReplaceCharacterAnimationFrame(
+        string gameDirectory,
+        string packId,
+        int heroId,
+        int skinItemId,
+        string actionName,
+        int frameIndex,
+        string sourceImagePath)
+    {
+        if (!File.Exists(sourceImagePath))
+            throw new FileNotFoundException("找不到指定的帧图片文件。", sourceImagePath);
+        string ext = Path.GetExtension(sourceImagePath).ToLowerInvariant();
+        if (ext is not (".png" or ".jpg" or ".jpeg" or ".bmp"))
+            throw new InvalidOperationException("请选择 PNG / JPG / BMP 格式的图片。");
+
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        var entry = RequireCharacterAnimEntry(doc, heroId, skinItemId, actionName);
+
+        if (IsLooseFramesEntry(entry))
+        {
+            var list = entry.Frames!;
+            if (frameIndex < 0 || frameIndex >= list.Count)
+                throw new ArgumentOutOfRangeException(nameof(frameIndex), "帧索引超出范围。");
+
+            string rel = CopyLooseFrameIntoPack(packDir, heroId, skinItemId, actionName, sourceImagePath);
+            list[frameIndex] = rel;
+            SavePackDocuments(packDir, manifest, doc);
+            return new AtlasPackResult(0, 0, list.Count, 0, false);
+        }
+
+        var frames = ExtractAtlasFrameBitmaps(packDir, entry);
+        if (frameIndex < 0 || frameIndex >= frames.Count)
+            throw new ArgumentOutOfRangeException(nameof(frameIndex), "帧索引超出范围。");
+
+        double pivotX = entry.PivotX ?? 0.5;
+        double pivotY = entry.PivotY ?? 0.1;
+        frames[frameIndex] = new SpriteBitmapInput(
+            SpriteAtlasPacker.DecodeImage(sourceImagePath),
+            pivotX,
+            pivotY,
+            Trim: true);
+
+        return RepackAtlasEntry(packDir, manifest, doc, entry, heroId, skinItemId, actionName, frames);
+    }
+
+    /// <summary>
+    /// 在指定位置插入一张或多张动画帧；图集模式会自动保留已有帧像素与锚点并重新打包。
+    /// </summary>
+    public AtlasPackResult InsertCharacterAnimationFrames(
+        string gameDirectory,
+        string packId,
+        int heroId,
+        int skinItemId,
+        string actionName,
+        int insertIndex,
+        IReadOnlyList<string> sourceImagePaths)
+    {
+        if (sourceImagePaths == null || sourceImagePaths.Count == 0)
+            throw new InvalidOperationException("请至少选择一张要插入的帧图片。");
+
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        var entry = RequireCharacterAnimEntry(doc, heroId, skinItemId, actionName);
+
+        if (IsLooseFramesEntry(entry))
+        {
+            var list = entry.Frames!;
+            int clamped = Math.Clamp(insertIndex, 0, list.Count);
+            var added = new List<string>(sourceImagePaths.Count);
+            foreach (var src in sourceImagePaths)
+            {
+                if (!File.Exists(src)) continue;
+                added.Add(CopyLooseFrameIntoPack(packDir, heroId, skinItemId, actionName, src));
+            }
+            if (added.Count == 0) throw new InvalidOperationException("未找到有效的帧图片文件。");
+            list.InsertRange(clamped, added);
+            SavePackDocuments(packDir, manifest, doc);
+            return new AtlasPackResult(0, 0, list.Count, 0, false);
+        }
+
+        var frames = ExtractAtlasFrameBitmaps(packDir, entry);
+        int pos = Math.Clamp(insertIndex, 0, frames.Count);
+        double pivotX = entry.PivotX ?? 0.5;
+        double pivotY = entry.PivotY ?? 0.1;
+        var additions = new List<SpriteBitmapInput>(sourceImagePaths.Count);
+        foreach (var src in sourceImagePaths)
+        {
+            if (!File.Exists(src)) continue;
+            additions.Add(new SpriteBitmapInput(SpriteAtlasPacker.DecodeImage(src), pivotX, pivotY, Trim: true));
+        }
+        if (additions.Count == 0) throw new InvalidOperationException("未找到有效的帧图片文件。");
+
+        frames.InsertRange(pos, additions);
+        return RepackAtlasEntry(packDir, manifest, doc, entry, heroId, skinItemId, actionName, frames);
+    }
+
+    /// <summary>
+    /// 删除当前动作中的指定单帧（至少保留 1 帧）。
+    /// </summary>
+    public AtlasPackResult DeleteCharacterAnimationFrame(
+        string gameDirectory,
+        string packId,
+        int heroId,
+        int skinItemId,
+        string actionName,
+        int frameIndex)
+    {
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        var entry = RequireCharacterAnimEntry(doc, heroId, skinItemId, actionName);
+
+        if (IsLooseFramesEntry(entry))
+        {
+            var list = entry.Frames!;
+            if (list.Count <= 1)
+                throw new InvalidOperationException("动作至少需要保留 1 帧；若要恢复原版动作，请点击右上角「还原」。");
+            if (frameIndex < 0 || frameIndex >= list.Count)
+                throw new ArgumentOutOfRangeException(nameof(frameIndex), "帧索引超出范围。");
+
+            list.RemoveAt(frameIndex);
+            SavePackDocuments(packDir, manifest, doc);
+            return new AtlasPackResult(0, 0, list.Count, 0, false);
+        }
+
+        var frames = ExtractAtlasFrameBitmaps(packDir, entry);
+        if (frames.Count <= 1)
+            throw new InvalidOperationException("动作至少需要保留 1 帧；若要恢复原版动作，请点击右上角「还原」。");
+        if (frameIndex < 0 || frameIndex >= frames.Count)
+            throw new ArgumentOutOfRangeException(nameof(frameIndex), "帧索引超出范围。");
+
+        frames.RemoveAt(frameIndex);
+        return RepackAtlasEntry(packDir, manifest, doc, entry, heroId, skinItemId, actionName, frames);
+    }
+
+    /// <summary>
+    /// 调整指定帧在动作序列中的顺序。
+    /// </summary>
+    public AtlasPackResult MoveCharacterAnimationFrame(
+        string gameDirectory,
+        string packId,
+        int heroId,
+        int skinItemId,
+        string actionName,
+        int fromIndex,
+        int toIndex)
+    {
+        var (packDir, manifest, doc) = LoadPack(gameDirectory, packId);
+        var entry = RequireCharacterAnimEntry(doc, heroId, skinItemId, actionName);
+
+        if (IsLooseFramesEntry(entry))
+        {
+            var list = entry.Frames!;
+            if (fromIndex < 0 || fromIndex >= list.Count || toIndex < 0 || toIndex >= list.Count)
+                throw new ArgumentOutOfRangeException(nameof(toIndex), "帧索引超出范围。");
+            if (fromIndex != toIndex)
+            {
+                var moved = list[fromIndex];
+                list.RemoveAt(fromIndex);
+                list.Insert(toIndex, moved);
+                SavePackDocuments(packDir, manifest, doc);
+            }
+            return new AtlasPackResult(0, 0, list.Count, 0, false);
+        }
+
+        var frames = ExtractAtlasFrameBitmaps(packDir, entry);
+        if (fromIndex < 0 || fromIndex >= frames.Count || toIndex < 0 || toIndex >= frames.Count)
+            throw new ArgumentOutOfRangeException(nameof(toIndex), "帧索引超出范围。");
+        if (fromIndex == toIndex)
+            return new AtlasPackResult(0, 0, frames.Count, 0, false);
+
+        var item = frames[fromIndex];
+        frames.RemoveAt(fromIndex);
+        frames.Insert(toIndex, item);
+        return RepackAtlasEntry(packDir, manifest, doc, entry, heroId, skinItemId, actionName, frames);
+    }
+
+    /// <summary>
+    /// 导出当前动作的单个指定帧为 PNG，画布按动作默认锚点对齐，方便外部修图后直接替换回原位不抖动。
+    /// </summary>
+    public void ExportCharacterAnimationSingleFrame(
+        string gameDirectory,
+        string packId,
+        int heroId,
+        int skinItemId,
+        string actionName,
+        int frameIndex,
+        string outputPngPath)
+    {
+        var (packDir, _, doc) = LoadPack(gameDirectory, packId);
+        var entry = RequireCharacterAnimEntry(doc, heroId, skinItemId, actionName);
+
+        if (IsLooseFramesEntry(entry))
+        {
+            var list = entry.Frames!;
+            if (frameIndex < 0 || frameIndex >= list.Count)
+                throw new ArgumentOutOfRangeException(nameof(frameIndex), "帧索引超出范围。");
+            string src = ResolveSafePackFilePath(packDir, list[frameIndex]);
+            if (!File.Exists(src)) throw new FileNotFoundException("找不到该帧的图片文件。", src);
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPngPath)!);
+            if (Path.GetExtension(src).Equals(".png", StringComparison.OrdinalIgnoreCase))
+                File.Copy(src, outputPngPath, overwrite: true);
+            else
+                SaveBitmapPng(SpriteAtlasPacker.DecodeImage(src), outputPngPath);
+            return;
+        }
+
+        var (atlas, rects) = LoadAtlasAndRects(packDir, entry);
+        if (frameIndex < 0 || frameIndex >= rects.Count)
+            throw new ArgumentOutOfRangeException(nameof(frameIndex), "帧索引超出范围。");
+
+        var targetRect = rects[frameIndex];
+        double actionPx = entry.PivotX ?? 0.5;
+        double actionPy = entry.PivotY ?? 0.1;
+
+        var (canvasW, canvasH, maxLeft, maxAbove) = ComputePivotMatchedCanvas(targetRect, rects, actionPx, actionPy);
+        var frameBmp = RenderAlignedFrame(atlas, targetRect, canvasW, canvasH, maxLeft, maxAbove)
+            ?? throw new InvalidOperationException("导出该帧失败：帧区域无效。");
+        SaveBitmapPng(frameBmp, outputPngPath);
+    }
+
+    private static bool IsLooseFramesEntry(ContentPatchEntry entry) =>
+        entry.Frames is { Count: > 0 } && string.IsNullOrWhiteSpace(entry.AtlasFile);
+
+    private static ContentPatchEntry RequireCharacterAnimEntry(ContentPatchDocument doc, int heroId, int skinItemId, string actionName)
+    {
+        string target = FormatCharacterAnimTarget(heroId, skinItemId, actionName.Trim());
+        return doc.Changes.FirstOrDefault(e => e != null && string.Equals(e.Target, target, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"当前内容包中尚未自定义动作「{actionName}」。");
+    }
+
+    private string CopyLooseFrameIntoPack(string packDir, int heroId, int skinItemId, string actionName, string sourceImagePath)
+    {
+        string ext = Path.GetExtension(sourceImagePath).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(ext)) ext = ".png";
+        string safeAct = SanitizeFolderName(actionName);
+        string scopeTag = skinItemId > 0 ? $"{heroId}_{skinItemId}" : $"{heroId}";
+        string rel = $"assets/frames/{scopeTag}_{safeAct}/frame_{Guid.NewGuid():N}{ext}";
+        string dst = ResolveSafePackFilePath(packDir, rel);
+        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+        File.Copy(sourceImagePath, dst, overwrite: true);
+        return rel;
+    }
+
+    private AtlasPackResult RepackAtlasEntry(
+        string packDir,
+        ContentPackManifest manifest,
+        ContentPatchDocument doc,
+        ContentPatchEntry entry,
+        int heroId,
+        int skinItemId,
+        string actionName,
+        List<SpriteBitmapInput> frames)
+    {
+        string safeAct = SanitizeFolderName(actionName);
+        string scopeTag = skinItemId > 0 ? $"{heroId}_{skinItemId}" : $"{heroId}";
+        string relPng = $"assets/atlases/{scopeTag}_{safeAct}.png";
+        string relJson = $"assets/atlases/{scopeTag}_{safeAct}.atlas.json";
+
+        var packRes = SpriteAtlasPacker.PackFromBitmaps(
+            frames,
+            ResolveSafePackFilePath(packDir, relPng),
+            ResolveSafePackFilePath(packDir, relJson));
+
+        entry.LogName = $"Anim {actionName} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height})";
+        entry.AtlasFile = relPng;
+        entry.AtlasData = relJson;
+        entry.Frames = null;
+        entry.Cols = null;
+        entry.Rows = null;
+        entry.FrameCount = null;
+        SavePackDocuments(packDir, manifest, doc);
+        return packRes;
+    }
+
+    private (BitmapSource Atlas, List<(int X, int Y, int W, int H, double Px, double Py)> Rects) LoadAtlasAndRects(
+        string packDir,
+        ContentPatchEntry entry)
+    {
         if (string.IsNullOrWhiteSpace(entry.AtlasFile))
-            throw new InvalidOperationException("该动作未关联可导出的图集或散帧文件。");
+            throw new InvalidOperationException("该动作未关联可读取的图集文件。");
 
         string atlasPngPath = ResolveSafePackFilePath(packDir, entry.AtlasFile);
         if (!File.Exists(atlasPngPath))
@@ -522,9 +816,43 @@ public sealed partial class ContentPackManager
         }
 
         if (rects.Count == 0)
-            throw new InvalidOperationException("图集 JSON 中未解析到有效帧区域。");
+            throw new InvalidOperationException("图集数据中未解析到有效帧区域。");
 
-        // 统一画布并按各帧 pivot 对齐，确保导出的散帧在外部绘图软件里脚底位置稳定不抖动
+        return (atlas, rects);
+    }
+
+    private List<SpriteBitmapInput> ExtractAtlasFrameBitmaps(string packDir, ContentPatchEntry entry)
+    {
+        var (atlas, rects) = LoadAtlasAndRects(packDir, entry);
+        var frames = new List<SpriteBitmapInput>(rects.Count);
+        foreach (var r in rects)
+        {
+            int cx = Math.Clamp(r.X, 0, Math.Max(0, atlas.PixelWidth - 1));
+            int cy = Math.Clamp(r.Y, 0, Math.Max(0, atlas.PixelHeight - 1));
+            int cw = Math.Min(r.W, atlas.PixelWidth - cx);
+            int ch = Math.Min(r.H, atlas.PixelHeight - cy);
+            if (cw <= 0 || ch <= 0)
+            {
+                var blank = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, new byte[16], 8);
+                blank.Freeze();
+                frames.Add(new SpriteBitmapInput(blank, 0.5, 0.5, Trim: false));
+                continue;
+            }
+
+            var crop = new CroppedBitmap(atlas, new Int32Rect(cx, cy, cw, ch));
+            int stride = cw * 4;
+            var pixels = new byte[ch * stride];
+            crop.CopyPixels(pixels, stride, 0);
+            var independent = BitmapSource.Create(cw, ch, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+            independent.Freeze();
+            frames.Add(new SpriteBitmapInput(independent, r.Px, r.Py, Trim: false));
+        }
+        return frames;
+    }
+
+    private static (int CanvasW, int CanvasH, int MaxLeft, int MaxAbove) ComputeUnifiedCanvas(
+        List<(int X, int Y, int W, int H, double Px, double Py)> rects)
+    {
         int maxLeft = 0, maxRight = 0, maxAbove = 0, maxBelow = 0;
         foreach (var r in rects)
         {
@@ -537,38 +865,71 @@ public sealed partial class ContentPackManager
             if (above > maxAbove) maxAbove = above;
             if (below > maxBelow) maxBelow = below;
         }
-        int canvasW = Math.Max(4, maxLeft + maxRight);
-        int canvasH = Math.Max(4, maxAbove + maxBelow);
+        return (Math.Max(4, maxLeft + maxRight), Math.Max(4, maxAbove + maxBelow), maxLeft, maxAbove);
+    }
 
-        for (int i = 0; i < rects.Count; i++)
+    /// <summary>
+    /// 计算一个与动作 (actionPx, actionPy) 严格对齐的画布尺寸，使得该单帧导出修改后直接按动作默认锚点导回时像素坐标完全一致。
+    /// 若动作锚点接近边界导致画布过大，则回退到动作统一画布。
+    /// </summary>
+    private static (int CanvasW, int CanvasH, int AnchorLeft, int AnchorAbove) ComputePivotMatchedCanvas(
+        (int X, int Y, int W, int H, double Px, double Py) frame,
+        List<(int X, int Y, int W, int H, double Px, double Py)> allRects,
+        double actionPx,
+        double actionPy)
+    {
+        var unified = ComputeUnifiedCanvas(allRects);
+        if (actionPx is < 0.02 or > 0.98 || actionPy is < 0.02 or > 0.98)
+            return unified;
+
+        double ax = Math.Max(1.0, frame.Px * frame.W);
+        double bx = Math.Max(1.0, (1.0 - frame.Px) * frame.W);
+        double ay = Math.Max(1.0, frame.Py * frame.H);
+        double by = Math.Max(1.0, (1.0 - frame.Py) * frame.H);
+
+        int reqW = (int)Math.Ceiling(Math.Max(ax / actionPx, bx / (1.0 - actionPx)));
+        int reqH = (int)Math.Ceiling(Math.Max(ay / actionPy, by / (1.0 - actionPy)));
+        int canvasW = Math.Max(unified.CanvasW, reqW);
+        int canvasH = Math.Max(unified.CanvasH, reqH);
+        if (canvasW > 4096 || canvasH > 4096)
+            return unified;
+
+        int anchorLeft = (int)Math.Round(actionPx * canvasW);
+        int anchorAbove = (int)Math.Round((1.0 - actionPy) * canvasH);
+        return (Math.Max(4, canvasW), Math.Max(4, canvasH), anchorLeft, anchorAbove);
+    }
+
+    private static BitmapSource? RenderAlignedFrame(
+        BitmapSource atlas,
+        (int X, int Y, int W, int H, double Px, double Py) r,
+        int canvasW,
+        int canvasH,
+        int anchorLeft,
+        int anchorAbove)
+    {
+        int cx = Math.Clamp(r.X, 0, Math.Max(0, atlas.PixelWidth - 1));
+        int cy = Math.Clamp(r.Y, 0, Math.Max(0, atlas.PixelHeight - 1));
+        int cw = Math.Min(r.W, atlas.PixelWidth - cx);
+        int ch = Math.Min(r.H, atlas.PixelHeight - cy);
+        if (cw <= 0 || ch <= 0) return null;
+
+        var crop = new CroppedBitmap(atlas, new Int32Rect(cx, cy, cw, ch));
+        var srcBuf = new byte[cw * ch * 4];
+        crop.CopyPixels(srcBuf, cw * 4, 0);
+
+        int dstStride = canvasW * 4;
+        var dstBuf = new byte[canvasH * dstStride];
+        int dstX = Math.Clamp(anchorLeft - (int)Math.Round(r.Px * cw), 0, Math.Max(0, canvasW - cw));
+        int dstY = Math.Clamp(anchorAbove - (int)Math.Round((1.0 - r.Py) * ch), 0, Math.Max(0, canvasH - ch));
+
+        for (int row = 0; row < ch; row++)
         {
-            var r = rects[i];
-            int cx = Math.Clamp(r.X, 0, Math.Max(0, atlas.PixelWidth - 1));
-            int cy = Math.Clamp(r.Y, 0, Math.Max(0, atlas.PixelHeight - 1));
-            int cw = Math.Min(r.W, atlas.PixelWidth - cx);
-            int ch = Math.Min(r.H, atlas.PixelHeight - cy);
-            if (cw <= 0 || ch <= 0) continue;
-
-            var crop = new CroppedBitmap(atlas, new Int32Rect(cx, cy, cw, ch));
-            var srcBuf = new byte[cw * ch * 4];
-            crop.CopyPixels(srcBuf, cw * 4, 0);
-
-            int dstStride = canvasW * 4;
-            var dstBuf = new byte[canvasH * dstStride];
-            int dstX = Math.Clamp(maxLeft - (int)Math.Ceiling(r.Px * cw), 0, Math.Max(0, canvasW - cw));
-            int dstY = Math.Clamp(maxAbove - (ch - (int)Math.Ceiling(r.Py * ch)), 0, Math.Max(0, canvasH - ch));
-
-            for (int row = 0; row < ch; row++)
-            {
-                Buffer.BlockCopy(srcBuf, row * cw * 4, dstBuf, (dstY + row) * dstStride + dstX * 4, cw * 4);
-            }
-
-            var frameBmp = BitmapSource.Create(canvasW, canvasH, 96, 96, PixelFormats.Bgra32, null, dstBuf, dstStride);
-            frameBmp.Freeze();
-            SaveBitmapPng(frameBmp, Path.Combine(destinationFolder, $"{safeAct}_{i:D3}.png"));
+            Buffer.BlockCopy(srcBuf, row * cw * 4, dstBuf, (dstY + row) * dstStride + dstX * 4, cw * 4);
         }
 
-        return rects.Count;
+        var frameBmp = BitmapSource.Create(canvasW, canvasH, 96, 96, PixelFormats.Bgra32, null, dstBuf, dstStride);
+        frameBmp.Freeze();
+        return frameBmp;
     }
 
     public string ResolveCharacterPackFilePath(string gameDirectory, string packId, string relativePath)

@@ -643,6 +643,111 @@ public partial class HybridWindow
                     Post(new { type = "toast", message = $"已导出 {actionName} 共 {count} 帧到 {outDir}。" });
                     return true;
                 }
+                case "cpReplaceCharacterAnimFrame":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var actionName = GetStr(root, "actionName");
+                    int frameIndex = GetInt(root, "frameIndex");
+
+                    var dialog = new OpenFileDialog
+                    {
+                        Title = $"替换「{actionName}」第 {frameIndex + 1} 帧图片",
+                        Filter = "PNG 图片 (*.png)|*.png|所有图片 (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp",
+                        CheckFileExists = true
+                    };
+                    if (dialog.ShowDialog(this) != true) return true;
+
+                    var res = await Task.Run(() => _contentPacks.ReplaceCharacterAnimationFrame(
+                        game, packId, heroId, skinItemId, actionName, frameIndex, dialog.FileName));
+                    PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
+                    string sizeText = res.Width > 0 ? $"（图集 {res.Width}×{res.Height}）" : "";
+                    Post(new { type = "toast", message = $"已替换 {actionName} 第 {frameIndex + 1} 帧{sizeText}。" });
+                    return true;
+                }
+                case "cpInsertCharacterAnimFrames":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var actionName = GetStr(root, "actionName");
+                    int insertIndex = GetInt(root, "insertIndex");
+
+                    var dialog = new OpenFileDialog
+                    {
+                        Title = $"在「{actionName}」第 {insertIndex + 1} 位插入帧图片",
+                        Filter = "PNG 图片 (*.png)|*.png|所有图片 (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp",
+                        Multiselect = true,
+                        CheckFileExists = true
+                    };
+                    if (dialog.ShowDialog(this) != true || dialog.FileNames.Length == 0) return true;
+
+                    var files = dialog.FileNames.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+                    var res = await Task.Run(() => _contentPacks.InsertCharacterAnimationFrames(
+                        game, packId, heroId, skinItemId, actionName, insertIndex, files));
+                    PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
+                    Post(new { type = "toast", message = $"已插入 {files.Count} 帧到 {actionName}（共 {res.FrameCount} 帧）。" });
+                    return true;
+                }
+                case "cpDeleteCharacterAnimFrame":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var actionName = GetStr(root, "actionName");
+                    int frameIndex = GetInt(root, "frameIndex");
+
+                    var res = await Task.Run(() => _contentPacks.DeleteCharacterAnimationFrame(
+                        game, packId, heroId, skinItemId, actionName, frameIndex));
+                    PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
+                    Post(new { type = "toast", message = $"已删除 {actionName} 第 {frameIndex + 1} 帧（剩余 {res.FrameCount} 帧）。" });
+                    return true;
+                }
+                case "cpMoveCharacterAnimFrame":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var actionName = GetStr(root, "actionName");
+                    int fromIndex = GetInt(root, "fromIndex");
+                    int toIndex = GetInt(root, "toIndex");
+
+                    await Task.Run(() => _contentPacks.MoveCharacterAnimationFrame(
+                        game, packId, heroId, skinItemId, actionName, fromIndex, toIndex));
+                    PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
+                    Post(new { type = "toast", message = $"已将第 {fromIndex + 1} 帧移至第 {toIndex + 1} 帧。" });
+                    return true;
+                }
+                case "cpExportCharacterAnimSingleFrame":
+                {
+                    var game = RequireModGameDirectory();
+                    var packId = GetStr(root, "packId");
+                    int heroId = GetInt(root, "heroId");
+                    int skinItemId = GetInt(root, "skinItemId");
+                    var actionName = GetStr(root, "actionName");
+                    int frameIndex = GetInt(root, "frameIndex");
+
+                    var dialog = new SaveFileDialog
+                    {
+                        Title = $"导出「{actionName}」第 {frameIndex + 1} 帧 PNG",
+                        Filter = "PNG 图片 (*.png)|*.png",
+                        DefaultExt = ".png",
+                        AddExtension = true,
+                        FileName = $"{actionName}_{frameIndex + 1:D3}.png"
+                    };
+                    if (dialog.ShowDialog(this) != true) return true;
+
+                    await Task.Run(() => _contentPacks.ExportCharacterAnimationSingleFrame(
+                        game, packId, heroId, skinItemId, actionName, frameIndex, dialog.FileName));
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{dialog.FileName}\"") { UseShellExecute = true });
+                    Post(new { type = "toast", message = $"已导出第 {frameIndex + 1} 帧到 {Path.GetFileName(dialog.FileName)}。" });
+                    return true;
+                }
                 case "cpPackCharacterFramesFromFolder":
                 {
                     var game = RequireModGameDirectory();

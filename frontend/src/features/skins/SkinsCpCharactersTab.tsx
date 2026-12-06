@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
+import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { ProgressBar } from '@/ui/ProgressBar';
 import {
@@ -28,20 +29,64 @@ interface ParsedAtlasRect {
   py?: number;
 }
 
+function AtlasFrameThumb({
+  atlasImg,
+  rect,
+}: {
+  atlasImg: HTMLImageElement;
+  rect: ParsedAtlasRect;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const cw = canvas.width;
+    const ch = canvas.height;
+    ctx.clearRect(0, 0, cw, ch);
+
+    if (rect.w <= 0 || rect.h <= 0) return;
+    const pad = 4;
+    const scale = Math.min((cw - pad * 2) / rect.w, (ch - pad * 2) / rect.h, 1);
+    const dw = rect.w * scale;
+    const dh = rect.h * scale;
+    const dx = (cw - dw) * 0.5;
+    const dy = (ch - dh) * 0.5;
+    ctx.drawImage(atlasImg, rect.x, rect.y, rect.w, rect.h, dx, dy, dw, dh);
+  }, [atlasImg, rect]);
+
+  return <canvas ref={ref} width={60} height={60} className="cp-frame-thumb-canvas" />;
+}
+
 function SpriteAtlasPlayer({
   anim,
   previewFps,
   previewLoop,
   fallbackPivotX,
   fallbackPivotY,
+  onReplaceFrame,
+  onInsertFrames,
+  onDeleteFrame,
+  onMoveFrame,
+  onExportSingleFrame,
 }: {
   anim: CpHeroAnimEntry;
   previewFps: number;
   previewLoop: boolean;
   fallbackPivotX: number;
   fallbackPivotY: number;
+  onReplaceFrame: (frameIndex: number) => void;
+  onInsertFrames: (insertIndex: number) => void;
+  onDeleteFrame: (frameIndex: number) => void;
+  onMoveFrame: (fromIndex: number, toIndex: number) => void;
+  onExportSingleFrame: (frameIndex: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const frameBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const prevTargetRef = useRef<string>(anim.target);
   const [playing, setPlaying] = useState(true);
   const [frameIdx, setFrameIdx] = useState(0);
   const [frames, setFrames] = useState<ParsedAtlasRect[]>([]);
@@ -50,8 +95,14 @@ function SpriteAtlasPlayer({
   const [loadErr, setLoadErr] = useState('');
 
   useEffect(() => {
+    if (prevTargetRef.current !== anim.target) {
+      prevTargetRef.current = anim.target;
+      setFrameIdx(0);
+    }
+  }, [anim.target]);
+
+  useEffect(() => {
     let cancelled = false;
-    setFrameIdx(0);
     setLoadErr('');
     setFrames([]);
     setAtlasImg(null);
@@ -59,58 +110,80 @@ function SpriteAtlasPlayer({
 
     if (!anim.isCustomized) return;
 
-    if (anim.mode === 'atlas' && anim.atlasPreviewUrl && anim.atlasDataUrl) {
+    if ((anim.mode === 'atlas' || anim.mode === 'grid') && anim.atlasPreviewUrl) {
       const img = new Image();
       img.onload = () => {
-        if (!cancelled) setAtlasImg(img);
+        if (cancelled) return;
+        setAtlasImg(img);
+        if (anim.mode === 'grid' && !anim.atlasDataUrl) {
+          const cols = Math.max(1, anim.cols || 1);
+          const rows = Math.max(1, anim.rows || 1);
+          const cellW = Math.floor(img.naturalWidth / cols);
+          const cellH = Math.floor(img.naturalHeight / rows);
+          const count = anim.frameCount > 0 ? Math.min(anim.frameCount, cols * rows) : cols * rows;
+          const parsed: ParsedAtlasRect[] = [];
+          for (let i = 0; i < count; i++) {
+            if (cellW > 0 && cellH > 0) {
+              parsed.push({
+                x: (i % cols) * cellW,
+                y: Math.floor(i / cols) * cellH,
+                w: cellW,
+                h: cellH,
+              });
+            }
+          }
+          setFrames(parsed);
+        }
       };
       img.onerror = () => {
         if (!cancelled) setLoadErr('图集图片加载失败');
       };
       img.src = anim.atlasPreviewUrl;
 
-      fetch(anim.atlasDataUrl)
-        .then((r) => r.json())
-        .then((data) => {
-          if (cancelled) return;
-          const raw = data?.frames;
-          const parsed: ParsedAtlasRect[] = [];
-          if (Array.isArray(raw)) {
-            for (const item of raw) {
-              const r = item?.frame || item;
-              if (r && r.w > 0 && r.h > 0) {
-                parsed.push({
-                  x: Number(r.x || 0),
-                  y: Number(r.y || 0),
-                  w: Number(r.w),
-                  h: Number(r.h),
-                  px: typeof item?.pivot?.x === 'number' ? item.pivot.x : undefined,
-                  py: typeof item?.pivot?.y === 'number' ? item.pivot.y : undefined,
-                });
+      if (anim.atlasDataUrl) {
+        fetch(anim.atlasDataUrl)
+          .then((r) => r.json())
+          .then((data) => {
+            if (cancelled) return;
+            const raw = data?.frames;
+            const parsed: ParsedAtlasRect[] = [];
+            if (Array.isArray(raw)) {
+              for (const item of raw) {
+                const r = item?.frame || item;
+                if (r && r.w > 0 && r.h > 0) {
+                  parsed.push({
+                    x: Number(r.x || 0),
+                    y: Number(r.y || 0),
+                    w: Number(r.w),
+                    h: Number(r.h),
+                    px: typeof item?.pivot?.x === 'number' ? item.pivot.x : undefined,
+                    py: typeof item?.pivot?.y === 'number' ? item.pivot.y : undefined,
+                  });
+                }
+              }
+            } else if (raw && typeof raw === 'object') {
+              const keys = Object.keys(raw).sort();
+              for (const k of keys) {
+                const item = raw[k];
+                const r = item?.frame || item;
+                if (r && r.w > 0 && r.h > 0) {
+                  parsed.push({
+                    x: Number(r.x || 0),
+                    y: Number(r.y || 0),
+                    w: Number(r.w),
+                    h: Number(r.h),
+                    px: typeof item?.pivot?.x === 'number' ? item.pivot.x : undefined,
+                    py: typeof item?.pivot?.y === 'number' ? item.pivot.y : undefined,
+                  });
+                }
               }
             }
-          } else if (raw && typeof raw === 'object') {
-            const keys = Object.keys(raw).sort();
-            for (const k of keys) {
-              const item = raw[k];
-              const r = item?.frame || item;
-              if (r && r.w > 0 && r.h > 0) {
-                parsed.push({
-                  x: Number(r.x || 0),
-                  y: Number(r.y || 0),
-                  w: Number(r.w),
-                  h: Number(r.h),
-                  px: typeof item?.pivot?.x === 'number' ? item.pivot.x : undefined,
-                  py: typeof item?.pivot?.y === 'number' ? item.pivot.y : undefined,
-                });
-              }
-            }
-          }
-          setFrames(parsed);
-        })
-        .catch(() => {
-          if (!cancelled) setLoadErr('图集数据解析失败');
-        });
+            setFrames(parsed);
+          })
+          .catch(() => {
+            if (!cancelled) setLoadErr('图集数据解析失败');
+          });
+      }
     } else if (anim.mode === 'frames' && anim.frameUrls.length > 0) {
       Promise.all(
         anim.frameUrls.map(
@@ -134,9 +207,25 @@ function SpriteAtlasPlayer({
     return () => {
       cancelled = true;
     };
-  }, [anim.isCustomized, anim.mode, anim.atlasPreviewUrl, anim.atlasDataUrl, anim.frameUrls]);
+  }, [
+    anim.isCustomized,
+    anim.mode,
+    anim.atlasPreviewUrl,
+    anim.atlasDataUrl,
+    anim.frameUrls,
+    anim.cols,
+    anim.rows,
+    anim.frameCount,
+  ]);
 
-  const totalCount = anim.mode === 'atlas' ? frames.length : looseImgs.length;
+  const totalCount = anim.mode === 'frames' ? looseImgs.length : frames.length;
+  const safeFrameIdx = totalCount > 0 ? Math.min(frameIdx, totalCount - 1) : 0;
+
+  useEffect(() => {
+    if (totalCount > 0 && frameIdx >= totalCount) {
+      setFrameIdx(totalCount - 1);
+    }
+  }, [totalCount, frameIdx]);
 
   // 按整个动作全部帧相对锚点的最大包围范围计算恒定缩放比，避免逐帧裁边尺寸变化导致人物忽大忽小
   const constantScale = useMemo(() => {
@@ -209,7 +298,7 @@ function SpriteAtlasPlayer({
     const anchorY = ch * 0.84;
 
     if (atlasImg && frames.length > 0) {
-      const f = frames[Math.min(frameIdx, frames.length - 1)];
+      const f = frames[Math.min(safeFrameIdx, frames.length - 1)];
       if (f) {
         const px = typeof f.px === 'number' ? f.px : fallbackPivotX;
         const py = typeof f.py === 'number' ? f.py : fallbackPivotY;
@@ -220,7 +309,7 @@ function SpriteAtlasPlayer({
         ctx.drawImage(atlasImg, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
       }
     } else if (looseImgs.length > 0) {
-      const im = looseImgs[Math.min(frameIdx, looseImgs.length - 1)];
+      const im = looseImgs[Math.min(safeFrameIdx, looseImgs.length - 1)];
       if (im) {
         const dw = im.width * constantScale;
         const dh = im.height * constantScale;
@@ -238,11 +327,17 @@ function SpriteAtlasPlayer({
     ctx.moveTo(anchorX, anchorY - 12);
     ctx.lineTo(anchorX, anchorY + 12);
     ctx.stroke();
-  }, [atlasImg, frames, looseImgs, frameIdx, fallbackPivotX, fallbackPivotY, constantScale]);
+  }, [atlasImg, frames, looseImgs, safeFrameIdx, fallbackPivotX, fallbackPivotY, constantScale]);
 
   if (!anim.isCustomized) {
     return <div className="cp-anim-empty">未替换，使用原版动作</div>;
   }
+
+  const jumpTo = (nextIdx: number) => {
+    setPlaying(false);
+    setFrameIdx(nextIdx);
+    frameBtnRefs.current[nextIdx]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
 
   return (
     <div className="cp-anim-preview-wrap">
@@ -253,27 +348,173 @@ function SpriteAtlasPlayer({
         </div>
       ) : null}
       {totalCount > 0 ? (
-        <div className="cp-anim-controls">
-          <button type="button" className="v2-btn line" onClick={() => setPlaying((p) => !p)}>
-            {playing ? <StopIcon /> : <PlayIcon />}
-            {playing ? '暂停' : '播放'}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={Math.max(0, totalCount - 1)}
-            value={Math.min(frameIdx, Math.max(0, totalCount - 1))}
-            aria-label="帧进度"
-            onChange={(e) => {
-              setPlaying(false);
-              setFrameIdx(Number(e.target.value));
-            }}
-            style={{ flex: 1 }}
-          />
-          <span className="v2-muted" style={{ fontSize: 12, minWidth: 54, textAlign: 'right' }}>
-            {frameIdx + 1} / {totalCount}
-          </span>
-        </div>
+        <>
+          <div className="cp-anim-controls">
+            <button
+              type="button"
+              className="v2-btn line"
+              disabled={totalCount <= 1}
+              onClick={() => jumpTo((safeFrameIdx - 1 + totalCount) % totalCount)}
+            >
+              上一帧
+            </button>
+            <button type="button" className="v2-btn line" onClick={() => setPlaying((p) => !p)}>
+              {playing ? <StopIcon /> : <PlayIcon />}
+              {playing ? '暂停' : '播放'}
+            </button>
+            <button
+              type="button"
+              className="v2-btn line"
+              disabled={totalCount <= 1}
+              onClick={() => jumpTo((safeFrameIdx + 1) % totalCount)}
+            >
+              下一帧
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, totalCount - 1)}
+              value={safeFrameIdx}
+              aria-label="帧进度"
+              onChange={(e) => {
+                setPlaying(false);
+                setFrameIdx(Number(e.target.value));
+              }}
+              style={{ flex: 1 }}
+            />
+            <span className="v2-muted" style={{ fontSize: 12, minWidth: 54, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+              {safeFrameIdx + 1} / {totalCount}
+            </span>
+          </div>
+
+          <div className="cp-frame-toolbar">
+            <span className="v2-tag pink">第 {safeFrameIdx + 1} 帧</span>
+            <button
+              type="button"
+              className="v2-btn line"
+              onClick={() => {
+                setPlaying(false);
+                onReplaceFrame(safeFrameIdx);
+              }}
+            >
+              <UploadIcon /> 替换当前帧
+            </button>
+            <button
+              type="button"
+              className="v2-btn line"
+              onClick={() => {
+                setPlaying(false);
+                onExportSingleFrame(safeFrameIdx);
+              }}
+              title="将当前帧导出为按动作锚点对齐的 PNG，方便修图后再替换回来"
+            >
+              <DownloadIcon /> 导出当前帧
+            </button>
+            <button
+              type="button"
+              className="v2-btn line"
+              onClick={() => {
+                setPlaying(false);
+                onInsertFrames(safeFrameIdx + 1);
+              }}
+              title="在当前帧后面插入一张或多张图片"
+            >
+              <PlusIcon /> 插入帧
+            </button>
+            <button
+              type="button"
+              className="v2-btn ghost"
+              disabled={safeFrameIdx <= 0}
+              onClick={() => {
+                setPlaying(false);
+                setFrameIdx(safeFrameIdx - 1);
+                onMoveFrame(safeFrameIdx, safeFrameIdx - 1);
+              }}
+              title="将当前帧向前移动一位"
+            >
+              左移
+            </button>
+            <button
+              type="button"
+              className="v2-btn ghost"
+              disabled={safeFrameIdx >= totalCount - 1}
+              onClick={() => {
+                setPlaying(false);
+                setFrameIdx(safeFrameIdx + 1);
+                onMoveFrame(safeFrameIdx, safeFrameIdx + 1);
+              }}
+              title="将当前帧向后移动一位"
+            >
+              右移
+            </button>
+            <button
+              type="button"
+              className="v2-btn ghost"
+              disabled={totalCount <= 1}
+              onClick={() => {
+                setPlaying(false);
+                onDeleteFrame(safeFrameIdx);
+              }}
+              title={totalCount <= 1 ? '动作至少保留 1 帧' : '删除当前帧'}
+            >
+              <TrashIcon /> 删除此帧
+            </button>
+          </div>
+
+          <div className="cp-frame-grid" role="group" aria-label="动画帧序列">
+            {anim.mode === 'frames'
+              ? anim.frameUrls.map((url, idx) => (
+                  <button
+                    key={`${url}-${idx}`}
+                    ref={(el) => {
+                      frameBtnRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    className={`cp-frame-thumb${safeFrameIdx === idx ? ' on' : ''}`}
+                    aria-pressed={safeFrameIdx === idx}
+                    title={`点击预览，双击替换第 ${idx + 1} 帧`}
+                    onClick={() => jumpTo(idx)}
+                    onDoubleClick={() => {
+                      jumpTo(idx);
+                      onReplaceFrame(idx);
+                    }}
+                  >
+                    <div className="cp-frame-thumb-box">
+                      <img src={url} alt={`第 ${idx + 1} 帧`} loading="lazy" />
+                    </div>
+                    <span>#{idx + 1}</span>
+                  </button>
+                ))
+              : atlasImg
+                ? frames.map((rect, idx) => (
+                    <button
+                      key={`${idx}-${rect.x}-${rect.y}`}
+                      ref={(el) => {
+                        frameBtnRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      className={`cp-frame-thumb${safeFrameIdx === idx ? ' on' : ''}`}
+                      aria-pressed={safeFrameIdx === idx}
+                      title={`点击预览，双击替换第 ${idx + 1} 帧`}
+                      onClick={() => jumpTo(idx)}
+                      onDoubleClick={() => {
+                        jumpTo(idx);
+                        onReplaceFrame(idx);
+                      }}
+                    >
+                      <div className="cp-frame-thumb-box">
+                        <AtlasFrameThumb atlasImg={atlasImg} rect={rect} />
+                      </div>
+                      <span>#{idx + 1}</span>
+                    </button>
+                  ))
+                : null}
+          </div>
+
+          <div className="v2-muted" style={{ fontSize: 11.5, width: '100%' }}>
+            点击任意帧跳转预览，双击缩略图直接替换该帧；修改单帧后会自动重新打包图集并保留其他帧锚点。
+          </div>
+        </>
       ) : null}
     </div>
   );
@@ -438,6 +679,7 @@ function GameSkinExportModal({
 }
 
 export function CpCharactersPanel({ packId }: { packId: string }) {
+  const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
   const heroesLoadedForPack = useSkinsStore((s) => s.cpHeroesLoadedForPack);
   const heroes = useSkinsStore((s) => s.cpHeroes);
   const heroId = useSkinsStore((s) => s.cpCharHeroId);
@@ -1076,6 +1318,66 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                       previewLoop={loop}
                       fallbackPivotX={pivotX}
                       fallbackPivotY={pivotY}
+                      onReplaceFrame={(frameIndex) =>
+                        post({
+                          type: 'cpReplaceCharacterAnimFrame',
+                          packId,
+                          heroId: currentHero.heroId,
+                          skinItemId,
+                          actionName: activeAnim.actionName,
+                          frameIndex,
+                        })
+                      }
+                      onInsertFrames={(insertIndex) =>
+                        post({
+                          type: 'cpInsertCharacterAnimFrames',
+                          packId,
+                          heroId: currentHero.heroId,
+                          skinItemId,
+                          actionName: activeAnim.actionName,
+                          insertIndex,
+                        })
+                      }
+                      onDeleteFrame={(frameIndex) =>
+                        openConfirmDelete({
+                          title: `删除「${activeAnim.actionName}」第 ${frameIndex + 1} 帧？`,
+                          lines: [
+                            '删除后会自动重新打包图集并保留其他帧的画面与锚点。',
+                            '若需留底，可先点击「导出当前帧」备份。',
+                          ],
+                          okLabel: '删除该帧',
+                          onConfirm: () =>
+                            post({
+                              type: 'cpDeleteCharacterAnimFrame',
+                              packId,
+                              heroId: currentHero.heroId,
+                              skinItemId,
+                              actionName: activeAnim.actionName,
+                              frameIndex,
+                            }),
+                        })
+                      }
+                      onMoveFrame={(fromIndex, toIndex) =>
+                        post({
+                          type: 'cpMoveCharacterAnimFrame',
+                          packId,
+                          heroId: currentHero.heroId,
+                          skinItemId,
+                          actionName: activeAnim.actionName,
+                          fromIndex,
+                          toIndex,
+                        })
+                      }
+                      onExportSingleFrame={(frameIndex) =>
+                        post({
+                          type: 'cpExportCharacterAnimSingleFrame',
+                          packId,
+                          heroId: currentHero.heroId,
+                          skinItemId,
+                          actionName: activeAnim.actionName,
+                          frameIndex,
+                        })
+                      }
                     />
 
                     <div className="cp-anim-params">
