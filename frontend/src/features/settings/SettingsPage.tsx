@@ -835,6 +835,26 @@ export function SettingsPage() {
                 const ready = st === 'readytoinstall';
                 const superseded = Boolean(u.superseded);
                 const applyLabel = replace ? ts('替换并重启') : ts('安装更新');
+                const isDelta = Boolean(u.isDelta);
+                const phase = String(u.phase ?? '').toLowerCase();
+                const deltaBytes = Number(u.deltaSizeBytes ?? 0);
+                const fullBytes = Number(u.fullSizeBytes ?? 0);
+                const receivedBytes = Number(u.receivedBytes ?? 0);
+                const totalBytes = Number(u.totalBytes ?? 0);
+                const fmtSize = (bytes: number) =>
+                  bytes >= 1048576
+                    ? `${(bytes / 1048576).toFixed(1)} MB`
+                    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+                const deltaSummary =
+                  isDelta && deltaBytes > 0
+                    ? fullBytes > deltaBytes
+                      ? ` · ${ts('增量更新')} ${fmtSize(deltaBytes)} / ${ts('完整包')} ${fmtSize(fullBytes)}`
+                      : ` · ${ts('增量更新')} ${fmtSize(deltaBytes)}`
+                    : fullBytes > 0
+                      ? ` · ${fmtSize(fullBytes)}`
+                      : '';
+                const progressDetail =
+                  totalBytes > 0 ? ` (${fmtSize(receivedBytes)} / ${fmtSize(totalBytes)})` : '';
 
                 return (
                   <>
@@ -846,9 +866,9 @@ export function SettingsPage() {
                           : checking
                             ? ts('正在查询 GitHub 最新发布…')
                             : avail
-                              ? ts(`发现新版本 v${latestVer}`)
+                              ? `${ts('发现新版本')} v${latestVer}${deltaSummary}`
                               : ready
-                                ? `v${latestVer} ${ts('已下载')}`
+                                ? `v${latestVer} ${ts(isDelta ? '增量更新已就绪' : '已下载')}`
                                 : st === 'uptodate'
                                   ? ts('已是最新，无需下载或安装')
                                   : st === 'error'
@@ -868,9 +888,13 @@ export function SettingsPage() {
                       <span className="k">2 · {ts('下载')}</span>
                       <span className="v v2-muted" style={{ whiteSpace: 'normal' }}>
                         {downloading
-                          ? `${ts('正在下载')} v${latestVer}… ${Number(u.percent ?? 0)}%`
+                          ? phase === 'patching'
+                            ? ts('正在应用增量补丁并校验文件…')
+                            : phase === 'fallback-full'
+                              ? `${ts('正在下载完整安装包')} v${latestVer}… ${Number(u.percent ?? 0)}%${progressDetail}`
+                              : `${ts(isDelta ? '正在下载增量更新' : '正在下载')} v${latestVer}… ${Number(u.percent ?? 0)}%${progressDetail}`
                           : ready
-                            ? `v${latestVer} ${ts('已下载就绪')}`
+                            ? `v${latestVer} ${ts(isDelta ? '增量更新已就绪' : '已下载就绪')}`
                             : ts('检查到新版本后手动选择下载')}
                       </span>
                       {downloading ? (

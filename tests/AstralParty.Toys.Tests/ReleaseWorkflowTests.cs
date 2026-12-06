@@ -92,6 +92,21 @@ public sealed class ReleaseWorkflowTests
         Assert.Contains("SelectSingleNode('/Project/PropertyGroup/Version')", installerScript);
     }
 
+    [Fact]
+    public void Release_GeneratesDeltaPackagesAndPublishesSchemaVersion()
+    {
+        var workflow = ReadWorkflow();
+        Assert.Contains("tools/DeltaBuilder/DeltaBuilder.csproj", workflow);
+        Assert.Contains("minInstallerSchemaVersion", workflow);
+        Assert.Contains("deltas = [object[]]$deltas.ToArray()", workflow);
+        Assert.Contains("*-delta-*.zip", workflow);
+        // 安装版与便携版必须出自同一个 directory publish 任务，确保逐字节一致从而命中目录增量补丁
+        Assert.Contains("framework-directory", workflow);
+        Assert.Contains("self-contained-directory", workflow);
+        Assert.DoesNotContain("- framework-installer", workflow);
+        Assert.DoesNotContain("- self-contained-installer", workflow);
+    }
+
     private static string ReadWorkflow() => File.ReadAllText(Path.GetFullPath(Path.Combine(
         TestPaths.AppSourceDirectory, "..", "..", ".github", "workflows", "release.yml")));
 }

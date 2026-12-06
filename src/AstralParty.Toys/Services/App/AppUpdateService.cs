@@ -3,18 +3,26 @@ using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using AstralParty.Toys.Delta;
 
 namespace AstralParty.Toys.Services.App;
 
 /// <summary>
 /// 客户端更新检查与自动更新服务。
 /// 通过静态 version.json 文件获取最新 Release 信息，不请求 GitHub REST API，免除配额限制与鉴权。
-/// 支持前缀镜像源加速（如 gh-proxy.com）。
+/// 支持前缀镜像源加速（如 gh-proxy.com）以及全形态（安装版/便携版/单文件版）增量补丁更新。
 /// </summary>
 public sealed class AppUpdateService
 {
     public const string DefaultRepo = "higashitaniyume/AstralParty.Toys";
     public const string LatestManifestAsset = "version.json";
+
+    /// <summary>
+    /// 当前客户端对应的 Inno Setup 脚本架构版本。
+    /// 若未来 Setup.iss 变更了安装目录结构、快捷方式或协议注册，递增此值并在 release.yml 同步 minInstallerSchemaVersion，
+    /// 即可让旧安装版客户端自动回退跑一次完整安装程序。
+    /// </summary>
+    public const int CurrentInstallerSchemaVersion = 1;
 
     public static string LatestManifestUrl(string repo = DefaultRepo) =>
         $"https://github.com/{repo}/releases/latest/download/{LatestManifestAsset}";
@@ -74,8 +82,8 @@ public sealed class AppUpdateService
 
             // 根据当前运行形态选取最匹配的目标安装包
             var targetPackage = SelectTargetPackage(manifest, env.RuntimeKind);
-            _logger.LogInformation("检查更新完成：current={Current}, latest={Latest}, hasUpdate={HasUpdate}, packageForm={Form}",
-                currentVersion, manifest.Version, hasUpdate, env.PackageForm);
+            _logger.LogInformation("检查更新完成：current={Current}, latest={Latest}, hasUpdate={HasUpdate}, packageForm={Form}, deltas={DeltaCount}",
+                currentVersion, manifest.Version, hasUpdate, env.PackageForm, manifest.Deltas?.Count ?? 0);
 
             return (hasUpdate, manifest, targetPackage, null);
         }
@@ -112,33 +120,127 @@ public sealed class AppUpdateService
     }
 
     /// <summary>
-    /// 按当前发布形态决定这次怎么更新：安装版跑安装程序，单文件版换 exe，便携版覆盖文件夹。
+    /// 在 version.json 的 deltas 中查找与当前版本、形态和运行时完全匹配的增量包。
+    /// </summary>
+    public static AppDeltaPackageInfo? FindMatchingDelta(
+        AppVersionManifest manifest,
+        string? currentVersion,
+        string kind,
+        AppRuntimeKind runtimeKind)
+    {
+        if (manifest.Deltas == null || manifest.Deltas.Count == 0 || string.IsNullOrWhiteSpace(currentVersion))
+            return null;
+
+        var normalizedCurrent = NormalizeVersion(currentVersion);
+        if (string.IsNullOrEmpty(normalizedCurrent)) return null;
+
+        var expectedRuntime = runtimeKind == AppRuntimeKind.SelfContained
+            ? DeltaConstants.RuntimeSelfContained
+            : DeltaConstants.RuntimeFrameworkDependent;
+
+        return manifest.Deltas.FirstOrDefault(d =>
+            d != null
+            && !string.IsNullOrWhiteSpace(d.Url)
+            && !string.IsNullOrWhiteSpace(d.Sha256)
+            && d.Size > 0
+            && string.Equals(NormalizeVersion(d.FromVersion), normalizedCurrent, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(d.Kind, kind, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(d.RuntimeKind, expectedRuntime, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// 按当前发布形态决定这次怎么更新：优先匹配增量补丁（全形态支持），未命中或条件不满足时回退整包。
     /// 做不到（调试版、新版本没有对应的包、没有写入权限）时返回 Manual 和原因，由用户选择改用安装版或自己下载。
     /// switchToInstaller：用户主动选了「改用安装版」。
     /// </summary>
-    public static AppUpdatePlan PlanUpdate(AppVersionManifest manifest, AppEnvironmentInfo env, bool switchToInstaller, Func<string, bool>? canWrite = null)
+    public static AppUpdatePlan PlanUpdate(
+        AppVersionManifest manifest,
+        AppEnvironmentInfo env,
+        bool switchToInstaller,
+        Func<string, bool>? canWrite = null,
+        string? currentVersion = null)
     {
+        var curVer = string.IsNullOrWhiteSpace(currentVersion) ? AppInfo.Get().Version : currentVersion;
+        var checkWrite = canWrite ?? CanWriteDirectory;
         var installer = SelectTargetPackage(manifest, env.RuntimeKind);
+
         if (env.PackageForm == AppPackageForm.Development)
             return AppUpdatePlan.Manual("这是调试版或编译输出，不会自动更新。");
-        if (env.PackageForm == AppPackageForm.Installer || switchToInstaller)
+
+        // 1. 用户显式选择从单文件版/便携版改用安装版：必须运行完整安装器
+        if (switchToInstaller && env.PackageForm != AppPackageForm.Installer)
+        {
             return installer != null
                 ? new AppUpdatePlan(installer, AppUpdateMode.Installer, "")
                 : AppUpdatePlan.Manual("这个版本的发布信息里没有安装包。");
-
-        var p = manifest.Packages;
-        var selfContained = env.RuntimeKind == AppRuntimeKind.SelfContained;
-        var (package, mode, name) = env.PackageForm == AppPackageForm.SingleFile
-            ? (selfContained ? p?.SelfContainedSingleFile : p?.FrameworkDependentSingleFile, AppUpdateMode.ReplaceExe, "单文件版")
-            : (selfContained ? p?.SelfContainedPortable : p?.FrameworkDependentPortable, AppUpdateMode.ReplaceFolder, "便携版");
-        if (package == null || string.IsNullOrWhiteSpace(package.Url))
-            return AppUpdatePlan.Manual($"这个版本的发布信息里没有{name}的下载包，不能原地替换。");
+        }
 
         var directory = Path.GetDirectoryName(env.ExePath) ?? "";
-        if (!(canWrite ?? CanWriteDirectory)(directory))
+
+        // 2. 安装版：若目录可写、安装器架构未升级、且命中有效目录增量包，则走原地增量替换（免重跑 Inno Setup）；否则回退完整安装器
+        if (env.PackageForm == AppPackageForm.Installer)
+        {
+            if (installer == null)
+                return AppUpdatePlan.Manual("这个版本的发布信息里没有安装包。");
+
+            if (manifest.MinInstallerSchemaVersion <= CurrentInstallerSchemaVersion && checkWrite(directory))
+            {
+                var delta = FindMatchingDelta(manifest, curVer, DeltaConstants.KindDirectory, env.RuntimeKind);
+                if (delta != null && IsDeltaWorthwhile(delta.Size, installer.Size))
+                {
+                    return new AppUpdatePlan(
+                        Package: delta.ToAssetPackageInfo(),
+                        Mode: AppUpdateMode.ReplaceFolder,
+                        ManualReason: "",
+                        DeltaPackage: delta,
+                        IsInstallerInPlace: true,
+                        FullFallbackPackage: installer,
+                        FullFallbackMode: AppUpdateMode.Installer);
+                }
+            }
+
+            return new AppUpdatePlan(installer, AppUpdateMode.Installer, "");
+        }
+
+        // 3. 单文件版 / 便携版
+        var p = manifest.Packages;
+        var selfContained = env.RuntimeKind == AppRuntimeKind.SelfContained;
+        var isSingleFile = env.PackageForm == AppPackageForm.SingleFile;
+        var (fullPackage, fullMode, name, deltaKind) = isSingleFile
+            ? (selfContained ? p?.SelfContainedSingleFile : p?.FrameworkDependentSingleFile, AppUpdateMode.ReplaceExe, "单文件版", DeltaConstants.KindSingleFile)
+            : (selfContained ? p?.SelfContainedPortable : p?.FrameworkDependentPortable, AppUpdateMode.ReplaceFolder, "便携版", DeltaConstants.KindDirectory);
+
+        if (fullPackage == null || string.IsNullOrWhiteSpace(fullPackage.Url))
+            return AppUpdatePlan.Manual($"这个版本的发布信息里没有{name}的下载包，不能原地替换。");
+
+        if (!checkWrite(directory))
             return AppUpdatePlan.Manual("程序所在的文件夹没有写入权限（比如放在 Program Files 里），不能原地替换。");
-        return new AppUpdatePlan(package, mode, "");
+
+        var matchedDelta = FindMatchingDelta(manifest, curVer, deltaKind, env.RuntimeKind);
+        if (matchedDelta != null && IsDeltaWorthwhile(matchedDelta.Size, fullPackage.Size))
+        {
+            return new AppUpdatePlan(
+                Package: matchedDelta.ToAssetPackageInfo(),
+                Mode: fullMode,
+                ManualReason: "",
+                DeltaPackage: matchedDelta,
+                IsInstallerInPlace: false,
+                FullFallbackPackage: fullPackage,
+                FullFallbackMode: fullMode);
+        }
+
+        return new AppUpdatePlan(fullPackage, fullMode, "");
     }
+
+    private static bool IsDeltaWorthwhile(long deltaSize, long fullSize)
+    {
+        if (deltaSize <= 0) return false;
+        if (fullSize <= 0) return true;
+        return deltaSize < fullSize;
+    }
+
+    private static string NormalizeVersion(string? version) =>
+        (version ?? "").Trim().TrimStart('v', 'V');
 
     /// <summary>新版本的发布页（手动下载用）。</summary>
     public static string ReleasePageUrl(AppVersionManifest? manifest, string repo = DefaultRepo) =>
@@ -178,6 +280,48 @@ public sealed class AppUpdateService
             throw new InvalidOperationException("便携版压缩包里没有找到 AstralParty.Toys.exe 和 AstralParty.Toys.dll。");
         }
         return staging;
+    }
+
+    /// <summary>
+    /// 在临时目录中应用目录增量补丁并完成所有变更文件的 SHA-256 校验。
+    /// </summary>
+    public static DirectoryDeltaApplyResult PrepareDirectoryDelta(
+        string deltaZipPath,
+        string currentAppDirectory,
+        string? expectedToVersion = null,
+        string? stagingDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        var staging = stagingDirectory ?? Path.Combine(
+            AppSelfUpdater.UpdateTempDirectory,
+            "delta-" + Path.GetFileNameWithoutExtension(deltaZipPath) + "-" + Guid.NewGuid().ToString("N")[..8]);
+        return DeltaPackageApplier.ApplyDirectoryDelta(
+            deltaZipPath,
+            currentAppDirectory,
+            staging,
+            expectedToVersion,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// 基于当前正在运行的单文件 EXE 与增量补丁，在临时目录中还原并校验完整的新 EXE。
+    /// </summary>
+    public static string PrepareSingleFileDelta(
+        string deltaZipPath,
+        string currentExePath,
+        string? expectedToVersion = null,
+        string? outputExePath = null,
+        CancellationToken cancellationToken = default)
+    {
+        var output = outputExePath ?? Path.Combine(
+            AppSelfUpdater.UpdateTempDirectory,
+            $"AstralParty.Toys-patched-{NormalizeVersion(expectedToVersion)}-{Guid.NewGuid():N}.exe");
+        return DeltaPackageApplier.ApplySingleFileDelta(
+            deltaZipPath,
+            currentExePath,
+            output,
+            expectedToVersion,
+            cancellationToken);
     }
 
     /// <summary>

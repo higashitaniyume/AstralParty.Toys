@@ -20,8 +20,21 @@ public sealed class AppVersionManifest
     [JsonPropertyName("releaseNotes")]
     public string ReleaseNotes { get; set; } = "";
 
+    /// <summary>
+    /// 最低安装器架构版本。仅当 Inno Setup 脚本本身发生结构变更（如快捷方式/协议注册变更）时递增，
+    /// 低于该版本的安装版客户端会自动回退走完整安装程序。
+    /// </summary>
+    [JsonPropertyName("minInstallerSchemaVersion")]
+    public int MinInstallerSchemaVersion { get; set; }
+
     [JsonPropertyName("packages")]
     public AppPackageAssets? Packages { get; set; }
+
+    /// <summary>
+    /// 可选的增量更新包列表（旧版客户端会自动忽略此字段）。
+    /// </summary>
+    [JsonPropertyName("deltas")]
+    public List<AppDeltaPackageInfo>? Deltas { get; set; }
 }
 
 /// <summary>
@@ -50,10 +63,64 @@ public sealed class AppPackageAssets
 }
 
 /// <summary>
-/// 这次更新用哪个包、怎么装。Mode 是 Manual 时 Package 为空，ManualReason 写原因。
+/// version.json 中的单个增量更新包描述。
 /// </summary>
-public sealed record AppUpdatePlan(AppAssetPackageInfo? Package, AppUpdateMode Mode, string ManualReason)
+public sealed class AppDeltaPackageInfo
 {
+    [JsonPropertyName("fromVersion")]
+    public string FromVersion { get; set; } = "";
+
+    /// <summary>directory（安装版与便携版共用）或 single-file（单文件版）。</summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "";
+
+    /// <summary>self-contained 或 framework-dependent。</summary>
+    [JsonPropertyName("runtimeKind")]
+    public string RuntimeKind { get; set; } = "";
+
+    [JsonPropertyName("fileName")]
+    public string FileName { get; set; } = "";
+
+    [JsonPropertyName("url")]
+    public string Url { get; set; } = "";
+
+    [JsonPropertyName("sha256")]
+    public string Sha256 { get; set; } = "";
+
+    [JsonPropertyName("size")]
+    public long Size { get; set; }
+
+    [JsonPropertyName("fullSize")]
+    public long FullSize { get; set; }
+
+    public AppAssetPackageInfo ToAssetPackageInfo() => new()
+    {
+        FileName = FileName,
+        Url = Url,
+        Sha256 = Sha256,
+        Size = Size
+    };
+}
+
+/// <summary>
+/// 这次更新用哪个包、怎么装。Mode 是 Manual 时 Package 为空，ManualReason 写原因。
+/// 命中增量包时，Package 为增量包且 FullFallbackPackage/FullFallbackMode 保留全量兜底路径。
+/// </summary>
+public sealed record AppUpdatePlan(
+    AppAssetPackageInfo? Package,
+    AppUpdateMode Mode,
+    string ManualReason,
+    AppDeltaPackageInfo? DeltaPackage = null,
+    bool IsInstallerInPlace = false,
+    AppAssetPackageInfo? FullFallbackPackage = null,
+    AppUpdateMode FullFallbackMode = AppUpdateMode.Manual)
+{
+    public bool IsDelta => DeltaPackage != null;
+
+    public long FullPackageSize => FullFallbackPackage?.Size > 0
+        ? FullFallbackPackage.Size
+        : (DeltaPackage?.FullSize > 0 ? DeltaPackage.FullSize : (Package?.Size ?? 0));
+
     public static AppUpdatePlan Manual(string reason) => new(null, AppUpdateMode.Manual, reason);
 }
 
@@ -68,7 +135,7 @@ public enum AppUpdateMode
     Installer,
     /// <summary>单文件版：退出后替换 exe。</summary>
     ReplaceExe,
-    /// <summary>便携版：退出后把新文件覆盖进程序文件夹。</summary>
+    /// <summary>便携版或安装版增量原地替换：退出后把变更文件覆盖进程序文件夹。</summary>
     ReplaceFolder
 }
 
@@ -129,6 +196,21 @@ public sealed class AppUpdateState
 
     /// <summary>manual / installer / replace-exe / replace-folder</summary>
     public string UpdateMode { get; set; } = "";
+
+    /// <summary>当前更新是否使用增量补丁。</summary>
+    public bool IsDelta { get; set; }
+
+    /// <summary>下载/准备子阶段：downloading / patching / fallback-full / 空。</summary>
+    public string Phase { get; set; } = "";
+
+    /// <summary>完整安装包体积（字节），用于界面对比展示增量节省量。</summary>
+    public long FullSizeBytes { get; set; }
+
+    /// <summary>增量补丁包体积（字节）。</summary>
+    public long DeltaSizeBytes { get; set; }
+
+    /// <summary>增量下载或本地校验失败后是否已自动降级为完整包。</summary>
+    public bool FellBackToFull { get; set; }
 
     /// <summary>为什么不能原地更新（UpdateMode 是 manual 时）。</summary>
     public string ManualReason { get; set; } = "";

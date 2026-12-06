@@ -207,6 +207,7 @@ export interface ChangelogModalRefreshPayload {
 }
 
 export interface AppUpdateStatePayload {
+  status?: string;
   phase?: string;
   checking?: boolean;
   downloading?: boolean;
@@ -215,13 +216,26 @@ export interface AppUpdateStatePayload {
   latestVersion?: string;
   currentVersion?: string;
   releaseNotes?: string;
+  releaseDate?: string;
+  runtimeKind?: string;
+  isInstaller?: boolean;
+  packageForm?: string;
+  updateMode?: string;
+  isDelta?: boolean;
+  fullSizeBytes?: number;
+  deltaSizeBytes?: number;
+  fellBackToFull?: boolean;
+  manualReason?: string;
   progress?: number;
+  percent?: number | null;
   bytesReceived?: number;
+  receivedBytes?: number;
   totalBytes?: number;
-  error?: string;
+  error?: string | null;
   packageKind?: string;
   switchToInstaller?: boolean;
   canSwitchToInstaller?: boolean;
+  superseded?: boolean;
   [key: string]: unknown;
 }
 

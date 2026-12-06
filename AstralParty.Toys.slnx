@@ -186,7 +186,9 @@
     <Platform Solution="Release|x64" Project="x64" />
   </Project>
   <Project Path="src/AstralParty.Toys.AssetEngine/AstralParty.Toys.AssetEngine.csproj" />
+  <Project Path="src/AstralParty.Toys.Delta/AstralParty.Toys.Delta.csproj" />
   <Project Path="src/AstralParty.Toys.Mobile/AstralParty.Toys.Mobile.csproj" />
   <Project Path="src/CesiumLoader.Mobile.Patcher/CesiumLoader.Mobile.Patcher.csproj" />
+  <Project Path="tools/DeltaBuilder/DeltaBuilder.csproj" />
   <Project Path="tests/AstralParty.Toys.Tests/AstralParty.Toys.Tests.csproj" />
 </Solution>

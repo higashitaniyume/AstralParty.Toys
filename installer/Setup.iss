@@ -61,6 +61,16 @@ Root: HKCU; Subkey: "Software\Classes\aspatoys\shell\open\command"; ValueType: s
 Type: files; Name: "{userprograms}\AstralParty.Toys\AstralParty.Toys.lnk"; Check: RemoveStartMenuShortcut
 Type: files; Name: "{userdesktop}\AstralParty.Toys.lnk"; Check: RemoveDesktopShortcut
 
+[UninstallDelete]
+; 安装版支持目录增量原地更新：后续版本新增的托管程序集与资源子目录不一定登记在首次安装的 unins000.dat 中，
+; 卸载时在此一并清理应用专属文件，避免残留。
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.json"
+Type: filesandordirs; Name: "{app}\Protocol"
+Type: filesandordirs; Name: "{app}\GameData"
+Type: filesandordirs; Name: "{app}\Assets"
+Type: filesandordirs; Name: "{app}\runtimes"
+
 [Code]
 function VersionPart(var Value: String): Integer;
 var

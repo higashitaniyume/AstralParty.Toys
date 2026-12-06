@@ -13,8 +13,18 @@ public partial class HybridWindow
     private string? _downloadedUpdateInstallerPath;
     private AppUpdateStatus _currentUpdateStatus = AppUpdateStatus.Idle;
     private AppUpdatePlan? _updatePlan;
-    /// <summary>便携版：新版本解压出来的文件夹。</summary>
+    /// <summary>便携版 / 目录增量：新版本解压或合成出来的文件夹。</summary>
     private string? _updateStagingDirectory;
+    /// <summary>目录增量：新版本已废弃、需要在覆盖后删除的旧文件相对路径。</summary>
+    private IReadOnlyList<string> _updateDeleteRelativePaths = Array.Empty<string>();
+    /// <summary>实际就绪的更新模式（若增量降级为全量，这里会变为 FullFallbackMode）。</summary>
+    private AppUpdateMode? _resolvedDownloadMode;
+    /// <summary>当前已就绪的更新是否为安装版原地增量替换（成功后同步 HKCU DisplayVersion）。</summary>
+    private bool _updateActiveIsInstallerInPlace;
+    /// <summary>下载过程中增量失败后是否已自动降级为完整安装包。</summary>
+    private bool _updateFellBackToFull;
+    /// <summary>当前下载/准备子阶段：downloading / patching / fallback-full / 空。</summary>
+    private string _updatePhase = "";
     /// <summary>单文件版 / 便携版的用户选了「改用安装版」。</summary>
     private bool _updateSwitchToInstaller;
     /// <summary>上次检查的结果里有没有比当前新的版本（切换更新方式后要回到同一个状态）。</summary>
@@ -32,10 +42,19 @@ public partial class HybridWindow
         string? error = null,
         int? percent = null,
         long receivedBytes = 0,
-        long totalBytes = 0)
+        long totalBytes = 0,
+        string? phase = null)
     {
         _currentUpdateStatus = status;
+        if (phase != null) _updatePhase = phase;
+        else if (status != AppUpdateStatus.Downloading) _updatePhase = "";
+
         var env = _appUpdateService.GetEnvironment();
+        var effectiveMode = _resolvedDownloadMode ?? _updatePlan?.Mode ?? AppUpdateMode.Manual;
+        var isDelta = !_updateFellBackToFull && (_updatePlan?.IsDelta ?? false);
+        var fullSize = _updatePlan?.FullPackageSize ?? (_targetUpdatePackage?.Size ?? 0);
+        var deltaSize = isDelta ? (_updatePlan?.DeltaPackage?.Size ?? 0) : 0;
+
         return new AppUpdateState
         {
             Status = status.ToString().ToLowerInvariant(),
@@ -56,13 +75,18 @@ public partial class HybridWindow
                 AppPackageForm.Portable => "portable",
                 _ => "development"
             },
-            UpdateMode = (_updatePlan?.Mode ?? AppUpdateMode.Manual) switch
+            UpdateMode = effectiveMode switch
             {
                 AppUpdateMode.Installer => "installer",
                 AppUpdateMode.ReplaceExe => "replace-exe",
                 AppUpdateMode.ReplaceFolder => "replace-folder",
                 _ => "manual"
             },
+            IsDelta = isDelta,
+            Phase = _updatePhase,
+            FullSizeBytes = fullSize,
+            DeltaSizeBytes = deltaSize,
+            FellBackToFull = _updateFellBackToFull,
             ManualReason = _updatePlan?.ManualReason ?? "",
             SwitchToInstaller = _updateSwitchToInstaller,
             Superseded = _supersededByInstaller,
@@ -83,14 +107,15 @@ public partial class HybridWindow
         string? error = null,
         int? percent = null,
         long receivedBytes = 0,
-        long totalBytes = 0)
+        long totalBytes = 0,
+        string? phase = null)
     {
         try
         {
             Post(new
             {
                 type = "appUpdateState",
-                payload = BuildUpdateStatePayload(status, error, percent, receivedBytes, totalBytes)
+                payload = BuildUpdateStatePayload(status, error, percent, receivedBytes, totalBytes, phase)
             });
         }
         catch (Exception ex)
@@ -155,7 +180,10 @@ public partial class HybridWindow
                 PostUpdateState(AppUpdateStatus.UpdateAvailable);
                 if (userInitiated)
                 {
-                    Post(new { type = "toast", message = $"发现新版本 v{result.Manifest?.Version}" });
+                    var deltaHint = _updatePlan?.IsDelta == true && _updatePlan.DeltaPackage != null
+                        ? $"（增量更新 {_updatePlan.DeltaPackage.Size / 1048576.0:F1} MB）"
+                        : "";
+                    Post(new { type = "toast", message = $"发现新版本 v{result.Manifest?.Version}{deltaHint}" });
                 }
 
                 ObserveTask(AnnounceUpdateAvailableChangelogAsync(
@@ -196,7 +224,11 @@ public partial class HybridWindow
         var previous = _targetUpdatePackage;
         _updatePlan = _latestUpdateManifest == null
             ? null
-            : AppUpdateService.PlanUpdate(_latestUpdateManifest, _appUpdateService.GetEnvironment(), _updateSwitchToInstaller);
+            : AppUpdateService.PlanUpdate(
+                _latestUpdateManifest,
+                _appUpdateService.GetEnvironment(),
+                _updateSwitchToInstaller,
+                currentVersion: AppInfo.Get().Version);
         _targetUpdatePackage = _updatePlan?.Package;
         if (!ReferenceEquals(previous, _targetUpdatePackage))
         {
@@ -206,9 +238,19 @@ public partial class HybridWindow
                 _needsRedownload = true;
                 Post(new { type = "toast", message = "更新方式换了，之前下载的包不能用了，请重新下载。" });
             }
-            _downloadedUpdateInstallerPath = null;
-            _updateStagingDirectory = null;
+            ResetDownloadedUpdateArtifacts();
         }
+    }
+
+    private void ResetDownloadedUpdateArtifacts()
+    {
+        _downloadedUpdateInstallerPath = null;
+        _updateStagingDirectory = null;
+        _updateDeleteRelativePaths = Array.Empty<string>();
+        _resolvedDownloadMode = null;
+        _updateActiveIsInstallerInPlace = false;
+        _updateFellBackToFull = false;
+        _updatePhase = "";
     }
 
     /// <summary>
@@ -227,11 +269,11 @@ public partial class HybridWindow
     }
 
     /// <summary>
-    /// 开始下载目标安装包。
+    /// 开始下载目标更新包（命中增量时先走增量下载与本地合成校验，若失败则自动无缝降级为完整包）。
     /// </summary>
     private async Task StartAppUpdateDownloadAsync()
     {
-        if (_targetUpdatePackage == null)
+        if (_updatePlan == null || _updatePlan.Package == null)
         {
             var reason = _updatePlan?.ManualReason;
             Post(new { type = "toast", message = string.IsNullOrEmpty(reason) ? "没有可下载的更新安装包。" : $"不能自动更新：{reason}" });
@@ -248,41 +290,123 @@ public partial class HybridWindow
         var mirrorType = settings.GitHubMirrorType;
         var customUrl = settings.CustomGitHubMirrorUrl;
 
-        PostUpdateState(AppUpdateStatus.Downloading, percent: 0);
+        ResetDownloadedUpdateArtifacts();
+        _targetUpdatePackage = _updatePlan.Package;
+        PostUpdateState(AppUpdateStatus.Downloading, percent: 0, totalBytes: _updatePlan.Package.Size, phase: "downloading");
 
-        var lastReport = DateTime.UtcNow;
-        var progress = new Progress<(long received, long total, int? percent)>(p =>
+        IProgress<(long received, long total, int? percent)> MakeProgress(string phase)
         {
-            var now = DateTime.UtcNow;
-            if ((now - lastReport).TotalMilliseconds >= 250 || p.percent == 100)
+            var lastReport = DateTime.MinValue;
+            return new Progress<(long received, long total, int? percent)>(p =>
             {
-                lastReport = now;
-                PostUpdateState(AppUpdateStatus.Downloading, percent: p.percent, receivedBytes: p.received, totalBytes: p.total);
-            }
-        });
+                var now = DateTime.UtcNow;
+                if ((now - lastReport).TotalMilliseconds >= 250 || p.percent == 100)
+                {
+                    lastReport = now;
+                    PostUpdateState(AppUpdateStatus.Downloading, percent: p.percent, receivedBytes: p.received, totalBytes: p.total, phase: phase);
+                }
+            });
+        }
 
         try
         {
-            var downloadedFile = await _appUpdateService.DownloadPackageAsync(
-                _targetUpdatePackage,
-                mirrorType,
-                customUrl,
-                progress,
-                ct).ConfigureAwait(true);
+            var env = _appUpdateService.GetEnvironment();
+            var targetVersion = _latestUpdateManifest?.Version;
 
-            if (_updatePlan?.Mode == AppUpdateMode.ReplaceFolder)
+            if (_updatePlan.IsDelta)
             {
-                // 便携版：先解压、确认是完整的便携版，再算「已就绪」
-                _updateStagingDirectory = await Task.Run(() => AppUpdateService.ExtractPortablePackage(downloadedFile), ct).ConfigureAwait(true);
+                string? downloadedDeltaPath = null;
+                try
+                {
+                    downloadedDeltaPath = await _appUpdateService.DownloadPackageAsync(
+                        _updatePlan.Package,
+                        mirrorType,
+                        customUrl,
+                        MakeProgress("downloading"),
+                        ct).ConfigureAwait(true);
+
+                    PostUpdateState(AppUpdateStatus.Downloading, percent: 100, receivedBytes: _updatePlan.Package.Size, totalBytes: _updatePlan.Package.Size, phase: "patching");
+
+                    if (_updatePlan.Mode == AppUpdateMode.ReplaceFolder)
+                    {
+                        var appDir = Path.GetDirectoryName(env.ExePath)
+                            ?? throw new InvalidOperationException("找不到当前程序所在目录。");
+                        var applyResult = await Task.Run(
+                            () => AppUpdateService.PrepareDirectoryDelta(downloadedDeltaPath, appDir, targetVersion, cancellationToken: ct),
+                            ct).ConfigureAwait(true);
+
+                        _updateStagingDirectory = applyResult.StagingDirectory;
+                        _updateDeleteRelativePaths = applyResult.DeleteRelativePaths;
+                        _downloadedUpdateInstallerPath = downloadedDeltaPath;
+                        _resolvedDownloadMode = AppUpdateMode.ReplaceFolder;
+                        _updateActiveIsInstallerInPlace = _updatePlan.IsInstallerInPlace;
+                        _appUpdateLogger.LogInformation(
+                            "客户端目录增量合成就绪：version={Version}, patched={Patched}, replaced={Replaced}, deleted={Deleted}, installerInPlace={InstallerInPlace}",
+                            targetVersion, applyResult.PatchedFiles, applyResult.ReplacedFiles, applyResult.DeleteRelativePaths.Count, _updateActiveIsInstallerInPlace);
+                    }
+                    else if (_updatePlan.Mode == AppUpdateMode.ReplaceExe)
+                    {
+                        var patchedExePath = await Task.Run(
+                            () => AppUpdateService.PrepareSingleFileDelta(downloadedDeltaPath, env.ExePath, targetVersion, cancellationToken: ct),
+                            ct).ConfigureAwait(true);
+
+                        TryDeleteFileQuietly(downloadedDeltaPath);
+                        _downloadedUpdateInstallerPath = patchedExePath;
+                        _resolvedDownloadMode = AppUpdateMode.ReplaceExe;
+                        _updateActiveIsInstallerInPlace = false;
+                        _appUpdateLogger.LogInformation("客户端单文件增量合成就绪：version={Version}, path={Path}", targetVersion, patchedExePath);
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException($"不支持的增量更新模式：{_updatePlan.Mode}");
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    TryDeleteFileQuietly(downloadedDeltaPath);
+                    throw;
+                }
+                catch (Exception deltaEx) when (_updatePlan.FullFallbackPackage != null)
+                {
+                    // 增量补丁下载失败、本地文件哈希不匹配或还原校验失败：清理增量产物并无缝回退到完整包
+                    TryDeleteFileQuietly(downloadedDeltaPath);
+                    _appUpdateLogger.LogWarning(deltaEx, "增量更新未能完成，自动切换为完整安装包：{Message}", deltaEx.Message);
+
+                    _updateFellBackToFull = true;
+                    _targetUpdatePackage = _updatePlan.FullFallbackPackage;
+                    _resolvedDownloadMode = _updatePlan.FullFallbackMode;
+                    _updateActiveIsInstallerInPlace = false;
+                    _updateDeleteRelativePaths = Array.Empty<string>();
+                    _updateStagingDirectory = null;
+
+                    Post(new { type = "toast", message = "增量补丁未匹配当前文件，已自动切换为完整安装包下载。" });
+                    PostUpdateState(AppUpdateStatus.Downloading, percent: 0, totalBytes: _updatePlan.FullFallbackPackage.Size, phase: "fallback-full");
+
+                    await DownloadAndStageFullPackageAsync(
+                        _updatePlan.FullFallbackPackage,
+                        _updatePlan.FullFallbackMode,
+                        mirrorType,
+                        customUrl,
+                        MakeProgress("fallback-full"),
+                        ct).ConfigureAwait(true);
+                }
             }
-            _downloadedUpdateInstallerPath = downloadedFile;
+            else
+            {
+                await DownloadAndStageFullPackageAsync(
+                    _updatePlan.Package,
+                    _updatePlan.Mode,
+                    mirrorType,
+                    customUrl,
+                    MakeProgress("downloading"),
+                    ct).ConfigureAwait(true);
+            }
+
             _needsRedownload = false;
-            _appUpdateLogger.LogInformation("客户端更新包下载就绪：version={Version}, mode={Mode}, path={Path}",
-                _latestUpdateManifest?.Version, _updatePlan?.Mode, downloadedFile);
             PostUpdateState(AppUpdateStatus.ReadyToInstall, percent: 100);
             Post(new { type = "toast", message = $"新版本 v{_latestUpdateManifest?.Version} 已下载就绪。" });
 
-            // 若开启了自动安装：拉起安装器并退出当前 Toys
+            // 若开启了自动安装：拉起安装器或原地替换并退出当前 Toys
             if (settings.AutoInstallUpdates)
             {
                 _appUpdateLogger.LogInformation("已启用自动安装，准备应用更新");
@@ -292,6 +416,8 @@ public partial class HybridWindow
         catch (OperationCanceledException)
         {
             _appUpdateLogger.LogInformation("已取消客户端更新包下载");
+            ResetDownloadedUpdateArtifacts();
+            _targetUpdatePackage = _updatePlan?.Package;
             PostUpdateState(AppUpdateStatus.UpdateAvailable);
             Post(new { type = "toast", message = "已取消下载更新。" });
         }
@@ -300,6 +426,47 @@ public partial class HybridWindow
             _appUpdateLogger.LogError(ex, "下载客户端更新包失败：{Message}", ex.Message);
             PostUpdateState(AppUpdateStatus.Error, error: ex.Message);
             Post(new { type = "toast", message = $"更新包下载失败：{ex.Message}" });
+        }
+    }
+
+    private async Task DownloadAndStageFullPackageAsync(
+        AppAssetPackageInfo package,
+        AppUpdateMode mode,
+        string? mirrorType,
+        string? customUrl,
+        IProgress<(long received, long total, int? percent)> progress,
+        CancellationToken ct)
+    {
+        var downloadedFile = await _appUpdateService.DownloadPackageAsync(
+            package,
+            mirrorType,
+            customUrl,
+            progress,
+            ct).ConfigureAwait(true);
+
+        if (mode == AppUpdateMode.ReplaceFolder)
+        {
+            // 便携版整包：先解压、确认是完整的便携版，再算「已就绪」
+            _updateStagingDirectory = await Task.Run(() => AppUpdateService.ExtractPortablePackage(downloadedFile), ct).ConfigureAwait(true);
+            _updateDeleteRelativePaths = Array.Empty<string>();
+        }
+
+        _downloadedUpdateInstallerPath = downloadedFile;
+        _resolvedDownloadMode = mode;
+        _updateActiveIsInstallerInPlace = false;
+        _appUpdateLogger.LogInformation("客户端完整更新包下载就绪：version={Version}, mode={Mode}, path={Path}",
+            _latestUpdateManifest?.Version, mode, downloadedFile);
+    }
+
+    private static void TryDeleteFileQuietly(string? path)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path)) File.Delete(path);
+        }
+        catch
+        {
+            // 忽略临时文件清理失败
         }
     }
 
@@ -312,7 +479,7 @@ public partial class HybridWindow
     }
 
     /// <summary>
-    /// 应用已下载的安装包，退出当前进程完成升级。
+    /// 应用已下载的安装包或增量更新，退出当前进程完成升级。
     /// </summary>
     private void ApplyAppUpdate(bool silent = true)
     {
@@ -322,9 +489,9 @@ public partial class HybridWindow
             return;
         }
 
-        var mode = _updatePlan?.Mode ?? AppUpdateMode.Installer;
-        _appUpdateLogger.LogInformation("开始应用客户端更新：mode={Mode}, version={Version}, file={File}",
-            mode, _latestUpdateManifest?.Version, _downloadedUpdateInstallerPath);
+        var mode = _resolvedDownloadMode ?? _updatePlan?.Mode ?? AppUpdateMode.Installer;
+        _appUpdateLogger.LogInformation("开始应用客户端更新：mode={Mode}, version={Version}, isDelta={IsDelta}, file={File}",
+            mode, _latestUpdateManifest?.Version, !_updateFellBackToFull && (_updatePlan?.IsDelta ?? false), _downloadedUpdateInstallerPath);
         try
         {
             switch (mode)
@@ -352,7 +519,7 @@ public partial class HybridWindow
         }
     }
 
-    /// <summary>单文件版换 exe、便携版覆盖文件夹：都交给退出后运行的脚本。抛异常时什么都还没改。</summary>
+    /// <summary>单文件版换 exe、便携版/安装版增量覆盖文件夹：都交给退出后运行的脚本。抛异常时什么都还没改。</summary>
     private void LaunchSelfReplace(AppUpdateMode mode)
     {
         var env = _appUpdateService.GetEnvironment();
@@ -364,15 +531,17 @@ public partial class HybridWindow
             Mode = mode,
             CurrentExe = exe,
             NewExe = mode == AppUpdateMode.ReplaceExe ? _downloadedUpdateInstallerPath! : "",
-            StagingDirectory = mode == AppUpdateMode.ReplaceFolder ? _updateStagingDirectory ?? throw new InvalidOperationException("新版本还没解压好，请重新下载。") : "",
+            StagingDirectory = mode == AppUpdateMode.ReplaceFolder ? _updateStagingDirectory ?? throw new InvalidOperationException("新版本还没准备好，请重新下载。") : "",
             AppDirectory = mode == AppUpdateMode.ReplaceFolder ? Path.GetDirectoryName(exe)! : "",
             BackupDirectory = mode == AppUpdateMode.ReplaceFolder ? Path.Combine(AppSelfUpdater.UpdateTempDirectory, $"backup-{Guid.NewGuid():N}") : "",
+            DeleteRelativePaths = mode == AppUpdateMode.ReplaceFolder ? _updateDeleteRelativePaths : Array.Empty<string>(),
+            UpdateInstallerRegistry = mode == AppUpdateMode.ReplaceFolder && _updateActiveIsInstallerInPlace,
             DownloadedFile = mode == AppUpdateMode.ReplaceFolder ? _downloadedUpdateInstallerPath! : "",
             ResultFile = AppSelfUpdater.DefaultResultFile,
             NewVersion = _latestUpdateManifest?.Version ?? ""
         };
         if (mode == AppUpdateMode.ReplaceFolder)
-            AppSelfUpdater.BackupOverwrittenFiles(plan.StagingDirectory, plan.AppDirectory, plan.BackupDirectory);
+            AppSelfUpdater.BackupOverwrittenFiles(plan.StagingDirectory, plan.AppDirectory, plan.BackupDirectory, plan.DeleteRelativePaths);
         PostUpdateState(AppUpdateStatus.Installing);
         AppSelfUpdater.Launch(plan);
     }

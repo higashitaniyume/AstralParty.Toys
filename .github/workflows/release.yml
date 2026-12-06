@@ -55,12 +55,12 @@ jobs:
       matrix:
         rid: [win-x64]
         kind:
-          - framework-zip
-          - self-contained-zip
+          # directory 任务一次 dotnet publish 同时产出 portable.zip 与 installer.exe，
+          # 保证安装版与便携版文件逐字节完全一致，使两者 100% 共享同一份目录增量补丁。
+          - framework-directory
+          - self-contained-directory
           - framework-single
           - self-contained-single
-          - framework-installer
-          - self-contained-installer
 
     steps:
       - name: Check out source
@@ -187,12 +187,13 @@ jobs:
           $selfContained = "${{ contains(matrix.kind, 'self-contained') }}".ToLowerInvariant()
           $singleFile = "${{ contains(matrix.kind, 'single') }}".ToLowerInvariant()
           $runtimeLabel = if ($selfContained -eq "true") { "self-contained" } else { "framework-dependent" }
-          $formatLabel = if ("${{ contains(matrix.kind, 'installer') }}" -eq "true") { "installer" } elseif ($singleFile -eq "true") { "single-file" } else { "portable" }
-          $baseName = "${{ env.APP_NAME }}-$safeVersion-${{ matrix.rid }}-$runtimeLabel-$formatLabel"
+          $prefix = "${{ env.APP_NAME }}-$safeVersion-${{ matrix.rid }}-$runtimeLabel"
+          $artifactName = if ($singleFile -eq "true") { "$prefix-single-file" } else { "$prefix-directory" }
           "version=$safeVersion" >> $env:GITHUB_OUTPUT
           "self_contained=$selfContained" >> $env:GITHUB_OUTPUT
           "single_file=$singleFile" >> $env:GITHUB_OUTPUT
-          "base_name=$baseName" >> $env:GITHUB_OUTPUT
+          "prefix=$prefix" >> $env:GITHUB_OUTPUT
+          "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
 
       - name: Restore
         shell: pwsh
@@ -222,7 +223,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set up Inno Setup
-        if: contains(matrix.kind, 'installer')
+        if: contains(matrix.kind, 'directory')
         shell: pwsh
         run: |
           $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
@@ -233,35 +234,34 @@ jobs:
           if (-not (Test-Path $compiler)) { throw "Inno Setup compiler not found." }
           "INNO_COMPILER=$compiler" >> $env:GITHUB_ENV
 
-      - name: Build x64 Inno installer
-        if: contains(matrix.kind, 'installer')
-        shell: pwsh
-        run: |
-          [xml]$project = Get-Content $env:PROJECT -Raw
-          $versionNode = $project.SelectSingleNode('/Project/PropertyGroup/Version')
-          $productVersion = if ($versionNode) { $versionNode.InnerText.Trim() } else { '' }
-          ./installer/Build-Installer.ps1 -PublishDirectory publish -OutputPath "artifacts/${{ steps.metadata.outputs.base_name }}.exe" -ProductVersion $productVersion -CompilerPath $env:INNO_COMPILER
-
-      - name: Package release asset
-        if: "!contains(matrix.kind, 'installer')"
+      - name: Package portable zip and x64 Inno installer from identical publish output
+        if: contains(matrix.kind, 'directory')
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path artifacts -Force | Out-Null
-          $baseName = "${{ steps.metadata.outputs.base_name }}"
-          if ("${{ steps.metadata.outputs.single_file }}" -eq "true") {
-            $files = @(Get-ChildItem publish -File)
-            if ($files.Count -ne 1 -or $files[0].Extension -ne ".exe") {
-              throw "Single-file publish must contain exactly one EXE. Found: $($files.Name -join ', ')"
-            }
-            Move-Item $files[0].FullName "artifacts/$baseName.exe"
-          } else {
-            Compress-Archive -Path "publish/*" -DestinationPath "artifacts/$baseName.zip" -CompressionLevel Optimal
+          $prefix = "${{ steps.metadata.outputs.prefix }}"
+          Compress-Archive -Path "publish/*" -DestinationPath "artifacts/$prefix-portable.zip" -CompressionLevel Optimal
+          [xml]$project = Get-Content $env:PROJECT -Raw
+          $versionNode = $project.SelectSingleNode('/Project/PropertyGroup/Version')
+          $productVersion = if ($versionNode) { $versionNode.InnerText.Trim() } else { '' }
+          ./installer/Build-Installer.ps1 -PublishDirectory publish -OutputPath "artifacts/$prefix-installer.exe" -ProductVersion $productVersion -CompilerPath $env:INNO_COMPILER
+
+      - name: Package single-file release asset
+        if: contains(matrix.kind, 'single')
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+          $prefix = "${{ steps.metadata.outputs.prefix }}"
+          $files = @(Get-ChildItem publish -File)
+          if ($files.Count -ne 1 -or $files[0].Extension -ne ".exe") {
+            throw "Single-file publish must contain exactly one EXE. Found: $($files.Name -join ', ')"
           }
+          Move-Item $files[0].FullName "artifacts/$prefix-single-file.exe"
 
       - name: Upload release asset
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.metadata.outputs.base_name }}
+          name: ${{ steps.metadata.outputs.artifact_name }}
           path: |
             artifacts/*.zip
             artifacts/*.exe
@@ -275,21 +275,37 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
       - name: Download release assets
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Generate version manifest (version.json)
+      - name: Build DeltaBuilder
         shell: pwsh
+        run: dotnet build tools/DeltaBuilder/DeltaBuilder.csproj --configuration Release --nologo
+
+      - name: Generate delta packages and version manifest (version.json)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $tag = "${{ github.ref_name }}"
           $version = $tag -replace '^v', ''
+          $safeToTag = $tag -replace '[^0-9A-Za-z._-]', '-'
           $date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           $repo = "${{ github.repository }}"
 
-          # 每种发布形态一项：安装版跑安装程序，单文件版和便携版由程序在退出后原地替换（AppSelfUpdater）
+          # 每种发布形态一项：安装版跑安装程序（命中目录增量时走原地替换），单文件版和便携版原地替换（AppSelfUpdater）
           $kinds = [ordered]@{
             frameworkDependentInstaller  = "*-framework-dependent-installer.exe"
             selfContainedInstaller       = "*-self-contained-installer.exe"
@@ -299,11 +315,13 @@ jobs:
             selfContainedPortable        = "*-self-contained-portable.zip"
           }
           $packages = [ordered]@{}
+          $packageFiles = @{}
           foreach ($key in $kinds.Keys) {
             $file = @(Get-ChildItem artifacts -Filter $kinds[$key])
             if ($file.Count -ne 1) {
               throw "Expected exactly one $($kinds[$key]) in artifacts, found $($file.Count)"
             }
+            $packageFiles[$key] = $file[0]
             $packages[$key] = [ordered]@{
               fileName = $file[0].Name
               url = "https://github.com/$repo/releases/download/$tag/$($file[0].Name)"
@@ -312,17 +330,146 @@ jobs:
             }
           }
 
+          # 为最近 3 个正式版本生成单跳增量补丁（目录增量给安装版与便携版共用，单文件增量给单文件版用）。
+          # 单个历史基线拉取或差分异常时只告警跳过，不阻塞正式发布；补丁超过全量 65% 时自动跳过。
+          $deltaBuilder = "tools/DeltaBuilder/bin/Release/net8.0/DeltaBuilder.dll"
+          $deltas = [System.Collections.Generic.List[object]]::new()
+          $baseWorkDir = Join-Path ([System.IO.Path]::GetTempPath()) "toys-delta-baselines"
+          New-Item -ItemType Directory -Force -Path $baseWorkDir | Out-Null
+
+          try {
+            $releasesJson = gh api "repos/$repo/releases?per_page=15"
+            if ($LASTEXITCODE -ne 0) { throw "gh api exited with $LASTEXITCODE" }
+            $baseReleases = @(
+              $releasesJson | ConvertFrom-Json |
+                Where-Object { -not $_.draft -and -not $_.prerelease -and $_.tag_name -ne $tag } |
+                Select-Object -First 3
+            )
+          } catch {
+            Write-Warning "Failed to list previous releases for delta generation: $($_.Exception.Message)"
+            $baseReleases = @()
+          }
+
+          foreach ($rel in $baseReleases) {
+            $fromTag = [string]$rel.tag_name
+            $fromVer = $fromTag -replace '^v', ''
+            $safeFromTag = $fromTag -replace '[^0-9A-Za-z._-]', '-'
+            $relDir = Join-Path $baseWorkDir $safeFromTag
+            New-Item -ItemType Directory -Force -Path $relDir | Out-Null
+
+            Write-Host "Preparing delta baselines from $fromTag..."
+            try {
+              gh release download $fromTag --repo $repo --dir $relDir --clobber `
+                --pattern "*-framework-dependent-portable.zip" `
+                --pattern "*-self-contained-portable.zip" `
+                --pattern "*-framework-dependent-single-file.exe" `
+                --pattern "*-self-contained-single-file.exe"
+              if ($LASTEXITCODE -ne 0) { throw "gh release download exited with $LASTEXITCODE" }
+            } catch {
+              Write-Warning "Skipping baseline $fromTag (download failed): $($_.Exception.Message)"
+              continue
+            }
+
+            $dirTargets = @(
+              @{ runtime = "framework-dependent"; oldPattern = "*-framework-dependent-portable.zip"; newFile = $packageFiles["frameworkDependentPortable"]; fullRef = $packageFiles["frameworkDependentInstaller"] },
+              @{ runtime = "self-contained";      oldPattern = "*-self-contained-portable.zip";      newFile = $packageFiles["selfContainedPortable"];      fullRef = $packageFiles["selfContainedInstaller"] }
+            )
+            foreach ($t in $dirTargets) {
+              $oldFile = @(Get-ChildItem $relDir -Filter $t.oldPattern | Select-Object -First 1)
+              if ($oldFile.Count -ne 1) { continue }
+              $outName = "${{ env.APP_NAME }}-delta-$safeFromTag-to-$safeToTag-win-x64-$($t.runtime)-directory.zip"
+              $outPath = Join-Path "artifacts" $outName
+              $fullSizeRef = [Math]::Min($t.newFile.Length, $t.fullRef.Length)
+              try {
+                $jsonLine = dotnet $deltaBuilder directory `
+                  --old-zip $oldFile[0].FullName `
+                  --new-zip $t.newFile.FullName `
+                  --output $outPath `
+                  --from $fromVer `
+                  --to $version `
+                  --runtime $t.runtime `
+                  --full-size $fullSizeRef `
+                  --max-ratio 0.65
+                if ($LASTEXITCODE -ne 0) { throw "DeltaBuilder exited with $LASTEXITCODE" }
+                $res = $jsonLine | ConvertFrom-Json
+                if (-not $res.skipped) {
+                  $deltas.Add([ordered]@{
+                    fromVersion = $fromVer
+                    kind = "directory"
+                    runtimeKind = $t.runtime
+                    fileName = $outName
+                    url = "https://github.com/$repo/releases/download/$tag/$outName"
+                    sha256 = $res.sha256
+                    size = $res.size
+                    fullSize = $t.fullRef.Length
+                  })
+                  Write-Host "  [+] $outName ($([math]::Round($res.size / 1MB, 2)) MB, unchanged=$($res.unchangedFiles), patched=$($res.patchedFiles), replaced=$($res.replacedFiles), deleted=$($res.deletedFiles))"
+                } else {
+                  Write-Host "  [-] Skipped $outName ($($res.reason))"
+                }
+              } catch {
+                Write-Warning "Failed to build directory delta ${fromTag}->${tag} ($($t.runtime)): $($_.Exception.Message)"
+                if (Test-Path $outPath) { Remove-Item $outPath -Force -ErrorAction SilentlyContinue }
+              }
+            }
+
+            $sfTargets = @(
+              @{ runtime = "framework-dependent"; oldPattern = "*-framework-dependent-single-file.exe"; newFile = $packageFiles["frameworkDependentSingleFile"] },
+              @{ runtime = "self-contained";      oldPattern = "*-self-contained-single-file.exe";      newFile = $packageFiles["selfContainedSingleFile"] }
+            )
+            foreach ($t in $sfTargets) {
+              $oldFile = @(Get-ChildItem $relDir -Filter $t.oldPattern | Select-Object -First 1)
+              if ($oldFile.Count -ne 1) { continue }
+              $outName = "${{ env.APP_NAME }}-delta-$safeFromTag-to-$safeToTag-win-x64-$($t.runtime)-single-file.zip"
+              $outPath = Join-Path "artifacts" $outName
+              try {
+                $jsonLine = dotnet $deltaBuilder single-file `
+                  --old $oldFile[0].FullName `
+                  --new $t.newFile.FullName `
+                  --output $outPath `
+                  --from $fromVer `
+                  --to $version `
+                  --runtime $t.runtime `
+                  --max-ratio 0.65
+                if ($LASTEXITCODE -ne 0) { throw "DeltaBuilder exited with $LASTEXITCODE" }
+                $res = $jsonLine | ConvertFrom-Json
+                if (-not $res.skipped) {
+                  $deltas.Add([ordered]@{
+                    fromVersion = $fromVer
+                    kind = "single-file"
+                    runtimeKind = $t.runtime
+                    fileName = $outName
+                    url = "https://github.com/$repo/releases/download/$tag/$outName"
+                    sha256 = $res.sha256
+                    size = $res.size
+                    fullSize = $t.newFile.Length
+                  })
+                  Write-Host "  [+] $outName ($([math]::Round($res.size / 1MB, 2)) MB / $([math]::Round($t.newFile.Length / 1MB, 2)) MB)"
+                } else {
+                  Write-Host "  [-] Skipped $outName ($($res.reason))"
+                }
+              } catch {
+                Write-Warning "Failed to build single-file delta ${fromTag}->${tag} ($($t.runtime)): $($_.Exception.Message)"
+                if (Test-Path $outPath) { Remove-Item $outPath -Force -ErrorAction SilentlyContinue }
+              }
+            }
+
+            Remove-Item $relDir -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
           $manifest = [ordered]@{
             version = $version
             releaseTag = $tag
             releaseDate = $date
             releaseNotes = ""
+            minInstallerSchemaVersion = 1
             packages = $packages
+            deltas = [object[]]$deltas.ToArray()
           }
 
-          $json = $manifest | ConvertTo-Json -Depth 5
+          $json = $manifest | ConvertTo-Json -Depth 6
           [System.IO.File]::WriteAllText("artifacts/version.json", $json, [System.Text.Encoding]::UTF8)
-          Write-Host "Generated artifacts/version.json:"
+          Write-Host "Generated artifacts/version.json ($($deltas.Count) deltas):"
           Write-Host $json
 
       - name: Verify release assets
@@ -331,12 +478,15 @@ jobs:
           set -euo pipefail
           mapfile -t assets < <(find artifacts -maxdepth 1 -type f -print | sort)
           printf '%s\n' "${assets[@]}"
-          test "${#assets[@]}" -eq 7
+          test "${#assets[@]}" -ge 7
           test "$(find artifacts -maxdepth 1 -type f -name '*.msi' | wc -l)" -eq 0
-          test "$(find artifacts -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 2
+          test "$(find artifacts -maxdepth 1 -type f -name '*-portable.zip' | wc -l)" -eq 2
           test "$(find artifacts -maxdepth 1 -type f -name '*.exe' | wc -l)" -eq 4
           test "$(find artifacts -maxdepth 1 -type f -name '*-installer.exe' | wc -l)" -eq 2
           test "$(find artifacts -maxdepth 1 -type f -name 'version.json' | wc -l)" -eq 1
+          # 除基础 7 个资产外，其余仅允许为增量包 *-delta-*.zip
+          delta_count="$(find artifacts -maxdepth 1 -type f -name '*-delta-*.zip' | wc -l)"
+          test "${#assets[@]}" -eq $((7 + delta_count))
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2

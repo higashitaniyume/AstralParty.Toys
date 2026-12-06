@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AstralParty.Toys.AssetEngine\AstralParty.Toys.AssetEngine.csproj" />
+    <ProjectReference Include="..\AstralParty.Toys.Delta\AstralParty.Toys.Delta.csproj" />
     <ProjectReference Include="..\AstralParty.Toys.Mobile\AstralParty.Toys.Mobile.csproj" />
   </ItemGroup>
 
