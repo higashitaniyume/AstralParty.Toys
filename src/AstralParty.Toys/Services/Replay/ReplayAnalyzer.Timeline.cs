@@ -1954,7 +1954,7 @@ public sealed partial class ReplayAnalyzer
                     Attack = atkEval.TotalAttack,
                     BaseAttack = atkEval.BaseAttack,
                     RelicAttackBonus = atkEval.BonusAttack,
-                    Defense = ReflectionValue.Int(hero, "Defense"),
+                    Defense = ReadHeroPanelDefense(hero),
                     NodeId = nodeId,
                     LandType = landType,
                     LandName = landType > 0 ? _config.Land(landType) : "",

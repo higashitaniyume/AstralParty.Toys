@@ -245,8 +245,8 @@ public sealed partial class ReplayAnalyzer
                 Hp = hp,
                 MaxHp = maxHp,
                 Gold = ReflectionValue.Int(finalHero, "Gold"),
-                Attack = ReflectionValue.Int(finalHero, "Attack"),
-                Defense = ReflectionValue.Int(finalHero, "Defense"),
+                Attack = ReadHeroPanelAttack(finalHero),
+                Defense = ReadHeroPanelDefense(finalHero),
                 Damage = ReflectionValue.Int(cond, "TotalDamage"),
                 Injured = ReflectionValue.Int(cond, "TotalInjured"),
                 Kills = ReadCondKills(cond),
@@ -304,6 +304,7 @@ public sealed partial class ReplayAnalyzer
             // 最后一个快照保留当前回合，避免把决胜回合的数字算到下一回合。
             var rounds = new SortedDictionary<int, PerformanceTotals>();
             var boundaryHeroes = new Dictionary<int, object?>();
+            var roundStartHeroes = new Dictionary<int, object?>();
             var ownTurnHeroes = new Dictionary<int, object?>();
 
             foreach (var (frame, value) in snapshots)
@@ -317,9 +318,14 @@ public sealed partial class ReplayAnalyzer
                 if (hero is null) continue;
                 var cond = ReflectionValue.Get(hero, "Cond");
 
-                if (actorId == player.Id && roomRound >= 1)
+                if (roomRound >= 1)
                 {
-                    ownTurnHeroes[roomRound] = hero;
+                    roundStartHeroes.TryAdd(roomRound, hero);
+                    // 同回合若存在终局/追加快照，只保留首次轮到该玩家行动时的回合开始快照。
+                    if (actorId == player.Id)
+                    {
+                        ownTurnHeroes.TryAdd(roomRound, hero);
+                    }
                 }
 
                 int round = Math.Max(0, roomRound - (frame.Index == lastSnapshotFrame ? 0 : 1));
@@ -385,7 +391,9 @@ public sealed partial class ReplayAnalyzer
 
                 var attackHero = round == 0
                     ? initialHero
-                    : (ownTurnHeroes.GetValueOrDefault(round) ?? boundaryHeroes.GetValueOrDefault(round));
+                    : (ownTurnHeroes.GetValueOrDefault(round)
+                       ?? roundStartHeroes.GetValueOrDefault(round)
+                       ?? boundaryHeroes.GetValueOrDefault(round));
                 var attackEval = EvaluateHeroAttack(attackHero);
 
                 var eventDeaths = deathRounds is { Count: > 0 }
@@ -483,12 +491,43 @@ public sealed partial class ReplayAnalyzer
         }
     }
 
+    /// <summary>
+    /// 与游戏客户端 <c>Core.Unit.BattleProperty.UpdateBattleData</c> 同口径：
+    /// 面板攻击力 = max(0, Hero.Attack + Σ Hero.AdditionAttrs[*].Attack)。
+    /// Hero.Attack 仅记录基础/永久攻击，技能、Buff、筹码提供的常规攻击加成均存在 AdditionAttrs 中。
+    /// </summary>
+    private static int ReadHeroPanelAttack(object? hero)
+    {
+        if (hero is null) return 0;
+        var total = ReflectionValue.Int(hero, "Attack");
+        foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(hero, "AdditionAttrs")))
+        {
+            total += ReflectionValue.Int(ReflectionValue.Get(entry, "Value"), "Attack");
+        }
+        return Math.Max(0, total);
+    }
+
+    /// <summary>
+    /// 与游戏客户端 <c>Core.Unit.BattleProperty.UpdateBattleData</c> 同口径：
+    /// 面板防御力 = max(0, Hero.Defense + Σ Hero.AdditionAttrs[*].Defense)。
+    /// </summary>
+    private static int ReadHeroPanelDefense(object? hero)
+    {
+        if (hero is null) return 0;
+        var total = ReflectionValue.Int(hero, "Defense");
+        foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(hero, "AdditionAttrs")))
+        {
+            total += ReflectionValue.Int(ReflectionValue.Get(entry, "Value"), "Defense");
+        }
+        return Math.Max(0, total);
+    }
+
     private static ReplayRelicAtkBonus.Evaluation EvaluateHeroAttack(object? hero)
     {
         if (hero is null)
             return new ReplayRelicAtkBonus.Evaluation(0, 0, 0, []);
 
-        var baseAttack = ReflectionValue.Int(hero, "Attack");
+        var baseAttack = ReadHeroPanelAttack(hero);
         bool hasHammer = false, hasFlashlight = false, hasKnifeBasic = false, hasKnifeSharp = false;
         foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(hero, "SelectRelics")))
         {

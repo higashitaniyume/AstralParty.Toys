@@ -27,10 +27,10 @@ import type {
 } from './replaysStore';
 
 const COLOR_LIST = [
-  '#38bdf8',
-  '#f43f7e',
-  '#f5b942',
-  '#4ade80',
+  '#ef4444', // 1号位 红
+  '#4ade80', // 2号位 绿
+  '#38bdf8', // 3号位 蓝
+  '#f5b942', // 4号位 黄
   '#a855f7',
   '#fb923c',
   '#2dd4bf',
@@ -119,7 +119,7 @@ const METRICS: readonly MetricConfig[] = [
     total: 'attack',
     delta: 'attack',
     snapshotOnly: true,
-    snapshotLabel: '行动回合含筹码',
+    snapshotLabel: '回合开始含筹码',
   },
   {
     key: 'damageTaken',
@@ -312,7 +312,7 @@ const SyncSectionSubtitle = memo(function SyncSectionSubtitle() {
     <p>
       {hoveredRound != null
         ? ts(`当前正在同步对照第 ${hoveredRound} 回合的所有图表纵坐标数值。`)
-        : ts('悬停任意图表即可联动高亮所有图表同回合的纵坐标数值；攻击成长按各玩家自己行动回合含星币锤/手电筒/美工刀计算。')}
+        : ts('悬停任意图表即可联动高亮所有图表同回合的纵坐标数值；攻击成长取各玩家行动回合开始时的面板攻击力（含增益与星币锤/手电筒/美工刀）。')}
     </p>
   );
 });
@@ -659,11 +659,11 @@ const MetricTrendCard = memo(function MetricTrendCard({
         const bonusItems = pt.attackBonusItems ?? [];
         const base = pt.baseAttack ?? pt.attack ?? 0;
         if (!bonusItems.length) {
-          return <em className="performance-tip-sub">（{ts('基础')} {fmtNum(base)}）</em>;
+          return <em className="performance-tip-sub">（{ts('面板')} {fmtNum(base)}）</em>;
         }
         return (
           <em className="performance-tip-sub">
-            （{ts('基础')} {fmtNum(base)}
+            （{ts('面板')} {fmtNum(base)}
             {bonusItems.map((b) => ` + ${b.name ?? ts('筹码')} ${fmtNum(b.value ?? 0)}`).join('')}）
           </em>
         );
@@ -1095,7 +1095,7 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
   const colorOf = useCallback(
     (id: string | number): string => {
       const idx = Math.max(0, players.findIndex((p) => String(p.id) === String(id)));
-      return COLOR_LIST[idx % COLOR_LIST.length] ?? '#38bdf8';
+      return COLOR_LIST[idx % COLOR_LIST.length] ?? '#ef4444';
     },
     [players],
   );

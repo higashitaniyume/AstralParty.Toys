@@ -1001,4 +1001,120 @@ public sealed class ReplayAnalysisTests
         Assert.Equal("失败", loseReport.ResultText);
         Assert.Equal("未能通关", loseReport.WinnerText);
     }
+
+    [Fact]
+    public void Analyze_SumsHeroAdditionAttrsForPanelAttackAndPreservesTurnStartSnapshot()
+    {
+        using var sandbox = new TestSandbox("ap-analysis-addition-attrs");
+        var game = new GameProtocolTypes();
+        var config = SharedAnalyzer.Value.Config;
+        var mapId = config.MapIds.First();
+        var itemId = config.ItemIds.First();
+        var heroIds = config.CharacterIds.Take(2).ToArray();
+        const long p1 = 101L;
+        const long p2 = 202L;
+
+        object BuildRoom(int round, int p1BaseAtk, (long key, int atk, int def)[] p1Adds, int p1Gold, bool p1Hammer)
+        {
+            var room = game.New("party.model.Room");
+            game.SetNumber(room, "Id", 99100);
+            game.SetText(room, "Name", "AdditionAttrs测试");
+            game.SetNumber(room, "MapId", mapId);
+            game.SetNumber(room, "State", 25);
+            game.SetNumber(room, "Round", round);
+            game.SetNumber(room, "StartTime", 1_760_000_000);
+
+            foreach (var (id, nick, slot, heroId, atk, def, adds, gold, hammer) in new[]
+            {
+                (p1, "清梦", 0, heroIds[0], p1BaseAtk, 1, p1Adds, p1Gold, p1Hammer),
+                (p2, "队友", 1, heroIds[1], 1, 2, new (long, int, int)[] { (9001L, -5, -10) }, 10, false)
+            })
+            {
+                var pl = game.New("party.model.Player");
+                game.SetNumber(pl, "Id", id);
+                game.SetText(pl, "Nick", nick);
+                game.SetNumber(pl, "Slot", slot);
+                var h = game.New("party.model.Hero");
+                game.SetNumber(h, "PlayerId", id);
+                game.SetNumber(h, "HeroId", heroId);
+                game.SetNumber(h, "Attack", atk);
+                game.SetNumber(h, "Defense", def);
+                game.SetNumber(h, "Gold", gold);
+                game.SetNumber(h, "Hp", 12);
+                game.SetNumber(h, "MaxHp", 12);
+
+                var addMap = h.GetType().GetProperty("AdditionAttrs")!.GetValue(h)!;
+                foreach (var (k, addAtk, addDef) in adds)
+                {
+                    var attr = game.New("party.model.AdditionAttribute");
+                    game.SetNumber(attr, "Attack", addAtk);
+                    game.SetNumber(attr, "Defense", addDef);
+                    addMap.GetType().GetMethod("Add", [typeof(long), attr.GetType()])!.Invoke(addMap, [k, attr]);
+                }
+
+                if (hammer)
+                {
+                    var relicMap = h.GetType().GetProperty("SelectRelics")!.GetValue(h)!;
+                    var addRelic = relicMap.GetType().GetMethod("Add", [typeof(int), typeof(bool)])!;
+                    addRelic.Invoke(relicMap, [ReplayRelicAtkBonus.CoinHammerId, true]);
+                }
+
+                game.SetMessage(pl, "Hero", h);
+                game.Add(room, "Players", pl);
+            }
+            return room;
+        }
+
+        var frames = new List<(int CmdId, byte[] Payload)>();
+        var running = game.New("party.protocol.RunningGameS2C");
+        game.SetMessage(running, "Room", BuildRoom(0, p1BaseAtk: 1, [], p1Gold: 6, p1Hammer: false));
+        frames.Add((1003, game.Serialize(running)));
+
+        // Round 1 p1 回合开始快照：基础 4 + AdditionAttrs(2 + 2 + 2 + 5 = 11) => 面板 15
+        var snap1Start = game.New("party.protocol.ReplaySnapshotS2C");
+        game.SetNumber(snap1Start, "PlayerId", p1);
+        game.SetMessage(snap1Start, "Room", BuildRoom(1, p1BaseAtk: 4,
+            [(1L, 2, 0), (2L, 2, 2), (3L, 2, 0), (4L, 5, 0)], p1Gold: 30, p1Hammer: true));
+        frames.Add((1113, game.Serialize(snap1Start)));
+
+        // Round 1 终局追加快照（同 actor=p1、同 Round=1，但出手花掉星币且增益减少）：
+        // 攻击成长曲线的 R1 节点必须保留“行动回合开始”的 15+9=24，而不是被终局快照覆盖成 13+0=13。
+        var snap1Final = game.New("party.protocol.ReplaySnapshotS2C");
+        game.SetNumber(snap1Final, "PlayerId", p1);
+        game.SetMessage(snap1Final, "Room", BuildRoom(1, p1BaseAtk: 4,
+            [(1L, 9, 1)], p1Gold: 10, p1Hammer: true));
+        frames.Add((1113, game.Serialize(snap1Final)));
+
+        var finish = game.New("party.protocol.GameFinishS2C");
+        game.SetNumber(finish, "RoomId", 99100);
+        game.SetNumber(finish, "Winer", 10);
+        game.SetNumber(finish, "FinishTime", 1_760_000_500);
+        game.SetEntry(finish, "Awards", itemId, 1);
+        game.SetText(finish, "ReplayId", "addition-attrs");
+        game.SetText(finish, "Version", "0.0.0-test");
+        game.SetNumber(finish, "MapType", 4);
+        frames.Add((1016, game.Serialize(finish)));
+
+        var path = sandbox.WriteFile("addition-attrs", ReplayFixture.FrameStream(frames));
+        var report = SharedAnalyzer.Value.Analyze(path);
+
+        // 结算摘要与时间轴快照都反映面板值（含 AdditionAttrs，下限 0）
+        var s1 = report.Players.Single(p => p.Id == p1);
+        var s2 = report.Players.Single(p => p.Id == p2);
+        Assert.Equal(13, s1.Attack);  // 4 + 9
+        Assert.Equal(2, s1.Defense);  // 1 + 1
+        Assert.Equal(0, s2.Attack);   // max(0, 1 - 5)
+        Assert.Equal(0, s2.Defense);  // max(0, 2 - 10)
+
+        var perf1 = report.Performance.Single(p => p.PlayerId == p1);
+        var r1 = perf1.Points.Single(pt => pt.Round == 1);
+        Assert.Equal(15, r1.BaseAttack);        // 回合开始面板 4 + 11
+        Assert.Equal(9, r1.RelicAttackBonus);   // 星币锤 30 * 30% = 9
+        Assert.Equal(24, r1.Attack);            // 15 + 9（未被终局快照覆盖）
+
+        var snapStartPlayer = report.Timeline.Snapshots[1].Players.Single(p => p.PlayerId == p1);
+        Assert.Equal(15, snapStartPlayer.BaseAttack);
+        Assert.Equal(24, snapStartPlayer.Attack);
+        Assert.Equal(3, snapStartPlayer.Defense); // 1 + 2
+    }
 }

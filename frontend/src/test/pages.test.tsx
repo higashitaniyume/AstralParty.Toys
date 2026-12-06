@@ -1152,6 +1152,40 @@ describe('Full React WebUI page coverage & store flows', () => {
     });
   });
 
+  it('assigns player colors in red, green, blue, yellow order from 1st to 4th seat', () => {
+    useReplaysStore.getState().setReport({
+      match: { mapName: '森秋幻境', roundCount: 1 },
+      players: [
+        { id: 1, nickname: '一号位', heroName: '芬妮' },
+        { id: 2, nickname: '二号位', heroName: '姬梦朝' },
+        { id: 3, nickname: '三号位', heroName: '姬梦枫' },
+        { id: 4, nickname: '四号位', heroName: '南希露' },
+      ],
+      performance: [1, 2, 3, 4].map((playerId) => ({
+        playerId,
+        points: [{ round: 1, attack: 10 + playerId, baseAttack: 10 + playerId }],
+        dice: [],
+      })),
+    });
+    useReplaysStore.getState().setActiveTab('performance');
+    useAppStore.setState({ currentPage: 'tools' });
+
+    render(<App />);
+
+    const toggles = Array.from(document.querySelectorAll<HTMLElement>('.performance-player-toggle'));
+    expect(toggles).toHaveLength(4);
+    expect(toggles.map((el) => el.style.getPropertyValue('--player-color'))).toEqual([
+      '#ef4444',
+      '#4ade80',
+      '#38bdf8',
+      '#f5b942',
+    ]);
+
+    act(() => {
+      useReplaysStore.getState().closeReport();
+    });
+  });
+
   it('triggers unified homeBgPickMedia from top-right button and confirms replacing video with image', () => {
     useSkinsStore.setState({
       tab: 'homebg',
