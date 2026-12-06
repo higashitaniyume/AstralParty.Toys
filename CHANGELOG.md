@@ -3,6 +3,20 @@
 ## 感谢您使用 **AstralParty.Toys**！
 衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
+## [v2.6.7] - 2026-12-07
+
+### 新增与改进
+
+- **市场内作者公开主页**：
+  - 模组市场与资源市场的列表、卡片与详情页新增展示作者圆形头像及可点击署名（当 Forge 账号名与作品包声明署名不同时并行展示），本地目录搜索同时支持按作者显示名与 `@handle` 检索。
+  - 点击作者署名可直接在工具箱内打开作者公开主页，展示圆形头像、`@handle`、公开 UID、加入日期、Markdown 个性签名、作品与累计下载统计，以及「全部作品 / 功能模组 / 资源模组」分栏，支持直接浏览详情、贴纸回应与一键安装。
+- **市场内直接给作者留言**：
+  - 模组与资源详情页新增「留言」分栏，顶部「给作者留言」按钮直接切换至工具箱内留言表单，无需跳转网页或登录即可匿名提交私信反馈（仅作者与管理员可见，支持选填称呼并自动记住、字数计数及限流提示）。
+- **资源市场贴纸回应对齐**：
+  - 资源市场列表、资源详情页及作者主页中的资源包均已接入贴纸回应，与功能模组保持一致的互动体验。
+- **市场图片非阻塞渐进加载**：
+  - 市场列表、详情页与作者主页首屏仅读取本地已缓存图片并立即展示文本内容，缺失的封面、资源预览图与作者头像在后台限流并发缓存后增量补齐，避免冷缓存或外链头像慢速响应阻塞市场加载。
+
 ## [v2.6.6] - 2026-12-06
 
 ### 新增与改进
