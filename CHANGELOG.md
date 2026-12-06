@@ -3,6 +3,18 @@
 ## 感谢您使用 **AstralParty.Toys**！
 衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
+## [v2.6.6] - 2026-12-06
+
+### 新增与改进
+
+- **Content Patcher 角色动作逐帧编辑**：
+  - 角色皮肤动作工作台新增逐帧缩略图网格与单帧操作栏，支持 `atlas`、网格图集（`grid`）与散帧（`frames`）三种模式，提供上一帧 / 下一帧步进、点击预览跳转、双击缩略图直接替换单帧、替换当前帧、按动作锚点对齐导出当前帧、在当前帧后插入帧、左移 / 右移调序与删除单帧（至少保留 1 帧）。
+  - 图集模式下修改单帧会自动保留其余帧的原有像素与逐帧锚点并重新打包图集，外部修图后直接替换回来可保持脚底位置稳定不抖动。
+- **模组页一键打包导出诊断日志**：
+  - 模组页面顶栏新增「导出日志」按钮，支持按 **今天（默认）**、**近几次启动（1 / 3 / 5 / 10 次）** 或 **所有日志** 筛选加载器会话日志（自动成对包含 `cesium-loader-*` 与 `activity-mod-*`）。
+  - 支持默认附带游戏 `LocalLow` 目录下的 Unity `Player.log` / `Player-prev.log`（自动依据 `*_Data\app.info` 识别 Steam 国服 `AstralParty_CN`、渠道服 `吉星派对`、国际服 `AstralParty_INT` 及多开档案目录）、`AstralParty_ModLoader\crash\` 下的崩溃转储 `.dmp` 与堆栈文本（支持单独选择「跟随日志范围 / 最近 3 个 / 全部」并展示体积提示），以及可选的 Toys 工具箱日志。
+  - 采用共享读模式安全读取（游戏运行中亦可正常导出），默认压缩为带时间戳的 `.zip` 保存到桌面并自动在资源管理器中定位，也可手动选择保存位置；包内自动附带 `export-info.txt` 环境诊断清单（系统/硬件、游戏客户端与 Unity 版本、加载器配置、SDK 与已安装模组清单及 `crash` 目录文件概览）。
+
 ## [v2.6.5] - 2026-12-06
 
 ### 新增与改进
