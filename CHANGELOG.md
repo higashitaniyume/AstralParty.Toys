@@ -3,6 +3,24 @@
 ## 感谢您使用 **AstralParty.Toys**！
 衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
+## [v2.6.5] - 2026-12-06
+
+### 新增与改进
+
+- **客户端全形态增量更新**：
+  - **安装版、便携版与单文件版全面支持增量更新**：发布流水线自动为近期正式版本生成单跳增量补丁，客户端优先下载小体积补丁并在退出前完成本地文件合成与全量 SHA-256 校验，大幅降低常规版本升级的下载流量与等待时间。
+  - **安装版免重跑安装器原地升级**：目录可写且安装器结构未变更时，安装版自动走事务性原地文件替换并清理旧版废弃文件，成功后同步更新 Windows「应用和功能」版本号，替换失败自动回滚并重启旧版；目录只读或安装器架构升级时自动回退完整安装程序。
+  - **自动降级兜底与状态展示**：跨版本超出补丁窗口、本地文件与基线不匹配或补丁校验异常时，自动无缝切换为完整安装包下载；「设置 → 软件更新」新增增量体积对比、本地补丁校验阶段与降级提示（支持四语界面）。
+
+### 修复
+
+- **对局复盘面板攻击与玩家配色**：
+  - 复盘面板攻击统计计入附加属性（`AdditionAttrs`），并更新玩家辨识配色。
+
+### 加载器
+
+- 随发布自动同步最新 CesiumLoader（`4.1.17` – `4.1.19`）及移动端载荷包。
+
 ## [v2.6.4] - 2026-12-05
 
 ### 新增与改进
