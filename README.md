@@ -30,7 +30,6 @@
 
 ## 安装
 
-<!-- 通过 WinGet 安装：
 
 ```powershell
 winget install Hiynet.AstralParty.Toys
@@ -42,7 +41,7 @@ winget install Hiynet.AstralParty.Toys
 winget upgrade Hiynet.AstralParty.Toys
 ```
 
-也可从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 下载，优先选择 **x64 自包含安装包**。 -->
+也可从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 下载，优先选择 **x64 自包含安装包**。
 
 下载时看文件名：**`self-contained` = 自包含，自带 .NET 8**；**`framework-dependent` = 框架依赖，需要另行安装 .NET 8 Desktop Runtime**。不确定选哪个时，推荐 `win-x64-self-contained-installer.exe`。
 
