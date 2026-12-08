@@ -542,7 +542,7 @@ public sealed partial class ModManager
 
         var remainDisabled = IsRetainedDisabled(gameDirectory);
         var previousInstallation = ReadRetainedInstallation(gameDirectory);
-        using var retained = BeginRetainedOperation(gameDirectory, "install-package", zipBytes);
+        using var retained = BeginRetainedOperation(gameDirectory, "install-package", GetPackageRetentionScope(zipBytes), zipBytes);
         // Cache individual input files before any game mutation, so even a partial install is recoverable.
         using (var cacheArchive = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read))
             foreach (var entry in cacheArchive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)))
@@ -811,6 +811,52 @@ public sealed partial class ModManager
         => !string.IsNullOrWhiteSpace(relative)
            && !relative.Contains("..", StringComparison.Ordinal)
            && !Path.IsPathRooted(relative);
+
+    private static RetentionScope GetPackageRetentionScope(byte[] zipBytes)
+    {
+        var modNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var extraSubfolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var stream = new MemoryStream(zipBytes);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name)) continue;
+            var path = entry.FullName.Replace('\\', '/');
+            if (!path.Contains('/')) continue;
+
+            if (!path.StartsWith(PackageLoaderPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var top = path.Split('/')[0];
+                if (!string.IsNullOrWhiteSpace(top)) extraSubfolders.Add(top);
+                continue;
+            }
+
+            var relative = path.Substring(PackageLoaderPrefix.Length);
+            var slash = relative.IndexOf('/');
+            if (slash <= 0) continue;
+            var folder = relative[..slash];
+            if (folder.Equals(ModsFolderName, StringComparison.OrdinalIgnoreCase))
+            {
+                var rest = relative[(slash + 1)..];
+                if (rest.Length == 0) continue;
+                var nextSlash = rest.IndexOf('/');
+                modNames.Add(nextSlash > 0 ? rest[..nextSlash] : rest);
+            }
+            else if (!folder.Equals(SdkFolderName, StringComparison.OrdinalIgnoreCase)
+                     && !folder.Equals("bootstrap", StringComparison.OrdinalIgnoreCase))
+            {
+                extraSubfolders.Add(folder);
+            }
+        }
+
+        return new RetentionScope
+        {
+            IncludeSdk = true,
+            IncludeBootstrap = true,
+            ModNames = modNames,
+            ExtraLoaderSubfolders = extraSubfolders
+        };
+    }
 
     private static byte[] ReadEntryBytes(ZipArchiveEntry entry)
     {

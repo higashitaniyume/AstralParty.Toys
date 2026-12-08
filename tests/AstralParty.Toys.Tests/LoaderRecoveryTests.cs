@@ -556,4 +556,105 @@ public sealed class LoaderRecoveryTests
         Assert.False(File.Exists(core), "卸载要连核心一起清掉，不能留个 ~1 MB 的死文件");
         Assert.False(File.Exists(h.Dll));
     }
+
+    [Fact]
+    public async Task InstallDisableRestoreAndImport_IgnoreUnrelatedOver2GiBThirdPartyModFiles()
+    {
+        using var h = new Harness();
+        h.Install("9.1.0");
+
+        var thirdPartyDir = Directory.CreateDirectory(Path.Combine(h.Game, ModManager.LoaderFolderName, ModManager.ModsFolderName, "ThirdPartyBigMod")).FullName;
+        var hugeFile = Path.Combine(thirdPartyDir, "huge-data.bin");
+        using (var fs = new FileStream(hugeFile, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            fs.SetLength(2L * 1024 * 1024 * 1024 + 4096);
+
+        var blobsBefore = Directory.GetFiles(h.Files).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // 升级加载器、停用、恢复以及导入其它模组，均不应扫描/读取/复制第三方 > 2 GiB 文件
+        h.Manager.InstallPackage(h.Game, Package("9.2.0"), false);
+        h.Manager.DisableLoader(h.Game);
+        await h.Manager.RestoreLoaderAsync(h.Game);
+
+        var customDll = h.Sandbox.WriteFile("CustomMod.dll", [7, 8, 9]);
+        h.Manager.ImportMod(h.Game, customDll);
+
+        Assert.True(File.Exists(hugeFile));
+        Assert.Equal(2L * 1024 * 1024 * 1024 + 4096, new FileInfo(hugeFile).Length);
+
+        // 没有任何大文件被写进 install-history/files
+        foreach (var blob in Directory.GetFiles(h.Files))
+        {
+            if (!blobsBefore.Contains(blob))
+                Assert.True(new FileInfo(blob).Length < 1024 * 1024, $"不应缓存无关大文件到 {blob}");
+        }
+    }
+
+    [Fact]
+    public void Uninstall_SkipsOversizedThirdPartyModFile_AndRetainsSmallModFile()
+    {
+        using var h = new Harness();
+        h.Install("9.1.0");
+
+        var bigDir = Directory.CreateDirectory(Path.Combine(h.Game, ModManager.LoaderFolderName, ModManager.ModsFolderName, "ThirdPartyBigMod")).FullName;
+        var hugeFile = Path.Combine(bigDir, "recording.bin");
+        using (var fs = new FileStream(hugeFile, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            fs.SetLength(2L * 1024 * 1024 * 1024 + 4096);
+
+        var smallDir = Directory.CreateDirectory(Path.Combine(h.Game, ModManager.LoaderFolderName, ModManager.ModsFolderName, "ThirdPartySmallMod")).FullName;
+        var smallBytes = Encoding.UTF8.GetBytes("keep small third-party mod in history");
+        File.WriteAllBytes(Path.Combine(smallDir, "ThirdPartySmallMod.dll"), smallBytes);
+
+        var result = h.Manager.Uninstall(h.Game, force: false);
+        Assert.True(result.RemovedDll);
+        Assert.True(result.RemovedConfig);
+        Assert.True(File.Exists(Path.Combine(h.Files, Hash(smallBytes))));
+        Assert.All(Directory.GetFiles(h.Files), blob => Assert.True(new FileInfo(blob).Length < 1024 * 1024));
+    }
+
+    [Fact]
+    public void CacheFile_StreamsMultiChunkAndHashesOver2GiBFile()
+    {
+        using var h = new Harness();
+        var data = new byte[256 * 1024 + 123];
+        new Random(42).NextBytes(data);
+        var multiChunkFile = h.Sandbox.WriteFile("multi-chunk.bin", data);
+
+        var hash = h.Manager.CacheFile(multiChunkFile);
+        var blobPath = Path.Combine(h.Files, hash);
+        Assert.Equal(Hash(data), hash);
+        Assert.Equal(data, File.ReadAllBytes(blobPath));
+
+        // 命中缓存时直接复用，不重写目标 blob
+        var originalTimestamp = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(blobPath, originalTimestamp);
+        var secondHash = h.Manager.CacheFile(multiChunkFile);
+        Assert.Equal(hash, secondHash);
+        Assert.Equal(originalTimestamp, File.GetLastWriteTimeUtc(blobPath));
+
+        // 流式哈希可正常处理超过 2 GiB 的文件（不再受 File.ReadAllBytes 的 2 GiB 上限限制）
+        var hugeFile = Path.Combine(h.Sandbox.Root, "over-2gb-stream.bin");
+        using (var fs = new FileStream(hugeFile, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            fs.SetLength(2L * 1024 * 1024 * 1024 + 4096);
+        var over2GbHash = ModManager.HashFile(hugeFile);
+        Assert.Equal(64, over2GbHash.Length);
+    }
+
+    [Fact]
+    public void BackupFailure_IncludesRelativePathAndFileSizeInException()
+    {
+        using var h = new Harness();
+        h.Install("9.1.0");
+
+        // 让内置 mod 的当前文件对应 blob 变成目录，触发升级前备份失败
+        var modRelative = "AstralParty_ModLoader/mods/ActivityLogMod/ActivityLogMod.dll";
+        var modPath = Path.Combine(h.Game, modRelative.Replace('/', Path.DirectorySeparatorChar));
+        var modBytes = File.ReadAllBytes(modPath);
+        var blob = Path.Combine(h.Files, Hash(modBytes));
+        File.Delete(blob);
+        Directory.CreateDirectory(blob);
+
+        var ex = Assert.Throws<IOException>(() => h.Manager.InstallPackage(h.Game, Package("9.2.0"), false));
+        Assert.Contains(modRelative, ex.Message);
+        Assert.Contains("B", ex.Message);
+    }
 }

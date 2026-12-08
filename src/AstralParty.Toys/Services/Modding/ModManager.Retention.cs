@@ -51,6 +51,66 @@ public sealed partial class ModManager
         return hash;
     }
 
+    internal static string HashFile(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 81920, FileOptions.SequentialScan);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    internal string CacheFile(string sourcePath, long? knownLength = null)
+    {
+        var length = knownLength ?? new FileInfo(sourcePath).Length;
+        var hash = HashFile(sourcePath);
+        var path = BlobPath(hash);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (!IsCachedBlobValid(path, length, hash)) AtomicCopyFile(sourcePath, path, hash);
+        if (!IsCachedBlobValid(path, length, hash)) throw new IOException("本地备份校验失败，已停止操作。");
+        return hash;
+    }
+
+    private static bool IsCachedBlobValid(string path, long expectedLength, string expectedHash)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            if (new FileInfo(path).Length != expectedLength) return false;
+        }
+        catch
+        {
+            return false;
+        }
+        return MatchesHash(path, expectedHash);
+    }
+
+    private static void AtomicCopyFile(string sourcePath, string targetPath, string expectedHash)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+        var temporary = targetPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 81920, FileOptions.SequentialScan))
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.SequentialScan))
+            using (var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            {
+                var buffer = new byte[81920];
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    hasher.AppendData(buffer, 0, read);
+                    output.Write(buffer, 0, read);
+                }
+                output.Flush();
+                var actualHash = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+                if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("备份期间文件内容发生变化，已停止操作。");
+            }
+            if (!MatchesHash(temporary, expectedHash))
+                throw new IOException("本地备份校验失败，已停止操作。");
+            File.Move(temporary, targetPath, true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
     private static void AtomicWrite(string path, byte[] bytes)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -76,8 +136,22 @@ public sealed partial class ModManager
             JsonSerializer.SerializeToUtf8Bytes(record, HistoryJson));
     }
 
-    private InstallationRecord CaptureInstallation(string directory)
+    private sealed class RetentionScope
     {
+        public static readonly RetentionScope LoaderFilesOnly = new();
+        public static readonly RetentionScope SdkOnly = new() { IncludeSdk = true };
+
+        public bool IncludeSdk { get; init; }
+        public bool IncludeBootstrap { get; init; }
+        public bool IncludeAllMods { get; init; }
+        public IReadOnlyCollection<string>? ModNames { get; init; }
+        public IReadOnlyCollection<string>? ExtraLoaderSubfolders { get; init; }
+        public long? MaxModFileBytes { get; init; }
+    }
+
+    private InstallationRecord CaptureInstallation(string directory, RetentionScope? scope = null)
+    {
+        scope ??= RetentionScope.LoaderFilesOnly;
         var previous = ReadRetainedInstallation(directory);
         var record = new InstallationRecord
         {
@@ -93,52 +167,138 @@ public sealed partial class ModManager
         if (record.Version.Length == 0 && MatchesEmbeddedLoader(Path.Combine(directory, LoaderDllName)))
             record.Version = EmbeddedVersion;
         var root = Path.Combine(directory, LoaderFolderName);
-        var files = new List<string>();
+        var files = new List<(string Path, bool IsModFile)>();
+        var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddFile(string filePath, bool isModFile = false)
+        {
+            if (seenFiles.Add(filePath)) files.Add((filePath, isModFile));
+        }
+
         // 发布包落在游戏 exe 目录的文件：version.dll / version.pdb / NOTICE / LICENSE 按名字认定，
         // README.txt / CHANGELOG.md 这类通用名只有在安装记录里出现过（= 本工具落过）才算 ——
         // 备份与回滚都不该把玩家自己的同名文件卷进来。
         foreach (var name in RootFilesOwnedByLoader(previous).Distinct(StringComparer.OrdinalIgnoreCase))
-            if (File.Exists(Path.Combine(directory, name))) files.Add(Path.Combine(directory, name));
+        {
+            var candidate = Path.Combine(directory, name);
+            if (File.Exists(candidate)) AddFile(candidate);
+        }
+
         if (Directory.Exists(root))
         {
             // Runtime logs, bridge files and speed requests are not installation artifacts.
-            files.AddRange(Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly));
-            foreach (var folder in new[] { "sdk", "bootstrap", "mods" })
+            foreach (var topFile in Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly))
+                AddFile(topFile);
+
+            void AddFolderAll(string folderName, bool isModFolder = false)
             {
-                var component = Path.Combine(root, folder);
-                if (Directory.Exists(component)) files.AddRange(Directory.EnumerateFiles(component, "*", SearchOption.AllDirectories));
+                var component = Path.Combine(root, folderName);
+                if (!Directory.Exists(component)) return;
+                foreach (var item in Directory.EnumerateFiles(component, "*", SearchOption.AllDirectories))
+                    AddFile(item, isModFolder);
+            }
+
+            if (scope.IncludeSdk) AddFolderAll(SdkFolderName);
+            if (scope.IncludeBootstrap) AddFolderAll("bootstrap");
+            if (scope.ExtraLoaderSubfolders is { Count: > 0 })
+            {
+                foreach (var extra in scope.ExtraLoaderSubfolders)
+                {
+                    if (string.IsNullOrWhiteSpace(extra)
+                        || extra.Contains("..", StringComparison.Ordinal)
+                        || extra.Contains('/')
+                        || extra.Contains('\\')
+                        || extra.Equals(SdkFolderName, StringComparison.OrdinalIgnoreCase)
+                        || extra.Equals("bootstrap", StringComparison.OrdinalIgnoreCase)
+                        || extra.Equals(ModsFolderName, StringComparison.OrdinalIgnoreCase)
+                        || extra.Equals(DisabledModsFolderName, StringComparison.OrdinalIgnoreCase)
+                        || extra.Equals(LogsFolderName, StringComparison.OrdinalIgnoreCase)
+                        || extra.Equals(AstralParty.Toys.AssetEngine.Layout.PrismStoreLayout.PrismFolderName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    AddFolderAll(extra);
+                }
+            }
+
+            if (scope.IncludeAllMods)
+            {
+                AddFolderAll(ModsFolderName, isModFolder: true);
+                AddFolderAll(DisabledModsFolderName, isModFolder: true);
+            }
+            else if (scope.ModNames is { Count: > 0 })
+            {
+                foreach (var containerName in new[] { ModsFolderName, DisabledModsFolderName })
+                {
+                    var container = Path.Combine(root, containerName);
+                    if (!Directory.Exists(container)) continue;
+                    foreach (var modName in scope.ModNames)
+                    {
+                        if (string.IsNullOrWhiteSpace(modName)) continue;
+                        var modDir = Path.Combine(container, modName);
+                        if (Directory.Exists(modDir))
+                        {
+                            foreach (var item in Directory.EnumerateFiles(modDir, "*", SearchOption.AllDirectories))
+                                AddFile(item, isModFile: true);
+                        }
+                        var modFile = Path.Combine(container, modName);
+                        if (File.Exists(modFile)) AddFile(modFile, isModFile: true);
+                    }
+                }
             }
         }
-        foreach (var file in files)
+
+        foreach (var (file, isModFile) in files)
         {
-            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("安装文件包含符号链接，无法可靠备份。");
             var relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
-            record.Files[relative] = CacheBytes(File.ReadAllBytes(file));
+            long fileLength = -1;
+            try
+            {
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException($"安装文件包含符号链接，无法可靠备份：{relative}");
+
+                fileLength = new FileInfo(file).Length;
+                if (isModFile && scope.MaxModFileBytes is long maxModBytes && fileLength > maxModBytes)
+                {
+                    ToysLog.Info("history",
+                        $"卸载前跳过备份超大模组文件：{relative}（{FormatBytes(fileLength)}，上限 {FormatBytes(maxModBytes)}）");
+                    continue;
+                }
+
+                record.Files[relative] = CacheFile(file, fileLength);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (ex.Message.Contains(relative, StringComparison.Ordinal)) throw;
+                var sizeText = fileLength >= 0 ? $"，{FormatBytes(fileLength)}" : "";
+                throw new IOException($"备份安装文件失败（{relative}{sizeText}）：{ex.Message}", ex);
+            }
         }
         if (record.Files.TryGetValue(LoaderDllName, out var hash)) record.LoaderHash = hash;
         return record;
     }
 
     private RetainedOperation BeginRetainedOperation(string directory, string action, params byte[][] incoming)
+        => BeginRetainedOperation(directory, action, RetentionScope.LoaderFilesOnly, incoming);
+
+    private RetainedOperation BeginRetainedOperation(string directory, string action, RetentionScope scope, params byte[][] incoming)
     {
         PruneHistoryIfDue();   // 历史就是在这里长的：每次操作前顺手清一次旧的
         foreach (var bytes in incoming) CacheBytes(bytes);
-        var before = CaptureInstallation(directory);
-        return new RetainedOperation(this, before, action, incoming.Select(HashBytes).ToArray());
+        var before = CaptureInstallation(directory, scope);
+        return new RetainedOperation(this, before, action, scope, incoming.Select(HashBytes).ToArray());
     }
 
     private sealed class RetainedOperation : IDisposable
     {
         private readonly ModManager _owner;
         private readonly InstallationRecord _before;
+        private readonly RetentionScope _scope;
         private readonly string _path;
         private readonly string _action;
         private readonly string[] _inputs;
         private bool _done;
-        public RetainedOperation(ModManager owner, InstallationRecord before, string action, string[] inputs)
+        public RetainedOperation(ModManager owner, InstallationRecord before, string action, RetentionScope scope, string[] inputs)
         {
-            _owner = owner; _before = before; _action = action; _inputs = inputs;
+            _owner = owner; _before = before; _action = action; _scope = scope; _inputs = inputs;
             _path = Path.Combine(owner.GameHistoryDirectory(before.GameDirectory), "operations",
                 DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff") + "-" + Guid.NewGuid().ToString("N") + ".json");
             Write("running", null);
@@ -147,7 +307,7 @@ public sealed partial class ModManager
             JsonSerializer.SerializeToUtf8Bytes(new { action = _action, state, inputs = _inputs, before = _before, after, timeUtc = DateTime.UtcNow }, HistoryJson));
         public void Complete(string? version = null, string? loaderHash = null, bool? disabled = null, bool removed = false, string? packageHash = null)
         {
-            var after = _owner.CaptureInstallation(_before.GameDirectory);
+            var after = _owner.CaptureInstallation(_before.GameDirectory, _scope);
             if (version is not null) after.Version = version;
             if (loaderHash is not null) after.LoaderHash = loaderHash;
             if (packageHash is not null) after.PackageHash = packageHash;

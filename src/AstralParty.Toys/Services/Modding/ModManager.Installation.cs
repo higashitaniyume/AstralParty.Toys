@@ -66,7 +66,13 @@ public sealed partial class ModManager
             throw new InvalidOperationException(
                 "游戏目录里的 version.dll 不是本工具装的（来源不明）——未删除任何文件。如确认要删除请勾选「强制卸载」。");
 
-        using var retained = BeginRetainedOperation(gameDirectory, "uninstall-full");
+        using var retained = BeginRetainedOperation(gameDirectory, "uninstall-full", new RetentionScope
+        {
+            IncludeSdk = true,
+            IncludeBootstrap = true,
+            IncludeAllMods = true,
+            MaxModFileBytes = 64L * 1024 * 1024
+        });
         var result = new UninstallResult();
         if (dllExists)
         {

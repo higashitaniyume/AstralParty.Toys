@@ -133,7 +133,12 @@ public sealed partial class ModManager
         Directory.CreateDirectory(modsDir);
 
         var result = new ModImportResult();
+        var modScopeNames = prepared.Plans
+            .SelectMany(plan => new[] { plan.FolderName, plan.ModId + ".dll", plan.ModId + ".json" })
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         using (var retained = BeginRetainedOperation(gameDirectory, "import-mod-package",
+                   new RetentionScope { ModNames = modScopeNames },
                    payloads.SelectMany(payload => payload.Files.Select(file => file.Bytes)).ToArray()))
         {
             foreach (var (plan, payloadFiles) in payloads)

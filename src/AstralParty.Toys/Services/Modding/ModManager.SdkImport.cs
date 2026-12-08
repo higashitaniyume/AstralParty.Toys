@@ -130,7 +130,7 @@ public sealed partial class ModManager
         }
 
         var sdkRoot = Path.Combine(loaderRoot, SdkFolderName);
-        using var retained = BeginRetainedOperation(gameDirectory, "import-sdk", dll, pdb ?? Array.Empty<byte>());
+        using var retained = BeginRetainedOperation(gameDirectory, "import-sdk", RetentionScope.SdkOnly, dll, pdb ?? Array.Empty<byte>());
         Directory.CreateDirectory(sdkRoot);
         WriteAllBytesProtected(Path.Combine(sdkRoot, SdkDllName), dll);
         var targetPdb = Path.Combine(sdkRoot, "CesiumLoader.SDK.pdb");

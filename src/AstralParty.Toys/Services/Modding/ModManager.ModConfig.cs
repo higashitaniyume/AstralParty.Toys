@@ -333,7 +333,10 @@ public sealed partial class ModManager
         var dirName = existingDir ?? stem;
         var modFolder = Path.Combine(root, dirName);
         var bytes = File.ReadAllBytes(sourcePath);
-        using var retained = BeginRetainedOperation(gameDirectory, "import-mod", bytes);
+        using var retained = BeginRetainedOperation(gameDirectory, "import-mod", new RetentionScope
+        {
+            ModNames = new[] { dirName, fileName }
+        }, bytes);
         Directory.CreateDirectory(modFolder);
         var target = Path.Combine(modFolder, fileName);
         WriteAllBytesProtected(target, bytes);
