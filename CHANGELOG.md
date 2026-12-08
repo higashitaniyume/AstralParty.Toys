@@ -3,6 +3,31 @@
 ## 感谢您使用 **AstralParty.Toys**！
 衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
+您的问题我们会在工作时间内尽快回复与解决~
+
+## [v3.0.0] - 2026-12-08
+
+### 感谢您使用 AstralParty.Toys 3.0.0！
+
+此版本相较于`v2.5.0`，新增了非常多的新内容和改进，优化了您的使用体验，主要包括：
+
+### 游戏适配与资源（3.3.0-2.0.0）
+
+- **同步 `3.3.0-2.0.0` 热更数据与素材**：更新热更协议运行时与 26 项游戏配表，补齐角色 `307`/`308`、新增筹码（`50094`–`50103`）、怪物（`1071`–`1078`）与账号头像素材。
+- **更新角色贴图尺寸与音频目录**：同步角色皮肤尺寸表（共 1,846 项）与音效目录（共 1,450 项，补齐新角色彩蛋语音标签），并在回放分析中补充 11 条下行协议与新局内动作解析。
+- **诊断日志导出增强**：日志会话识别兼容 `GameStallDetectorMod` 及带多开档案后缀的日志文件。
+
+### 加载器
+
+- **内置 CesiumLoader 升级至 `4.2.0`**：全面适配 `3.3.0-2.0.0` 热更版本；正式发布包精简移除 `.pdb` 符号显著减小下载与内嵌体积（调试符号随 Debug 版提供）；修复 `ToysBadgeMod 1.0.3` 与 `HubBridgeMod 1.0.2` 区服判定，同步 `CombatOddsMod 2.9.1` 卡牌点数下限与新 Buff【餐点护盾】，并为 `AssetGateway` 贴图加载增加最大纹理尺寸预检。
+
+### 自 `v2.5.0` 以来的主要升级亮点
+
+- **全新 React 前端与多语言界面**：采用 React + TypeScript 重写桌面界面，支持简体中文、繁體中文、English、日本語切换、自定义加载动画（`boot-overlay.json`）与侧边栏入口定制。
+- **Content Patcher 统一资源工作台与视频工具链**：统一管理卡面（静态与 `.usm` 动态卡面）、角色立绘/Sprite Atlas 动作逐帧编辑、技能视频与音效/BGM；内置 FFmpeg 媒体工具、视频/GIF 转 `.usm`（含双流透明通道）与技能演出生成器，支持原版角色动作与 Wwise 音频无损提取。
+- **资源市场与社区互动**：新增资源市场（多线程 Range 断点续传与 `aspatoys://` 唤起）、工具箱内作者公开主页、给作者留言、贴纸回应与非阻塞渐进图片缓存，以及组队大厅（Beta）与账号名片体系。
+- **对局复盘、存储管理与模组运维**：帧级多泳道 Timeline 工作台与有效伤害/收到转账/受击拆解分析；可视化存储占用分析与 `LocalLow` 目录迁移；支持 `.mp` 模组方案包导入导出、模组页一键导出诊断日志，以及安装版/便携版/单文件版全形态增量更新。
+
 ## [v2.6.7] - 2026-12-07
 
 ### 新增与改进

@@ -85,7 +85,7 @@ public sealed record ModLogExportResult(
 public static class ModLogExportService
 {
     private static readonly Regex SessionLogRegex = new(
-        @"^[A-Za-z0-9_.-]+?-(\d{8})-(\d{6})-(\d+)\.(?:log|txt)$",
+        @"^[A-Za-z0-9_.-]+?-(\d{8})-(\d{6})-(\d+)(?:-[A-Za-z0-9_]+)?\.(?:log|txt)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>匹配 crash 目录下 <c>20261204-122812-26440.dmp</c>、<c>hang-20261201-223630-36464.dmp</c>、<c>manual-20261114-162449-32052-2.txt</c>。</summary>

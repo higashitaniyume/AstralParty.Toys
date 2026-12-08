@@ -132,21 +132,25 @@ public sealed class ModManagerTests
         var loaderRoot = Path.Combine(game, ModManager.LoaderFolderName);
 
         // 包内根级文件 → 游戏 exe 目录（整包解压，不再只挑 version.dll）
-        Assert.True(File.Exists(Path.Combine(game, "version.pdb")), "version.pdb 未安装");
+        Assert.True(File.Exists(Path.Combine(game, ModManager.LoaderDllName)), "version.dll 未安装");
+        Assert.True(File.Exists(Path.Combine(game, ModManager.CoreDllName)), "CesiumLoader.dll 未安装");
+        Assert.False(File.Exists(Path.Combine(game, "version.pdb")), "正式发布包不再内置 version.pdb");
         Assert.True(File.Exists(Path.Combine(game, ModManager.NoticeFileName)), "CesiumLoader-NOTICE.txt 未安装");
         Assert.True(File.Exists(Path.Combine(game, ModManager.LicenseFileName)), "CesiumLoader-LICENSE.txt 未安装");
         Assert.True(File.Exists(Path.Combine(game, "README.txt")), "README.txt 未安装");
         Assert.True(File.Exists(Path.Combine(game, "CHANGELOG.md")), "CHANGELOG.md 未安装");
 
-        // 包内 AstralParty_ModLoader\** → 加载器目录（bootstrap / 许可 / SDK 符号与 XML 文档都照装）
+        // 包内 AstralParty_ModLoader\** → 加载器目录（bootstrap / 许可 / SDK 与 XML 文档都照装；正式包不含 .pdb）
         Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.NoticeFileName)));
         Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.LicenseFileName)));
         Assert.True(File.Exists(Path.Combine(loaderRoot, "bootstrap", "CesiumLoader.Bootstrap.dll")), "bootstrap 未安装");
-        Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.SdkFolderName, "CesiumLoader.SDK.pdb")));
+        Assert.False(File.Exists(Path.Combine(loaderRoot, ModManager.SdkFolderName, "CesiumLoader.SDK.pdb")));
         Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.SdkFolderName, "CesiumLoader.SDK.xml")));
 
-        // 内置 mod 的符号文件也随包落地（旧的内嵌实现只装 dll/json/data）
+        // 内置 mod 随包落地且正式包不含 .pdb
         Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.ModsFolderName,
+            "ActivityLogMod", "ActivityLogMod.dll")));
+        Assert.False(File.Exists(Path.Combine(loaderRoot, ModManager.ModsFolderName,
             "ActivityLogMod", "ActivityLogMod.pdb")));
     }
 
@@ -980,6 +984,10 @@ public sealed class ModManagerTests
         var manager = harness.Manager;
         harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
+        var sidecar = manager.ModSidecarPath(harness.GameDirectory, ModManager.SpeedModeModFileName)!;
+        var metadata = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(sidecar))!.AsObject();
+        metadata["version"] = "2.5.6";
+        File.WriteAllText(sidecar, metadata.ToJsonString());
         manager.SetSpeedhack(harness.GameDirectory, 4);
         manager.WriteModConfigText(harness.GameDirectory, ModManager.SpeedModeModFileName,
             """{"maxSpeed":6,"toggleKey":"LeftControl"}""", bom: false);
@@ -1132,6 +1140,10 @@ public sealed class ModManagerTests
         var manager = harness.Manager;
         harness.InstallFast();
         manager.SaveStoredGameDirectory(harness.GameDirectory);
+        var sidecar = manager.ModSidecarPath(harness.GameDirectory, ModManager.SpeedModeModFileName)!;
+        var metadata = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(sidecar))!.AsObject();
+        metadata["version"] = "2.5.6";
+        File.WriteAllText(sidecar, metadata.ToJsonString());
         manager.WriteModConfigText(harness.GameDirectory, ModManager.SpeedModeModFileName,
             """{"accelerationMode":"native","speed":2}""", bom: false);
         var status = manager.GetStatus();
