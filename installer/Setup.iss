@@ -125,6 +125,61 @@ begin
   Result := WizardIsTaskSelected('protocolregistration');
 end;
 
+var
+  ShouldClearTargetDir: Boolean;
+
+function NormalizeDir(const Directory: String): String;
+var
+  S: String;
+begin
+  S := Trim(Directory);
+  StringChangeEx(S, '/', '\', True);
+  while (Length(S) > 3) and (S[Length(S)] = '\') do
+    Delete(S, Length(S), 1);
+  if (Length(S) = 2) and (S[2] = ':') then
+    S := S + '\';
+  Result := Lowercase(S);
+end;
+
+function IsProtectedPathMatch(const Normalized, Candidate: String): Boolean;
+var
+  Target: String;
+begin
+  Target := NormalizeDir(Candidate);
+  Result := (Target <> '') and (Normalized = Target);
+end;
+
+function IsProtectedDirectory(const Directory: String): Boolean;
+var
+  N, UserProfile: String;
+begin
+  N := NormalizeDir(Directory);
+  Result := True;
+  if (N = '') or ((Length(N) <= 3) and (Length(N) >= 2) and (N[2] = ':')) then Exit;
+  UserProfile := GetEnv('USERPROFILE');
+  if IsProtectedPathMatch(N, ExpandConstant('{win}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{sys}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{autopf}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{autopf32}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{autopf64}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{commonpf}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{commonpf32}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{commonpf64}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{commoncf}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{localappdata}')) or
+     IsProtectedPathMatch(N, AddBackslash(ExpandConstant('{localappdata}')) + 'Programs') or
+     IsProtectedPathMatch(N, ExpandConstant('{userappdata}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{userdocs}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{userdesktop}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{userstartup}')) or
+     IsProtectedPathMatch(N, ExpandConstant('{tmp}')) or
+     ((UserProfile <> '') and (
+       IsProtectedPathMatch(N, UserProfile) or
+       IsProtectedPathMatch(N, AddBackslash(UserProfile) + 'Downloads'))) then
+    Exit;
+  Result := False;
+end;
+
 function IsDirectoryEmpty(const Directory: String): Boolean;
 var
   FindRec: TFindRec;
@@ -147,11 +202,34 @@ begin
 end;
 
 function IsExistingToysInstall(const Directory: String): Boolean;
+var
+  BaseDir, RegInstallLoc: String;
 begin
-  { Only a folder that already holds a previous installer-made install
-    (it contains the uninstaller) may be non-empty; any other non-empty
-    folder (Downloads, Documents, a game folder, a portable copy, ...) is rejected. }
-  Result := FileExists(AddBackslash(Directory) + 'unins000.exe');
+  Result := False;
+  BaseDir := AddBackslash(Directory);
+  if not FileExists(BaseDir + 'unins000.exe') then Exit;
+  if FileExists(BaseDir + 'AstralParty.Toys.exe') or FileExists(BaseDir + 'AstralParty.Toys.dll') then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if RegQueryStringValue(HKCU64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E9C6C61-5A60-4EF0-AD84-8F59E877A663}_is1', 'InstallLocation', RegInstallLoc) then
+    if NormalizeDir(RegInstallLoc) = NormalizeDir(Directory) then
+      Result := True;
+end;
+
+function IsExistingToysPortable(const Directory: String): Boolean;
+var
+  BaseDir: String;
+begin
+  BaseDir := AddBackslash(Directory);
+  Result := FileExists(BaseDir + 'AstralParty.Toys.exe') and FileExists(BaseDir + 'AstralParty.Toys.dll');
+end;
+
+function IsClearableToysDirectory(const Directory: String): Boolean;
+begin
+  Result := (not IsProtectedDirectory(Directory)) and
+            (IsExistingToysInstall(Directory) or IsExistingToysPortable(Directory));
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -161,11 +239,33 @@ var
 begin
   Result := True;
   if CurPageID <> wpSelectDir then Exit;
+  if WizardSilent then Exit;
+  ShouldClearTargetDir := False;
   Directory := WizardDirValue;
-  WasPresent := DirExists(Directory);
-  if WasPresent and not IsDirectoryEmpty(Directory) and not IsExistingToysInstall(Directory) then begin
-    MsgBox('The selected folder is not empty. Choose an empty folder to install AstralParty.Toys.', mbError, MB_OK);
+  if IsProtectedDirectory(Directory) then
+  begin
+    MsgBox('AstralParty.Toys cannot be installed directly into a system or user root folder. Choose a dedicated empty subfolder instead.', mbError, MB_OK);
     Result := False; Exit;
+  end;
+  WasPresent := DirExists(Directory);
+  if WasPresent and not IsDirectoryEmpty(Directory) then
+  begin
+    if not IsClearableToysDirectory(Directory) then
+    begin
+      MsgBox('The selected folder is not empty. Choose an empty folder to install AstralParty.Toys.', mbError, MB_OK);
+      Result := False; Exit;
+    end;
+    if MsgBox(
+      'An existing AstralParty.Toys installation or portable copy was detected in:' + #13#10 +
+      Directory + #13#10#13#10 +
+      'To avoid runtime file conflicts (for example between self-contained and framework-dependent builds), Setup will DELETE ALL existing files and subfolders in this folder before installing the new version.' + #13#10#13#10 +
+      'CesiumLoader / mods in your game folder, app settings, and replays/skins in Documents\AstralPartyReplays will NOT be deleted.' + #13#10#13#10 +
+      'Continue and clear this folder?',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then
+    begin
+      Result := False; Exit;
+    end;
+    ShouldClearTargetDir := True;
   end;
   if not ForceDirectories(Directory) then begin
     MsgBox('This folder cannot be created with your current permissions. Choose another folder, or run Setup with the appropriate permissions.', mbError, MB_OK);
@@ -179,16 +279,115 @@ begin
     MsgBox('This folder cannot be written to or cleaned up with your current permissions. Choose another folder.', mbError, MB_OK);
 end;
 
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  S: String;
+begin
+  S := '';
+  if MemoUserInfoInfo <> '' then S := S + MemoUserInfoInfo + NewLine + NewLine;
+  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
+  if ShouldClearTargetDir or (DirExists(WizardDirValue) and not IsDirectoryEmpty(WizardDirValue)) then
+    S := S + 'Directory cleanup:' + NewLine + Space + 'All existing files and subfolders in ' + WizardDirValue + ' will be deleted before installing.' + NewLine + NewLine;
+  if MemoTypeInfo <> '' then S := S + MemoTypeInfo + NewLine + NewLine;
+  if MemoComponentsInfo <> '' then S := S + MemoComponentsInfo + NewLine + NewLine;
+  if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
+  Result := S;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Directory: String;
 begin
   { Silent installs skip the wizard page above, so check again here: the target
-    folder must be empty unless it already holds a previous Toys install. }
+    folder must be empty unless it is a verified non-protected existing Toys install.
+    Actual cleanup happens in CurStepChanged(ssInstall) after CloseApplications. }
   Result := '';
   Directory := WizardDirValue;
-  if DirExists(Directory) and not IsDirectoryEmpty(Directory) and not IsExistingToysInstall(Directory) then
-    Result := 'The selected folder is not empty. Choose an empty folder to install AstralParty.Toys.';
+  if IsProtectedDirectory(Directory) then
+  begin
+    ShouldClearTargetDir := False;
+    Result := 'AstralParty.Toys cannot be installed directly into a system or user root folder. Choose a dedicated empty subfolder instead.';
+    Exit;
+  end;
+  if DirExists(Directory) and not IsDirectoryEmpty(Directory) then
+  begin
+    if (not IsProtectedDirectory(Directory)) and IsExistingToysInstall(Directory) then
+      ShouldClearTargetDir := True
+    else if (not WizardSilent) and ShouldClearTargetDir and IsClearableToysDirectory(Directory) then
+      ShouldClearTargetDir := True
+    else
+    begin
+      ShouldClearTargetDir := False;
+      Result := 'The selected folder is not empty. Choose an empty folder to install AstralParty.Toys.';
+    end;
+  end
+  else
+    ShouldClearTargetDir := False;
+end;
+
+function ClearDirectoryContents(const Directory: String; var FailedPath: String): Boolean;
+var
+  FindRec: TFindRec;
+  ItemPath: String;
+begin
+  Result := True;
+  FailedPath := '';
+  if FindFirst(AddBackslash(Directory) + '*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+        begin
+          ItemPath := AddBackslash(Directory) + FindRec.Name;
+          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          begin
+            if not DelTree(ItemPath, True, True, True) then
+            begin
+              FailedPath := ItemPath;
+              Result := False;
+              Exit;
+            end;
+          end
+          else
+          begin
+            if not DeleteFile(ItemPath) then
+            begin
+              FailedPath := ItemPath;
+              Result := False;
+              Exit;
+            end;
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  TargetDir, FailedPath: String;
+begin
+  if CurStep <> ssInstall then Exit;
+  if not ShouldClearTargetDir then Exit;
+  TargetDir := WizardDirValue;
+  if not DirExists(TargetDir) then Exit;
+  if IsProtectedDirectory(TargetDir) then
+  begin
+    SuppressibleMsgBox('Refusing to clear protected directory: ' + TargetDir, mbCriticalError, MB_OK, IDOK);
+    Abort;
+  end;
+  if not ClearDirectoryContents(TargetDir, FailedPath) then
+  begin
+    SuppressibleMsgBox(
+      'Failed to clear existing file or folder before upgrading:' + #13#10 +
+      FailedPath + #13#10#13#10 +
+      'Please close any running AstralParty.Toys processes or tools locking this folder and try again.',
+      mbCriticalError, MB_OK, IDOK);
+    Abort;
+  end;
 end;
 
 function InitializeUninstall(): Boolean;

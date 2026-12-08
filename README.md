@@ -41,7 +41,9 @@ winget install Hiynet.AstralParty.Toys
 winget upgrade Hiynet.AstralParty.Toys
 ```
 
-也可从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 下载，优先选择 **x64 自包含安装包**。
+> 通过 WinGet 安装会自动处理 `.NET 8 Desktop Runtime` 依赖；从旧版升级时，安装程序会自动清空安装目录内的旧程序文件以切换运行环境（游戏目录内的模组与 `Documents\AstralPartyReplays` 中的回放和皮肤均会保留）。
+
+也可从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 手动下载（同时提供自包含与框架依赖版本），不确定选哪个时优先选择 **x64 自包含安装包**。
 
 下载时看文件名：**`self-contained` = 自包含，自带 .NET 8**；**`framework-dependent` = 框架依赖，需要另行安装 .NET 8 Desktop Runtime**。不确定选哪个时，推荐 `win-x64-self-contained-installer.exe`。
 

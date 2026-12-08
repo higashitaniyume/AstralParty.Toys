@@ -34,9 +34,50 @@ public sealed class InstallerTests
     {
         var setup = ReadSetup();
 
-        // 静默安装不走选目录页，PrepareToInstall 要再查一次
-        Assert.Contains("function PrepareToInstall", setup);
-        Assert.Contains("IsDirectoryEmpty(Directory)", setup);
-        Assert.Contains("IsExistingToysInstall(Directory)", setup);
+        // 静默安装不走选目录页，PrepareToInstall 要再查一次且不得包含阻塞式 MsgBox
+        var prepareStart = setup.IndexOf("function PrepareToInstall", StringComparison.Ordinal);
+        var prepareEnd = setup.IndexOf("function ClearDirectoryContents", prepareStart, StringComparison.Ordinal);
+        Assert.True(prepareStart >= 0 && prepareEnd > prepareStart);
+
+        var prepareBody = setup[prepareStart..prepareEnd];
+        Assert.Contains("IsDirectoryEmpty(Directory)", prepareBody);
+        Assert.Contains("IsExistingToysInstall(Directory)", prepareBody);
+        Assert.Contains("IsProtectedDirectory(Directory)", prepareBody);
+        Assert.DoesNotContain("MsgBox(", prepareBody);
+        Assert.DoesNotContain("DeleteFile(", prepareBody);
+        Assert.DoesNotContain("DelTree(", prepareBody);
+    }
+
+    [Fact]
+    public void Installer_GuardsProtectedDirectoriesAndClearsInSsInstall()
+    {
+        var setup = ReadSetup();
+
+        // 高危目录硬拦截与旧安装/便携版身份核验
+        Assert.Contains("function NormalizeDir", setup);
+        Assert.Contains("function IsProtectedDirectory", setup);
+        Assert.Contains("function IsExistingToysPortable", setup);
+        Assert.Contains("function IsClearableToysDirectory", setup);
+        Assert.Contains("InstallLocation", setup);
+
+        // 交互确认默认选 No，且 Ready 页提示清空目录
+        var nextStart = setup.IndexOf("function NextButtonClick", StringComparison.Ordinal);
+        var nextEnd = setup.IndexOf("function UpdateReadyMemo", nextStart, StringComparison.Ordinal);
+        Assert.True(nextStart >= 0 && nextEnd > nextStart);
+        var nextBody = setup[nextStart..nextEnd];
+        Assert.Contains("if WizardSilent then Exit;", nextBody);
+        Assert.Contains("MB_YESNO or MB_DEFBUTTON2", nextBody);
+        Assert.Contains("ShouldClearTargetDir := True", nextBody);
+        Assert.Contains("function UpdateReadyMemo", setup);
+        Assert.Contains("will be deleted before installing", setup);
+
+        // 清空动作位于 CurStepChanged(ssInstall)（晚于 CloseApplications）
+        var stepStart = setup.IndexOf("procedure CurStepChanged", StringComparison.Ordinal);
+        Assert.True(stepStart >= 0);
+        var stepBody = setup[stepStart..];
+        Assert.Contains("CurStep <> ssInstall", stepBody);
+        Assert.Contains("ClearDirectoryContents", stepBody);
+        Assert.Contains("IsProtectedDirectory(TargetDir)", stepBody);
+        Assert.Contains("Abort;", stepBody);
     }
 }
