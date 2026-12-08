@@ -2285,6 +2285,7 @@ describe('Full React WebUI page coverage & store flows', () => {
     render(<App />);
 
     const exportBtn = screen.getByRole('button', { name: /导出日志/ });
+    expect(exportBtn).toHaveClass('v2-btn', 'primary');
     fireEvent.click(exportBtn);
     expect(posted).toContainEqual({ type: 'modLogExportPreview' });
 

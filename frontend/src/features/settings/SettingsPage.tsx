@@ -919,7 +919,17 @@ export function SettingsPage() {
                     <div className="v2-row">
                       <span className="k">3 · {ts(replace ? '替换' : '安装')}</span>
                       <span className="v v2-muted" style={{ whiteSpace: 'normal' }}>
-                        {ready ? `${ts('点击')}「${applyLabel}」` : ts('下载完成后手动确认安装')}
+                        {installing && replace
+                          ? ts(
+                              isDelta
+                                ? '应用即将重启自动增量更新，请不要重复打开…'
+                                : '应用即将重启自动更新，请不要重复打开…',
+                            )
+                          : ready
+                            ? isDelta
+                              ? ts('点击「替换并重启」后应用即将重启自动增量更新，请不要重复打开')
+                              : `${ts('点击')}「${applyLabel}」`
+                            : ts('下载完成后手动确认安装')}
                       </span>
                       <button
                         type="button"

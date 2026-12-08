@@ -510,7 +510,13 @@
   font-size: 12.5px;
   line-height: 1.4;
   pointer-events: none;
-  animation: ui-tooltip-in 120ms var(--motion-ease) both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) .ui-tooltip-content[data-state="delayed-open"],
+  body:not(.reduce-motion) .ui-tooltip-content[data-state="instant-open"] {
+    animation: ui-tooltip-in 120ms var(--motion-ease) both;
+  }
 }
 
 .ui-tooltip-title {

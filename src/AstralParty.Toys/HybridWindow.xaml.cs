@@ -60,6 +60,7 @@ public partial class HybridWindow : Window
     private CoreWebView2Environment? _webEnvironment;
     private bool _webReady;
     private bool _webRootIsEmbedded;
+    private readonly List<string> _pendingForwardedArgs = new();
     /// <summary>主界面启动失败的原始原因；打开引导页时显示给用户。</summary>
     private string? _startupFailure;
     /// <summary>WebView2 运行时环境变量设了却不可用时的说明，启动失败时一并带上。</summary>

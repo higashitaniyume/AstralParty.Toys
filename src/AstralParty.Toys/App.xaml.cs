@@ -9,6 +9,8 @@ namespace AstralParty.Toys;
 public partial class App : Application
 {
     private ServiceProvider? _services;
+    private SingleInstanceGuard? _singleInstance;
+    private bool _isPrimaryInstance;
 
     public App()
     {
@@ -19,20 +21,40 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        _singleInstance = SingleInstanceGuard.TryAcquire();
+        if (!_singleInstance.IsPrimary)
+        {
+            _singleInstance.TryNotifyPrimary(e.Args);
+            _singleInstance.Dispose();
+            _singleInstance = null;
+            Shutdown(0);
+            return;
+        }
+
+        _isPrimaryInstance = true;
         InitializeDataLayoutAndServices();
         base.OnStartup(e);
 
         var window = _services!.GetRequiredService<HybridWindow>();
         MainWindow = window;
+        _singleInstance.StartListening(args =>
+        {
+            Dispatcher.BeginInvoke(() => window.HandleSecondInstanceActivation(args));
+        });
         window.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        ToysLog.Info("app", $"退出 AstralParty.Toys（退出码 {e.ApplicationExitCode}）");
-        try { _services?.Dispose(); } catch { }
-        _services = null;
-        ToysLog.Shutdown();
+        if (_isPrimaryInstance)
+        {
+            ToysLog.Info("app", $"退出 AstralParty.Toys（退出码 {e.ApplicationExitCode}）");
+            try { _services?.Dispose(); } catch { }
+            _services = null;
+            ToysLog.Shutdown();
+        }
+        try { _singleInstance?.Dispose(); } catch { }
+        _singleInstance = null;
         base.OnExit(e);
     }
 

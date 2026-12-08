@@ -1,4 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import dictsJson from '@/i18n/catalogs/dicts.json';
 import sourcesJson from '@/i18n/catalogs/sources.json';
@@ -7,6 +10,11 @@ import { translateKey, translateSource } from '@/i18n/engine';
 import { rewriteHostToast } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { App } from '@/App';
+import { Tooltip, TooltipProvider } from '@/ui/Tooltip';
+
+const testDir = path.dirname(fileURLToPath(import.meta.url));
+const baseCss = readFileSync(path.resolve(testDir, '../styles/base.css'), 'utf8').replace(/\r\n/g, '\n');
+const formsCss = readFileSync(path.resolve(testDir, '../styles/forms.css'), 'utf8').replace(/\r\n/g, '\n');
 
 describe('i18n catalogs and engine', () => {
   it('keeps identical key sets across all 4 dict languages', () => {
@@ -107,6 +115,72 @@ describe('AppShell, Sidebar, TargetGuard and ConfirmDeleteDialog', () => {
       expect(deleteBtn).not.toBeDisabled();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('clears animation-name under reduced motion so Radix tooltips unmount on close', () => {
+    // Regression guard: setting only animation-duration: 0s without animation-name: none
+    // leaves Radix Presence stuck in unmountSuspended waiting for animationend forever.
+    const bodyReduceBlock = baseCss.match(/body\.reduce-motion \*,[\s\S]*?\}/)?.[0] ?? '';
+    expect(bodyReduceBlock).toContain('animation-name: none !important;');
+
+    const mediaReduceBlock =
+      baseCss.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/)?.[0] ?? '';
+    expect(mediaReduceBlock).toContain('animation-name: none !important;');
+
+    const baseTooltipBlock = formsCss.match(/\.ui-tooltip-content \{[\s\S]*?\}/)?.[0] ?? '';
+    expect(baseTooltipBlock).not.toContain('animation:');
+    expect(formsCss).toContain(
+      'body:not(.reduce-motion) .ui-tooltip-content[data-state="delayed-open"]',
+    );
+
+    const styleEl = document.createElement('style');
+    styleEl.textContent = `.ui-tooltip-content { animation-name: ui-tooltip-in; }\n${bodyReduceBlock}`;
+    document.head.appendChild(styleEl);
+    document.body.classList.add('reduce-motion');
+
+    try {
+      render(
+        <TooltipProvider delayDuration={0}>
+          <Tooltip content="概览" description="启动游戏与快捷入口">
+            <button type="button">概览按钮</button>
+          </Tooltip>
+        </TooltipProvider>,
+      );
+
+      const trigger = screen.getByRole('button', { name: '概览按钮' });
+      fireEvent.focus(trigger);
+
+      const tooltip = document.querySelector('.ui-tooltip-content');
+      expect(tooltip).toBeInTheDocument();
+      expect(getComputedStyle(tooltip!).animationName).toBe('none');
+
+      fireEvent.blur(trigger);
+      expect(document.querySelector('.ui-tooltip-content')).not.toBeInTheDocument();
+    } finally {
+      document.body.classList.remove('reduce-motion');
+      styleEl.remove();
+    }
+  });
+
+  it('shows non-dismissible restart notice overlay when delta update enters installing state', () => {
+    useAppStore.setState({
+      appUpdateState: {
+        status: 'installing',
+        latestVersion: '3.0.1',
+        updateMode: 'replace-folder',
+        isDelta: true,
+      },
+    });
+
+    try {
+      render(<App />);
+      const overlay = document.getElementById('appUpdateRestartOverlay');
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).toHaveTextContent('即将重启自动增量更新');
+      expect(overlay).toHaveTextContent('请不要重复打开');
+    } finally {
+      useAppStore.setState({ appUpdateState: null });
     }
   });
 });

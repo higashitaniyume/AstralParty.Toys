@@ -1808,6 +1808,24 @@ dialog.v2-dialog.changelog-wide {
   color: var(--v2-text);
 }
 
+.loading-card-update {
+  max-width: min(400px, calc(100vw - 48px));
+  text-align: center;
+  gap: 10px;
+}
+
+.loading-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--v2-text);
+}
+
+.loading-card-desc {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--gp-text-sub);
+}
+
 .loading-spinner {
   width: 28px;
   height: 28px;

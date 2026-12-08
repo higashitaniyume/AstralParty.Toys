@@ -582,7 +582,7 @@ export function ModsPage() {
         </button>
         <button
           type="button"
-          className="v2-btn line"
+          className="v2-btn primary"
           disabled={!canOpen}
           title={ts('按日期或近几次启动打包加载器日志与 LocalLow 的 Player.log 为 ZIP')}
           onClick={() => {

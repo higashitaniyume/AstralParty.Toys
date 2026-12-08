@@ -36,10 +36,18 @@ export function AppShell({
 }: {
   renderPage: (page: PageId) => ReactNode;
 }) {
-  const { setLanguage } = useI18n();
+  const { setLanguage, ts } = useI18n();
   const currentPage = useAppStore((s) => s.currentPage);
   const loading = useAppStore((s) => s.loading);
+  const appUpdateState = useAppStore((s) => s.appUpdateState);
   useReducedMotion();
+
+  const updateStatus = String(appUpdateState?.status ?? '').toLowerCase();
+  const updateMode = String(appUpdateState?.updateMode ?? '').toLowerCase();
+  const isRestartingForSelfUpdate =
+    updateStatus === 'installing' &&
+    (updateMode === 'replace-exe' || updateMode === 'replace-folder');
+  const isDeltaSelfUpdate = Boolean(appUpdateState?.isDelta);
 
   useEffect(() => {
     initializeHostBridge();
@@ -75,7 +83,29 @@ export function AppShell({
       <HubGlobalModals />
       <BackgroundEffectSync />
 
-      {loading.active ? (
+      {isRestartingForSelfUpdate ? (
+        <div
+          id="appUpdateRestartOverlay"
+          className="loading-backdrop"
+          role="alertdialog"
+          aria-modal="true"
+          aria-live="assertive"
+        >
+          <div className="loading-card loading-card-update">
+            <div className="loading-spinner" />
+            <div className="loading-card-title">
+              {ts(isDeltaSelfUpdate ? '即将重启自动增量更新' : '即将重启自动更新')}
+            </div>
+            <div className="loading-card-desc">
+              {ts(
+                isDeltaSelfUpdate
+                  ? '应用即将重启并自动完成增量更新，请不要重复打开，稍候将自动重新启动。'
+                  : '应用即将重启并自动完成更新，请不要重复打开，稍候将自动重新启动。',
+              )}
+            </div>
+          </div>
+        </div>
+      ) : loading.active ? (
         <div id="loadingOverlay" className="loading-backdrop" role="status" aria-live="polite">
           <div className="loading-card">
             <div className="loading-spinner" />

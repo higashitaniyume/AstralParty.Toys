@@ -404,13 +404,23 @@ public partial class HybridWindow
 
             _needsRedownload = false;
             PostUpdateState(AppUpdateStatus.ReadyToInstall, percent: 100);
-            Post(new { type = "toast", message = $"新版本 v{_latestUpdateManifest?.Version} 已下载就绪。" });
+            var isDeltaReady = !_updateFellBackToFull && (_updatePlan?.IsDelta ?? false);
 
             // 若开启了自动安装：拉起安装器或原地替换并退出当前 Toys
             if (settings.AutoInstallUpdates)
             {
                 _appUpdateLogger.LogInformation("已启用自动安装，准备应用更新");
-                ApplyAppUpdate(silent: true);
+                await ApplyAppUpdateAsync(silent: true).ConfigureAwait(true);
+            }
+            else
+            {
+                Post(new
+                {
+                    type = "toast",
+                    message = isDeltaReady
+                        ? $"新版本 v{_latestUpdateManifest?.Version} 增量更新已下载就绪。"
+                        : $"新版本 v{_latestUpdateManifest?.Version} 已下载就绪。"
+                });
             }
         }
         catch (OperationCanceledException)
@@ -481,8 +491,9 @@ public partial class HybridWindow
     /// <summary>
     /// 应用已下载的安装包或增量更新，退出当前进程完成升级。
     /// </summary>
-    private void ApplyAppUpdate(bool silent = true)
+    private async Task ApplyAppUpdateAsync(bool silent = true)
     {
+        if (_currentUpdateStatus == AppUpdateStatus.Installing) return;
         if (string.IsNullOrWhiteSpace(_downloadedUpdateInstallerPath) || !File.Exists(_downloadedUpdateInstallerPath))
         {
             Post(new { type = "toast", message = "未找到已就绪的安装包，请重新下载。" });
@@ -490,15 +501,16 @@ public partial class HybridWindow
         }
 
         var mode = _resolvedDownloadMode ?? _updatePlan?.Mode ?? AppUpdateMode.Installer;
+        var isDelta = !_updateFellBackToFull && (_updatePlan?.IsDelta ?? false);
         _appUpdateLogger.LogInformation("开始应用客户端更新：mode={Mode}, version={Version}, isDelta={IsDelta}, file={File}",
-            mode, _latestUpdateManifest?.Version, !_updateFellBackToFull && (_updatePlan?.IsDelta ?? false), _downloadedUpdateInstallerPath);
+            mode, _latestUpdateManifest?.Version, isDelta, _downloadedUpdateInstallerPath);
         try
         {
             switch (mode)
             {
                 case AppUpdateMode.ReplaceExe:
                 case AppUpdateMode.ReplaceFolder:
-                    LaunchSelfReplace(mode);
+                    await LaunchSelfReplaceWithNoticeAsync(mode, isDelta).ConfigureAwait(true);
                     break;
                 default:
                     AppUpdateService.LaunchInstaller(_downloadedUpdateInstallerPath, silent, addDesktopShortcut: _updateSwitchToInstaller);
@@ -519,8 +531,8 @@ public partial class HybridWindow
         }
     }
 
-    /// <summary>单文件版换 exe、便携版/安装版增量覆盖文件夹：都交给退出后运行的脚本。抛异常时什么都还没改。</summary>
-    private void LaunchSelfReplace(AppUpdateMode mode)
+    /// <summary>单文件版换 exe、便携版/安装版增量覆盖文件夹：先向界面发出重启提示并稍作停顿，再启动退出后替换脚本。抛异常时什么都还没改。</summary>
+    private async Task LaunchSelfReplaceWithNoticeAsync(AppUpdateMode mode, bool isDelta)
     {
         var env = _appUpdateService.GetEnvironment();
         var exe = env.ExePath;
@@ -542,7 +554,17 @@ public partial class HybridWindow
         };
         if (mode == AppUpdateMode.ReplaceFolder)
             AppSelfUpdater.BackupOverwrittenFiles(plan.StagingDirectory, plan.AppDirectory, plan.BackupDirectory, plan.DeleteRelativePaths);
+
         PostUpdateState(AppUpdateStatus.Installing);
+        Post(new
+        {
+            type = "toast",
+            message = isDelta
+                ? "应用即将重启自动增量更新，请不要重复打开。"
+                : "应用即将重启自动更新，请不要重复打开。"
+        });
+        // 留出短暂可视窗口，确保用户看清「即将重启自动增量更新，请不要重复打开」的提示后再关闭并由后台脚本替换
+        await Task.Delay(2200).ConfigureAwait(true);
         AppSelfUpdater.Launch(plan);
     }
 

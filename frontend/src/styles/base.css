@@ -227,6 +227,7 @@ body.reduce-motion {
 body.reduce-motion *,
 body.reduce-motion *::before,
 body.reduce-motion *::after {
+  animation-name: none !important;
   animation-delay: 0s !important;
   animation-duration: 0s !important;
   transition-delay: 0s !important;
@@ -249,6 +250,7 @@ body.reduce-motion :is(button, [role="button"], .v2-scheme, .v2-tcard, .v2-slot,
     --motion-page-in: 0ms;
   }
   *, *::before, *::after {
+    animation-name: none !important;
     animation-delay: 0s !important;
     animation-duration: 0s !important;
     transition-delay: 0s !important;

@@ -90,9 +90,13 @@ public partial class HybridWindow
                     Post(new { type = "librarySettings", payload = BuildLibrarySettingsPayload() });
                     ScheduleStartupUpdateCheck();
                     ScheduleStartupLoaderUpdateCheck();
-                    var args = Environment.GetCommandLineArgs();
-                    if (args.Length > 1 && File.Exists(args[1])) await LoadReplayAsync(args[1]);
-                    HandleProtocolArguments(args);
+                    var startupArgs = Environment.GetCommandLineArgs().Skip(1).ToList();
+                    if (_pendingForwardedArgs.Count > 0)
+                    {
+                        startupArgs.AddRange(_pendingForwardedArgs);
+                        _pendingForwardedArgs.Clear();
+                    }
+                    await ProcessCommandLineArgumentsAsync(startupArgs);
                     break;
                 case "getHomeData":
                     Post(new { type = "homeData", payload = _homeDataService.GetHomeData() });
@@ -134,7 +138,7 @@ public partial class HybridWindow
                     CancelAppUpdateDownload();
                     break;
                 case "applyAppUpdate":
-                    ApplyAppUpdate(silent: true);
+                    ObserveTask(ApplyAppUpdateAsync(silent: true), _appUpdateLogger, "应用客户端更新", notifyUser: true);
                     break;
                 case "setAppUpdateSwitchToInstaller":
                     SetAppUpdateSwitchToInstaller(root.TryGetProperty("enabled", out var switchElement) && switchElement.ValueKind == JsonValueKind.True);
@@ -1101,12 +1105,72 @@ public partial class HybridWindow
     }
 
     /// <summary>
+    /// 收到重复启动进程转发来的唤醒请求时：将已有主窗口拉到前台，并处理附带的回放文件或 <c>aspatoys://</c> 协议参数。
+    /// </summary>
+    public void HandleSecondInstanceActivation(string[] args)
+    {
+        BringToForeground();
+
+        if (_currentUpdateStatus == AppUpdateStatus.Installing)
+        {
+            var isDelta = !_updateFellBackToFull && (_updatePlan?.IsDelta ?? false);
+            Post(new
+            {
+                type = "toast",
+                message = isDelta
+                    ? "应用即将重启自动增量更新，请不要重复打开。"
+                    : "应用即将重启自动更新，请不要重复打开。"
+            });
+            return;
+        }
+
+        if (args.Length == 0) return;
+        if (_webReady)
+        {
+            ObserveTask(ProcessCommandLineArgumentsAsync(args), _logger, "处理重复启动参数");
+        }
+        else
+        {
+            _pendingForwardedArgs.AddRange(args);
+        }
+    }
+
+    /// <summary>恢复并激活已有主窗口到前台。</summary>
+    public void BringToForeground()
+    {
+        try
+        {
+            if (!IsVisible) Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            Activate();
+            var wasTopmost = Topmost;
+            Topmost = true;
+            Topmost = wasTopmost;
+            Focus();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "激活已有窗口失败：{Message}", ex.Message);
+        }
+    }
+
+    private async Task ProcessCommandLineArgumentsAsync(IReadOnlyList<string> args)
+    {
+        if (args.Count == 0) return;
+        var replayPath = args.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a) && !AspatoysProtocol.IsProtocolUrl(a) && File.Exists(a));
+        if (!string.IsNullOrWhiteSpace(replayPath))
+            await LoadReplayAsync(replayPath);
+        HandleProtocolArguments(args);
+    }
+
+    /// <summary>
     /// 处理网页点 <c>aspatoys://install-mod?id=…</c> 唤起时传进来的命令行参数。
     /// 只打开工坊详情页，由用户在详情页点安装才真正安装；链接格式不对时提示一句，不静默吞掉。
     /// </summary>
-    private void HandleProtocolArguments(string[] args)
+    private void HandleProtocolArguments(IReadOnlyList<string> args)
     {
-        foreach (var arg in args.Skip(1))
+        foreach (var arg in args)
         {
             if (!AspatoysProtocol.IsProtocolUrl(arg)) continue;
             if (AspatoysProtocol.TryParseInstallMod(arg, out var modId, out var version))
