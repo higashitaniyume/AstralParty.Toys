@@ -139,12 +139,17 @@ public sealed class AudioSkinSchemeTests : IDisposable
     }
 
     [Fact]
-    public void Catalog_Loads1353Items_WithCharacterAndSkinAndRelOgg()
+    public void Catalog_Loads1450Items_WithCharacterAndSkinAndRelOgg()
     {
         var catalog = _manager.LoadCatalog();
-        Assert.Equal(1353, catalog.Count);
+        Assert.Equal(1450, catalog.Count);
         Assert.Contains(catalog, c => c.Name == "Voice_1027_fight_atk_01" && c.CharacterName == "天川苍鲤");
         Assert.Contains(catalog, c => c.Name == "SFX_130_Fight_01");
+        Assert.Contains(catalog, c => c.Name == "Voice_307_achieve" && c.CharacterName == "二阶堂希罗");
+        Assert.Contains(catalog, c => c.Name == "Voice_308_achieve" && c.CharacterName == "樱羽艾玛");
+        Assert.Contains(catalog, c => c.Name == "Voice_305_bonus_307" && c.Label.Contains("二阶堂希罗"));
+        Assert.Contains(catalog, c => c.Name == "UI_Map_012_Election_01");
+        Assert.Contains(catalog, c => c.Name == "SFX_125_02_fight_01");
 
         var voiceItems = catalog.Where(c => c.Category == "Voice").ToList();
         Assert.True(voiceItems.Count > 900);

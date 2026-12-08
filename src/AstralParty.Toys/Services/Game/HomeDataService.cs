@@ -42,7 +42,9 @@ public sealed class HomeDataService
         [303] = "吉尔·斯汀雷",
         [304] = "多萝西·海兹",
         [305] = "远野汉娜",
-        [306] = "橘雪莉"
+        [306] = "橘雪莉",
+        [307] = "二阶堂希罗",
+        [308] = "樱羽艾玛"
     };
 
     private static readonly Dictionary<int, string> HeroTitles = new()
@@ -83,7 +85,9 @@ public sealed class HomeDataService
         [303] = "吉尔",
         [304] = "多萝西",
         [305] = "汉娜",
-        [306] = "雪莉"
+        [306] = "雪莉",
+        [307] = "希罗",
+        [308] = "艾玛"
     };
 
     private readonly string _appDirectory;

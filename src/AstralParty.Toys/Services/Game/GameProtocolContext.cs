@@ -54,6 +54,10 @@ public sealed class GameProtocolContext
         [1119] = "party.protocol.LandTypeChangeS2C",
         [1121] = "party.protocol.NotifyTutorialS2C",
         [1122] = "party.protocol.SwordMissionNotifyS2C",
+        [1123] = "party.protocol.TrialLevelFinishS2C",
+        [1124] = "party.protocol.RelicContendPkS2C",
+        [1125] = "party.protocol.RelicContendResultS2C",
+        [1126] = "party.protocol.S4ElectionResultS2C",
         [5012] = "party.protocol.ExitRoomS2C",
         [5022] = "party.protocol.ThrowDiceS2C",
         [5028] = "party.protocol.MoveS2C",
@@ -95,7 +99,14 @@ public sealed class GameProtocolContext
         [5378] = "party.protocol.SelectRewardCardS2C",
         [5400] = "party.protocol.BuyPlantS2C",
         [5402] = "party.protocol.SelectPlantCardS2C",
-        [5404] = "party.protocol.SelectCardS2C"
+        [5404] = "party.protocol.SelectCardS2C",
+        [5406] = "party.protocol.ActivityMissionRewardAllS2C",
+        [5408] = "party.protocol.OpenCardPackS2C",
+        [5410] = "party.protocol.CardCollectComposeS2C",
+        [5412] = "party.protocol.CardCollectAlbumRewardS2C",
+        [5414] = "party.protocol.RelicContendS2C",
+        [5416] = "party.protocol.RelicContendSelectS2C",
+        [5418] = "party.protocol.RelicContendPkEndS2C"
     };
 
     public GameProtocolContext(string protocolDirectory)

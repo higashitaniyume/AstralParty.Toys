@@ -23,8 +23,14 @@ public sealed class Game330CompatibilityTests
     }
 
     [Theory]
+    [InlineData(10014, "UT_HandCard_10014")]
     [InlineData(21030, "UT_HandCard_21030")]
     [InlineData(21031, "UT_HandCard_21031")]
+    [InlineData(21032, "UT_HandCard_21032")]
+    [InlineData(21033, "UT_HandCard_21033")]
+    [InlineData(21034, "UT_HandCard_21034")]
+    [InlineData(30208, "UT_Event_30208")]
+    [InlineData(30209, "UT_Event_30209")]
     public void NewCards_AreExposedToCardSkinList(int id, string assetKey)
     {
         var config = TestPaths.CreateAnalyzer().Config;
@@ -35,15 +41,36 @@ public sealed class Game330CompatibilityTests
     [Fact]
     public void UpdatedCatalog_LoadsNewMapCharactersAndMonster()
     {
-        var config = TestPaths.CreateAnalyzer().Config;
+        var analyzer = TestPaths.CreateAnalyzer();
+        var config = analyzer.Config;
         Assert.Equal("森秋幻境", config.Map(82017));
         Assert.NotEmpty(config.MapAssets(82017));
         Assert.Contains(1001, config.MapIds);
         Assert.Contains(1002, config.MapIds);
-        Assert.Contains(307, config.CharacterIds);
-        Assert.Contains(308, config.CharacterIds);
+        Assert.Equal("二阶堂希罗", config.Character(307));
+        Assert.Equal("樱羽艾玛", config.Character(308));
         Assert.Equal("海盗王嘎呜", config.Monster(100401));
-        Assert.Equal(93, config.RelicIds.Count());
+        Assert.Equal("潮流巫师", config.Monster(1076));
+        Assert.Equal("果冻决斗者", config.Monster(1077));
+        Assert.Equal("果冻大法师", config.Monster(1078));
+        Assert.Equal("未解的形态", config.Relic(50097));
+        Assert.Equal("剑盾挂坠", config.Relic(50103));
+        Assert.Equal(100, config.RelicIds.Count());
+
+        var locator = new AssetLocator(TestPaths.AssetsDirectory, [], useEmbedded: true);
+        for (int relicId = 50094; relicId <= 50103; relicId++)
+            Assert.NotEmpty(locator.Relic(relicId));
+        for (int monsterId = 1071; monsterId <= 1078; monsterId++)
+            Assert.NotEmpty(locator.Monster(monsterId));
+        Assert.NotEmpty(locator.Character(307));
+        Assert.NotEmpty(locator.Character(308));
+    }
+
+    [Fact]
+    public void VersionBin_Targets330Res200()
+    {
+        var library = new ReplayLibraryService(TestPaths.AppDirectory);
+        Assert.Equal("3.3.0-2.0.0", library.SupportedGameVersion);
     }
 
     [Theory]

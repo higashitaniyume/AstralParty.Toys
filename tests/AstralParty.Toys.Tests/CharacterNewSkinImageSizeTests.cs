@@ -16,8 +16,13 @@ public sealed class CharacterNewSkinImageSizeTests
     [InlineData(119, 100119005, 1857, 2048)]
     [InlineData(123, 100123005, 1480, 1536)]
     [InlineData(124, 100124005, 1160, 1596)]
+    [InlineData(125, 100125004, 1600, 2048)]
+    [InlineData(128, 100128004, 1132, 1480)]
+    [InlineData(129, 100129003, 1228, 1392)]
     [InlineData(130, 100130001, 964, 1920)]
     [InlineData(130, 100130002, 1216, 1332)]
+    [InlineData(307, 100307001, 928, 1504)]
+    [InlineData(308, 100308001, 928, 1520)]
     public void NewlyConfiguredSkinsUseVerifiedOriginalImageSizes(int heroId, int skinId, int width, int height)
     {
         var manifest = new CharacterSkinManifest { HeroId = heroId, SkinItemId = skinId };
