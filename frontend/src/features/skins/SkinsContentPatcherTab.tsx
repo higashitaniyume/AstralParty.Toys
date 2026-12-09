@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { post } from '@/bridge/host';
+import { useTargetGuard } from '@/hooks/useTargetGuard';
 import { useAppStore } from '@/stores/appStore';
+import { useDevicesStore } from '@/features/devices/devicesStore';
 import { Dialog } from '@/ui/Dialog';
+import { TargetGuardNotice } from '@/ui/TargetGuardNotice';
 import {
   DownloadIcon,
   FilmIcon,
@@ -166,6 +169,8 @@ function CpPackCreateModal({
 }
 
 export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () => void }) {
+  const navigate = useAppStore((s) => s.navigate);
+  const { isMobileTarget } = useTargetGuard();
   const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
   const openContextMenu = useAppStore((s) => s.openContextMenu);
   const openExportMetaModal = useSkinsStore((s) => s.openExportMetaModal);
@@ -337,6 +342,23 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
 
   return (
     <>
+      {isMobileTarget ? (
+        <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
+          <TargetGuardNotice />
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="v2-btn line"
+              onClick={() => {
+                useDevicesStore.getState().setTab('skins');
+                navigate('devices');
+              }}
+            >
+              前往「移动设备 → 内容包 / 皮肤」管理设备内容包
+            </button>
+          </div>
+        </div>
+      ) : null}
       <SkinsFrameHead
         onManageGames={onManageGames}
         action={

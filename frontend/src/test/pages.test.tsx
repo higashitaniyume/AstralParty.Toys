@@ -2554,4 +2554,160 @@ describe('Full React WebUI page coverage & store flows', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('renders mobile Content Patcher packs, legacy migration, and workshop mobile support gating', async () => {
+    useDevicesStore.setState({
+      initialized: true,
+      selectedId: 'android:demo-1',
+      tab: 'skins',
+      targets: [
+        {
+          id: 'android:demo-1',
+          kind: 'android',
+          serial: 'demo-1',
+          label: 'Pixel Demo',
+          model: 'Pixel',
+          osVersion: '14',
+          state: 'online',
+          paired: true,
+          appId: 'com.feimo.astralparty',
+          online: true,
+          installed: true,
+        },
+      ],
+      contentPacksByTarget: {
+        'android:demo-1': {
+          targetId: 'android:demo-1',
+          packsRoot: '/sdcard/Android/data/com.feimo.astralparty/files/CesiumLoader/content-packs',
+          settings: {
+            modInstalled: true,
+            modEnabledInLoader: true,
+            enabled: true,
+            fixCharacterFlicker: true,
+            enableUsmCardVideos: true,
+            debugLogging: false,
+            disabledPacks: [],
+            packOptions: {},
+            activeLegacyMods: ['CardSkinMod'],
+          },
+          packs: [
+            {
+              folderName: 'Demo.Pack',
+              id: 'Demo.Pack',
+              name: '手机测试内容包',
+              author: 'Tester',
+              version: '1.0.0',
+              description: '移动端内容包测试',
+              license: 'MIT',
+              enabled: true,
+              totalRules: 3,
+              textureRules: 2,
+              videoRules: 0,
+              characterAnimRules: 0,
+              audioRules: 1,
+              otherRules: 0,
+              configSchema: {},
+              selectedOptions: {},
+            },
+          ],
+          legacyCandidates: [
+            {
+              kind: 'card_skin',
+              id: 'OldPhoneCards',
+              name: '旧手机卡面',
+              detail: '12 张卡面图片',
+            },
+          ],
+          issues: [],
+        },
+      },
+    });
+    useAppStore.setState({ currentPage: 'devices' });
+    render(<App />);
+
+    expect(await screen.findByText('手机测试内容包')).toBeInTheDocument();
+    expect(screen.getByText('旧手机卡面')).toBeInTheDocument();
+
+    const packToggle = screen.getByRole('checkbox', { name: '启用 手机测试内容包' });
+    expect(packToggle).toBeChecked();
+    fireEvent.click(packToggle);
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'deviceCpSetPackEnabled',
+        targetId: 'android:demo-1',
+        packId: 'Demo.Pack',
+        enabled: false,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /一键停用旧模组并启用 ContentPatcher/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({ type: 'deviceCpTransitionLegacyMods', targetId: 'android:demo-1' }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '迁移为内容包' }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'deviceCpMigrateLegacy',
+        targetId: 'android:demo-1',
+        kind: 'card_skin',
+        sourceId: 'OldPhoneCards',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /导入内容包 \/ 旧皮肤/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({ type: 'deviceCpImportZip', targetId: 'android:demo-1' }),
+    );
+  });
+
+  it('allows content_pack and disables unsupported resource types in Workshop when target is mobile', async () => {
+    useAppStore.setState({
+      currentPage: 'workshop',
+      targetChanged: {
+        kind: 'mobile',
+        targetId: 'android:demo-1',
+        deviceLabel: 'Pixel Demo',
+        deviceKind: 'android',
+        serial: 'demo-1',
+        appId: 'com.feimo.astralparty',
+        online: true,
+        unsupported: [],
+      },
+    });
+    useWorkshopStore.setState({
+      catalog: 'resources',
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      viewMode: 'list',
+      items: [
+        {
+          id: 'cp-res-1',
+          name: '内容包资源',
+          type: 'content_pack',
+          typeName: '内容包',
+          latestVersion: '1.0.0',
+          isMobileSupported: true,
+        },
+        {
+          id: 'rml-res-1',
+          name: 'Bundle 资源',
+          type: 'rml_bundle',
+          typeName: 'Bundle 包',
+          latestVersion: '1.0.0',
+          isMobileSupported: false,
+        },
+      ],
+    });
+    render(<App />);
+
+    const cpRow = (await screen.findByText('内容包资源')).closest('article')!;
+    const cpInstallBtn = within(cpRow).getByRole('button', { name: /1\.0\.0/ });
+    expect(cpInstallBtn).not.toBeDisabled();
+
+    const rmlRow = screen.getByText('Bundle 资源').closest('article')!;
+    const rmlBtn = within(rmlRow).getByRole('button', { name: '暂不支持移动设备' });
+    expect(rmlBtn).toBeDisabled();
+  });
 });

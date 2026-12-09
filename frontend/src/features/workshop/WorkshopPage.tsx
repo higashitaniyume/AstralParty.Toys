@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { post } from '@/bridge/host';
+import { useTargetGuard } from '@/hooks/useTargetGuard';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { TargetGuardNotice } from '@/ui/TargetGuardNotice';
@@ -30,6 +31,7 @@ function buildPageNumbers(current: number, total: number): Array<number | '...'>
 
 export function WorkshopPage() {
   const { t, ts, formatNumber } = useI18n();
+  const { isMobileTarget } = useTargetGuard();
   const librarySettings = useAppStore((s) => s.librarySettings);
   const navigate = useAppStore((s) => s.navigate);
   const showToast = useAppStore((s) => s.showToast);
@@ -462,7 +464,7 @@ export function WorkshopPage() {
         ) : viewMode === 'list' ? (
           <div className="workshop-list">
             {filteredItems.map((item) => {
-              const act = actionForItem(item, catalog, t);
+              const act = actionForItem(item, catalog, t, isMobileTarget);
               const isBusyItem = installingId === item.id;
               return (
                 <article key={item.id} className="workshop-row">
@@ -531,7 +533,7 @@ export function WorkshopPage() {
         ) : (
           <div className="workshop-grid">
             {filteredItems.map((item) => {
-              const act = actionForItem(item, catalog, t);
+              const act = actionForItem(item, catalog, t, isMobileTarget);
               const isBusyItem = installingId === item.id;
               return (
                 <article

@@ -206,7 +206,7 @@ public static partial class MobileLoaderUpdateService
 
             progress?.Invoke($"在设备上准备 {loaderRoot}…", 5);
             await fileSystem.MakeDirectoriesAsync(loaderRoot, cancellationToken).ConfigureAwait(false);
-            foreach (var dir in new[] { "bootstrap", "sdk", "mods", "disabled_mods", "skins", "logs", "data" })
+            foreach (var dir in new[] { "bootstrap", "sdk", "mods", "disabled_mods", MobilePaths.ContentPacksRelative, "skins", "logs", "data" })
                 await fileSystem.MakeDirectoriesAsync($"{loaderRoot}/{dir}", cancellationToken).ConfigureAwait(false);
 
             var canCreate = await ProbeWritableAsync(fileSystem, loaderRoot, cancellationToken).ConfigureAwait(false);

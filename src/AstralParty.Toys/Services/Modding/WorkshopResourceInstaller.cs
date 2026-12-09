@@ -932,12 +932,11 @@ public sealed class WorkshopResourceInstaller
         }
     }
 
-    private WorkshopResourceInstallResult InstallHomeBackground(
-        string gameDirectory,
-        WorkshopResourceDetail detail,
-        WorkshopResourceVersion version,
+    /// <summary>从主页背景 ZIP 提取图片或视频到临时文件，调用方负责清理该临时文件。</summary>
+    public static string ExtractHomeBackgroundMedia(
         string zipPath,
-        CancellationToken ct)
+        WorkshopResourceVersion? version = null,
+        CancellationToken ct = default)
     {
         using var archive = CompatZipArchive.OpenRead(zipPath);
         var layout = AnalyzeLayout(archive);
@@ -947,8 +946,8 @@ public sealed class WorkshopResourceInstaller
         if (entries.Count == 0)
             throw new InvalidOperationException("主页背景包内没有可用的图片或视频文件。");
 
-        var declaredEntry = TryGetMetaString(version.Meta, "entry")
-                            ?? TryGetMetaString(version.Meta, "file")
+        var declaredEntry = (version?.Meta is not null ? TryGetMetaString(version.Meta, "entry") : null)
+                            ?? (version?.Meta is not null ? TryGetMetaString(version.Meta, "file") : null)
                             ?? TryGetMetaString(layout.Meta, "entry")
                             ?? TryGetMetaString(layout.Meta, "file");
 
@@ -971,12 +970,23 @@ public sealed class WorkshopResourceInstaller
 
         var ext = Path.GetExtension(media.RelativePath).ToLowerInvariant();
         var tempMedia = Path.Combine(Path.GetTempPath(), $"ap-homebg-{Guid.NewGuid():N}{ext}");
+        ct.ThrowIfCancellationRequested();
+        ImportLimits.EnsureFreeSpace(Path.GetTempPath(), media.Entry.Length);
+        media.Entry.ExtractToFile(tempMedia, overwrite: true);
+        return tempMedia;
+    }
+
+    private WorkshopResourceInstallResult InstallHomeBackground(
+        string gameDirectory,
+        WorkshopResourceDetail detail,
+        WorkshopResourceVersion version,
+        string zipPath,
+        CancellationToken ct)
+    {
+        var tempMedia = ExtractHomeBackgroundMedia(zipPath, version, ct);
         try
         {
-            ct.ThrowIfCancellationRequested();
-            ImportLimits.EnsureFreeSpace(Path.GetTempPath(), media.Entry.Length);
-            media.Entry.ExtractToFile(tempMedia, overwrite: true);
-
+            var ext = Path.GetExtension(tempMedia).ToLowerInvariant();
             var isVideo = HomeBackgroundService.VideoExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase);
             if (isVideo) _homeBackground.SetVideo(gameDirectory, tempMedia);
             else _homeBackground.SetImage(gameDirectory, tempMedia);

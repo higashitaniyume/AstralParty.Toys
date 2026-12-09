@@ -106,6 +106,61 @@ export interface MobileSkinStateDto {
   issues: string[];
 }
 
+export interface MobileContentConfigSchemaEntryDto {
+  allowValues: string;
+  default: string;
+  allowMultiple: boolean;
+  description: string;
+}
+
+export interface MobileContentPackSettingsDto {
+  modInstalled: boolean;
+  modEnabledInLoader: boolean;
+  enabled: boolean;
+  fixCharacterFlicker: boolean;
+  enableUsmCardVideos: boolean;
+  debugLogging: boolean;
+  disabledPacks: string[];
+  packOptions: Record<string, Record<string, string>>;
+  activeLegacyMods: string[];
+}
+
+export interface MobileContentPackSummaryDto {
+  folderName: string;
+  id: string;
+  name: string;
+  author: string;
+  version: string;
+  description: string;
+  license: string;
+  enabled: boolean;
+  totalRules: number;
+  textureRules: number;
+  videoRules: number;
+  characterAnimRules: number;
+  audioRules: number;
+  otherRules: number;
+  configSchema: Record<string, MobileContentConfigSchemaEntryDto>;
+  selectedOptions: Record<string, string>;
+  parseError?: string | null;
+}
+
+export interface MobileLegacySkinCandidateDto {
+  kind: 'card_skin' | 'audio_skin' | 'character_package' | string;
+  id: string;
+  name: string;
+  detail: string;
+}
+
+export interface MobileContentPackStateDto {
+  targetId: string;
+  packsRoot: string;
+  settings: MobileContentPackSettingsDto;
+  packs: MobileContentPackSummaryDto[];
+  legacyCandidates: MobileLegacySkinCandidateDto[];
+  issues: string[];
+}
+
 export interface MobileEnvironmentReportDto {
   adb: {
     ok: boolean;
@@ -221,6 +276,7 @@ interface DevicesStoreState {
   packagesByTarget: Record<string, MobilePackageCandidateDto[]>;
   modsByTarget: Record<string, MobileModEntryDto[]>;
   skinsByTarget: Record<string, MobileSkinStateDto>;
+  contentPacksByTarget: Record<string, MobileContentPackStateDto>;
   opResultByTarget: Record<string, MobileOperationResultDto>;
   loaderCheckByTarget: Record<string, LoaderCheckState>;
 
@@ -289,6 +345,7 @@ interface DevicesStoreState {
     fields: MobileConfigFieldDto[];
   }) => void;
   receiveSkins: (payload: MobileSkinStateDto) => void;
+  receiveContentPacks: (payload: MobileContentPackStateDto) => void;
   receiveEnvReport: (payload: MobileEnvironmentReportDto) => void;
   receiveAdbScanResult: (payload: { found: boolean; path?: string; candidates?: string[]; message: string }) => void;
   receiveDeviceLog: (entry: MobileLogEntryDto) => void;
@@ -326,6 +383,7 @@ export const useDevicesStore = create<DevicesStoreState>((set, get) => ({
   packagesByTarget: {},
   modsByTarget: {},
   skinsByTarget: {},
+  contentPacksByTarget: {},
   opResultByTarget: {},
   loaderCheckByTarget: {},
 
@@ -597,6 +655,11 @@ export const useDevicesStore = create<DevicesStoreState>((set, get) => ({
   receiveSkins: (state) =>
     set((s) => ({
       skinsByTarget: { ...s.skinsByTarget, [state.targetId]: state },
+    })),
+
+  receiveContentPacks: (state) =>
+    set((s) => ({
+      contentPacksByTarget: { ...s.contentPacksByTarget, [state.targetId]: state },
     })),
 
   receiveEnvReport: (env) =>

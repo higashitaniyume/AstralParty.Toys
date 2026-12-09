@@ -479,6 +479,7 @@ export type HostMessage =
   | { type: 'deviceMods'; payload: Record<string, unknown> }
   | { type: 'deviceModConfig'; payload: Record<string, unknown> }
   | { type: 'deviceSkins'; payload: Record<string, unknown> }
+  | { type: 'deviceContentPacks'; payload: Record<string, unknown> }
   | { type: 'deviceOperationResult'; payload: Record<string, unknown> }
   | { type: 'devicePullResult'; payload: Record<string, unknown> }
   | { type: 'deviceLoaderCheckResult'; payload: Record<string, unknown> }
@@ -857,6 +858,14 @@ export type ClientMessage =
   | { type: 'deviceSetSkin'; [key: string]: unknown }
   | { type: 'deviceImportSkin'; [key: string]: unknown }
   | { type: 'deviceDeleteSkin'; [key: string]: unknown }
+  | { type: 'deviceContentPacks'; [key: string]: unknown }
+  | { type: 'deviceCpSaveSettings'; [key: string]: unknown }
+  | { type: 'deviceCpSetPackEnabled'; [key: string]: unknown }
+  | { type: 'deviceCpSetPackOption'; [key: string]: unknown }
+  | { type: 'deviceCpDeletePack'; [key: string]: unknown }
+  | { type: 'deviceCpImportZip'; [key: string]: unknown }
+  | { type: 'deviceCpMigrateLegacy'; [key: string]: unknown }
+  | { type: 'deviceCpTransitionLegacyMods'; [key: string]: unknown }
   | { type: 'deviceMarketInstall'; [key: string]: unknown }
   | { type: 'deviceFilesList'; [key: string]: unknown }
   | { type: 'deviceFilePreview'; [key: string]: unknown }

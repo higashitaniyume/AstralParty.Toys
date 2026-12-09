@@ -29,6 +29,7 @@ import {
 import {
   useDevicesStore,
   type MobileConfigFieldDto,
+  type MobileContentPackStateDto,
   type MobileDetectReportDto,
   type MobileEnvironmentReportDto,
   type MobileFileListResultDto,
@@ -896,6 +897,11 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         useDevicesStore
           .getState()
           .receiveSkins(msg.payload as unknown as MobileSkinStateDto);
+        break;
+      case 'deviceContentPacks':
+        useDevicesStore
+          .getState()
+          .receiveContentPacks(msg.payload as unknown as MobileContentPackStateDto);
         break;
       case 'deviceOperationResult':
         useDevicesStore.getState().receiveOperationResult(

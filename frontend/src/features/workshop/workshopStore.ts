@@ -114,6 +114,7 @@ export interface WorkshopItem {
   tags?: string[];
   type?: string;
   typeName?: string;
+  isMobileSupported?: boolean;
   contentRating?: string;
   createdAt?: string;
   updatedAt?: string;

@@ -443,7 +443,7 @@ public partial class HybridWindow
                 return true;
 
             default:
-                return HandleDeviceFileMessage(type, root);
+                return HandleDeviceContentPatcherMessage(type, root) || HandleDeviceFileMessage(type, root);
         }
     }
 
@@ -933,7 +933,7 @@ public partial class HybridWindow
                 MobileLog.Warn($"写操作后重检测失败：{ex.Message}");
             }
 
-            if (result.Ok && (refresh == "mods" || refresh == "skins"))
+            if (result.Ok && (refresh == "mods" || refresh == "skins" || refresh == "contentPacks"))
             {
                 var target = MobileDevices.GetTargets().FirstOrDefault(t =>
                     string.Equals(t.Id, targetId, StringComparison.OrdinalIgnoreCase));
@@ -950,6 +950,13 @@ public partial class HybridWindow
                         {
                             var skins = await Task.Run(() => MobileSkins.GetStateAsync(target));
                             Post(new { type = "deviceSkins", payload = skins });
+                        }
+                        else if (refresh == "contentPacks")
+                        {
+                            var cpState = await Task.Run(() => MobileContentPacks.GetStateAsync(target));
+                            Post(new { type = "deviceContentPacks", payload = cpState });
+                            var mods = await Task.Run(() => MobileInstall.ListModsAsync(target));
+                            Post(new { type = "deviceMods", payload = new { targetId = target.Id, mods } });
                         }
                     }
                     catch (Exception ex)

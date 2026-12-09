@@ -306,7 +306,7 @@ public sealed class MobileInstallService
             await fileSystem.MakeDirectoriesAsync(loaderRoot, cancellationToken);
             // 目录必须先由我们自己建：游戏进程建的加载器目录是 2750（ext_data_rw 组无写位），
             // 之后经 shell 的写入会 Permission denied，而且既 chmod 不了也删不掉。
-            foreach (var directory in new[] { "bootstrap", "sdk", "mods", "disabled_mods", "skins", "logs", "data" })
+            foreach (var directory in new[] { "bootstrap", "sdk", "mods", "disabled_mods", MobilePaths.ContentPacksRelative, "skins", "logs", "data" })
                 await fileSystem.MakeDirectoriesAsync($"{loaderRoot}/{directory}", cancellationToken);
 
             var probe = loaderRoot + "/.aspatoys-write-probe";

@@ -1,11 +1,14 @@
 import { useRef, useState } from 'react';
 import { post } from '@/bridge/host';
+import { useTargetGuard } from '@/hooks/useTargetGuard';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { MarkdownView } from '@/ui/MarkdownView';
 import { ProgressBar } from '@/ui/ProgressBar';
+import { TargetGuardNotice } from '@/ui/TargetGuardNotice';
 import { ArrowLeftIcon, CloseIcon, RefreshIcon, ShieldIcon } from '@/ui/icons';
+import { useDevicesStore } from '@/features/devices/devicesStore';
 import { useSkinsStore, type SkinsTabId } from '@/features/skins/skinsStore';
 import { AuthorByline } from './AuthorByline';
 import { StickerBar } from './StickerBar';
@@ -26,6 +29,7 @@ import './workshop.css';
 
 export function WorkshopDetailPage() {
   const { t, ts, formatNumber } = useI18n();
+  const { isMobileTarget } = useTargetGuard();
   const librarySettings = useAppStore((s) => s.librarySettings);
   const navigate = useAppStore((s) => s.navigate);
   const showToast = useAppStore((s) => s.showToast);
@@ -83,6 +87,7 @@ export function WorkshopDetailPage() {
 
   const jumpToManage = (jumpPage: string) => {
     if (jumpPage === 'devices') {
+      useDevicesStore.getState().setTab('skins');
       navigate('devices');
       return;
     }
@@ -150,7 +155,7 @@ export function WorkshopDetailPage() {
   const versions = detail.versions ?? [];
   const latestVer =
     versions.find((v) => v.version === detail.latestVersion) ?? versions[0];
-  const act = actionForItem(detail, isRes ? 'resources' : 'mods', t);
+  const act = actionForItem(detail, isRes ? 'resources' : 'mods', t, isMobileTarget);
   const isInstallingThis = installingId === detail.id;
   const commentsLink = commentUrl(baseUrl, detail.id, detailKind, librarySettings?.workshopUrl);
   const repoUrl = externalUrl(detail.repositoryUrl);
@@ -164,7 +169,7 @@ export function WorkshopDetailPage() {
 
   const pct =
     isInstallingThis &&
-    (progress?.phase === 'download' || progress?.phase === 'install') &&
+    (progress?.phase === 'download' || progress?.phase === 'install' || progress?.phase === 'device') &&
     typeof progress.percent === 'number'
       ? progress.percent
       : null;
@@ -191,6 +196,7 @@ export function WorkshopDetailPage() {
 
       <div className="workshop-scroll">
         <div className="workshop-detail-content">
+          <TargetGuardNotice />
           {/* Hero */}
           <div className="workshop-detail-hero">
             <div className="workshop-detail-cover">

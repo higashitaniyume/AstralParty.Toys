@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using AstralParty.Toys.Mobile;
 using AstralParty.Toys.Mobile.Channels;
 using AstralParty.Toys.Mobile.Models;
@@ -6,6 +7,10 @@ using AstralParty.Toys.Mobile.Payload;
 using AstralParty.Toys.Mobile.Services;
 using AstralParty.Toys.Mobile.Targets;
 using AstralParty.Toys.Services.Mobile;
+using AstralParty.Toys.Services.Modding;
+using AstralParty.Toys.Services.ResourceMods;
+using AstralParty.Toys.Services.Skins;
+using AstralParty.Toys.Services.Skins.ContentPatcher;
 using AstralParty.Toys.Tests.Support;
 using Xunit.Abstractions;
 
@@ -68,6 +73,12 @@ public class MobileDeviceWriteTests
 
     [RealMobileWriteFact]
     public Task Android_SkinProfile_RoundTrips() => SkinProfileRoundTripAsync("android");
+
+    [RealMobileWriteFact]
+    public Task Ios_ContentPatcher_AndWorkshopResource_RoundTrips() => ContentPatcherRoundTripAsync("ios");
+
+    [RealMobileWriteFact]
+    public Task Android_ContentPatcher_AndWorkshopResource_RoundTrips() => ContentPatcherRoundTripAsync("android");
 
     /// <summary>
     /// M5：往设备上导入一个卡面方案、激活、删除，并把 <c>CardSkinMod/config.json</c> 恢复原样。
@@ -571,6 +582,274 @@ public class MobileDeviceWriteTests
         output.WriteLine($"还原后：state={restored.PatchState} sha={Short(restored.BundleSha256)}");
         Assert.Equal(PatchStates.Clean, restored.PatchState);
         Assert.Equal(originalSha, restored.BundleSha256);
+    }
+
+    /// <summary>
+    /// 真机验证 Content Patcher 状态读取、配置读写保留注释、内容包/旧皮肤转换推送、资源市场清单记录与删除清理。
+    /// 若安卓设备加载器目录为 2750 不可建新目录，则验证配置覆写仍可成功且新建内容包返回明确可读提示。
+    /// </summary>
+    private async Task ContentPatcherRoundTripAsync(string kind)
+    {
+        var output = _output;
+        using var sandbox = new TestSandbox($"ap-mobile-cp-{kind}");
+
+        IDeviceChannel channel = kind == "ios" ? new IosChannel() : new AndroidChannel();
+        var devices = new MobileDeviceService(sandbox.Root, [channel]);
+        await devices.DiscoverAsync();
+        var target = devices.GetTargets().FirstOrDefault(t => t.Kind == kind && t.Online)
+                     ?? throw new InvalidOperationException($"没有在线的 {kind} 设备");
+        if (kind == "android")
+        {
+            // 优先选已存在 content-packs 的包（如 haoyou），否则回退官方包
+            var pkgs = await channel.FindGamePackagesAsync(target.Serial);
+            target.AppId = pkgs.FirstOrDefault(p => p.AppId.Equals("com.feimo.astralparty.haoyou", StringComparison.OrdinalIgnoreCase))?.AppId
+                           ?? pkgs.FirstOrDefault(p => p.HasCache)?.AppId
+                           ?? "com.feimo.astralparty";
+        }
+
+        var cpService = new MobileContentPackService(channel);
+        var modManager = new ModManager(TestPaths.AppDirectory);
+        var skinManager = new SkinManager();
+        var charSkins = new CharacterSkinManager();
+        var audioSkins = new AudioSkinSchemeManager();
+        var contentPacks = new ContentPackManager(TestPaths.AppDirectory, skinManager, charSkins, audioSkins);
+        var installer = new WorkshopResourceInstaller(
+            skinManager,
+            charSkins,
+            () => new CharacterSkinSchemeManager([]),
+            audioSkins,
+            new ResourceModManager(),
+            new HomeBackgroundService(modManager),
+            contentPacks);
+        var coordinator = new MobileContentPackCoordinator(contentPacks, installer, cpService);
+
+        var (fs, root, appId) = await MobileDeviceAccess.TryOpenRootAsync(channel, target, null)
+                                ?? throw new InvalidOperationException("找不到游戏容器");
+        target.AppId = appId;
+        var loaderRoot = root + MobilePaths.LoaderRelative;
+        var cpConfigPath = $"{loaderRoot}/{MobilePaths.ModsRelative}/{MobilePaths.ContentPatcherModId}/config.json";
+        var regPath = $"{loaderRoot}/{MobilePaths.WorkshopResourcesRelative}";
+
+        byte[]? configBackup = null;
+        var configExisted = false;
+        byte[]? regBackup = null;
+        var regExisted = false;
+
+        await using (fs)
+        {
+            configExisted = await fs.ExistsAsync(cpConfigPath);
+            if (configExisted)
+                configBackup = await fs.ReadAllBytesAsync(cpConfigPath);
+            regExisted = await fs.ExistsAsync(regPath);
+            if (regExisted)
+                regBackup = await fs.ReadAllBytesAsync(regPath);
+        }
+
+        var before = await cpService.GetStateAsync(target);
+        output.WriteLine($"{kind} ({appId}) 读取状态：ModInstalled={before.Settings.ModInstalled}, " +
+                         $"EnabledInLoader={before.Settings.ModEnabledInLoader}, Enabled={before.Settings.Enabled}, " +
+                         $"Packs={before.Packs.Count}, LegacyCandidates={before.LegacyCandidates.Count}, " +
+                         $"ActiveLegacyMods=[{string.Join(",", before.Settings.ActiveLegacyMods)}]");
+        foreach (var p in before.Packs)
+            output.WriteLine($"  [Pack] {p.FolderName} ({p.Id} v{p.Version}) rules={p.TotalRules} enabled={p.Enabled}");
+        foreach (var c in before.LegacyCandidates)
+            output.WriteLine($"  [Legacy] {c.Kind}:{c.Id} ({c.Name}) - {c.Detail}");
+
+        var installedBefore = await cpService.LoadWorkshopResourcesAsync(target);
+        output.WriteLine($"已装资源市场记录：{installedBefore.Count} 项");
+        foreach (var r in installedBefore.Values)
+            output.WriteLine($"  [Workshop] {r.Id} ({r.Type}) v{r.Version} -> {r.TargetId}");
+
+        const string probePackId = "ApCpRealProbe";
+        const string probeResourceId = "ap-cp-real-probe";
+        var tinyPng = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
+
+        var cpZip = Path.Combine(sandbox.Root, "probe-cp.zip");
+        using (var archive = ZipFile.Open(cpZip, ZipArchiveMode.Create))
+        {
+            void Add(string name, byte[] data)
+            {
+                var entry = archive.CreateEntry(name);
+                using var s = entry.Open();
+                s.Write(data, 0, data.Length);
+            }
+            Add($"{probePackId}/manifest.json", Encoding.UTF8.GetBytes(
+                $$"""{"Format":"1.0","Id":"{{probePackId}}","Name":"真机实验测试包","Author":"Tests","Version":"1.0.0"}"""));
+            Add($"{probePackId}/content.json", Encoding.UTF8.GetBytes(
+                """{"Format":"1.0","Changes":[{"Action":"Load","Target":"Texture:UT_HandCard_1001","FromFile":"assets/c.png"}]}"""));
+            Add($"{probePackId}/assets/c.png", tinyPng);
+        }
+
+        var legacyCardZip = Path.Combine(sandbox.Root, "probe-legacy-card.zip");
+        using (var archive = ZipFile.Open(legacyCardZip, ZipArchiveMode.Create))
+        {
+            void Add(string name, byte[] data)
+            {
+                var entry = archive.CreateEntry(name);
+                using var s = entry.Open();
+                s.Write(data, 0, data.Length);
+            }
+            Add("ApLegacyCardProbe/skin.json", Encoding.UTF8.GetBytes("""{"name":"真机旧卡面转换测试","author":"Tests"}"""));
+            Add("ApLegacyCardProbe/UT_HandCard_1002.png", tinyPng);
+        }
+
+        string? createdLegacyFolder = null;
+        string? migratedLegacyFolder = null;
+        const string legacyMigSourceId = "ApLegacyMigProbe";
+        var movedLegacyModsToRestore = before.Settings.ActiveLegacyMods.ToList();
+        try
+        {
+            // 1. 验证已有 config.json 覆写（即便安卓 2750，只要 config.json 已存在也应能成功覆写并回读）
+            if (configExisted)
+            {
+                var toggledDebug = !before.Settings.DebugLogging;
+                var saveRes = await cpService.SaveSettingsAsync(target, debugLogging: toggledDebug);
+                output.WriteLine($"覆写 ContentPatcher config.json：ok={saveRes.Ok} {saveRes.Message}");
+                Assert.True(saveRes.Ok, saveRes.Message);
+                var afterSave = await cpService.GetStateAsync(target);
+                Assert.Equal(toggledDebug, afterSave.Settings.DebugLogging);
+            }
+
+            // 2. 验证资源市场安装 content_pack 到设备
+            var detail = new WorkshopResourceDetail
+            {
+                Id = probeResourceId,
+                Type = "content_pack",
+                TypeName = "内容包",
+                Name = "真机实验测试包",
+                Author = "Tests",
+            };
+            var ver = new WorkshopResourceVersion { Version = "1.0.0", Sha256 = "probe" };
+            var deploy = await coordinator.InstallWorkshopResourceToDeviceAsync(
+                target, detail, ver, cpZip, (msg, pct) => output.WriteLine($"  [{pct}%] {msg}"));
+            output.WriteLine($"市场安装 content_pack 结果：ok={deploy.Ok} {deploy.Message}");
+
+            if (!deploy.Ok && deploy.Message.Contains("2750"))
+            {
+                Assert.Contains("清除", deploy.Message);
+                output.WriteLine("设备加载器目录为 2750（游戏进程创建），验证到明确拒绝与出路提示。");
+                return;
+            }
+
+            Assert.True(deploy.Ok, deploy.Message);
+            var afterDeploy = await cpService.GetStateAsync(target);
+            Assert.Contains(afterDeploy.Packs, p => p.Id == probePackId && p.TotalRules == 1 && p.Enabled);
+
+            var regAfter = await cpService.LoadWorkshopResourcesAsync(target);
+            Assert.True(regAfter.ContainsKey(probeResourceId), "workshop-resources.json 应记录刚安装的内容包");
+
+            // 3. 验证启停内容包
+            var disRes = await cpService.SetPackEnabledAsync(target, probePackId, enabled: false);
+            Assert.True(disRes.Ok, disRes.Message);
+            Assert.Contains((await cpService.GetStateAsync(target)).Packs, p => p.Id == probePackId && !p.Enabled);
+
+            var enRes = await cpService.SetPackEnabledAsync(target, probePackId, enabled: true);
+            Assert.True(enRes.Ok, enRes.Message);
+            Assert.Contains((await cpService.GetStateAsync(target)).Packs, p => p.Id == probePackId && p.Enabled);
+
+            // 4. 验证旧版卡面 ZIP 自动转换为 Content Patcher 内容包并推送到设备
+            var legacyDeploy = await coordinator.ImportZipToDeviceAsync(
+                target, legacyCardZip, (msg, pct) => output.WriteLine($"  [legacy {pct}%] {msg}"));
+            output.WriteLine($"旧版卡面转换推送结果：ok={legacyDeploy.Ok} {legacyDeploy.Message}");
+            Assert.True(legacyDeploy.Ok, legacyDeploy.Message);
+            createdLegacyFolder = legacyDeploy.FolderName;
+
+            var afterLegacy = await cpService.GetStateAsync(target);
+            Assert.Contains(afterLegacy.Packs, p => p.FolderName == createdLegacyFolder && p.TextureRules == 1);
+
+            // 5. 验证设备内旧版皮肤目录（skins/ApLegacyMigProbe）一键拉回本机转换并推回 content-packs/
+            var openedSeed = await MobileDeviceAccess.TryOpenRootAsync(channel, target, null)
+                             ?? throw new InvalidOperationException("找不到游戏容器");
+            await using (openedSeed.FileSystem)
+            {
+                var seedDir = $"{openedSeed.Root}{MobilePaths.LoaderRelative}/{MobilePaths.SkinsRelative}/{legacyMigSourceId}";
+                await openedSeed.FileSystem.MakeDirectoriesAsync(seedDir);
+                await openedSeed.FileSystem.WriteAllBytesAsync($"{seedDir}/UT_HandCard_1003.png", tinyPng);
+                await openedSeed.FileSystem.WriteAllBytesAsync(
+                    $"{seedDir}/skin.json",
+                    Encoding.UTF8.GetBytes("""{"name":"设备内旧卡面迁移测试","author":"Tests"}"""));
+            }
+
+            var migDeploy = await coordinator.MigrateDeviceLegacySkinAsync(
+                target, "card_skin", legacyMigSourceId,
+                progress: (msg, pct) => output.WriteLine($"  [migrate {pct}%] {msg}"));
+            output.WriteLine($"设备内旧皮肤迁移结果：ok={migDeploy.Ok} {migDeploy.Message}");
+            Assert.True(migDeploy.Ok, migDeploy.Message);
+            migratedLegacyFolder = migDeploy.FolderName;
+
+            var afterMig = await cpService.GetStateAsync(target);
+            Assert.Contains(afterMig.Packs, p => p.FolderName == migratedLegacyFolder && p.TextureRules == 1);
+
+            // 6. 验证删除全部测试内容包
+            var del1 = await cpService.DeletePackAsync(target, probePackId);
+            Assert.True(del1.Ok, del1.Message);
+            var del2 = await cpService.DeletePackAsync(target, createdLegacyFolder);
+            Assert.True(del2.Ok, del2.Message);
+            createdLegacyFolder = null;
+            var del3 = await cpService.DeletePackAsync(target, migratedLegacyFolder);
+            Assert.True(del3.Ok, del3.Message);
+            migratedLegacyFolder = null;
+        }
+        finally
+        {
+            // 严格还原干净态
+            try
+            {
+                var openedClean = await MobileDeviceAccess.TryOpenRootAsync(channel, target, null);
+                if (openedClean is not null)
+                {
+                    var (cleanFs, cleanRoot, _) = openedClean.Value;
+                    await using (cleanFs)
+                    {
+                        var cleanLoader = cleanRoot + MobilePaths.LoaderRelative;
+                        var probeDir = $"{cleanLoader}/{MobilePaths.ContentPacksRelative}/{probePackId}";
+                        if (await cleanFs.ExistsAsync(probeDir))
+                            try { await cleanFs.DeleteAsync(probeDir); } catch { }
+
+                        if (!string.IsNullOrEmpty(createdLegacyFolder))
+                        {
+                            var legDir = $"{cleanLoader}/{MobilePaths.ContentPacksRelative}/{createdLegacyFolder}";
+                            if (await cleanFs.ExistsAsync(legDir))
+                                try { await cleanFs.DeleteAsync(legDir); } catch { }
+                        }
+
+                        if (!string.IsNullOrEmpty(migratedLegacyFolder))
+                        {
+                            var migDir = $"{cleanLoader}/{MobilePaths.ContentPacksRelative}/{migratedLegacyFolder}";
+                            if (await cleanFs.ExistsAsync(migDir))
+                                try { await cleanFs.DeleteAsync(migDir); } catch { }
+                        }
+
+                        var legacySeedDir = $"{cleanLoader}/{MobilePaths.SkinsRelative}/{legacyMigSourceId}";
+                        if (await cleanFs.ExistsAsync(legacySeedDir))
+                            try { await cleanFs.DeleteAsync(legacySeedDir); } catch { }
+
+                        foreach (var legacyModId in movedLegacyModsToRestore)
+                        {
+                            var activeModDir = $"{cleanLoader}/{MobilePaths.ModsRelative}/{legacyModId}";
+                            var disabledModDir = $"{cleanLoader}/{MobilePaths.DisabledModsRelative}/{legacyModId}";
+                            if (!await cleanFs.ExistsAsync(activeModDir) && await cleanFs.ExistsAsync(disabledModDir))
+                                try { await cleanFs.RenameAsync(disabledModDir, activeModDir); } catch { }
+                        }
+
+                        if (configExisted && configBackup is not null)
+                            await cleanFs.WriteAllBytesAsync(cpConfigPath, configBackup);
+                        else if (!configExisted && await cleanFs.ExistsAsync(cpConfigPath))
+                            try { await cleanFs.DeleteAsync(cpConfigPath); } catch { }
+
+                        if (regExisted && regBackup is not null)
+                            await cleanFs.WriteAllBytesAsync(regPath, regBackup);
+                        else if (!regExisted && await cleanFs.ExistsAsync(regPath))
+                            try { await cleanFs.DeleteAsync(regPath); } catch { }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                output.WriteLine($"finally 还原异常：{ex.Message}");
+            }
+        }
     }
 
     private static string Short(string sha) => sha.Length >= 16 ? sha[..16] : sha;

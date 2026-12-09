@@ -11,9 +11,7 @@ import {
   FolderIcon,
   ImportIcon,
   NavModsIcon,
-  NavSkinsIcon,
   PhoneIcon,
-  PlayingCardsIcon,
   RefreshIcon,
   RestoreIcon,
   SearchIcon,
@@ -29,6 +27,7 @@ import {
   TerminalIcon,
   WrenchIcon,
 } from './devicesIcons';
+import { DeviceContentPatcherTab } from './DeviceContentPatcherTab';
 import { DeviceFilesTab } from './DeviceFilesTab';
 import { DevicesModals } from './DevicesModals';
 import {
@@ -80,6 +79,7 @@ export function DevicesPage() {
   const packagesByTarget = useDevicesStore((s) => s.packagesByTarget);
   const modsByTarget = useDevicesStore((s) => s.modsByTarget);
   const skinsByTarget = useDevicesStore((s) => s.skinsByTarget);
+  const contentPacksByTarget = useDevicesStore((s) => s.contentPacksByTarget);
   const opResultByTarget = useDevicesStore((s) => s.opResultByTarget);
   const loaderCheckByTarget = useDevicesStore((s) => s.loaderCheckByTarget);
 
@@ -130,6 +130,9 @@ export function DevicesPage() {
   const selectedPackages = selectedTarget ? packagesByTarget[selectedTarget.id] : undefined;
   const selectedMods = selectedTarget ? modsByTarget[selectedTarget.id] : undefined;
   const selectedSkins = selectedTarget ? skinsByTarget[selectedTarget.id] : undefined;
+  const selectedContentPacks = selectedTarget
+    ? contentPacksByTarget[selectedTarget.id]
+    : undefined;
   const selectedOpResult = selectedTarget ? opResultByTarget[selectedTarget.id] : undefined;
   const selectedLoaderCheck = selectedTarget
     ? loaderCheckByTarget[selectedTarget.id]
@@ -145,9 +148,9 @@ export function DevicesPage() {
     if (nextTab === 'mods' && selectedMods === undefined) {
       setBusyLabel(ts('读取设备模组'));
       post({ type: 'deviceMods', targetId: selectedTarget.id });
-    } else if (nextTab === 'skins' && selectedSkins === undefined) {
-      setBusyLabel(ts('读取设备卡面方案'));
-      post({ type: 'deviceSkins', targetId: selectedTarget.id });
+    } else if (nextTab === 'skins' && selectedContentPacks === undefined) {
+      setBusyLabel(ts('读取设备内容包'));
+      post({ type: 'deviceContentPacks', targetId: selectedTarget.id });
     }
   };
 
@@ -160,7 +163,7 @@ export function DevicesPage() {
     { id: 'overview', label: ts('设备概览与诊断') },
     { id: 'packages', label: ts('游戏包选择'), count: selectedPackages?.length },
     { id: 'mods', label: ts('模组管理'), count: selectedMods?.length },
-    { id: 'skins', label: ts('卡面方案'), count: selectedSkins?.profiles?.length },
+    { id: 'skins', label: ts('内容包 / 皮肤'), count: selectedContentPacks?.packs?.length },
     { id: 'files', label: ts('容器文件') },
     { id: 'logs', label: ts('操作日志'), count: logs.length, narrowOnly: true },
   ];
@@ -222,7 +225,7 @@ export function DevicesPage() {
           </button>
           <h1>{ts('移动设备管理')}</h1>
           <p className="dv-head-sub">
-            {ts('通过 USB 连接安卓 / iOS 设备，部署 CesiumLoader 移动端载荷、管理模组、卡面方案与容器文件')}
+            {ts('通过 USB 连接安卓 / iOS 设备，部署 CesiumLoader 移动端载荷、管理模组、内容包与皮肤、容器文件')}
           </p>
         </div>
         <div className="dv-head-actions">
@@ -1159,158 +1162,13 @@ export function DevicesPage() {
                 ) : null}
 
                 {tab === 'skins' ? (
-                  <div className="v2-card dv-card">
-                    <div className="dv-panel-toolbar">
-                      <h3 className="dv-card-title">
-                        <PlayingCardsIcon />
-                        <span>{ts('设备卡面方案管理')}</span>
-                      </h3>
-                      <div className="dv-panel-toolbar-right">
-                        <button
-                          type="button"
-                          className="v2-btn line sm"
-                          disabled={!selectedTarget.online || busy.active}
-                          onClick={() => {
-                            setBusyLabel(ts('导入卡面方案到设备'));
-                            post({ type: 'deviceImportSkin', targetId: selectedTarget.id });
-                          }}
-                        >
-                          <ImportIcon />
-                          <span>{ts('导入卡面方案 (.zip)…')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="v2-btn primary sm"
-                          disabled={!selectedTarget.online || busy.active}
-                          onClick={() => {
-                            setBusyLabel(ts('读取设备卡面方案'));
-                            post({ type: 'deviceSkins', targetId: selectedTarget.id });
-                          }}
-                        >
-                          <RefreshIcon />
-                          <span>{ts('刷新列表')}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {selectedSkins ? (
-                      <>
-                        <div className="dv-device-badges">
-                          <span className="dv-pill">
-                            {ts('目录')}: {selectedSkins.skinsRoot || '—'}
-                          </span>
-                          <span
-                            className={`dv-pill ${selectedSkins.cardSkinModPresent ? 'ok' : 'warn'}`}
-                          >
-                            {selectedSkins.cardSkinModPresent
-                              ? ts('CardSkinMod 已安装')
-                              : ts('未检测到 CardSkinMod')}
-                          </span>
-                          <span className={`dv-pill ${selectedSkins.hasDefaultPool ? 'ok' : ''}`}>
-                            {selectedSkins.hasDefaultPool
-                              ? ts('含默认卡面底池')
-                              : ts('无默认卡面底池')}
-                          </span>
-                        </div>
-
-                        {selectedSkins.issues && selectedSkins.issues.length > 0 ? (
-                          <div className="dv-alert warn">
-                            <AlertTriangleIcon />
-                            <div className="dv-alert-content">
-                              {selectedSkins.issues.map((iss, idx) => (
-                                <div key={idx}>{iss}</div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {selectedSkins.profiles.length === 0 ? (
-                          <p className="dv-muted">{ts('设备上暂无卡面方案。')}</p>
-                        ) : (
-                          <div className="dv-list">
-                            {selectedSkins.profiles.map((prof) => (
-                              <div key={prof.name} className="dv-item-row">
-                                <div className="dv-item-main">
-                                  <div className="dv-item-title">
-                                    <NavSkinsIcon style={{ width: 15, height: 15 }} />
-                                    <span>{prof.displayName || prof.name}</span>
-                                    <span className="dv-pill">
-                                      {prof.cardCount} {ts('张')}
-                                    </span>
-                                    {prof.active ? (
-                                      <span className="dv-pill ok">{ts('当前生效')}</span>
-                                    ) : null}
-                                    {prof.isDefault ? (
-                                      <span className="dv-pill">{ts('默认底池')}</span>
-                                    ) : null}
-                                  </div>
-                                  {prof.description ? (
-                                    <div className="dv-item-desc">{prof.description}</div>
-                                  ) : null}
-                                  <div className="dv-item-sub">
-                                    {prof.name}
-                                    {prof.author ? ` · ${prof.author}` : ''}
-                                  </div>
-                                </div>
-                                <div className="dv-item-actions">
-                                  {!prof.isDefault ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        className={`v2-btn ${prof.active ? 'line' : 'primary'} sm`}
-                                        disabled={
-                                          !selectedTarget.online ||
-                                          busy.active ||
-                                          prof.active ||
-                                          !selectedSkins.cardSkinModPresent
-                                        }
-                                        onClick={() => {
-                                          setBusyLabel(`${ts('激活卡面方案')}: ${prof.name}`);
-                                          post({
-                                            type: 'deviceSetSkin',
-                                            targetId: selectedTarget.id,
-                                            profile: prof.name,
-                                          });
-                                        }}
-                                      >
-                                        {prof.active ? ts('已生效') : ts('激活')}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="v2-btn ghost sm dv-danger-btn"
-                                        disabled={!selectedTarget.online || busy.active}
-                                        onClick={() => {
-                                          openConfirmDelete({
-                                            title: '删除设备卡面方案',
-                                            lines: [
-                                              `确定要从设备移除卡面方案「${prof.displayName || prof.name}」吗？`,
-                                            ],
-                                            okLabel: '删除',
-                                            onConfirm: () => {
-                                              setBusyLabel(`${ts('删除卡面方案')}: ${prof.name}`);
-                                              post({
-                                                type: 'deviceDeleteSkin',
-                                                targetId: selectedTarget.id,
-                                                profile: prof.name,
-                                              });
-                                            },
-                                          });
-                                        }}
-                                      >
-                                        <TrashIcon />
-                                      </button>
-                                    </>
-                                  ) : null}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <p className="dv-muted">{ts('请点击「刷新列表」读取设备卡面方案。')}</p>
-                    )}
-                  </div>
+                  <DeviceContentPatcherTab
+                    target={selectedTarget}
+                    busy={busy.active}
+                    cpState={selectedContentPacks}
+                    legacySkins={selectedSkins}
+                    onSetBusyLabel={setBusyLabel}
+                  />
                 ) : null}
 
                 {tab === 'files' ? (

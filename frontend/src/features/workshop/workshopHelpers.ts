@@ -140,11 +140,18 @@ export function actionForItem(
   item: WorkshopItem,
   catalog: 'mods' | 'resources',
   t: (k: string, params?: Record<string, string | number>) => string,
+  isMobileTarget = false,
 ): { label: string; disabled?: boolean; install?: boolean; version?: string; upgrade?: boolean } {
   const installed = item.installedVersion || '';
   const latest = item.latestVersion || '';
 
   if (catalog === 'resources') {
+    if (isMobileTarget && item.isMobileSupported === false) {
+      return {
+        label: '暂不支持移动设备',
+        disabled: true,
+      };
+    }
     if (!installed) {
       return {
         label: t('workshop.install_version', { version: latest }),

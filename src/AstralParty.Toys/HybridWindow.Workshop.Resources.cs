@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using AstralParty.Toys.Mobile.Models;
 using AstralParty.Toys.Services.Common;
+using AstralParty.Toys.Services.Mobile;
 using AstralParty.Toys.Services.Modding;
 
 namespace AstralParty.Toys;
@@ -58,10 +59,33 @@ public partial class HybridWindow
             var mobileMap = new Dictionary<string, InstalledWorkshopResource>(StringComparer.OrdinalIgnoreCase);
             try
             {
+                var records = await Task.Run(() => MobileContentPacks.LoadWorkshopResourcesAsync(device));
+                foreach (var rec in records.Values)
+                {
+                    if (string.IsNullOrWhiteSpace(rec.Id)) continue;
+                    mobileMap[rec.Id] = new InstalledWorkshopResource
+                    {
+                        Id = rec.Id,
+                        Type = rec.Type,
+                        Version = rec.Version,
+                        TargetId = rec.TargetId,
+                        Name = rec.Name,
+                        Sha256 = rec.Sha256
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                _mobileLog?.Warn($"{device.Label} 上的资源市场清单读取失败：{ex.Message}");
+            }
+
+            // 兼容旧版落到 skins/ 目录的卡面方案（不覆盖新清单里已有记录）
+            try
+            {
                 var state = await Task.Run(() => MobileSkins.GetStateAsync(device));
                 foreach (var profile in state.Profiles)
                 {
-                    if (string.IsNullOrWhiteSpace(profile.Name)) continue;
+                    if (string.IsNullOrWhiteSpace(profile.Name) || profile.IsDefault) continue;
                     mobileMap.TryAdd(profile.Name, new InstalledWorkshopResource
                     {
                         Id = profile.Name,
@@ -74,7 +98,7 @@ public partial class HybridWindow
             }
             catch (Exception ex)
             {
-                _mobileLog?.Warn($"{device.Label} 上的卡牌皮肤读取失败：{ex.Message}");
+                _mobileLog?.Warn($"{device.Label} 上的旧版卡面方案读取失败：{ex.Message}");
             }
             return mobileMap;
         }
@@ -147,7 +171,7 @@ public partial class HybridWindow
                     featured = item.Featured,
                     installedVersion = inst?.Version ?? "",
                     installedTargetId = inst?.TargetId ?? "",
-                    isMobileSupported = string.Equals(item.Type, "card_skin", StringComparison.OrdinalIgnoreCase)
+                    isMobileSupported = MobileContentPackCoordinator.IsWorkshopResourceTypeSupported(item.Type)
                 };
             }).ToList();
 
@@ -248,7 +272,7 @@ public partial class HybridWindow
                         downloads = detail.Downloads,
                         installedVersion = installedRes?.Version ?? "",
                         installedTargetId = installedRes?.TargetId ?? "",
-                        isMobileSupported = string.Equals(detail.Type, "card_skin", StringComparison.OrdinalIgnoreCase),
+                        isMobileSupported = MobileContentPackCoordinator.IsWorkshopResourceTypeSupported(detail.Type),
                         versions = detail.Versions.Select(v => new
                         {
                             version = v.Version,
@@ -479,7 +503,6 @@ public partial class HybridWindow
         CancellationToken token)
     {
         var tempZip = Path.Combine(Path.GetTempPath(), $"astralparty-res-mob-{Guid.NewGuid():N}.zip");
-        var cleanZip = Path.Combine(Path.GetTempPath(), $"astralparty-res-mob-clean-{Guid.NewGuid():N}.zip");
         var baseUrl = WorkshopBaseUrl;
 
         try
@@ -487,9 +510,10 @@ public partial class HybridWindow
             Post(new { type = "workshopResourceProgress", payload = new { id, phase = "prepare", percent = (int?)null } });
 
             var detail = await _workshopService.GetResourceDetailAsync(baseUrl, id, _libraryService.Settings.Language, token);
-            if (!string.Equals(detail.Type, "card_skin", StringComparison.OrdinalIgnoreCase))
+            if (!MobileContentPackCoordinator.IsWorkshopResourceTypeSupported(detail.Type))
             {
-                throw new WorkshopException($"移动设备目标暂只支持安装「卡牌皮肤」；「{detail.TypeName}」请把顶部目标切换回本机后再安装。");
+                throw new WorkshopException(
+                    $"移动设备目标暂不支持安装「{detail.TypeName}」（支持内容包、卡面/角色/音效皮肤及主页背景）；请把顶部目标切换回本机或在安卓端安装。");
             }
 
             var targetVersion = string.IsNullOrWhiteSpace(version) ? detail.LatestVersion : version!.Trim();
@@ -534,20 +558,19 @@ public partial class HybridWindow
                 throw new WorkshopException("下载到的文件与市场登记的 SHA-256 不一致，已拒绝安装。");
             }
 
-            await Task.Run(() => WorkshopResourceInstaller.PrepareCleanCardSkinZip(tempZip, detail, cleanZip), token);
-
             Post(new { type = "workshopResourceProgress", payload = new { id, phase = "install", percent = (int?)null } });
 
-            var result = await Task.Run(() => MobileSkins.ImportAsync(
+            var deploy = await Task.Run(() => MobileCpCoordinator.InstallWorkshopResourceToDeviceAsync(
                 target,
-                cleanZip,
-                activate: false,
+                detail,
+                selected,
+                tempZip,
                 progress: (msg, pct) => Post(new
                 {
                     type = "workshopResourceProgress",
                     payload = new { id, phase = "device", percent = pct, message = msg }
                 }),
-                token));
+                token), token);
 
             var displayName = string.IsNullOrWhiteSpace(detail.Name) ? id : detail.Name;
             Post(new
@@ -555,16 +578,18 @@ public partial class HybridWindow
                 type = "workshopResourceResult",
                 payload = new
                 {
-                    success = result.Ok,
+                    success = deploy.Ok,
                     id = detail.Id,
                     type = detail.Type,
                     version = selected.Version,
-                    targetId = detail.Id,
+                    targetId = string.IsNullOrWhiteSpace(deploy.FolderName) ? detail.Id : deploy.FolderName,
                     name = displayName,
+                    jumpPage = "devices",
                     device = target.Label,
-                    message = result.Ok
-                        ? $"{displayName} v{selected.Version} 已装到 {target.Label}（{result.Detail}）"
-                        : $"装到 {target.Label} 失败：{result.Message}"
+                    requiresRestart = true,
+                    message = deploy.Ok
+                        ? deploy.Message
+                        : $"装到 {target.Label} 失败：{deploy.Message}"
                 }
             });
         }
@@ -579,12 +604,11 @@ public partial class HybridWindow
         finally
         {
             TryDeleteFile(tempZip);
-            TryDeleteFile(cleanZip);
             _workshopBusy = false;
             _workshopDownloadCts?.Dispose();
             _workshopDownloadCts = null;
             if (ActiveMobileTarget() is { } current)
-                _ = PushSkinsAsync(current);
+                _ = PushDeviceContentPacksAsync(current);
             else
                 FinishDeviceBusyOp();
         }
