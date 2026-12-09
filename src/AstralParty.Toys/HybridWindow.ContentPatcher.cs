@@ -12,7 +12,19 @@ namespace AstralParty.Toys;
 
 public partial class HybridWindow
 {
+    private sealed record PendingCpCharacterCrop(
+        string Token,
+        string Directory,
+        string PackId,
+        string AssetKey,
+        int HeroId,
+        int SkinItemId,
+        string Slot,
+        System.Windows.Media.Imaging.BitmapSource Image,
+        CharacterImageTarget Target);
+
     private (string Token, string Directory, string PackId, string AssetKey, System.Windows.Media.Imaging.BitmapSource Image)? _pendingCpCrop;
+    private PendingCpCharacterCrop? _pendingCpCharacterCrop;
     private bool _cpMigrating;
 
     private async Task<bool> HandleContentPatcherMessageAsync(string? type, JsonElement root)
@@ -371,17 +383,38 @@ public partial class HybridWindow
                     var assetKey = GetStr(root, "assetKey");
                     int heroId = GetInt(root, "heroId");
                     int skinItemId = GetInt(root, "skinItemId");
+                    var slot = GetStr(root, "slot");
                     var dialog = new OpenFileDialog
                     {
                         Title = $"选择角色贴图 ({assetKey})",
-                        Filter = "图片文件 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|所有文件 (*.*)|*.*",
+                        Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|所有文件 (*.*)|*.*",
                         CheckFileExists = true
                     };
                     if (dialog.ShowDialog(this) != true) return true;
 
-                    _contentPacks.SetCharacterTextureFile(game, packId, assetKey, dialog.FileName);
-                    PushCpCharacterAndOverview(game, packId, heroId, skinItemId);
-                    Post(new { type = "toast", message = $"已替换贴图 {assetKey}。" });
+                    var bitmap = SkinCropImage.Load(dialog.FileName);
+                    var targetSize = CharacterImageSize.ResolveAsset(assetKey, slot);
+                    var token = Guid.NewGuid().ToString("N");
+                    _pendingCpCharacterCrop = new PendingCpCharacterCrop(
+                        token, game, packId, assetKey, heroId, skinItemId, slot, bitmap, targetSize);
+                    Post(new
+                    {
+                        type = "characterCropOpen",
+                        payload = new
+                        {
+                            token,
+                            slot,
+                            asset = assetKey,
+                            fileName = Path.GetFileName(dialog.FileName),
+                            width = bitmap.PixelWidth,
+                            height = bitmap.PixelHeight,
+                            targetWidth = targetSize.Width,
+                            targetHeight = targetSize.Height,
+                            verified = targetSize.Verified,
+                            allowFreeCrop = true,
+                            previewUrl = SkinCropImage.Preview(bitmap)
+                        }
+                    });
                     return true;
                 }
                 case "cpRemoveCharacterTexture":
@@ -1086,6 +1119,53 @@ public partial class HybridWindow
         catch (Exception ex)
         {
             Post(new { type = "skinsCropSaved", payload = new { token, success = false, error = ex.Message } });
+        }
+    }
+
+    private void HandleSaveCpCharacterCrop(
+        JsonElement root,
+        string token,
+        PendingCpCharacterCrop pending)
+    {
+        try
+        {
+            if (!string.Equals(pending.Directory, RequireModGameDirectory(), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("当前游戏已切换，请重新选择图片。");
+
+            bool containFlag = root.TryGetProperty("contain", out var containEl) && containEl.ValueKind == JsonValueKind.True;
+            string mode = root.TryGetProperty("mode", out var modeEl) ? (modeEl.GetString() ?? "") : "";
+            if (string.IsNullOrEmpty(mode))
+                mode = containFlag ? "contain" : "crop";
+
+            System.Windows.Media.Imaging.BitmapSource rendered;
+            if (string.Equals(mode, "contain", StringComparison.OrdinalIgnoreCase))
+            {
+                var fullRect = new Int32Rect(0, 0, pending.Image.PixelWidth, pending.Image.PixelHeight);
+                rendered = SkinCropImage.RenderRegion(pending.Image, fullRect, pending.Target.Width, pending.Target.Height, contain: true);
+            }
+            else
+            {
+                var rect = new Int32Rect(
+                    root.GetProperty("x").GetInt32(),
+                    root.GetProperty("y").GetInt32(),
+                    root.GetProperty("width").GetInt32(),
+                    root.GetProperty("height").GetInt32());
+                rendered = string.Equals(mode, "free", StringComparison.OrdinalIgnoreCase)
+                    ? SkinCropImage.CropRegion(pending.Image, rect)
+                    : SkinCropImage.RenderRegion(pending.Image, rect, pending.Target.Width, pending.Target.Height, contain: false);
+            }
+
+            _contentPacks.SaveCroppedCharacterTexture(pending.Directory, pending.PackId, pending.AssetKey, rendered);
+            _pendingCpCharacterCrop = null;
+
+            Post(new { type = "characterCropSaved", payload = new { token, success = true } });
+            PushCpCharacterAndOverview(pending.Directory, pending.PackId, pending.HeroId, pending.SkinItemId);
+            Post(new { type = "toast", message = $"已保存裁剪贴图 {pending.AssetKey}。" });
+        }
+        catch (Exception ex)
+        {
+            _skinsLogger.LogError(ex, "保存角色贴图裁剪失败：{Message}", ex.Message);
+            Post(new { type = "characterCropSaved", payload = new { token, success = false, error = ex.Message } });
         }
     }
 

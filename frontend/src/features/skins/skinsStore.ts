@@ -504,6 +504,8 @@ export interface CharacterExportTask {
 export interface CharacterCropOpenPayload {
   token: string;
   slot?: string;
+  asset?: string;
+  fileName?: string;
   action?: string;
   frameIndex?: number;
   previewUrl: string;
@@ -512,6 +514,7 @@ export interface CharacterCropOpenPayload {
   targetWidth: number;
   targetHeight: number;
   verified?: boolean;
+  allowFreeCrop?: boolean;
   error?: string;
   busy?: boolean;
 }

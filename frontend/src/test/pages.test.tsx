@@ -1696,6 +1696,89 @@ describe('Full React WebUI page coverage & store flows', () => {
     });
   });
 
+  it('opens CharacterCropModal with ratio, free crop and contain modes for Content Patcher textures', async () => {
+    const OriginalImage = globalThis.Image;
+    class MockImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      complete = true;
+      naturalWidth = 800;
+      naturalHeight = 1000;
+      private _src = '';
+      get src() {
+        return this._src;
+      }
+      set src(val: string) {
+        this._src = val;
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', MockImage as unknown as typeof Image);
+    try {
+      useAppStore.setState({ currentPage: 'skins' });
+      useSkinsStore.setState({ tab: 'contentPatcher' });
+      render(<App />);
+
+      act(() => {
+        dispatchHostMessage({
+          type: 'characterCropOpen',
+          payload: {
+            token: 'cp-crop-1',
+            slot: 'Character',
+            asset: 'UT_Hero_Card_104',
+            fileName: 'portrait.png',
+            width: 800,
+            height: 1000,
+            targetWidth: 400,
+            targetHeight: 800,
+            verified: true,
+            allowFreeCrop: true,
+            previewUrl: 'data:image/png;base64,AA==',
+          },
+        });
+      });
+
+      const dialog = screen.getByRole('dialog', { name: '裁剪角色素材' });
+      expect(within(dialog).getByText(/portrait\.png · 原图 800 × 1000/)).toBeInTheDocument();
+
+      const modeSelect = within(dialog).getByLabelText('处理方式') as HTMLSelectElement;
+      expect(Array.from(modeSelect.options).map((o) => o.value)).toEqual(['crop', 'free', 'contain']);
+
+      fireEvent.change(modeSelect, { target: { value: 'free' } });
+      fireEvent.change(within(dialog).getByLabelText('选区宽度（像素）'), { target: { value: '500' } });
+      fireEvent.change(within(dialog).getByLabelText('选区高度（像素）'), { target: { value: '700' } });
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const saveBtn = within(dialog).getByRole('button', { name: '转换并保存' });
+      expect(saveBtn).not.toBeDisabled();
+      fireEvent.click(saveBtn);
+
+      expect(posted).toContainEqual(
+        expect.objectContaining({
+          type: 'characterCropSave',
+          token: 'cp-crop-1',
+          mode: 'free',
+          contain: false,
+          width: 500,
+          height: 700,
+        }),
+      );
+
+      act(() => {
+        dispatchHostMessage({
+          type: 'characterCropSaved',
+          payload: { token: 'cp-crop-1', success: true },
+        });
+      });
+      expect(screen.queryByRole('dialog', { name: '裁剪角色素材' })).not.toBeInTheDocument();
+    } finally {
+      vi.stubGlobal('Image', OriginalImage);
+    }
+  });
+
   it('renders frame-level Timeline with round ticks, spans, events, snapshot diff, and raw frames', () => {
     useReplaysStore.getState().setReport({
       file: { fileName: '1796023073217317', fileSizeText: '1.04 MB' },

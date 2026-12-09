@@ -831,8 +831,12 @@ public partial class HybridWindow
                     SaveCharacterCrop(root);
                     break;
                 case "characterCropCancel":
-                    if (_characterCrop?.Token == root.GetProperty("token").GetString()) _characterCrop = null;
+                {
+                    string? cancelToken = root.TryGetProperty("token", out var cancelEl) ? cancelEl.GetString() : null;
+                    if (_characterCrop?.Token == cancelToken) _characterCrop = null;
+                    if (_pendingCpCharacterCrop?.Token == cancelToken) _pendingCpCharacterCrop = null;
                     break;
+                }
                 case "characterExportsGet":
                 case "characterExportCancel":
                 case "characterExportDismiss":

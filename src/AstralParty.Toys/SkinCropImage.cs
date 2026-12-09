@@ -38,4 +38,13 @@ public static class SkinCropImage
         var visual = new DrawingVisual(); using (var drawing = visual.RenderOpen()) drawing.DrawImage(crop, new Rect(0, 0, 512, 512));
         var result = new RenderTargetBitmap(512, 512, 96, 96, PixelFormats.Pbgra32); result.Render(visual); result.Freeze(); return result;
     }
+    public static BitmapSource CropRegion(BitmapSource source, Int32Rect region)
+    {
+        if (region.Width < 1 || region.Height < 1 || region.X < 0 || region.Y < 0
+            || region.Width > source.PixelWidth - region.X || region.Height > source.PixelHeight - region.Y)
+            throw new ArgumentException("裁剪范围无效");
+        var crop = new CroppedBitmap(source, region);
+        if (!crop.IsFrozen) crop.Freeze();
+        return crop;
+    }
 }

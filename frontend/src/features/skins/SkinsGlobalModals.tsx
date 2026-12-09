@@ -397,58 +397,101 @@ function SkinCropModal({ payload }: { payload: SkinCropSourcePayload }) {
 }
 
 /* ---------- Character Asset Crop Modal ---------- */
+type CharCropMode = 'crop' | 'free' | 'contain';
+
 function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) {
   const cancelCharCrop = useSkinsStore((s) => s.cancelCharCrop);
   const saveCharCrop = useSkinsStore((s) => s.saveCharCrop);
 
   const ratio = payload.targetWidth / Math.max(1, payload.targetHeight);
   const maxW = Math.min(payload.width, payload.height * ratio);
+  const minW = Math.min(maxW, Math.max(1, ratio));
 
-  const [mode, setMode] = useState<'crop' | 'contain'>(
+  const [mode, setMode] = useState<CharCropMode>(
     payload.slot === 'frame' ? 'contain' : 'crop',
   );
   const [rect, setRect] = useState(() => ({
     w: maxW,
+    h: maxW / ratio,
     x: (payload.width - maxW) / 2,
     y: (payload.height - maxW / ratio) / 2,
   }));
   const [imgLoaded, setImgLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [canvasCursor, setCanvasCursor] = useState<'default' | 'move' | 'nwse-resize' | 'nesw-resize'>('default');
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const viewRef = useRef<{ scale: number; ox: number; oy: number }>({ scale: 1, ox: 0, oy: 0 });
-  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
+  const dragRef = useRef<
+    | { kind: 'move'; dx: number; dy: number }
+    | { kind: 'resize'; sx: -1 | 1; sy: -1 | 1; ax: number; ay: number }
+    | null
+  >(null);
 
-  const boundPos = useCallback(
-    (x: number, y: number, w: number) => ({
+  const boundMove = useCallback(
+    (x: number, y: number, w: number, h: number) => ({
       w,
+      h,
       x: clamp(x, 0, Math.max(0, payload.width - w)),
-      y: clamp(y, 0, Math.max(0, payload.height - w / ratio)),
+      y: clamp(y, 0, Math.max(0, payload.height - h)),
     }),
-    [payload.height, payload.width, ratio],
+    [payload.height, payload.width],
+  );
+
+  const resetRectForMode = useCallback(
+    (targetMode: CharCropMode) => {
+      if (targetMode === 'free') {
+        setRect({ x: 0, y: 0, w: payload.width, h: payload.height });
+      } else {
+        const h = maxW / ratio;
+        setRect({
+          w: maxW,
+          h,
+          x: (payload.width - maxW) / 2,
+          y: (payload.height - h) / 2,
+        });
+      }
+    },
+    [maxW, payload.height, payload.width, ratio],
   );
 
   useEffect(() => {
-    setMode(payload.slot === 'frame' ? 'contain' : 'crop');
-    setRect({
-      w: maxW,
-      x: (payload.width - maxW) / 2,
-      y: (payload.height - maxW / ratio) / 2,
-    });
+    const initialMode: CharCropMode = payload.slot === 'frame' ? 'contain' : 'crop';
+    setMode(initialMode);
+    resetRectForMode(initialMode);
     setImgLoaded(false);
     setLoadError('');
+    setCanvasCursor('default');
 
     const img = new Image();
     imageRef.current = img;
-    img.onload = () => setImgLoaded(true);
+    img.onload = () => {
+      setImgLoaded(true);
+      canvasRef.current?.focus();
+    };
     img.onerror = () => setLoadError('图片预览加载失败');
     img.src = payload.previewUrl;
     return () => {
       imageRef.current = null;
     };
-  }, [maxW, payload.height, payload.previewUrl, payload.slot, payload.token, payload.width, ratio]);
+  }, [payload.previewUrl, payload.slot, payload.token, resetRectForMode]);
+
+  const computeDisplayRect = useCallback(() => {
+    if (mode === 'contain') {
+      return { x: 0, y: 0, width: payload.width, height: payload.height };
+    }
+    const rx = clamp(Math.floor(rect.x), 0, Math.max(0, payload.width - 1));
+    const ry = clamp(Math.floor(rect.y), 0, Math.max(0, payload.height - 1));
+    const rw = clamp(Math.round(rect.w), 1, Math.max(1, payload.width - rx));
+    const rh = clamp(
+      mode === 'free' ? Math.round(rect.h) : Math.round(rect.w / ratio),
+      1,
+      Math.max(1, payload.height - ry),
+    );
+    return { x: rx, y: ry, width: rw, height: rh };
+  }, [mode, payload.height, payload.width, ratio, rect]);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -474,34 +517,56 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
     ctx.drawImage(img, ox, oy, payload.width * scale, payload.height * scale);
 
     const contain = mode === 'contain';
-    const r = contain
-      ? { x: 0, y: 0, width: payload.width, height: payload.height }
-      : {
-          x: Math.floor(rect.x),
-          y: Math.floor(rect.y),
-          width: Math.max(1, Math.floor(rect.w)),
-          height: Math.max(1, Math.floor(rect.w / ratio)),
-        };
+    const r = computeDisplayRect();
 
     if (!contain) {
+      const rx = ox + r.x * scale;
+      const ry = oy + r.y * scale;
+      const rw = r.width * scale;
+      const rh = r.height * scale;
+
       ctx.fillStyle = 'rgba(0,0,0,.6)';
       ctx.beginPath();
       ctx.rect(0, 0, cw, ch);
-      ctx.rect(ox + r.x * scale, oy + r.y * scale, r.width * scale, r.height * scale);
+      ctx.rect(rx, ry, rw, rh);
       ctx.fill('evenodd');
+
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
-      ctx.strokeRect(ox + r.x * scale, oy + r.y * scale, r.width * scale, r.height * scale);
+      ctx.strokeRect(rx, ry, rw, rh);
+
+      ctx.strokeStyle = 'rgba(255,255,255,.4)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(rx + (rw * i) / 3, ry);
+        ctx.lineTo(rx + (rw * i) / 3, ry + rh);
+        ctx.moveTo(rx, ry + (rh * i) / 3);
+        ctx.lineTo(rx + rw, ry + (rh * i) / 3);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#38bdf8';
+      const corners: Array<[number, number]> = [
+        [rx, ry],
+        [rx + rw, ry],
+        [rx, ry + rh],
+        [rx + rw, ry + rh],
+      ];
+      for (const [hx, hy] of corners) {
+        ctx.fillRect(hx - 5, hy - 5, 10, 10);
+      }
     }
 
     const pc = preview.getContext('2d');
     if (pc) {
       pc.clearRect(0, 0, 192, 240);
+      const activeRatio = mode === 'free' ? r.width / Math.max(1, r.height) : ratio;
       let pw = 192;
-      let ph = 192 / ratio;
+      let ph = 192 / activeRatio;
       if (ph > 240) {
         ph = 240;
-        pw = ph * ratio;
+        pw = ph * activeRatio;
       }
       let dw = pw;
       let dh = ph;
@@ -522,7 +587,7 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
         dh,
       );
     }
-  }, [mode, payload.height, payload.width, ratio, rect]);
+  }, [computeDisplayRect, mode, payload.height, payload.width, ratio]);
 
   useEffect(() => {
     if (imgLoaded) draw();
@@ -542,6 +607,42 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
     return { x: (e.clientX - r.left - v.ox) / v.scale, y: (e.clientY - r.top - v.oy) / v.scale };
   };
 
+  const hitTest = (pt: { x: number; y: number }) => {
+    if (mode === 'contain') return null;
+    const tol = 14 / Math.max(0.01, viewRef.current.scale);
+    const curH = mode === 'free' ? rect.h : rect.w / ratio;
+    const corners: ReadonlyArray<readonly [-1 | 1, -1 | 1, number, number]> = [
+      [-1, -1, rect.x, rect.y],
+      [1, -1, rect.x + rect.w, rect.y],
+      [-1, 1, rect.x, rect.y + curH],
+      [1, 1, rect.x + rect.w, rect.y + curH],
+    ];
+    const corner = corners.find((c) => Math.abs(pt.x - c[2]) <= tol && Math.abs(pt.y - c[3]) <= tol);
+    if (corner) {
+      return { kind: 'resize' as const, sx: corner[0], sy: corner[1], curH };
+    }
+    if (pt.x >= rect.x && pt.x <= rect.x + rect.w && pt.y >= rect.y && pt.y <= rect.y + curH) {
+      return { kind: 'move' as const };
+    }
+    return null;
+  };
+
+  const handleModeChange = (nextMode: CharCropMode) => {
+    setMode(nextMode);
+    if (nextMode === 'crop') {
+      const cx = rect.x + rect.w / 2;
+      const cy = rect.y + rect.h / 2;
+      const nw = clamp(Math.min(rect.w, rect.h * ratio, maxW), minW, maxW);
+      const nh = nw / ratio;
+      setRect(boundMove(cx - nw / 2, cy - nh / 2, nw, nh));
+    } else if (nextMode === 'free') {
+      const nw = clamp(Math.round(rect.w), 1, payload.width);
+      const nh = clamp(Math.round(rect.h), 1, payload.height);
+      setRect(boundMove(rect.x, rect.y, nw, nh));
+    }
+  };
+
+  const displayRect = computeDisplayRect();
   const pct = Math.max(1, Math.round((rect.w / Math.max(1, maxW)) * 100));
   const title =
     payload.slot === 'frame'
@@ -560,10 +661,12 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
         <div className="skin-crop-intro">
           <div>
             <strong>按资源比例裁剪，或保留完整图片</strong>
-            <p>拖动选区移动位置，用滑块调整大小。透明背景会保留。</p>
+            <p>拖动选区移动位置，拖动四角或用滑块调整大小。透明背景会保留。</p>
           </div>
           <span className="skin-crop-ratio">
-            {payload.targetWidth} × {payload.targetHeight}
+            {mode === 'free'
+              ? `${displayRect.width} × ${displayRect.height}`
+              : `${payload.targetWidth} × ${payload.targetHeight}`}
           </span>
         </div>
 
@@ -572,28 +675,72 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
             <canvas
               ref={canvasRef}
               className="skin-crop-canvas"
+              style={{ cursor: canvasCursor }}
               tabIndex={0}
-              aria-label="拖动或用方向键移动裁剪区域"
+              aria-label="裁剪选区：拖动移动，拖动四角调整大小，方向键微调位置"
               onPointerDown={(e) => {
-                if (payload.busy || mode !== 'crop') return;
+                if (payload.busy || mode === 'contain' || e.button !== 0) return;
                 const pt = toPt(e);
-                if (
-                  pt.x < rect.x ||
-                  pt.x > rect.x + rect.w ||
-                  pt.y < rect.y ||
-                  pt.y > rect.y + rect.w / ratio
-                ) {
-                  return;
+                const hit = hitTest(pt);
+                if (!hit) return;
+                if (hit.kind === 'resize') {
+                  dragRef.current = {
+                    kind: 'resize',
+                    sx: hit.sx,
+                    sy: hit.sy,
+                    ax: hit.sx < 0 ? rect.x + rect.w : rect.x,
+                    ay: hit.sy < 0 ? rect.y + hit.curH : rect.y,
+                  };
+                } else {
+                  dragRef.current = { kind: 'move', dx: pt.x - rect.x, dy: pt.y - rect.y };
                 }
-                dragRef.current = { dx: pt.x - rect.x, dy: pt.y - rect.y };
+                e.preventDefault();
                 e.currentTarget.setPointerCapture(e.pointerId);
                 e.currentTarget.focus();
               }}
               onPointerMove={(e) => {
-                const d = dragRef.current;
-                if (!d) return;
                 const pt = toPt(e);
-                setRect((prev) => boundPos(pt.x - d.dx, pt.y - d.dy, prev.w));
+                const d = dragRef.current;
+                if (!d) {
+                  if (payload.busy || mode === 'contain') {
+                    if (canvasCursor !== 'default') setCanvasCursor('default');
+                    return;
+                  }
+                  const hit = hitTest(pt);
+                  const nextCursor = !hit
+                    ? 'default'
+                    : hit.kind === 'move'
+                      ? 'move'
+                      : hit.sx * hit.sy > 0
+                        ? 'nwse-resize'
+                        : 'nesw-resize';
+                  if (nextCursor !== canvasCursor) setCanvasCursor(nextCursor);
+                  return;
+                }
+                if (d.kind === 'move') {
+                  setRect((prev) => boundMove(pt.x - d.dx, pt.y - d.dy, prev.w, prev.h));
+                } else if (mode === 'free') {
+                  const availW = d.sx > 0 ? payload.width - d.ax : d.ax;
+                  const availH = d.sy > 0 ? payload.height - d.ay : d.ay;
+                  const nextW = clamp(Math.round((pt.x - d.ax) * d.sx), 1, Math.max(1, availW));
+                  const nextH = clamp(Math.round((pt.y - d.ay) * d.sy), 1, Math.max(1, availH));
+                  const nx = d.sx > 0 ? d.ax : d.ax - nextW;
+                  const ny = d.sy > 0 ? d.ay : d.ay - nextH;
+                  setRect(boundMove(nx, ny, nextW, nextH));
+                } else {
+                  const availW = d.sx > 0 ? payload.width - d.ax : d.ax;
+                  const availH = d.sy > 0 ? payload.height - d.ay : d.ay;
+                  const maxCornerW = Math.min(availW, availH * ratio);
+                  const proposedW = Math.max(
+                    (pt.x - d.ax) * d.sx,
+                    (pt.y - d.ay) * d.sy * ratio,
+                  );
+                  const nextW = clamp(proposedW, Math.min(minW, maxCornerW), maxCornerW);
+                  const nextH = nextW / ratio;
+                  const nx = d.sx > 0 ? d.ax : d.ax - nextW;
+                  const ny = d.sy > 0 ? d.ay : d.ay - nextH;
+                  setRect(boundMove(nx, ny, nextW, nextH));
+                }
               }}
               onPointerUp={() => {
                 dragRef.current = null;
@@ -605,7 +752,7 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
                 dragRef.current = null;
               }}
               onKeyDown={(e) => {
-                if (payload.busy) return;
+                if (payload.busy || mode === 'contain') return;
                 const step = e.shiftKey ? 10 : 1;
                 const dirs: Record<string, [number, number]> = {
                   ArrowLeft: [-step, 0],
@@ -616,12 +763,12 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
                 const d = dirs[e.key];
                 if (d) {
                   e.preventDefault();
-                  setRect((prev) => boundPos(prev.x + d[0], prev.y + d[1], prev.w));
+                  setRect((prev) => boundMove(prev.x + d[0], prev.y + d[1], prev.w, prev.h));
                 }
               }}
             />
             <span className="skin-crop-source">
-              原图 {payload.width} × {payload.height}
+              {payload.fileName ? `${payload.fileName} · ` : ''}原图 {payload.width} × {payload.height}
             </span>
           </div>
 
@@ -629,7 +776,13 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
             <span className="skin-crop-label">输出预览</span>
             <canvas ref={previewRef} className="skin-crop-preview-tall" width={192} height={240} />
             <p className="skin-crop-help">
-              保存为透明 PNG，尺寸 <strong>{payload.targetWidth} × {payload.targetHeight}</strong>
+              保存为透明 PNG，尺寸{' '}
+              <strong>
+                {mode === 'free'
+                  ? `${displayRect.width} × ${displayRect.height}`
+                  : `${payload.targetWidth} × ${payload.targetHeight}`}
+              </strong>
+              {mode === 'free' ? '（按选区原像素）' : ''}
             </p>
             <p className="skin-crop-help">
               {payload.slot === 'frame'
@@ -643,39 +796,77 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
               id="charCropMode"
               className="v2-select"
               value={mode}
-              onChange={(e) => setMode(e.target.value as 'crop' | 'contain')}
+              onChange={(e) => handleModeChange(e.target.value as CharCropMode)}
             >
               <option value="crop">裁剪为目标比例</option>
+              {payload.allowFreeCrop ? <option value="free">自由裁剪（保留选区像素）</option> : null}
               <option value="contain">不裁剪，等比缩放并透明补边</option>
             </select>
-            <label htmlFor="charCropRange">选区大小</label>
-            <input
-              id="charCropRange"
-              className="skin-crop-range"
-              type="range"
-              min={1}
-              max={100}
-              value={pct}
-              disabled={mode === 'contain'}
-              onChange={(e) => {
-                const nw = (maxW * Number(e.target.value)) / 100;
-                setRect((prev) =>
-                  boundPos(prev.x + (prev.w - nw) / 2, prev.y + (prev.w - nw) / ratio / 2, nw),
-                );
-              }}
-            />
+            {mode === 'free' ? (
+              <>
+                <label htmlFor="charCropFreeW">选区宽度（像素）</label>
+                <input
+                  id="charCropFreeW"
+                  className="v2-input"
+                  type="number"
+                  min={1}
+                  max={payload.width}
+                  value={displayRect.width}
+                  onChange={(e) => {
+                    const nw = clamp(Math.round(Number(e.target.value) || 1), 1, payload.width);
+                    setRect((prev) => boundMove(prev.x + (prev.w - nw) / 2, prev.y, nw, prev.h));
+                  }}
+                />
+                <label htmlFor="charCropFreeH">选区高度（像素）</label>
+                <input
+                  id="charCropFreeH"
+                  className="v2-input"
+                  type="number"
+                  min={1}
+                  max={payload.height}
+                  value={displayRect.height}
+                  onChange={(e) => {
+                    const nh = clamp(Math.round(Number(e.target.value) || 1), 1, payload.height);
+                    setRect((prev) => boundMove(prev.x, prev.y + (prev.h - nh) / 2, prev.w, nh));
+                  }}
+                />
+              </>
+            ) : (
+              <>
+                <label htmlFor="charCropRange">
+                  <span>选区大小</span>
+                  {mode === 'crop' ? (
+                    <span>
+                      {pct}% · {displayRect.width} × {displayRect.height}
+                    </span>
+                  ) : null}
+                </label>
+                <input
+                  id="charCropRange"
+                  className="skin-crop-range"
+                  type="range"
+                  min={1}
+                  max={100}
+                  value={pct}
+                  aria-valuetext={`${pct}%`}
+                  disabled={mode === 'contain'}
+                  onChange={(e) => {
+                    const nw = clamp((maxW * Number(e.target.value)) / 100, minW, maxW);
+                    const nh = nw / ratio;
+                    setRect((prev) =>
+                      boundMove(prev.x + (prev.w - nw) / 2, prev.y + (prev.h - nh) / 2, nw, nh),
+                    );
+                  }}
+                />
+              </>
+            )}
             <button
               type="button"
               className="v2-btn line"
-              onClick={() =>
-                setRect({
-                  w: maxW,
-                  x: (payload.width - maxW) / 2,
-                  y: (payload.height - maxW / ratio) / 2,
-                })
-              }
+              disabled={mode === 'contain'}
+              onClick={() => resetRectForMode(mode)}
             >
-              居中重置
+              {mode === 'free' ? '重置为全图' : '居中重置'}
             </button>
           </aside>
         </div>
@@ -697,11 +888,12 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
           disabled={!imgLoaded || Boolean(payload.busy)}
           onClick={() =>
             saveCharCrop({
+              mode,
               contain: mode === 'contain',
-              x: Math.floor(rect.x),
-              y: Math.floor(rect.y),
-              width: Math.max(1, Math.floor(rect.w)),
-              height: Math.max(1, Math.floor(rect.w / ratio)),
+              x: displayRect.x,
+              y: displayRect.y,
+              width: displayRect.width,
+              height: displayRect.height,
             })
           }
         >

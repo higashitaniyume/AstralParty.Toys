@@ -42,6 +42,15 @@ public static class CharacterImageSize
         return map;
     }
 
+    public static CharacterImageTarget ResolveAsset(string assetName,string? slot=null)
+    {
+        if(!string.IsNullOrWhiteSpace(assetName)&&Sizes.TryGetValue(assetName,out var assetSize))
+            return new(assetSize[0],assetSize[1],assetName,true);
+        return string.Equals(slot,"CharacterMap",StringComparison.Ordinal)
+            ? new(200,200,assetName,false)
+            : new(1024,1024,assetName,false);
+    }
+
     public static CharacterImageTarget Resolve(GameProtocolContext protocol,string data,CharacterSkinManifest manifest,string slot)
     {
         if(slot.StartsWith("asset:",StringComparison.Ordinal))

@@ -14,6 +14,11 @@ public partial class HybridWindow
     private void SaveCharacterCrop(JsonElement root)
     {
         string token = root.GetProperty("token").GetString() ?? "";
+        if (!string.IsNullOrEmpty(token) && _pendingCpCharacterCrop is { } cpPending && cpPending.Token == token)
+        {
+            HandleSaveCpCharacterCrop(root, token, cpPending);
+            return;
+        }
         try
         {
             var pending = _characterCrop;
