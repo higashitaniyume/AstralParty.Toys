@@ -2710,4 +2710,88 @@ describe('Full React WebUI page coverage & store flows', () => {
     const rmlBtn = within(rmlRow).getByRole('button', { name: '暂不支持移动设备' });
     expect(rmlBtn).toBeDisabled();
   });
+
+  it('organizes SkinChance tab by hero then skin tabs and uses a toggle switch for mod enabled state', async () => {
+    useSkinsStore.setState({
+      tab: 'skinchance',
+      skinChanceAsked: true,
+      skinChanceDetail: null,
+      skinChanceHero: 'all',
+      skinChanceQuery: '',
+      skinChanceOnly: false,
+      skinChanceState: {
+        gameDirectory: 'D:/Game',
+        loaderInstalled: true,
+        modInstalled: true,
+        modEnabled: true,
+        installedVersion: '1.2.0',
+        compatible: true,
+        skinCount: 3,
+        configuredCount: 1,
+        root: { hideFightVideo: true, reloadSeconds: 2, editKey: 'F12' },
+        skins: [
+          {
+            folder: '10101_原皮',
+            itemId: 10101,
+            name: '恋 原皮',
+            heroId: 101,
+            heroName: '恋',
+            configured: 1,
+            stages: [
+              { index: 0, hpPercent: 100, isOriginal: true },
+              { index: 1, hpPercent: 60, isOriginal: false, hasImage: true, fileName: 'dmg.png', width: 512, height: 512 },
+            ],
+          },
+          {
+            folder: '10102_泳装',
+            itemId: 10102,
+            name: '恋 泳装',
+            heroId: 101,
+            heroName: '恋',
+            configured: 0,
+            stages: [{ index: 0, hpPercent: 100, isOriginal: true }],
+          },
+          {
+            folder: '10201_原皮',
+            itemId: 10201,
+            name: '米米 原皮',
+            heroId: 102,
+            heroName: '米米',
+            configured: 0,
+            stages: [{ index: 0, hpPercent: 100, isOriginal: true }],
+          },
+        ],
+      },
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    // 左侧按人物分类列出「恋」与「米米」
+    const heroList = await screen.findByRole('listbox', { name: '人物分类' });
+    expect(within(heroList).getByRole('option', { name: /恋/ })).toBeInTheDocument();
+    expect(within(heroList).getByRole('option', { name: /米米/ })).toBeInTheDocument();
+
+    // 右侧按当前人物的皮肤分类展示选项卡
+    const skinTabs = screen.getByRole('tablist', { name: '人物皮肤分类' });
+    expect(within(skinTabs).getByRole('tab', { name: /恋 原皮/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(skinTabs).getByRole('tab', { name: /恋 泳装/ })).toBeInTheDocument();
+
+    // 切换同一人物的另一套皮肤直接请求详情
+    fireEvent.click(within(skinTabs).getByRole('tab', { name: /恋 泳装/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({ type: 'skinChanceDetail', folder: '10102_泳装' }),
+    );
+
+    // 切换到另一位人物后，皮肤分类切换为该人物的皮肤
+    fireEvent.click(within(heroList).getByRole('option', { name: /米米/ }));
+    expect(within(screen.getByRole('tablist', { name: '人物皮肤分类' })).getByRole('tab', { name: /米米 原皮/ })).toBeInTheDocument();
+
+    // 模组启停使用开关
+    const modSwitch = screen.getByRole('checkbox', { name: '启用战损立绘' });
+    expect(modSwitch).toBeChecked();
+    fireEvent.click(modSwitch);
+    expect(posted).toContainEqual(
+      expect.objectContaining({ type: 'skinChanceToggle', enabled: false }),
+    );
+  });
 });

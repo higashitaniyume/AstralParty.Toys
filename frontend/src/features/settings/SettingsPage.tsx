@@ -768,8 +768,8 @@ export function SettingsPage() {
                   <span className="k">{ts('镜像地址')}</span>
                   <span className="v v2-muted">{ts('留空就是直连')}</span>
                   <input
-                    className="v2-select"
-                    style={{ minWidth: '260px' }}
+                    className="v2-input"
+                    style={{ width: '260px', flex: '0 0 auto' }}
                     placeholder="https://example.com/"
                     defaultValue={librarySettings?.customGitHubMirrorUrl || ''}
                     onBlur={(e) => saveLibrary({ customGitHubMirrorUrl: e.target.value.trim() })}
@@ -783,8 +783,8 @@ export function SettingsPage() {
                   {ts('模组市场（Forge）的 API 根地址。留空或格式不正确会回退到默认值')}
                 </span>
                 <input
-                  className="v2-select"
-                  style={{ minWidth: '260px' }}
+                  className="v2-input"
+                  style={{ width: '260px', flex: '0 0 auto' }}
                   placeholder={librarySettings?.defaultWorkshopUrl || 'https://forge.hiynet.com'}
                   defaultValue={librarySettings?.workshopUrl || ''}
                   onBlur={(e) => saveLibrary({ workshopUrl: e.target.value.trim() || null })}

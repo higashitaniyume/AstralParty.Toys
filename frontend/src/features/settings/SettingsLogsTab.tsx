@@ -337,8 +337,8 @@ export function SettingsLogsTab({ settings }: { settings: LibrarySettingsPayload
             <option value="error+">{ts('仅 Error / Critical')}</option>
           </select>
           <input
-            className="v2-select"
-            style={{ flex: 1, minWidth: '180px' }}
+            className="v2-input"
+            style={{ flex: 1, minWidth: '180px', width: 'auto' }}
             placeholder={ts('按来源或内容过滤…')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
