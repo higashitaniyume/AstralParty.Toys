@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { post } from '@/bridge/host';
 import type { ModEntry } from '@/bridge/protocol';
 import { useI18n } from '@/i18n/context';
@@ -1507,59 +1508,62 @@ export function ModsPage() {
         </div>
       </div>
 
-      {/* Floating batch action bar */}
-      {validSelectedCount ? (
-        <div className="v2-floatbar" role="toolbar" aria-label={ts('已选模组操作')}>
-          <span className="v2-floatbar-count">
-            {ts('已选')} {validSelectedCount}
-          </span>
-          <button
-            type="button"
-            className="v2-btn line"
-            disabled={isAnyBusy}
-            onClick={() =>
-              batchToggle(
-                allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName),
-                true,
-              )
-            }
-          >
-            {ts('启用已选')}
-          </button>
-          <button
-            type="button"
-            className="v2-btn line"
-            disabled={isAnyBusy}
-            onClick={() =>
-              batchToggle(
-                allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName),
-                false,
-              )
-            }
-          >
-            {ts('禁用已选')}
-          </button>
-          <button
-            type="button"
-            className="v2-btn danger"
-            disabled={isAnyBusy}
-            onClick={() =>
-              batchDelete(allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName))
-            }
-          >
-            {ts('删除已选')}
-          </button>
-          <button
-            type="button"
-            className="v2-btn ghost"
-            title={ts('清空勾选')}
-            aria-label={ts('清空勾选')}
-            onClick={() => setSelectedFiles(new Set())}
-          >
-            <CloseIcon style={{ width: 14, height: 14 }} />
-          </button>
-        </div>
-      ) : null}
+      {/* Floating batch action bar (portal to body so page-view transform doesn't trap position: fixed) */}
+      {validSelectedCount && typeof document !== 'undefined'
+        ? createPortal(
+            <div className="v2-floatbar" role="toolbar" aria-label={ts('已选模组操作')}>
+              <span className="v2-floatbar-count">
+                {ts('已选')} {validSelectedCount}
+              </span>
+              <button
+                type="button"
+                className="v2-btn line"
+                disabled={isAnyBusy}
+                onClick={() =>
+                  batchToggle(
+                    allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName),
+                    true,
+                  )
+                }
+              >
+                {ts('启用已选')}
+              </button>
+              <button
+                type="button"
+                className="v2-btn line"
+                disabled={isAnyBusy}
+                onClick={() =>
+                  batchToggle(
+                    allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName),
+                    false,
+                  )
+                }
+              >
+                {ts('禁用已选')}
+              </button>
+              <button
+                type="button"
+                className="v2-btn danger"
+                disabled={isAnyBusy}
+                onClick={() =>
+                  batchDelete(allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName))
+                }
+              >
+                {ts('删除已选')}
+              </button>
+              <button
+                type="button"
+                className="v2-btn ghost"
+                title={ts('清空勾选')}
+                aria-label={ts('清空勾选')}
+                onClick={() => setSelectedFiles(new Set())}
+              >
+                <CloseIcon style={{ width: 14, height: 14 }} />
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
 
       {/* SpeedhackMod disable confirmation dialog */}
       <Dialog
