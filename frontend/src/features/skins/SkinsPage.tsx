@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import {
   FilmIcon,
@@ -58,6 +59,7 @@ const TOOLS_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> 
 const LEGACY_TAB_IDS = new Set<SkinsTabId>(['cards', 'characters', 'audio']);
 
 export function SkinsPage() {
+  const { ts } = useI18n();
   const navigate = useAppStore((s) => s.navigate);
   const tab = useSkinsStore((s) => s.tab);
   const setTab = useSkinsStore((s) => s.setTab);
@@ -85,7 +87,7 @@ export function SkinsPage() {
         onClick={() => setTab(id)}
       >
         {icon()}
-        <span>{label}</span>
+        <span>{ts(label)}</span>
       </button>
     );
   };
@@ -93,23 +95,23 @@ export function SkinsPage() {
   return (
     <div className="v2-page v2-page-wide v2-skins-page">
       <div className="v2-settings-layout">
-        <nav className="v2-settings-side" role="tablist" aria-orientation="vertical" aria-label="自定义分类">
+        <nav className="v2-settings-side" role="tablist" aria-orientation="vertical" aria-label={ts('自定义分类')}>
           {OVERVIEW_TABS.map(renderTabButton)}
-          <div className="v2-side-label">资源与皮肤</div>
+          <div className="v2-side-label">{ts('资源与皮肤')}</div>
           {RESOURCE_TABS.map(renderTabButton)}
           <details
             className="v2-side-disclosure"
             open={legacyOpen}
             onToggle={(e) => setLegacyOpen((e.currentTarget as HTMLDetailsElement).open)}
           >
-            <summary className="v2-side-summary">旧版皮肤（兼容）</summary>
+            <summary className="v2-side-summary">{ts('旧版皮肤（兼容）')}</summary>
             <div className="v2-side-disclosure-body">{LEGACY_TABS.map(renderTabButton)}</div>
           </details>
-          <div className="v2-side-label">游戏外观设置</div>
+          <div className="v2-side-label">{ts('游戏外观设置')}</div>
           {APPEARANCE_TABS.map(renderTabButton)}
-          <div className="v2-side-label">Toys 自定义</div>
+          <div className="v2-side-label">{ts('Toys 自定义')}</div>
           {TOYS_TABS.map(renderTabButton)}
-          <div className="v2-side-label">制作工具</div>
+          <div className="v2-side-label">{ts('制作工具')}</div>
           {TOOLS_TABS.map(renderTabButton)}
         </nav>
 

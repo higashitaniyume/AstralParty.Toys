@@ -1,3 +1,4 @@
+import { useI18n } from '@/i18n/context';
 import type { ReplayRelicItem } from './replaysStore';
 
 export function fmtBytes(bytes: number | null | undefined): string {
@@ -49,7 +50,8 @@ export function RelicBadge({
   relic: ReplayRelicItem;
   iconOnly?: boolean;
 }) {
-  const name = relic.name || relic.relicName || '未知筹码';
+  const { ts } = useI18n();
+  const name = relic.name || relic.relicName || ts('未知筹码');
   const label = [name, relic.quality].filter(Boolean).join(' · ');
   const rarity = qualityTone(relic.quality);
   return (

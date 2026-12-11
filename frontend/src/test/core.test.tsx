@@ -10,6 +10,10 @@ import { translateKey, translateSource } from '@/i18n/engine';
 import { rewriteHostToast } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { App } from '@/App';
+import { RelicBadge } from '@/features/replays/replayHelpers';
+import { SettingsMediaTab } from '@/features/settings/SettingsMediaTab';
+import { SkinsPage } from '@/features/skins/SkinsPage';
+import { I18nProvider } from '@/i18n/context';
 import { Tooltip, TooltipProvider } from '@/ui/Tooltip';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +42,34 @@ describe('i18n catalogs and engine', () => {
     );
     expect(translateSource('en', '战损立绘')).toBeTruthy();
     expect(translateSource('en', '市场最新版本：1.2.3')).toContain('1.2.3');
+  });
+
+  it('renders localized copy in SettingsMediaTab, RelicBadge, and SkinsPage', () => {
+    localStorage.setItem('appLanguage', 'en');
+    const { unmount } = render(
+      <I18nProvider>
+        <SettingsMediaTab />
+        <RelicBadge relic={{}} />
+        <SkinsPage />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText('FFmpeg Media Tools')).toBeInTheDocument();
+    expect(screen.getByText('Unknown Relic')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Home Background' })).toBeInTheDocument();
+    unmount();
+
+    localStorage.setItem('appLanguage', 'zh-Hant');
+    render(
+      <I18nProvider>
+        <SettingsMediaTab />
+        <SkinsPage />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText('FFmpeg 媒體轉檔工具')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '主頁背景' })).toBeInTheDocument();
   });
 });
 

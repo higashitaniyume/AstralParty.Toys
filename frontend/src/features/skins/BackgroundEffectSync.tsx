@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { post } from '@/bridge/host';
 import { backgroundPendingUrl, backgroundUrl } from '@/bridge/virtualUrl';
+import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { BG_UI_MIN, useSkinsStore } from './skinsStore';
 
@@ -63,6 +64,7 @@ function extractMiddleFrame(url: string): Promise<string> {
 }
 
 export function BackgroundEffectSync() {
+  const { ts } = useI18n();
   const showToast = useAppStore((s) => s.showToast);
 
   const bgFile = useSkinsStore((s) => s.bgFile);
@@ -122,7 +124,7 @@ export function BackgroundEffectSync() {
           } catch (err) {
             post({ type: 'backgroundFrameFailed', file: job.file });
             const msg = err instanceof Error ? err.message : '未知原因';
-            showToast(`「${job.name}」提取失败：${msg}`);
+            showToast(ts(`「${job.name}」提取失败：${msg}`));
           }
         }
       } finally {
@@ -132,7 +134,7 @@ export function BackgroundEffectSync() {
     return () => {
       alive = false;
     };
-  }, [bgQueueLength, bgExtracting, showToast]);
+  }, [bgQueueLength, bgExtracting, showToast, ts]);
 
   return null;
 }
