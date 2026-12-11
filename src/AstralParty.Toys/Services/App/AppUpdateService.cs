@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -484,8 +485,8 @@ public sealed class AppUpdateService
         var len = Math.Min(curParts.Length, candParts.Length);
         for (var i = 0; i < len; i++)
         {
-            var curIsNum = int.TryParse(curParts[i], out var curNum);
-            var candIsNum = int.TryParse(candParts[i], out var candNum);
+            var curIsNum = long.TryParse(curParts[i], NumberStyles.None, CultureInfo.InvariantCulture, out var curNum);
+            var candIsNum = long.TryParse(candParts[i], NumberStyles.None, CultureInfo.InvariantCulture, out var candNum);
             int cmp;
             if (curIsNum && candIsNum) cmp = candNum.CompareTo(curNum);
             else if (curIsNum != candIsNum) cmp = candIsNum ? -1 : 1;
