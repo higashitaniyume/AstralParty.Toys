@@ -17,8 +17,8 @@ public static class DataRootMover
         string from, to;
         try
         {
-            from = Path.GetFullPath(source).TrimEnd('\\');
-            to = Path.GetFullPath(target).TrimEnd('\\');
+            from = NormalizePath(source);
+            to = NormalizePath(target);
         }
         catch (Exception ex)
         {
@@ -91,6 +91,8 @@ public static class DataRootMover
         }
     }
 
+    private const int HResultNotSameDevice = unchecked((int)0x80070011);
+
     private static bool TryMoveEntry(string source, string target, out string error)
     {
         error = "";
@@ -102,26 +104,37 @@ public static class DataRootMover
             else File.Move(source, target);
             return true;
         }
-        catch (IOException)
+        catch (IOException ex) when (IsCrossVolumeMoveError(ex, source, target))
         {
-            // 多半跨卷，走复制校验
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             error = ex.Message;
             return false;
         }
 
+        return TryCopyVerifyDelete(source, target, directory, out error);
+    }
+
+    internal static bool TryCopyVerifyDelete(string source, string target, bool directory, out string error)
+    {
+        error = "";
+        var deletingSource = false;
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             if (directory) CopyDirectory(source, target);
             else File.Copy(source, target, overwrite: false);
 
             if (!SameContent(source, target, directory))
             {
+                TryDeleteQuietly(target, directory);
                 error = "复制后校验不一致，源数据已保留";
                 return false;
             }
+
+            EnsureSourceRemovable(source, directory);
+            deletingSource = true;
 
             if (directory) Directory.Delete(source, recursive: true);
             else File.Delete(source);
@@ -129,9 +142,69 @@ public static class DataRootMover
         }
         catch (Exception ex)
         {
+            if (!deletingSource)
+                TryDeleteQuietly(target, directory);
             error = ex.Message;
             return false;
         }
+    }
+
+    private static void EnsureSourceRemovable(string source, bool directory)
+    {
+        if (!directory)
+        {
+            using var _ = new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            using var _ = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+    }
+
+    private static void TryDeleteQuietly(string path, bool directory)
+    {
+        try
+        {
+            if (directory)
+            {
+                if (!Directory.Exists(path)) return;
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                    ClearReadOnly(file);
+                Directory.Delete(path, recursive: true);
+            }
+            else if (File.Exists(path))
+            {
+                ClearReadOnly(path);
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            ToysLog.Error("config", $"清理未完成的搬迁目标失败：{path}", ex);
+        }
+    }
+
+    private static void ClearReadOnly(string path)
+    {
+        var attrs = File.GetAttributes(path);
+        if ((attrs & FileAttributes.ReadOnly) != 0)
+            File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+    }
+
+    internal static bool IsCrossVolumeMoveError(IOException ex, string source, string target) =>
+        ex.HResult == HResultNotSameDevice ||
+        !string.Equals(Path.GetPathRoot(source), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase);
+
+    internal static string NormalizePath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = Path.GetPathRoot(full);
+        if (!string.IsNullOrEmpty(root) && trimmed.Length < root.Length)
+            return root;
+        return trimmed;
     }
 
     private static void CopyDirectory(string source, string target)
@@ -181,6 +254,12 @@ public static class DataRootMover
         }
     }
 
-    private static bool IsInside(string child, string parent) =>
-        child.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    internal static bool IsInside(string child, string parent)
+    {
+        var prefix = parent.EndsWith(Path.DirectorySeparatorChar)
+            ? parent
+            : parent + Path.DirectorySeparatorChar;
+        return child.Length > prefix.Length &&
+               child.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
 }
