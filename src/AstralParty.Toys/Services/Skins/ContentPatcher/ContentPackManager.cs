@@ -87,9 +87,10 @@ public sealed partial class ContentPackManager
     {
         if (string.IsNullOrWhiteSpace(relative))
             throw new ArgumentException("相对路径不能为空");
-        if (relative.Contains(':') || relative.StartsWith('/') || relative.StartsWith('\\'))
+        var trimmed = relative.Trim();
+        if (trimmed.Contains(':') || trimmed.StartsWith('/') || trimmed.StartsWith('\\'))
             throw new ArgumentException("不允许绝对路径或盘符: " + relative);
-        var parts = relative.Replace('\\', '/').Trim().TrimStart('.', '/').Split('/');
+        var parts = trimmed.Replace('\\', '/').Split('/');
         var clean = new List<string>(parts.Length);
         foreach (var part in parts)
         {
@@ -1219,7 +1220,7 @@ public sealed partial class ContentPackManager
         }
     }
 
-    private static string MakeSafePackId(string raw)
+    internal static string MakeSafePackId(string raw)
     {
         var sb = new StringBuilder(raw.Length);
         foreach (char c in raw)
@@ -1227,9 +1228,12 @@ public sealed partial class ContentPackManager
             if (char.IsLetterOrDigit(c) || c is '.' or '_' or '-') sb.Append(c);
             else sb.Append('_');
         }
-        var s = sb.ToString().Trim('.');
+        var s = sb.ToString();
+        while (s.Contains("..", StringComparison.Ordinal))
+            s = s.Replace("..", ".", StringComparison.Ordinal);
+        s = s.Trim('.');
         if (s.Length == 0) s = "Pack." + Guid.NewGuid().ToString("N")[..8];
-        if (s.Length > 100) s = s[..100];
+        if (s.Length > 100) s = s[..100].TrimEnd('.');
         return s;
     }
 
