@@ -70,12 +70,14 @@ public static class AppSelfUpdater
     /// 便携版 / 目录增量：新版本带来的、旧版本里没有的文件清单（完整路径，一行一个）。
     /// 放在备份目录外面，免得回滚时被 robocopy 拷回程序目录。
     /// </summary>
-    public static string AddedFilesListPath(string backupDirectory) => backupDirectory + "-added-files.txt";
+    public static string AddedFilesListPath(string backupDirectory) =>
+        Path.TrimEndingDirectorySeparator(backupDirectory) + "-added-files.txt";
 
     /// <summary>
     /// 目录增量：新版本已废弃、需要在覆盖完成后删除的旧文件清单（完整路径，一行一个）。
     /// </summary>
-    public static string DeletedFilesListPath(string backupDirectory) => backupDirectory + "-deleted-files.txt";
+    public static string DeletedFilesListPath(string backupDirectory) =>
+        Path.TrimEndingDirectorySeparator(backupDirectory) + "-deleted-files.txt";
 
     /// <summary>
     /// 便携版 / 目录增量：程序还开着时，先把会被新版覆盖或删除的旧文件复制一份（运行中的 dll 可以读）。
@@ -245,11 +247,14 @@ public static class AppSelfUpdater
         {
             var robocopy = Sys("Robocopy.exe");
             const string quiet = "/R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul";
-            var addedList = AddedFilesListPath(plan.BackupDirectory);
-            var deletedList = DeletedFilesListPath(plan.BackupDirectory);
+            var stagingDir = Path.TrimEndingDirectorySeparator(plan.StagingDirectory);
+            var appDir = Path.TrimEndingDirectorySeparator(plan.AppDirectory);
+            var backupDir = Path.TrimEndingDirectorySeparator(plan.BackupDirectory);
+            var addedList = AddedFilesListPath(backupDir);
+            var deletedList = DeletedFilesListPath(backupDir);
 
             // 只覆盖和新增，不删程序文件夹里多出来的东西（可能是用户自己放的）
-            Line($"{robocopy} {Quote(plan.StagingDirectory)} {Quote(plan.AppDirectory)} /E /IS /IT {quiet}");
+            Line($"{robocopy} {Quote(stagingDir)} {Quote(appDir)} /E /IS /IT {quiet}");
             Line("if errorlevel 8 goto restore");   // robocopy 返回 8 及以上才是失败
 
             // 清理增量清单明确标记为已废弃的旧文件（已在备份目录留底，失败可完整恢复）
@@ -260,15 +265,15 @@ public static class AppSelfUpdater
             Line("  )");
             Line(")");
 
-            Line($"rd /s /q {Quote(plan.StagingDirectory)} >nul 2>&1");
-            Line($"rd /s /q {Quote(plan.BackupDirectory)} >nul 2>&1");
+            Line($"rd /s /q {Quote(stagingDir)} >nul 2>&1");
+            Line($"rd /s /q {Quote(backupDir)} >nul 2>&1");
             Line($"del /f /q {Quote(addedList)} >nul 2>&1");
             Line($"del /f /q {Quote(deletedList)} >nul 2>&1");
             Line("goto ok");
             Line(":restore");
             // 回滚：先删掉这次新引入的文件，再把被覆盖和被删掉的旧文件拷回去，目录就回到更新前的样子
             Line($"if exist {Quote(addedList)} for /f \"usebackq delims=\" %%f in ({Quote(addedList)}) do del /f /q \"%%f\" >nul 2>&1");
-            Line($"{robocopy} {Quote(plan.BackupDirectory)} {Quote(plan.AppDirectory)} /E /IS /IT {quiet}");
+            Line($"{robocopy} {Quote(backupDir)} {Quote(appDir)} /E /IS /IT {quiet}");
             Line("goto failed");
         }
 
@@ -299,12 +304,14 @@ public static class AppSelfUpdater
         var lines = new List<string>();
         if (plan.Mode == AppUpdateMode.ReplaceFolder)
         {
-            if (!string.IsNullOrEmpty(plan.StagingDirectory)) lines.Add($"rd /s /q {Quote(plan.StagingDirectory)} >nul 2>&1");
+            if (!string.IsNullOrEmpty(plan.StagingDirectory))
+                lines.Add($"rd /s /q {Quote(Path.TrimEndingDirectorySeparator(plan.StagingDirectory))} >nul 2>&1");
             if (!string.IsNullOrEmpty(plan.BackupDirectory))
             {
-                lines.Add($"rd /s /q {Quote(plan.BackupDirectory)} >nul 2>&1");
-                lines.Add($"del /f /q {Quote(AddedFilesListPath(plan.BackupDirectory))} >nul 2>&1");
-                lines.Add($"del /f /q {Quote(DeletedFilesListPath(plan.BackupDirectory))} >nul 2>&1");
+                var backupDir = Path.TrimEndingDirectorySeparator(plan.BackupDirectory);
+                lines.Add($"rd /s /q {Quote(backupDir)} >nul 2>&1");
+                lines.Add($"del /f /q {Quote(AddedFilesListPath(backupDir))} >nul 2>&1");
+                lines.Add($"del /f /q {Quote(DeletedFilesListPath(backupDir))} >nul 2>&1");
             }
         }
         if (plan.Mode == AppUpdateMode.ReplaceExe && !string.IsNullOrEmpty(plan.NewExe))
