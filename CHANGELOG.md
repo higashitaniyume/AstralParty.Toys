@@ -5,6 +5,37 @@
 
 您的问题我们会在工作时间内尽快回复与解决~
 
+## [v3.0.6] - 2026-12-11
+
+### 新增与改进
+
+- **模组可更新提醒与置顶**：
+  - 修复进入模组页与概览页时未自动拉取市场模组版本表导致已安装第三方模组不显示更新标识的问题；在用户同意市场条款、切换市场源或手动检查更新时同步刷新。
+  - 模组页将存在市场新版本的模组优先置顶，并在分组视图顶部单独展示「可更新」分组。
+  - 概览页「启动游戏」按钮旁新增「有 X 个模组可更新至最新版本」可点击提示，一键直达模组页查看更新。
+- **感谢页更新**：新增 Windows 端贡献者 `幻夢（nullumeta）` 及 Forge 社区新增模组创作者 `9aQ7Xpm`、`CreeperDisco`、`杂毛小鸡（sunyuheng365）`、`梦梦梓`。
+- **繁体中文译文润色**：修正多处机翻误译与错字，并与词典术语保持统一。
+
+### 修复
+
+- **安全与路径边界加固**：
+  - `AndroidChannel` 补齐 `ExistsAsync` 与 `FindBundleOuterAsync` 的路径单引号转义，并在取消请求时终止 `adb` 子进程。
+  - `ArchiveExtractor` 改为按路径段校验 `..`（不再误跳过含 `..` 的合法文件名）、流式校验实际解压字节数并在失败时清理未完成的临时目录；`ArchiveExtractor` 与 `CompatZipArchive` 补充 Shift-JIS (932) 与宽松 UTF-8 回退。
+  - `ContentPackManager` 修正相对路径规范化对前导空白、`../` 与 `.meta` 点号的处理，并确保 `MakeSafePackId` 清洗非 ASCII 字符与连续点号后符合包 ID 校验。
+- **下载、更新与本地 IPC 稳定性**：
+  - 市场多线程下载跳过弱 ETag 的 `If-Range`，全新下载遇 Range 失效时自动清理断点并降级为单流下载，且任一分片失败时及时中止其余分片并保留根因异常。
+  - `AppUpdateService.IsNewerVersion` 完整支持 SemVer 预发布段比较；`AppSelfUpdater` 统一去除路径尾分隔符，避免传给 `Robocopy.exe` 时转义引号或将清单写入备份目录。
+  - 修正 `HubLocalBridgeServer` 停止后的目录同步条件与离房/空房间心跳时的完整字段清理；为单实例命名管道读取增加超时保护。
+- **WebUI 与媒体预览**：
+  - `MarkdownView` 拦截相对路径与非 `http(s)://` 链接默认跳转，避免内部虚拟域 404 白屏；`translateKey` 改为函数回调替换避免 `$&` / `$$` 展开。
+  - 媒体预览 Range 解析按 RFC 9110 校验语法与边界，对 0 字节文件、越界及倒挂范围返回 `416 Range Not Satisfiable`，对畸形语法统一回退 `200 OK`。
+
+### 加载器
+
+- **内置 CesiumLoader 升级至 `4.2.8`**：
+  - `CombatOddsMod` 新增原生玩家侧边 HUD 徽章与击杀怪物星币奖励计算；`StarCoinShopMod` 适配新版商店界面与原生动画按钮；`AutoThanksMod` 默认启用 Esc 个人资料按钮、显示玩家头像并支持局内按玩家跳过点赞。
+  - 修复 `GameObject` 重载下的 Wwise `PostEvent` 钩子与 BGM 事件映射，并将 MCP 桥接模组统一命名为 `McpBridgeMod`。
+
 ## [v3.0.5] - 2026-12-10
 
 ### 修复
