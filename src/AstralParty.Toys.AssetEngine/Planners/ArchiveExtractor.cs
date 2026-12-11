@@ -16,40 +16,47 @@ public static class ArchiveExtractor
 
     public static ZipArchive OpenRead(string zipPath)
     {
-        var archive = ZipFile.Open(zipPath, ZipArchiveMode.Read, new UTF8Encoding(false, true));
-        try
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Encoding[] encodings =
+        [
+            new UTF8Encoding(false, true),
+            Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
+            Encoding.GetEncoding(932, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
+            new UTF8Encoding(false, false)
+        ];
+
+        for (var i = 0; i < encodings.Length; i++)
         {
-            _ = archive.Entries.Count;
-            return archive;
-        }
-        catch (DecoderFallbackException)
-        {
-            archive.Dispose();
-        }
-        catch
-        {
-            archive.Dispose();
-            throw;
+            var archive = ZipFile.Open(zipPath, ZipArchiveMode.Read, encodings[i]);
+            try
+            {
+                _ = archive.Entries.Count;
+                return archive;
+            }
+            catch (DecoderFallbackException) when (i < encodings.Length - 1)
+            {
+                archive.Dispose();
+            }
+            catch
+            {
+                archive.Dispose();
+                throw;
+            }
         }
 
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        archive = ZipFile.Open(
-            zipPath,
-            ZipArchiveMode.Read,
-            Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback));
-        try
-        {
-            _ = archive.Entries.Count;
-            return archive;
-        }
-        catch
-        {
-            archive.Dispose();
-            throw;
-        }
+        throw new InvalidDataException($"无法读取压缩包：{zipPath}");
     }
 
-    public static string ExtractToWorkDirectory(string zipPath, string workRoot, EngineSession? session = null)
+    public static string ExtractToWorkDirectory(string zipPath, string workRoot, EngineSession? session = null) =>
+        ExtractToWorkDirectory(zipPath, workRoot, MaxEntryBytes, MaxTotalBytes, MaxEntries, session);
+
+    internal static string ExtractToWorkDirectory(
+        string zipPath,
+        string workRoot,
+        long maxEntryBytes,
+        long maxTotalBytes,
+        int maxEntries,
+        EngineSession? session = null)
     {
         if (!File.Exists(zipPath)) return "";
 
@@ -68,36 +75,61 @@ public static class ArchiveExtractor
         Directory.CreateDirectory(targetDir);
 
         var rootFull = Path.GetFullPath(targetDir) + Path.DirectorySeparatorChar;
-        using var archive = OpenRead(zipPath);
-        long totalBytes = 0;
-        int count = 0;
-
-        foreach (var entry in archive.Entries)
+        try
         {
-            session?.Checkpoint(entry.FullName);
-            if (string.IsNullOrEmpty(entry.Name)) continue;
+            using var archive = OpenRead(zipPath);
+            long totalBytes = 0;
+            int count = 0;
+            var buffer = new byte[81920];
 
-            count++;
-            if (count > MaxEntries)
-                throw new InvalidDataException($"压缩包条目数超出上限 ({MaxEntries})：{zipPath}");
-            if (entry.Length > MaxEntryBytes)
-                throw new InvalidDataException($"压缩包单文件过大：{entry.FullName}");
+            foreach (var entry in archive.Entries)
+            {
+                session?.Checkpoint(entry.FullName);
+                if (string.IsNullOrEmpty(entry.Name)) continue;
 
-            totalBytes += entry.Length;
-            if (totalBytes > MaxTotalBytes)
-                throw new InvalidDataException($"压缩包解压总体积超出上限：{zipPath}");
+                count++;
+                if (count > maxEntries)
+                    throw new InvalidDataException($"压缩包条目数超出上限 ({maxEntries})：{zipPath}");
+                if (entry.Length > maxEntryBytes)
+                    throw new InvalidDataException($"压缩包单文件过大：{entry.FullName}");
 
-            var relative = entry.FullName.Replace('\\', '/').TrimStart('/');
-            if (relative.Length == 0 || relative.Contains("..", StringComparison.Ordinal)) continue;
+                var relative = entry.FullName.Replace('\\', '/').TrimStart('/');
+                if (relative.Length == 0 || Array.Exists(relative.Split('/'), s => s == "..")) continue;
 
-            var dest = Path.GetFullPath(Path.Combine(targetDir, relative.Replace('/', Path.DirectorySeparatorChar)));
-            if (!dest.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) continue;
+                var dest = Path.GetFullPath(Path.Combine(targetDir, relative.Replace('/', Path.DirectorySeparatorChar)));
+                if (!dest.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) continue;
 
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            entry.ExtractToFile(dest, overwrite: true);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                using var src = entry.Open();
+                using var dst = File.Create(dest);
+                long entryBytes = 0;
+                int read;
+                while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    entryBytes += read;
+                    if (entryBytes > maxEntryBytes)
+                        throw new InvalidDataException($"压缩包单文件过大：{entry.FullName}");
+                    totalBytes += read;
+                    if (totalBytes > maxTotalBytes)
+                        throw new InvalidDataException($"压缩包解压总体积超出上限：{zipPath}");
+                    dst.Write(buffer, 0, read);
+                }
+            }
+
+            File.WriteAllText(doneMarker, hash);
+            return targetDir;
         }
-
-        File.WriteAllText(doneMarker, hash);
-        return targetDir;
+        catch
+        {
+            try
+            {
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+            }
+            catch
+            {
+            }
+            throw;
+        }
     }
 }
