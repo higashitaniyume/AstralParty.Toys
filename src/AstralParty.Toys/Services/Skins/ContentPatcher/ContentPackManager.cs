@@ -1225,7 +1225,7 @@ public sealed partial class ContentPackManager
         var sb = new StringBuilder(raw.Length);
         foreach (char c in raw)
         {
-            if (char.IsLetterOrDigit(c) || c is '.' or '_' or '-') sb.Append(c);
+            if (char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') sb.Append(c);
             else sb.Append('_');
         }
         var s = sb.ToString();

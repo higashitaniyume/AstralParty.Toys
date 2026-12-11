@@ -349,5 +349,9 @@ public class ContentPackTests : IDisposable
 
         var dotOnly = ContentPackManager.MakeSafePackId("...");
         ContentPackManager.ValidatePackId(dotOnly);
+
+        var nonAscii = ContentPackManager.MakeSafePackId("Cards.中文皮肤..v1");
+        Assert.Equal("Cards.____.v1", nonAscii);
+        ContentPackManager.ValidatePackId(nonAscii);
     }
 }

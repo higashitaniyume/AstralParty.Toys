@@ -6,7 +6,7 @@ using AstralParty.Toys.AssetEngine.Engine;
 namespace AstralParty.Toys.AssetEngine.Planners;
 
 /// <summary>
-/// 统一的安全 ZIP 打开与嵌套解压器：严格 UTF-8 失败时回退 GBK (936)，防止路径穿越与解压炸弹。
+/// 统一的安全 ZIP 打开与嵌套解压器：按严格 UTF-8 → GBK (936) → Shift-JIS (932) → 宽松 UTF-8 顺序解码，防止路径穿越与解压炸弹。
 /// </summary>
 public static class ArchiveExtractor
 {
@@ -14,17 +14,21 @@ public static class ArchiveExtractor
     public const long MaxTotalBytes = 2L << 30;
     public const int MaxEntries = 16384;
 
-    public static ZipArchive OpenRead(string zipPath)
+    private static readonly Lazy<Encoding[]> FallbackEncodings = new(() =>
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        Encoding[] encodings =
+        return
         [
             new UTF8Encoding(false, true),
             Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
             Encoding.GetEncoding(932, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
             new UTF8Encoding(false, false)
         ];
+    });
 
+    public static ZipArchive OpenRead(string zipPath)
+    {
+        var encodings = FallbackEncodings.Value;
         for (var i = 0; i < encodings.Length; i++)
         {
             var archive = ZipFile.Open(zipPath, ZipArchiveMode.Read, encodings[i]);
@@ -92,6 +96,8 @@ public static class ArchiveExtractor
                     throw new InvalidDataException($"压缩包条目数超出上限 ({maxEntries})：{zipPath}");
                 if (entry.Length > maxEntryBytes)
                     throw new InvalidDataException($"压缩包单文件过大：{entry.FullName}");
+                if (entry.Length > maxTotalBytes - totalBytes)
+                    throw new InvalidDataException($"压缩包解压总体积超出上限：{zipPath}");
 
                 var relative = entry.FullName.Replace('\\', '/').TrimStart('/');
                 if (relative.Length == 0 || Array.Exists(relative.Split('/'), s => s == "..")) continue;
