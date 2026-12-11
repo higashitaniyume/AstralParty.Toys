@@ -115,11 +115,43 @@ public sealed class HubServicesTests
 
             bridge.Dispose();
             Assert.False(File.Exists(endpointFile));
+
+            bridge.SyncGameDirectories([tempGameDir]);
+            Assert.False(File.Exists(endpointFile));
         }
         finally
         {
             if (Directory.Exists(tempGameDir)) Directory.Delete(tempGameDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void HubLocalBridgeServer_ClearsAllRoomFieldsOnRoomLeftAndNullRoomHeartbeat()
+    {
+        using var bridge = new HubLocalBridgeServer();
+        bridge.Start();
+
+        var created = """{"eventId":"r1","sessionId":"s1","type":"room_created","atMs":1000,"data":{"gameRoomId":100,"gamePwd":"9999","roomServerId":2,"mapId":12,"mapType":4,"masterId":777,"isMaster":true,"playerCount":3,"state":"Wait"}}""";
+        Assert.Equal(200, bridge.HandleRequestInternal("POST", "/api/bridge/events", bridge.Token, created).StatusCode);
+
+        var left = """{"eventId":"r2","sessionId":"s1","type":"room_left","atMs":1001}""";
+        Assert.Equal(200, bridge.HandleRequestInternal("POST", "/api/bridge/events", bridge.Token, left).StatusCode);
+        var afterLeft = Assert.Single(bridge.GetActiveSessions());
+        Assert.Equal(0L, afterLeft.GameRoomId);
+        Assert.Equal(0, afterLeft.MapId);
+        Assert.Equal(0, afterLeft.MapType);
+        Assert.Equal(0L, afterLeft.MasterId);
+
+        var createdAgain = """{"eventId":"r3","sessionId":"s1","type":"room_created","atMs":1002,"data":{"gameRoomId":101,"gamePwd":"1234","roomServerId":1,"mapId":8,"mapType":1,"masterId":888,"isMaster":false,"playerCount":2,"state":"Wait"}}""";
+        Assert.Equal(200, bridge.HandleRequestInternal("POST", "/api/bridge/events", bridge.Token, createdAgain).StatusCode);
+
+        var hbNullRoom = """{"protocol":1,"sessionId":"s1","isLoggedIn":true,"uid":777,"region":"cn","scene":"Home","room":null}""";
+        Assert.Equal(200, bridge.HandleRequestInternal("POST", "/api/bridge/heartbeat", bridge.Token, hbNullRoom).StatusCode);
+        var afterHb = Assert.Single(bridge.GetActiveSessions());
+        Assert.Equal(0L, afterHb.GameRoomId);
+        Assert.Equal(0, afterHb.MapId);
+        Assert.Equal(0, afterHb.MapType);
+        Assert.Equal(0L, afterHb.MasterId);
     }
 
     [Fact]
