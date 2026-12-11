@@ -56,6 +56,12 @@ public class MobileTests
         Assert.Equal("'/sdcard/__proto__'", AndroidChannel.Quote("/sdcard/__proto__"));
         // A quote inside the path must not be able to close the literal and start a new command.
         Assert.Equal("'/sdcard/it'\\''s'", AndroidChannel.Quote("/sdcard/it's"));
+        Assert.Equal(
+            "test -e '/sdcard/it'\\''s; id' && echo 1 || echo 0",
+            AndroidChannel.BuildExistsCommand("/sdcard/it's; id"));
+        Assert.Equal(
+            "find '/sdcard/a'\\''b' -maxdepth 2 -type d -name 'c'\\''d' -print -quit",
+            AndroidChannel.BuildFindBundleOuterCommand("/sdcard/a'b", "c'd"));
     }
 
     [Fact]
