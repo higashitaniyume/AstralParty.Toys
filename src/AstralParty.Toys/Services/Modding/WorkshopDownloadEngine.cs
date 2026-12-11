@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -124,7 +125,7 @@ internal static class WorkshopDownloadEngine
 
                 ImportLimits.EnsureFreeSpace(targetPath, totalBytes);
 
-                var etag = initialResponse.Headers.ETag?.Tag;
+                var etag = initialResponse.Headers.ETag is { IsWeak: false } strongTag ? strongTag.Tag : null;
                 var lastModified = initialResponse.Content.Headers.LastModified?.ToString("R");
 
                 var state = CreateInitialState(url, effectiveUrl, totalBytes, normalizedExpectedSha, etag, lastModified, threads);
@@ -134,14 +135,38 @@ internal static class WorkshopDownloadEngine
 
                 // 首包响应本身可能包含多于/等于第一片的数据（Range 响应范围 [from..to]）
                 var (rangeFrom, rangeTo) = GetResponseRangeBounds(initialResponse, totalBytes);
-                return await RunMultiSegmentWithInitialStreamAsync(
-                    http, url, effectiveUrl, targetPath, partPath, metaPath,
-                    state, initialResponse, rangeFrom, rangeTo, threads, progress, urlRewriter, cancellationToken);
+                try
+                {
+                    return await RunMultiSegmentWithInitialStreamAsync(
+                        http, url, effectiveUrl, targetPath, partPath, metaPath,
+                        state, initialResponse, rangeFrom, rangeTo, threads, progress, urlRewriter, cancellationToken);
+                }
+                catch (RangeResetException)
+                {
+                    logger?.LogWarning("分段下载期间 Range 失效，降级为单流下载：{Url}", url);
+                    TryDeleteFile(metaPath);
+                    TryDeleteFile(partPath);
+                }
             }
+            else
+            {
+                // 非 206（常见于 200 OK）：单线程流式写入，保证仅发出这一次 HTTP 请求。
+                return await DownloadSingleStreamAsync(
+                    initialResponse, targetPath, maxPackageBytes, progress, cancellationToken);
+            }
+        }
 
-            // 非 206（常见于 200 OK）：单线程流式写入，保证仅发出这一次 HTTP 请求。
+        var (fallbackResponse, _) = await SendWithRedirectsAsync(
+            http,
+            url,
+            target => new HttpRequestMessage(HttpMethod.Get, target),
+            urlRewriter,
+            cancellationToken);
+        using (fallbackResponse)
+        {
+            EnsureDownloadStatus(fallbackResponse);
             return await DownloadSingleStreamAsync(
-                initialResponse, targetPath, maxPackageBytes, progress, cancellationToken);
+                fallbackResponse, targetPath, maxPackageBytes, progress, cancellationToken);
         }
     }
 
@@ -315,22 +340,46 @@ internal static class WorkshopDownloadEngine
         tracker.SetActiveThreads(workerCount);
         maybeReport(true);
 
+        using var workerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var workers = new Task[workerCount];
         for (var i = 0; i < workerCount; i++)
         {
             workers[i] = Task.Run(async () =>
             {
                 var buffer = new byte[StreamBufferBytes];
-                while (pending.TryDequeue(out var segment))
+                try
                 {
-                    await DownloadSegmentWithRetryAsync(
-                        http, originalUrl, effectiveUrl, fileHandle, state, segment, buffer,
-                        stateGate, tracker, maybeReport, maybeSaveState, urlRewriter, cancellationToken);
+                    while (pending.TryDequeue(out var segment))
+                    {
+                        await DownloadSegmentWithRetryAsync(
+                            http, originalUrl, effectiveUrl, fileHandle, state, segment, buffer,
+                            stateGate, tracker, maybeReport, maybeSaveState, urlRewriter, workerCts.Token);
+                    }
                 }
-            }, cancellationToken);
+                catch
+                {
+                    workerCts.Cancel();
+                    throw;
+                }
+            }, workerCts.Token);
         }
 
-        await Task.WhenAll(workers);
+        var all = Task.WhenAll(workers);
+        try
+        {
+            await all;
+        }
+        catch
+        {
+            if (!cancellationToken.IsCancellationRequested && all.Exception is not null)
+            {
+                var primary = all.Exception.Flatten().InnerExceptions
+                    .FirstOrDefault(ex => ex is not OperationCanceledException);
+                if (primary is not null)
+                    ExceptionDispatchInfo.Capture(primary).Throw();
+            }
+            throw;
+        }
     }
 
     private static async Task DownloadSegmentWithRetryAsync(
@@ -372,7 +421,8 @@ internal static class WorkshopDownloadEngine
                     {
                         var request = new HttpRequestMessage(HttpMethod.Get, target);
                         request.Headers.Range = new RangeHeaderValue(offset, rangeEnd);
-                        if (!string.IsNullOrWhiteSpace(state.ETag))
+                        if (!string.IsNullOrWhiteSpace(state.ETag)
+                            && !state.ETag.TrimStart().StartsWith("W/", StringComparison.OrdinalIgnoreCase))
                             request.Headers.TryAddWithoutValidation("If-Range", state.ETag);
                         return request;
                     },

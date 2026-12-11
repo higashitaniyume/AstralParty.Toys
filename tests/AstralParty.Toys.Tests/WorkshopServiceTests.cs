@@ -731,6 +731,90 @@ public sealed class WorkshopServiceTests
         Assert.False(File.Exists(target));
     }
 
+    [Fact]
+    public async Task DownloadPackageAsync_FallsBackToSingleStreamWhenSubsequentRangeResets()
+    {
+        using var harness = new Harness();
+        var payload = new byte[1024 * 1024];
+        Random.Shared.NextBytes(payload);
+        var rangeCalls = 0;
+
+        harness.Handler.ResponseFor = req =>
+        {
+            if (req.Headers.Range is not null)
+            {
+                var call = Interlocked.Increment(ref rangeCalls);
+                if (call == 1)
+                {
+                    var slice = payload.AsSpan(0, 512 * 1024).ToArray();
+                    var partial = new HttpResponseMessage(HttpStatusCode.PartialContent)
+                    {
+                        Content = new ByteArrayContent(slice)
+                    };
+                    partial.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(0, slice.Length - 1, payload.Length);
+                    return partial;
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(payload)
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload)
+            };
+        };
+
+        var target = harness.Sandbox.Combine("fallback.zip");
+        var (sha, size) = await harness.Service.DownloadPackageAsync(
+            "https://example.test/reset.zip", target, null, CancellationToken.None,
+            WorkshopService.MaxPackageBytes, maxThreads: 4);
+
+        Assert.Equal(payload.Length, size);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant(), sha);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(target));
+    }
+
+    [Fact]
+    public async Task DownloadPackageAsync_SkipsWeakETagInIfRange()
+    {
+        using var harness = new Harness();
+        var payload = new byte[1024 * 1024];
+        Random.Shared.NextBytes(payload);
+        var sawIfRange = false;
+
+        harness.Handler.ResponseFor = req =>
+        {
+            if (req.Headers.Contains("If-Range"))
+                sawIfRange = true;
+
+            var range = req.Headers.Range?.Ranges.FirstOrDefault();
+            var from = (int)(range?.From ?? 0);
+            var to = (int)Math.Min(range?.To ?? payload.Length - 1, payload.Length - 1);
+            var slice = payload.AsSpan(from, to - from + 1).ToArray();
+
+            var resp = new HttpResponseMessage(HttpStatusCode.PartialContent)
+            {
+                Content = new ByteArrayContent(slice)
+            };
+            resp.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"weak-1\"", isWeak: true);
+            resp.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(from, to, payload.Length);
+            return resp;
+        };
+
+        var target = harness.Sandbox.Combine("weak-etag.zip");
+        var (sha, size) = await harness.Service.DownloadPackageAsync(
+            "https://example.test/weak.zip", target, null, CancellationToken.None,
+            WorkshopService.MaxPackageBytes, maxThreads: 4);
+
+        Assert.False(sawIfRange);
+        Assert.Equal(payload.Length, size);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant(), sha);
+        Assert.Equal(payload, await File.ReadAllBytesAsync(target));
+    }
+
     // ============================== 贴纸回应 ==============================
 
     [Fact]
