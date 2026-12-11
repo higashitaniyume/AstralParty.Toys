@@ -446,22 +446,25 @@ public sealed class AppUpdateService
     /// </summary>
     public static bool IsNewerVersion(string currentVersion, string candidateVersion)
     {
-        static int[] Parse(string v)
+        static (int[] Core, string? Pre) Parse(string v)
         {
             var clean = (v ?? "").Trim().TrimStart('v', 'V');
-            var segments = clean.Split('.');
-            var result = new int[3];
-            for (var i = 0; i < Math.Min(segments.Length, 3); i++)
-            {
-                var s = segments[i];
-                var plus = s.IndexOf('+');
-                if (plus >= 0) s = s[..plus];
-                var dash = s.IndexOf('-');
-                if (dash >= 0) s = s[..dash];
+            var plus = clean.IndexOf('+');
+            if (plus >= 0) clean = clean[..plus];
 
-                int.TryParse(s, out result[i]);
+            string? pre = null;
+            var dash = clean.IndexOf('-');
+            if (dash >= 0)
+            {
+                pre = clean[(dash + 1)..];
+                clean = clean[..dash];
             }
-            return result;
+
+            var segments = clean.Split('.');
+            var core = new int[3];
+            for (var i = 0; i < Math.Min(segments.Length, 3); i++)
+                int.TryParse(segments[i], out core[i]);
+            return (core, string.IsNullOrEmpty(pre) ? null : pre);
         }
 
         var cur = Parse(currentVersion);
@@ -469,10 +472,27 @@ public sealed class AppUpdateService
 
         for (var i = 0; i < 3; i++)
         {
-            if (cand[i] > cur[i]) return true;
-            if (cand[i] < cur[i]) return false;
+            if (cand.Core[i] > cur.Core[i]) return true;
+            if (cand.Core[i] < cur.Core[i]) return false;
         }
 
-        return false;
+        if (cur.Pre is null) return false;
+        if (cand.Pre is null) return true;
+
+        var curParts = cur.Pre.Split('.');
+        var candParts = cand.Pre.Split('.');
+        var len = Math.Min(curParts.Length, candParts.Length);
+        for (var i = 0; i < len; i++)
+        {
+            var curIsNum = int.TryParse(curParts[i], out var curNum);
+            var candIsNum = int.TryParse(candParts[i], out var candNum);
+            int cmp;
+            if (curIsNum && candIsNum) cmp = candNum.CompareTo(curNum);
+            else if (curIsNum != candIsNum) cmp = candIsNum ? -1 : 1;
+            else cmp = string.Compare(candParts[i], curParts[i], StringComparison.OrdinalIgnoreCase);
+            if (cmp != 0) return cmp > 0;
+        }
+
+        return candParts.Length > curParts.Length;
     }
 }

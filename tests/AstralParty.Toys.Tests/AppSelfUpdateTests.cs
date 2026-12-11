@@ -176,6 +176,30 @@ public sealed class AppSelfUpdateTests
     }
 
     [Fact]
+    public void BuildScript_TrimsTrailingDirectorySeparatorsForRobocopyAndListFiles()
+    {
+        Assert.Equal(@"C:\tmp\backup-added-files.txt", AppSelfUpdater.AddedFilesListPath(@"C:\tmp\backup\"));
+        Assert.Equal(@"C:\tmp\backup-deleted-files.txt", AppSelfUpdater.DeletedFilesListPath(@"C:\tmp\backup\"));
+
+        var script = AppSelfUpdater.BuildScript(new AppReplacePlan
+        {
+            ProcessId = 1234,
+            Mode = AppUpdateMode.ReplaceFolder,
+            CurrentExe = @"C:\app\AstralParty.Toys.exe",
+            StagingDirectory = @"C:\tmp\staging\",
+            AppDirectory = @"C:\app\",
+            BackupDirectory = @"C:\tmp\backup\",
+            ResultFile = @"C:\tmp\result.txt",
+            NewVersion = "3.0.6",
+            Restart = false
+        });
+
+        Assert.Contains("\"C:\\tmp\\staging\" \"C:\\app\"", script);
+        Assert.Contains("\"C:\\tmp\\backup\" \"C:\\app\"", script);
+        Assert.DoesNotContain("\\\"", script.Replace("\"\"", ""));
+    }
+
+    [Fact]
     public void Script_ReplacesSingleFileExe_AfterTheProcessExits()
     {
         using var sandbox = new TestSandbox("update-replace-exe");
