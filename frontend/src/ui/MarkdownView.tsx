@@ -25,6 +25,10 @@ export function MarkdownView({
                 if (href && /^https?:\/\//i.test(href)) {
                   e.preventDefault();
                   post({ type: 'openBrowser', url: href });
+                  return;
+                }
+                if (!href || !href.startsWith('#')) {
+                  e.preventDefault();
                 }
               }}
             >

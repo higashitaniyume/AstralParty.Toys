@@ -33,6 +33,9 @@ describe('i18n catalogs and engine', () => {
     expect(templatesJson.en.length).toBeGreaterThan(500);
 
     expect(translateKey('en', 'nav.mods')).not.toBe('nav.mods');
+    expect(translateKey('en', 'workshop.reinstall_version', { version: '$&$$1.0' })).toContain(
+      'v$&$$1.0',
+    );
     expect(translateSource('en', '战损立绘')).toBeTruthy();
     expect(translateSource('en', '市场最新版本：1.2.3')).toContain('1.2.3');
   });
