@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -120,41 +121,33 @@ public partial class HybridWindow
         if (startStr.Length == 0 && endStr.Length == 0)
             return false;
 
-        if (totalLength <= 0)
-        {
-            unsatisfiable = true;
-            return false;
-        }
-
         if (startStr.Length > 0)
         {
-            if (!long.TryParse(startStr, out var s) || s < 0)
+            if (!long.TryParse(startStr, NumberStyles.None, CultureInfo.InvariantCulture, out var s))
                 return false;
-            if (s >= totalLength)
+
+            long? parsedEnd = null;
+            if (endStr.Length > 0)
+            {
+                if (!long.TryParse(endStr, NumberStyles.None, CultureInfo.InvariantCulture, out var e))
+                    return false;
+                parsedEnd = e;
+            }
+
+            if (totalLength <= 0 || s >= totalLength || (parsedEnd.HasValue && parsedEnd.Value < s))
             {
                 unsatisfiable = true;
                 return false;
             }
 
-            long e = totalLength - 1;
-            if (endStr.Length > 0)
-            {
-                if (!long.TryParse(endStr, out e) || e < s)
-                {
-                    unsatisfiable = true;
-                    return false;
-                }
-                e = Math.Min(e, totalLength - 1);
-            }
-
             start = s;
-            end = e;
+            end = parsedEnd.HasValue ? Math.Min(parsedEnd.Value, totalLength - 1) : totalLength - 1;
             return true;
         }
 
-        if (!long.TryParse(endStr, out var suffix))
+        if (!long.TryParse(endStr, NumberStyles.None, CultureInfo.InvariantCulture, out var suffix))
             return false;
-        if (suffix <= 0)
+        if (totalLength <= 0 || suffix <= 0)
         {
             unsatisfiable = true;
             return false;

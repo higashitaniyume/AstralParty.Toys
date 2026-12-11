@@ -64,6 +64,10 @@ public sealed class WebResourceStreamTests
     [InlineData("bytes=500-100", 1000, false, 0, 0, true)]
     [InlineData("bytes=-0", 1000, false, 0, 0, true)]
     [InlineData("bytes=-", 1000, false, 0, 0, false)]
+    [InlineData("bytes=0-abc", 1000, false, 0, 0, false)]
+    [InlineData("bytes=0-10-20", 1000, false, 0, 0, false)]
+    [InlineData("bytes=0--5", 1000, false, 0, 0, false)]
+    [InlineData("bytes=abc-def", 0, false, 0, 0, false)]
     [InlineData("items=0-5", 1000, false, 0, 0, false)]
     public void TryParseByteRange_HandlesValidAndUnsatisfiableRanges(
         string header,
