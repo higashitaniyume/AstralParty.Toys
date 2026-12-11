@@ -22,6 +22,7 @@
   - `AndroidChannel` 补齐 `ExistsAsync` 与 `FindBundleOuterAsync` 的路径单引号转义，并在取消请求时终止 `adb` 子进程。
   - `ArchiveExtractor` 改为按路径段校验 `..`（不再误跳过含 `..` 的合法文件名）、流式校验实际解压字节数并在失败时清理未完成的临时目录；`ArchiveExtractor` 与 `CompatZipArchive` 补充 Shift-JIS (932) 与宽松 UTF-8 回退。
   - `ContentPackManager` 修正相对路径规范化对前导空白、`../` 与 `.meta` 点号的处理，并确保 `MakeSafePackId` 清洗非 ASCII 字符与连续点号后符合包 ID 校验。
+  - `DataRootMover` 修复搬迁数据目录时盘符根路径被截断与 `IsInside` 判定偏差的问题；同卷文件被占用时不再误走跨卷复制并半删源目录，跨卷回退则在删除源前检查独占可删并在失败时自动清理目标半成品。
 - **下载、更新与本地 IPC 稳定性**：
   - 市场多线程下载跳过弱 ETag 的 `If-Range`，全新下载遇 Range 失效时自动清理断点并降级为单流下载，且任一分片失败时及时中止其余分片并保留根因异常。
   - `AppUpdateService.IsNewerVersion` 完整支持 SemVer 预发布段比较；`AppSelfUpdater` 统一去除路径尾分隔符，避免传给 `Robocopy.exe` 时转义引号或将清单写入备份目录。
