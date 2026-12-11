@@ -472,6 +472,22 @@ jobs:
           Write-Host "Generated artifacts/version.json ($($deltas.Count) deltas):"
           Write-Host $json
 
+          $releaseNotes = @(
+            "### 快捷下载"
+            ""
+            "**推荐（内置 .NET 8 运行时，开箱即用）**"
+            "- Windows 安装包（推荐）：[点这里下载]($($packages['selfContainedInstaller'].url))"
+            "- Windows 便携压缩包：[点这里下载]($($packages['selfContainedPortable'].url))"
+            "- Windows 单文件版：[点这里下载]($($packages['selfContainedSingleFile'].url))"
+            ""
+            "**轻量版（需本机已安装 .NET 8 Desktop Runtime）**"
+            "- Windows 安装包：[点这里下载]($($packages['frameworkDependentInstaller'].url))"
+            "- Windows 便携压缩包：[点这里下载]($($packages['frameworkDependentPortable'].url))"
+            "- Windows 单文件版：[点这里下载]($($packages['frameworkDependentSingleFile'].url))"
+          ) -join "`n"
+          [System.IO.File]::WriteAllText("release-notes.md", $releaseNotes + "`n", [System.Text.Encoding]::UTF8)
+          Write-Host "Generated release-notes.md"
+
       - name: Verify release assets
         shell: bash
         run: |
@@ -492,6 +508,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*
+          body_path: release-notes.md
           generate_release_notes: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
