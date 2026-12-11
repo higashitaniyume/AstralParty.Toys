@@ -101,7 +101,7 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
         <div className="v2-notice danger">
           <InfoIcon />
           <span style={{ flex: 1 }}>
-            {ts(`现在的视频背景放不出来：${s.videoProblem}`)}{' '}
+            {ts(`现在的视频背景放不出来：${s.videoProblem}。`)}{' '}
             {s.installedVersion === s.bundledVersion
               ? ts('游戏里会在 10 秒左右后改用图片背景（没设置图片就是游戏默认背景）。')
               : ts('现在装的模组版本放不了时主页会一闪一闪；重新选一次背景，工具箱会换成修好这个问题的版本。')}{' '}

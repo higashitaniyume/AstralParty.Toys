@@ -45,31 +45,35 @@ describe('i18n catalogs and engine', () => {
   });
 
   it('renders localized copy in SettingsMediaTab, RelicBadge, and SkinsPage', () => {
-    localStorage.setItem('appLanguage', 'en');
-    const { unmount } = render(
-      <I18nProvider>
-        <SettingsMediaTab />
-        <RelicBadge relic={{}} />
-        <SkinsPage />
-      </I18nProvider>,
-    );
+    try {
+      localStorage.setItem('appLanguage', 'en');
+      const { unmount } = render(
+        <I18nProvider>
+          <SettingsMediaTab />
+          <RelicBadge relic={{}} />
+          <SkinsPage />
+        </I18nProvider>,
+      );
 
-    expect(screen.getByText('FFmpeg Media Tools')).toBeInTheDocument();
-    expect(screen.getByText('Unknown Relic')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Home Background' })).toBeInTheDocument();
-    unmount();
+      expect(screen.getByText('FFmpeg Media Tools')).toBeInTheDocument();
+      expect(screen.getByText('Unknown Relic')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Home Background' })).toBeInTheDocument();
+      unmount();
 
-    localStorage.setItem('appLanguage', 'zh-Hant');
-    render(
-      <I18nProvider>
-        <SettingsMediaTab />
-        <SkinsPage />
-      </I18nProvider>,
-    );
+      localStorage.setItem('appLanguage', 'zh-Hant');
+      render(
+        <I18nProvider>
+          <SettingsMediaTab />
+          <SkinsPage />
+        </I18nProvider>,
+      );
 
-    expect(screen.getByText('FFmpeg 媒體轉檔工具')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '主頁背景' })).toBeInTheDocument();
+      expect(screen.getByText('FFmpeg 媒體轉檔工具')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: '主頁背景' })).toBeInTheDocument();
+    } finally {
+      localStorage.clear();
+    }
   });
 });
 
