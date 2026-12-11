@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import type { LaunchMode } from '@/bridge/protocol';
+import { countUpdatableMods, normalizeWorkshopSource } from '@/features/mods/modUpdateHelpers';
+import { useModsStore } from '@/features/mods/modsStore';
 import { useTargetGuard } from '@/hooks/useTargetGuard';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
@@ -18,6 +20,7 @@ import {
   RefreshIcon,
   SearchIcon,
   SlidersIcon,
+  UpgradeIcon,
 } from '@/ui/icons';
 import './home.css';
 
@@ -50,9 +53,10 @@ function readGuideSkipped(): boolean {
 }
 
 export function HomePage() {
-  const { ts } = useI18n();
+  const { t, ts } = useI18n();
   const gameProfiles = useAppStore((s) => s.gameProfiles);
   const modStatusPayload = useAppStore((s) => s.modStatus);
+  const librarySettings = useAppStore((s) => s.librarySettings);
   const modProfiles = useAppStore((s) => s.modProfiles);
   const replayLibrary = useAppStore((s) => s.replayLibrary);
   const skinsProfiles = useAppStore((s) => s.skinsProfiles);
@@ -63,6 +67,8 @@ export function HomePage() {
   const navigate = useAppStore((s) => s.navigate);
   const openContextMenu = useAppStore((s) => s.openContextMenu);
   const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
+  const workshopSource = useModsStore((s) => s.workshopSource);
+  const workshopVersions = useModsStore((s) => s.workshopVersions);
   const { isUnsupported } = useTargetGuard();
 
   const [launchBusy, setLaunchBusy] = useState(false);
@@ -80,8 +86,28 @@ export function HomePage() {
   const profiles = gameProfiles?.profiles ?? [];
   const activeGame = profiles.find((p) => p.active);
   const modStatus = modStatusPayload?.status;
-  const builtInCount = modStatusPayload?.builtInMods?.length ?? 0;
+  const builtInIds = modStatusPayload?.builtInMods ?? [];
+  const builtInCount = builtInIds.length;
   const launchDisabledByTarget = isUnsupported('launchGame');
+  const currentWorkshopSource = normalizeWorkshopSource(librarySettings?.workshopUrl);
+
+  const updatableModsCount = useMemo(() => {
+    if (launchDisabledByTarget) return 0;
+    return countUpdatableMods(
+      modStatus?.mods ?? [],
+      builtInIds,
+      workshopVersions,
+      workshopSource,
+      currentWorkshopSource,
+    );
+  }, [
+    launchDisabledByTarget,
+    modStatus?.mods,
+    builtInIds,
+    workshopVersions,
+    workshopSource,
+    currentWorkshopSource,
+  ]);
 
   useEffect(() => {
     const now = Date.now();
@@ -93,6 +119,12 @@ export function HomePage() {
       post({ type: 'modProfilesGet' });
     }
   }, [modProfiles]);
+
+  useEffect(() => {
+    if (!launchDisabledByTarget) {
+      post({ type: 'workshopModVersions' });
+    }
+  }, [launchDisabledByTarget, currentWorkshopSource]);
 
   useEffect(() => {
     if (gameProfiles && !activeGame && !gameScan && !autoScannedRef.current) {
@@ -585,39 +617,51 @@ export function HomePage() {
             </div>
             <div className="v2-hero-sub">{loaderSummary}</div>
           </div>
-          <div className="v2-split">
-            <button
-              type="button"
-              className={`v2-btn ${launchBtnStyle} big`}
-              disabled={launchBusy || launchDisabledByTarget}
-              title={launchDisabledByTarget ? ts('移动设备不支持启动本机游戏') : undefined}
-              onClick={handleLaunch}
-            >
-              <PlayIcon />
-              {ts(launchBusy ? '正在启动…' : '启动游戏')}
-            </button>
-            <button
-              type="button"
-              data-v2menu=""
-              className={`v2-btn ${launchBtnStyle} big`}
-              title={ts('启动方式')}
-              disabled={launchDisabledByTarget}
-              onClick={(e) => {
-                openContextMenu(e.currentTarget, [
-                  ...LAUNCH_MODES.map(([mode, label]) => ({
-                    label: ts(label),
-                    icon: launchMode === mode ? <CheckIcon /> : undefined,
-                    disabled: modeLocked,
-                    onSelect: () => selectLaunchMode(mode),
-                  })),
-                  ...(modeLocked
-                    ? [{ type: 'separator' as const }, { label: ts('游戏启动中，稍后再切换'), disabled: true }]
-                    : []),
-                ]);
-              }}
-            >
-              <ChevronDownIcon />
-            </button>
+          <div className="v2-hero-actions">
+            {updatableModsCount > 0 ? (
+              <button
+                type="button"
+                className="v2-btn v2-home-mod-updates"
+                onClick={() => navigate('mods')}
+              >
+                <UpgradeIcon />
+                <span>{t('home.mods_updatable_hint', { count: updatableModsCount })}</span>
+              </button>
+            ) : null}
+            <div className="v2-split">
+              <button
+                type="button"
+                className={`v2-btn ${launchBtnStyle} big`}
+                disabled={launchBusy || launchDisabledByTarget}
+                title={launchDisabledByTarget ? ts('移动设备不支持启动本机游戏') : undefined}
+                onClick={handleLaunch}
+              >
+                <PlayIcon />
+                {ts(launchBusy ? '正在启动…' : '启动游戏')}
+              </button>
+              <button
+                type="button"
+                data-v2menu=""
+                className={`v2-btn ${launchBtnStyle} big`}
+                title={ts('启动方式')}
+                disabled={launchDisabledByTarget}
+                onClick={(e) => {
+                  openContextMenu(e.currentTarget, [
+                    ...LAUNCH_MODES.map(([mode, label]) => ({
+                      label: ts(label),
+                      icon: launchMode === mode ? <CheckIcon /> : undefined,
+                      disabled: modeLocked,
+                      onSelect: () => selectLaunchMode(mode),
+                    })),
+                    ...(modeLocked
+                      ? [{ type: 'separator' as const }, { label: ts('游戏启动中，稍后再切换'), disabled: true }]
+                      : []),
+                  ]);
+                }}
+              >
+                <ChevronDownIcon />
+              </button>
+            </div>
           </div>
         </div>
 

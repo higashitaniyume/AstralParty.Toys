@@ -21,6 +21,11 @@ import {
 } from '@/ui/icons';
 import { ModProfilesCard } from './ModProfilesCard';
 import { ModsModals } from './ModsModals';
+import {
+  getModWorkshopUpdate,
+  isBuiltInMod,
+  normalizeWorkshopSource,
+} from './modUpdateHelpers';
 import { useModsStore } from './modsStore';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import './mods.css';
@@ -57,16 +62,6 @@ function cmpVer(a: string, b: string): number {
     .replace(/^v/i, '')
     .split(/[.-]/)
     .map((n) => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d !== 0) return d > 0 ? 1 : -1;
-  }
-  return 0;
-}
-
-function compareWorkshopVersions(a: string, b: string): number {
-  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const d = (pa[i] || 0) - (pb[i] || 0);
     if (d !== 0) return d > 0 ? 1 : -1;
@@ -147,38 +142,26 @@ export function ModsPage() {
 
   const selectAllRef = useRef<HTMLInputElement>(null);
 
+  const s = (modStatusPayload?.status ?? modStatusPayload ?? null) as ExtendedModStatusInner | null;
+  const builtInIds = useMemo(() => modStatusPayload?.builtInMods ?? [], [modStatusPayload?.builtInMods]);
+  const allMods = useMemo(() => (s?.mods ?? []) as ExtendedMod[], [s?.mods]);
+
+  const isBuiltIn = (m: ExtendedMod) => isBuiltInMod(m, builtInIds);
+
+  const currentWorkshopSource = normalizeWorkshopSource(librarySettings?.workshopUrl);
+
   useEffect(() => {
     post({ type: 'modStatus' });
     post({ type: 'modProfilesGet' });
     post({ type: 'modSyncSpeedhack' });
   }, []);
 
-  const s = (modStatusPayload?.status ?? modStatusPayload ?? null) as ExtendedModStatusInner | null;
-  const builtInIds = useMemo(() => modStatusPayload?.builtInMods ?? [], [modStatusPayload?.builtInMods]);
-  const allMods = useMemo(() => (s?.mods ?? []) as ExtendedMod[], [s?.mods]);
+  useEffect(() => {
+    post({ type: 'workshopModVersions' });
+  }, [currentWorkshopSource]);
 
-  const isBuiltIn = (m: ExtendedMod) => {
-    const fileBase = String(m.fileName || '').replace(/\.dll$/i, '');
-    return builtInIds.some((id) => id === m.name || id === fileBase);
-  };
-
-  const currentWorkshopSource = String(librarySettings?.workshopUrl || 'https://forge.hiynet.com')
-    .trim()
-    .replace(/\/+$/, '');
-
-  const getWorkshopUpdate = (m: ExtendedMod) => {
-    if (!m.version || isBuiltIn(m) || workshopSource !== currentWorkshopSource) return null;
-    const id = String(m.id || m.name || String(m.fileName || '').replace(/\.dll$/i, ''))
-      .trim()
-      .toLowerCase();
-    const available = workshopVersions[id];
-    if (!available) return null;
-    const inst = String(m.version).trim().replace(/^v(?=\d)/i, '');
-    const lat = available.version.trim().replace(/^v(?=\d)/i, '');
-    if (!/^\d/.test(inst) || !/^\d/.test(lat)) return null;
-    if (!(compareWorkshopVersions(inst, lat) < 0)) return null;
-    return { id: available.id, installed: inst, latest: lat };
-  };
+  const getWorkshopUpdate = (m: ExtendedMod) =>
+    getModWorkshopUpdate(m, builtInIds, workshopVersions, workshopSource, currentWorkshopSource);
 
   const isAnyBusy = busy || recoveryBusy || packageImportPending;
   const isChecking = updateInfo.state === 'checking';
@@ -249,29 +232,43 @@ export function ModsPage() {
       const val = Date.parse(m.modifiedUtc || '');
       return Number.isFinite(val) ? val : 0;
     };
+    const updateRank = (m: ExtendedMod) => (getWorkshopUpdate(m) ? 0 : 1);
     if (sort === 'name') {
-      matched.sort((a, b) => collator.compare(nameOf(a), nameOf(b)));
+      matched.sort((a, b) => updateRank(a) - updateRank(b) || collator.compare(nameOf(a), nameOf(b)));
     } else if (sort === 'status') {
       matched.sort(
         (a, b) =>
+          updateRank(a) - updateRank(b) ||
           Number(a.enabled === false) - Number(b.enabled === false) ||
           collator.compare(nameOf(a), nameOf(b)),
       );
     } else {
-      matched.sort((a, b) => modTime(b) - modTime(a) || collator.compare(nameOf(a), nameOf(b)));
+      matched.sort(
+        (a, b) =>
+          updateRank(a) - updateRank(b) ||
+          modTime(b) - modTime(a) ||
+          collator.compare(nameOf(a), nameOf(b)),
+      );
     }
     return matched;
-  }, [allMods, collator, query, sort]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allMods, builtInIds, collator, currentWorkshopSource, query, sort, workshopSource, workshopVersions]);
 
   const groups = useMemo(() => {
     if (group === 'none') return [{ key: 'all', title: '', mods: filteredList }];
+    const updatable = filteredList.filter((m) => Boolean(getWorkshopUpdate(m)));
+    const rest = filteredList.filter((m) => !getWorkshopUpdate(m));
+    const out: Array<{ key: string; title: string; mods: ExtendedMod[] }> = [];
+    if (updatable.length) {
+      out.push({ key: 'updatable', title: t('mods.group_updatable'), mods: updatable });
+    }
     if (group === 'time') {
       const buckets = new Map<string, { key: string; title: string; order: number; mods: ExtendedMod[] }>();
       const now = Date.now();
       const startOfToday = new Date();
       startOfToday.setHours(0, 0, 0, 0);
       const dayStart = startOfToday.getTime();
-      for (const m of filteredList) {
+      for (const m of rest) {
         const mt = Date.parse(m.modifiedUtc || '');
         let bucketMeta = { key: 'unknown', title: '时间未知', order: 9 };
         if (Number.isFinite(mt) && mt > 0) {
@@ -285,16 +282,15 @@ export function ModsPage() {
         entry.mods.push(m);
         buckets.set(bucketMeta.key, entry);
       }
-      return [...buckets.values()].sort((a, b) => a.order - b.order);
+      return [...out, ...[...buckets.values()].sort((a, b) => a.order - b.order)];
     }
-    const third = filteredList.filter((m) => !isBuiltIn(m));
-    const built = filteredList.filter((m) => isBuiltIn(m));
-    const out: Array<{ key: string; title: string; mods: ExtendedMod[] }> = [];
+    const third = rest.filter((m) => !isBuiltIn(m));
+    const built = rest.filter((m) => isBuiltIn(m));
     if (third.length) out.push({ key: 'third', title: ts('第三方模组'), mods: third });
     if (built.length) out.push({ key: 'builtin', title: ts('内置模组'), mods: built });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredList, group, builtInIds, ts]);
+  }, [filteredList, group, builtInIds, currentWorkshopSource, workshopSource, workshopVersions, t, ts]);
 
   // Clean stale selection
   const validFileSet = useMemo(() => new Set(allMods.map((m) => m.fileName)), [allMods]);
@@ -558,6 +554,7 @@ export function ModsPage() {
           onClick={() => {
             setCheckingUpdate();
             post({ type: 'modCheckUpdate' });
+            post({ type: 'workshopModVersions' });
           }}
         >
           <RefreshIcon style={{ width: 15, height: 15 }} />
@@ -837,6 +834,7 @@ export function ModsPage() {
                         onClick={() => {
                           setCheckingUpdate();
                           post({ type: 'modCheckUpdate' });
+                          post({ type: 'workshopModVersions' });
                         }}
                       >
                         <RefreshIcon style={{ width: 15, height: 15 }} />
@@ -1324,7 +1322,10 @@ export function ModsPage() {
           {filteredList.length ? (
             <div>
               {groups.map((grp) => (
-                <section key={grp.key} className="v2-mod-group">
+                <section
+                  key={grp.key}
+                  className={`v2-mod-group${grp.key === 'updatable' ? ' is-updatable' : ''}`}
+                >
                   {grp.title ? (
                     <div className="v2-mod-group-head">
                       <span>{grp.title}</span>

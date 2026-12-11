@@ -68,6 +68,7 @@ public partial class HybridWindow
                 at = settings.WorkshopConsentAt
             }
         });
+        ObserveTask(PushWorkshopModVersionsAsync(), _workshopLogger, "刷新工坊版本");
     }
 
     // ============================== 目录与详情 ==============================

@@ -283,6 +283,10 @@
   font-weight: 400;
 }
 
+.v2-mod-group.is-updatable > .v2-mod-group-head {
+  color: var(--gp-pink);
+}
+
 .v2-mod-tools {
   display: flex;
   align-items: center;

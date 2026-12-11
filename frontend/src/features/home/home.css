@@ -3,6 +3,7 @@
 .v2-hero {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 14px;
   padding: 18px;
 }
@@ -34,7 +35,7 @@
 }
 
 .v2-hero-text {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -52,8 +53,47 @@
   margin-top: 2px;
 }
 
+.v2-hero-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 0 1 auto;
+}
+
+.v2-home-mod-updates {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  height: 36px;
+  border-radius: var(--ui-radius-md);
+  border: 1px solid color-mix(in srgb, var(--gp-pink) 42%, transparent);
+  background: var(--v2-pink-soft);
+  color: var(--gp-pink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    border-color var(--ui-motion-fast) ease,
+    background-color var(--ui-motion-fast) ease;
+}
+
+.v2-home-mod-updates:hover:not(:disabled) {
+  border-color: var(--gp-pink);
+  background: color-mix(in srgb, var(--gp-pink) 18%, transparent);
+}
+
+.v2-home-mod-updates svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
 .v2-split {
   display: inline-flex;
+  flex: none;
 }
 
 .v2-split .v2-btn:first-child {

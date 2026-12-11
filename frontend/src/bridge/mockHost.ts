@@ -288,6 +288,20 @@ export function handleMockMessage(
       });
       break;
 
+    case 'workshopModVersions':
+      sendAsync({
+        type: 'workshopModVersions',
+        payload: {
+          source: 'https://forge.hiynet.com',
+          consentGranted: true,
+          versions: {
+            HandViewerMod: '1.2.0',
+            AttackNancyLuMod: '1.1.0',
+          },
+        },
+      });
+      break;
+
     case 'workshopList':
       sendAsync({
         type: 'workshopList',
