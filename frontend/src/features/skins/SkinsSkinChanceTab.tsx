@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
+import { NumberInput } from '@/ui/NumberInput';
 import {
   ChevronDownIcon,
   DownloadIcon,
@@ -95,42 +96,39 @@ function StageCard({
         <div className="v2sc-fields">
           <label>
             血量上限 (%)
-            <input
-              type="number"
+            <NumberInput
               min={1}
               max={100}
               step={1}
+              integer
               value={hpPercent}
-              onChange={(e) => setHpPercent(Number(e.target.value))}
+              onValueChange={setHpPercent}
             />
           </label>
           <label>
             缩放
-            <input
-              type="number"
+            <NumberInput
               min={0.05}
               max={5}
               step={0.05}
               value={scale}
-              onChange={(e) => setScale(Number(e.target.value))}
+              onValueChange={setScale}
             />
           </label>
           <label>
             水平偏移
-            <input
-              type="number"
+            <NumberInput
               step={1}
               value={offsetX}
-              onChange={(e) => setOffsetX(Number(e.target.value))}
+              onValueChange={setOffsetX}
             />
           </label>
           <label>
             垂直偏移
-            <input
-              type="number"
+            <NumberInput
               step={1}
               value={offsetY}
-              onChange={(e) => setOffsetY(Number(e.target.value))}
+              onValueChange={setOffsetY}
             />
           </label>
           <button
@@ -571,15 +569,15 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
             <div className="v2-row">
               <span className="n">热重载间隔</span>
               <span className="d">模组按文件时间戳检查配置的间隔（秒，1 ~ 60）</span>
-              <input
-                type="number"
+              <NumberInput
                 className="v2-input"
                 min={1}
                 max={60}
                 step={1}
+                integer
                 style={{ width: 90 }}
                 value={reloadSeconds}
-                onChange={(e) => setReloadSeconds(Number(e.target.value))}
+                onValueChange={setReloadSeconds}
               />
             </div>
             <div className="v2-row">

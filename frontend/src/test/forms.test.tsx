@@ -10,6 +10,7 @@ import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { I18nProvider } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { ContextMenu } from '@/ui/ContextMenu';
+import { NumberInput } from '@/ui/NumberInput';
 import { PasswordInput } from '@/ui/PasswordInput';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 
@@ -296,5 +297,53 @@ describe('Modern desktop form primitives & modal forms', () => {
     expect(clearBtn).toBeInTheDocument();
     fireEvent.click(clearBtn);
     expect(useWorkshopStore.getState().query).toBe('');
+  });
+
+  it('lets NumberInput clear, type multi-digit, negative, and zero values cleanly', () => {
+    const onValueChange = vi.fn();
+    const { rerender } = render(
+      <NumberInput aria-label="输出宽" min={32} max={1920} integer value={404} onValueChange={onValueChange} />,
+    );
+    const input = screen.getByLabelText('输出宽') as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.value).toBe('');
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '6' } });
+    expect(input.value).toBe('6');
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '640' } });
+    expect(onValueChange).toHaveBeenCalledWith(640);
+    rerender(
+      <NumberInput aria-label="输出宽" min={32} max={1920} integer value={640} onValueChange={onValueChange} />,
+    );
+    expect(input.value).toBe('640');
+
+    fireEvent.change(input, { target: { value: '10' } });
+    fireEvent.blur(input);
+    expect(onValueChange).toHaveBeenLastCalledWith(32);
+
+    rerender(
+      <NumberInput aria-label="输出宽" min={32} max={1920} integer value={1280} onValueChange={onValueChange} />,
+    );
+    expect(input.value).toBe('1280');
+
+    const onVolumeChange = vi.fn();
+    render(
+      <NumberInput aria-label="音量" min={0} max={2} step={0.1} value={1} onValueChange={onVolumeChange} />,
+    );
+    const volInput = screen.getByLabelText('音量') as HTMLInputElement;
+    fireEvent.change(volInput, { target: { value: '0' } });
+    fireEvent.blur(volInput);
+    expect(onVolumeChange).toHaveBeenCalledTimes(1);
+    expect(onVolumeChange).toHaveBeenCalledWith(0);
+
+    // If the parent prop did not update yet, retrying the same value in a new edit session still emits.
+    fireEvent.change(volInput, { target: { value: '0' } });
+    fireEvent.blur(volInput);
+    expect(onVolumeChange).toHaveBeenCalledTimes(2);
+    expect(onVolumeChange).toHaveBeenLastCalledWith(0);
   });
 });

@@ -472,5 +472,19 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
     expect(posted).toContainEqual(
       expect.objectContaining({ type: 'skinChanceToggle', enabled: false }),
     );
+
+    const offsetXInput = screen.getByLabelText('水平偏移') as HTMLInputElement;
+    fireEvent.change(offsetXInput, { target: { value: '' } });
+    expect(offsetXInput.value).toBe('');
+    fireEvent.change(offsetXInput, { target: { value: '-12' } });
+    fireEvent.blur(offsetXInput);
+    fireEvent.click(screen.getByRole('button', { name: '保存这一档' }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'skinChanceSetStage',
+        folder: '10201_原皮',
+        offsetX: -12,
+      }),
+    );
   });
 });
