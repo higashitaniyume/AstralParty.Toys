@@ -1,0 +1,159 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '@/App';
+import { dispatchHostMessage } from '@/bridge/host';
+import { useAppStore } from '@/stores/appStore';
+import { useWebViewTestHarness } from './testHostHarness';
+
+describe('ModsPage, ModProfilesCard and log export flows', () => {
+  const posted = useWebViewTestHarness();
+
+  it('renders mod items from store in ModsPage', () => {
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        gameFound: true,
+        gameDirectory: 'D:/Game/AstralParty',
+        gameRunning: false,
+        loaderPresent: true,
+        loaderDisabled: false,
+        loaderManaged: true,
+        loaderVersion: '4.1.1',
+        sdkVersion: '3.7.6',
+        mods: [
+          {
+            id: 'TestModA',
+            name: 'Test Mod Alpha',
+            version: '1.0.0',
+            author: 'Author',
+            description: 'First sample mod',
+            fileName: 'TestModA',
+            enabled: true,
+            isManaged: true,
+            isBuiltIn: false,
+            hasConfig: false,
+          },
+        ],
+        coreMissing: false,
+        coreMissingReason: '',
+        corePath: '',
+        coreDllMissing: false,
+        versionDllPresent: true,
+        embeddedLoaderVersion: '4.1.1',
+        embeddedSdkVersion: '3.7.6',
+        loaderOrigin: 'cesium',
+      },
+    });
+    render(<App />);
+    expect(screen.getByText('Test Mod Alpha')).toBeInTheDocument();
+    const layout = document.querySelector('.v2-mods-layout');
+    expect(layout).toBeInTheDocument();
+    expect(layout?.querySelector('.v2-mods-ops')).toContainElement(
+      screen.getByText('CesiumLoader'),
+    );
+    expect(layout?.querySelector('.v2-mods-list')).toContainElement(
+      screen.getByText('Test Mod Alpha'),
+    );
+  });
+
+  it('shows unmanaged extra mods notice in ModProfilesCard when extraCount > 0', () => {
+    useAppStore.setState({
+      currentPage: 'mods',
+      modProfiles: {
+        profiles: [
+          {
+            id: 'Default',
+            name: 'Default',
+            active: true,
+            dirty: false,
+            missingCount: 0,
+            extraCount: 2,
+            modCount: 3,
+            enabledCount: 3,
+          },
+        ],
+      },
+    });
+    render(<App />);
+
+    expect(screen.getByText('+2 个未纳入方案')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '有 2 个新安装的模组未纳入此方案（套用不会改动它们），点「更新当前方案」可一并保存。',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('opens Mods Export Logs modal with default Today scope and posts modLogExport', () => {
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        status: {
+          gameDirectory: 'C:/Games/AstralParty',
+          installed: true,
+          loaderPresent: true,
+          loaderManaged: true,
+          installedVersion: '4.1.19',
+          mods: [],
+        },
+        builtInMods: [],
+      },
+    });
+    render(<App />);
+
+    const exportBtn = screen.getByRole('button', { name: /导出日志/ });
+    expect(exportBtn).toHaveClass('v2-btn', 'primary');
+    fireEvent.click(exportBtn);
+    expect(posted).toContainEqual({ type: 'modLogExportPreview' });
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'modLogExportPreview',
+        payload: {
+          todaySessions: 2,
+          todayLoaderFiles: 5,
+          totalSessions: 6,
+          totalLoaderFiles: 13,
+          recentFileCounts: { '1': 3, '3': 7, '5': 11, '10': 13 },
+          totalCrashDumpCount: 4,
+          totalCrashDumpBytes: 2621440,
+          latest3CrashDumpCount: 3,
+          latest3CrashDumpBytes: 1966080,
+          todayCrashDumpCount: 1,
+          todayCrashDumpBytes: 655360,
+          recentCrashDumpCounts: { '1': 1, '3': 2, '5': 4, '10': 4 },
+          recentCrashDumpBytes: { '1': 655360, '3': 1310720, '5': 2621440, '10': 2621440 },
+          unityLogDirectory: 'C:\\Users\\Test\\AppData\\LocalLow\\feimo\\吉星派对',
+          unityProductName: '吉星派对',
+          hasPlayerLog: true,
+          hasPlayerPrevLog: true,
+          unityLogFiles: ['Player.log', 'Player-prev.log'],
+          desktopDirectory: 'C:\\Users\\Test\\Desktop',
+          defaultFileName: 'AstralParty-Logs-20261206-185000.zip',
+          toysLogFileCount: 2,
+        },
+      });
+    });
+
+    const heading = screen.getByRole('heading', { name: '导出日志' });
+    const dialog = heading.closest('dialog')!;
+    expect(within(dialog).getByText(/2 次启动 · 5 个文件/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/LocalLow\\feimo\\吉星派对/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 个 · 640\.0 KB/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: '最近 3 个' }));
+    expect(within(dialog).getByText(/3 个 · 1\.88 MB/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /导出 ZIP/ }));
+    expect(posted).toContainEqual({
+      type: 'modLogExport',
+      scope: 'today',
+      recentCount: 3,
+      includePlayerLog: true,
+      includeCrashDumps: true,
+      crashDumpScope: 'latest3',
+      includeToysLogs: false,
+      destination: 'desktop',
+    });
+  });
+});
