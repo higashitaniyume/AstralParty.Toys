@@ -37,6 +37,11 @@ const AVATARS = {
   gujimy: 'images/credits/gujimy.webp',
   sean: 'images/credits/sean.webp',
   jhuli5254: 'images/credits/jhuli5254.webp',
+  nullumeta: 'images/credits/nullumeta.webp',
+  nineAq7xpm: 'images/credits/9aq7xpm.webp',
+  creeperdisco: 'images/credits/creeperdisco.webp',
+  sunyuheng365: 'images/credits/sunyuheng365.webp',
+  mengmengzi: 'images/credits/mengmengzi.webp',
   community: 'images/UT_AccountHeadShot_70902.webp',
 } as const;
 
@@ -121,6 +126,42 @@ const PEOPLE = {
     note,
     links: [{ platform: 'GitHub', label: '@jhuli5254-ship-it', url: 'https://github.com/jhuli5254-ship-it' }],
   }),
+  nullumeta: (
+    note = '连续提交了多批高质量安全与边界修复（adb 路径转义、ZIP 流式解压限额、多段下载降级、SemVer 预发布比对、媒体预览 Range 校验等），还细致润色了繁体中文译文咪～',
+  ): CreditPerson => ({
+    name: '幻夢（nullumeta）',
+    avatar: AVATARS.nullumeta,
+    note,
+    links: [{ platform: 'GitHub', label: '@nullumeta', url: 'https://github.com/nullumeta' }],
+  }),
+  nineAq7xpm: (note = '在 Forge 带来了自动选角色、弹窗广告与自动闪退等趣味模组～'): CreditPerson => ({
+    name: '9aQ7Xpm',
+    avatar: AVATARS.nineAq7xpm,
+    note,
+    links: [{ platform: 'GitHub', label: '@9aQ7Xpm', url: 'https://github.com/9aQ7Xpm' }],
+  }),
+  creeperdisco: (note = '在 Forge 带来了强制显示登出按钮等实用模组～'): CreditPerson => ({
+    name: 'CreeperDisco',
+    avatar: AVATARS.creeperdisco,
+    note,
+    links: [{ platform: 'GitHub', label: '@CreeperDisco', url: 'https://github.com/CreeperDisco' }],
+  }),
+  sunyuheng365: (
+    note = '在 Forge 带来了怪物寻路预测与移动终点受击概率等实用模组～',
+  ): CreditPerson => ({
+    name: '杂毛小鸡（sunyuheng365）',
+    avatar: AVATARS.sunyuheng365,
+    note,
+    links: [{ platform: 'GitHub', label: '@sunyuheng365', url: 'https://github.com/sunyuheng365' }],
+  }),
+  mengmengzi: (
+    note = '在 Forge 带来了怪物路线预测及锁定角色、队友阵亡播放雨爱等模组～',
+  ): CreditPerson => ({
+    name: '梦梦梓',
+    avatar: AVATARS.mengmengzi,
+    note,
+    links: [],
+  }),
 };
 
 const DEVELOPER_SECTIONS: readonly CreditSection[] = [
@@ -153,7 +194,7 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     subtitle: '主要开发者',
     repoUrl: 'https://github.com/higashitaniyume/AstralParty.Toys',
     repoLabel: 'higashitaniyume/AstralParty.Toys',
-    members: [PEOPLE.fengmiao(), PEOPLE.aperfish()],
+    members: [PEOPLE.fengmiao(), PEOPLE.aperfish(), PEOPLE.nullumeta()],
   },
   {
     id: 'android',
@@ -202,6 +243,10 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
       PEOPLE.aperfish('在 Forge 带来了战斗牌点数显示与文言（华夏）语言包咪～'),
       PEOPLE.gujimy('感谢在 Forge 参与模组创作与社区分享～'),
       PEOPLE.minasannomama('感谢在 Forge 参与模组创作与社区分享～'),
+      PEOPLE.nineAq7xpm(),
+      PEOPLE.creeperdisco(),
+      PEOPLE.sunyuheng365(),
+      PEOPLE.mengmengzi(),
     ],
   },
 ];
