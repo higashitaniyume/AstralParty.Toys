@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { useTargetGuard } from '@/hooks/useTargetGuard';
 import { TargetGuardNotice } from '@/ui/TargetGuardNotice';
@@ -11,6 +12,7 @@ const SAMPLE_SUB = '星币 ×3 · Lv.12';
 const MAX_RENDER = 200;
 
 export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) {
+  const { ts } = useI18n();
   const { isUnsupported } = useTargetGuard();
   const navigate = useAppStore((s) => s.navigate);
 
@@ -55,41 +57,35 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
       ) : (
         <>
           {fontsState.error ? (
-            <div className="v2-card v2-empty">{fontsState.error}</div>
+            <div className="v2-card v2-empty">{ts(fontsState.error)}</div>
           ) : !fontsState.installed ? (
             <div className="v2-card" style={{ padding: '16px 18px' }}>
-              <b>还没有安装 FontMod</b>
+              <b>{ts('还没有安装 FontMod')}</b>
               <p className="v2-muted" style={{ margin: '6px 0 12px' }}>
-                字体替换由内置模组 FontMod 完成。请先到「模组」页安装或更新加载器，内置模组会一起装上。
+                {ts('字体替换由内置模组 FontMod 完成。请先到「模组」页安装或更新加载器，内置模组会一起装上。')}
               </p>
               <button
                 type="button"
                 className="v2-btn primary"
                 onClick={() => navigate('mods')}
               >
-                去模组页
+                {ts('去模组页')}
               </button>
             </div>
           ) : !fontsState.loaderEnabled ? (
             <div className="v2-card" style={{ padding: '16px 18px' }}>
-              <b>FontMod 已被停用</b>
+              <b>{ts('FontMod 已被停用')}</b>
               <p className="v2-muted" style={{ margin: '6px 0 12px' }}>
-                {fontsState.disabled ? (
-                  <>
-                    模组被停在{' '}
-                    <span style={{ fontFamily: 'var(--v2-mono)' }}>disabled_mods</span> 里
-                  </>
-                ) : (
-                  '模组的 sidecar 标记为停用'
-                )}
-                ，加载器不会加载它。到「模组」页启用后再回来。
+                {fontsState.disabled
+                  ? ts('模组被停在 disabled_mods 里，加载器不会加载它。到「模组」页启用后再回来。')
+                  : ts('模组的 sidecar 标记为停用，加载器不会加载它。到「模组」页启用后再回来。')}
               </p>
               <button
                 type="button"
                 className="v2-btn primary"
                 onClick={() => navigate('mods')}
               >
-                去模组页
+                {ts('去模组页')}
               </button>
             </div>
           ) : null}
@@ -100,13 +96,13 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索字体（中文名 / 英文名）"
+                placeholder={ts('搜索字体（中文名 / 英文名）')}
                 spellCheck={false}
               />
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
               <label
-                title="只显示包含汉字的字体"
+                title={ts('只显示包含汉字的字体')}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -125,10 +121,10 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
                   />
                   <span />
                 </span>
-                只看支持中文
+                {ts('只看支持中文')}
               </label>
               <label
-                title="关闭后只替换默认正文，保留游戏原本的标题与数字字体"
+                title={ts('关闭后只替换默认正文，保留游戏原本的标题与数字字体')}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -147,7 +143,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
                   />
                   <span />
                 </span>
-                同时替换标题 / 数字
+                {ts('同时替换标题 / 数字')}
               </label>
             </div>
             <span className="v2-top-spacer" />
@@ -157,7 +153,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
               disabled={!fontsState.fontFamily || fontsState.busy}
               onClick={() => chooseFontFamily('')}
             >
-              恢复游戏默认
+              {ts('恢复游戏默认')}
             </button>
           </div>
 
@@ -165,13 +161,13 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
             <span className="v2-dot" />
             {fontsState.fontFamily ? (
               <>
-                当前字体：<b>{fontsState.fontFamily}</b>
+                {ts('当前字体：')}<b>{fontsState.fontFamily}</b>
               </>
             ) : (
-              '当前：游戏默认字体'
+              ts('当前：游戏默认字体')
             )}
-            　共 {fontsState.fonts.length} 个系统字体，显示 {visibleFonts.length}{' '}
-            个；游戏运行中选中即时生效，未运行则下次启动生效。
+            {'　'}
+            {ts(`共 ${fontsState.fonts.length} 个系统字体，显示 ${visibleFonts.length} 个；游戏运行中选中即时生效，未运行则下次启动生效。`)}
           </p>
 
           <div className="v2-grid">
@@ -232,7 +228,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
                           textAlign: 'center',
                         }}
                       >
-                        {on ? <span className="v2-badge pink">使用中</span> : null}
+                        {on ? <span className="v2-badge pink">{ts('使用中')}</span> : null}
                         <span>{SAMPLE_MAIN}</span>
                         <span style={{ fontSize: 14, opacity: 0.85 }}>{SAMPLE_SUB}</span>
                       </div>
@@ -241,11 +237,11 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
                         <small>
                           {f.family}
                           {f.cjk ? (
-                            ' · 支持中文'
+                            ` · ${ts('支持中文')}`
                           ) : (
                             <>
                               {' · '}
-                              <span style={{ color: '#ffb02e' }}>不含中文</span>
+                              <span style={{ color: '#ffb02e' }}>{ts('不含中文')}</span>
                             </>
                           )}
                         </small>
@@ -266,7 +262,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
                           const onV = Boolean(fontsState.fontFamily) && vFamily === fontsState.fontFamily;
                           const tip = v.available
                             ? vFamily
-                            : `${vFamily}（系统没有注册成独立字体名，游戏内选不了）`;
+                            : ts(`${vFamily}（系统没有注册成独立字体名，游戏内选不了）`);
                           return (
                             <button
                               key={vFamily + (v.label || '')}
@@ -289,7 +285,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {v.label || '常规'}
+                              {v.label ? ts(v.label) : ts('常规')}
                             </button>
                           );
                         })}
@@ -300,7 +296,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
               })
             ) : (
               <div className="v2-empty" style={{ gridColumn: '1 / -1' }}>
-                没有找到匹配的字体
+                {ts('没有找到匹配的字体')}
               </div>
             )}
           </div>

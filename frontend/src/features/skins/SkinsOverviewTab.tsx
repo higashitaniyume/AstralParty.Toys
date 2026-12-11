@@ -1,4 +1,5 @@
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
+import { useI18n } from '@/i18n/context';
 import {
   CheckIcon,
   CloseIcon,
@@ -63,6 +64,7 @@ function licenseToneStyle(tone: string): { background: string; color: string; bo
 }
 
 export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void }) {
+  const { ts } = useI18n();
   const setTab = useSkinsStore((s) => s.setTab);
   const openCpPack = useSkinsStore((s) => s.openCpPack);
   const inspecting = useSkinsStore((s) => s.overviewInspecting);
@@ -137,27 +139,27 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
     {
       tab: 'contentPatcher',
       title: 'Content Patcher',
-      subtitle: '卡面、角色皮肤与音效内容包',
-      stat: `${cpPacks.length} 个内容包 · ${cpEnabledCount} 启用`,
+      subtitle: ts('卡面、角色皮肤与音效内容包'),
+      stat: ts(`${cpPacks.length} 个内容包 · ${cpEnabledCount} 启用`),
       icon: <PlayingCardsIcon />,
     },
     {
       tab: 'homebg',
-      title: '主页背景',
-      subtitle: '主界面图片 / 视频背景',
+      title: ts('主页背景'),
+      subtitle: ts('主界面图片 / 视频背景'),
       stat:
         homeBgStatus?.mode === 'video'
-          ? '视频背景已启用'
+          ? ts('视频背景已启用')
           : homeBgStatus?.mode === 'image'
-            ? '图片背景已启用'
-            : '游戏默认',
+            ? ts('图片背景已启用')
+            : ts('游戏默认'),
       icon: <NavHomeIcon />,
     },
     {
       tab: 'resource',
-      title: 'Bundle 包',
-      subtitle: 'AssetBundle 与 Prism 资源包',
-      stat: `${bundleCount} 个已导入 · ${bundleEnabledCount} 启用`,
+      title: ts('Bundle 包'),
+      subtitle: ts('AssetBundle 与 Prism 资源包'),
+      stat: ts(`${bundleCount} 个已导入 · ${bundleEnabledCount} 启用`),
       icon: <FolderZipIcon />,
     },
   ];
@@ -170,20 +172,20 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
   }> = [
     {
       tab: 'cards',
-      title: '旧版卡面',
-      stat: `${cardProfiles.length} 个方案 · ${activeSkin || 'default'}`,
+      title: ts('旧版卡面'),
+      stat: ts(`${cardProfiles.length} 个方案 · ${activeSkin || 'default'}`),
       icon: <PlayingCardsIcon />,
     },
     {
       tab: 'characters',
-      title: '旧版角色皮肤',
-      stat: `${charSchemesCount} 个搭配方案`,
+      title: ts('旧版角色皮肤'),
+      stat: ts(`${charSchemesCount} 个搭配方案`),
       icon: <NavAccountIcon />,
     },
     {
       tab: 'audio',
-      title: '旧版音效',
-      stat: `${audioProfiles.length} 个方案 · ${activeAudioScheme || 'default'}`,
+      title: ts('旧版音效'),
+      stat: ts(`${audioProfiles.length} 个方案 · ${activeAudioScheme || 'default'}`),
       icon: <GraphicEqIcon />,
     },
   ];
@@ -224,7 +226,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
             onClick={pickOverviewFile}
           >
             <UploadIcon />
-            选择压缩包导入…
+            {ts('选择压缩包导入…')}
           </button>
         }
       />
@@ -252,13 +254,13 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
           <div>
             <div style={{ fontSize: 15, fontWeight: 600 }}>
               {inspecting
-                ? '正在识别压缩包…'
+                ? ts('正在识别压缩包…')
                 : dragOver
-                  ? '松开鼠标开始识别'
-                  : '把皮肤 / 资源压缩包 (.zip) 拖到这里，或点击选择文件'}
+                  ? ts('松开鼠标开始识别')
+                  : ts('把皮肤 / 资源压缩包 (.zip) 拖到这里，或点击选择文件')}
             </div>
             <div className="v2-muted" style={{ fontSize: 12, marginTop: 4 }}>
-              支持 Content Patcher 内容包、主页背景、Bundle 包，以及旧版卡面 / 角色 / 音效包
+              {ts('支持 Content Patcher 内容包、主页背景、Bundle 包，以及旧版卡面 / 角色 / 音效包')}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
@@ -269,7 +271,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
               onClick={pickOverviewFile}
             >
               <UploadIcon />
-              选择 .zip 文件
+              {ts('选择 .zip 文件')}
             </button>
             {inspection ? (
               <button
@@ -279,7 +281,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
                 onClick={clearOverviewInspection}
               >
                 <CloseIcon />
-                清空
+                {ts('清空')}
               </button>
             ) : null}
           </div>
@@ -289,9 +291,9 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
       {inspectError ? (
         <div className="v2-notice" role="alert">
           <InfoIcon />
-          <span style={{ flex: 1 }}>{inspectError}</span>
+          <span style={{ flex: 1 }}>{ts(inspectError)}</span>
           <button type="button" className="v2-btn ghost" onClick={clearOverviewInspection}>
-            关闭
+            {ts('关闭')}
           </button>
         </div>
       ) : null}
@@ -303,16 +305,16 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
             <div style={{ flex: '1 1 280px', minWidth: 0 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <b style={{ fontSize: 16 }}>{inspection.name || inspection.fileName}</b>
-                <span className="v2-tag blue">{inspection.typeLabel}</span>
+                <span className="v2-tag blue">{ts(inspection.typeLabel)}</span>
                 {inspection.hasResourceJson ? (
-                  <span className="v2-badge">含 resource.json</span>
+                  <span className="v2-badge">{ts('含 resource.json')}</span>
                 ) : null}
                 {inspection.license ? (
                   <span className="v2-tag">{inspection.license}</span>
                 ) : null}
               </div>
               <div className="v2-muted" style={{ fontSize: 12, marginTop: 6 }}>
-                {inspection.fileName} · {fmtBytes(inspection.fileSize)} · {inspection.fileCount} 个文件
+                {inspection.fileName} · {fmtBytes(inspection.fileSize)} · {ts(`${inspection.fileCount} 个文件`)}
                 {inspection.version ? ` · v${inspection.version}` : ''}
                 {inspection.author ? ` · ${inspection.author}` : ''}
               </div>
@@ -323,18 +325,18 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
 
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                <span className="v2-muted">导入分类：</span>
+                <span className="v2-muted">{ts('导入分类：')}</span>
                 <select
                   className="v2-input"
                   style={{ width: 'auto', minWidth: 150, height: 32, padding: '0 8px' }}
-                  aria-label="选择导入资源类型"
+                  aria-label={ts('选择导入资源类型')}
                   value={effectiveType}
                   onChange={(e) => setOverrideType(e.target.value)}
                 >
-                  <option value="">请选择类型…</option>
+                  <option value="">{ts('请选择类型…')}</option>
                   {TARGET_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {ts(opt.label)}
                     </option>
                   ))}
                 </select>
@@ -347,7 +349,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
                 onClick={() => importOverviewPackage(inspection.filePath, effectiveType)}
               >
                 <CheckIcon />
-                {importing ? '正在导入…' : `导入到「${effectiveLabel}」`}
+                {importing ? ts('正在导入…') : ts(`导入到「${effectiveLabel}」`)}
               </button>
             </div>
           </div>
@@ -361,13 +363,13 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
             }}
           >
             <div>
-              <strong>识别依据：</strong>
-              {inspection.reason}
+              <strong>{ts('识别依据：')}</strong>
+              {ts(inspection.reason)}
             </div>
             {inspection.highlights.length > 0 ? (
               <ul style={{ margin: '6px 0 0 18px', padding: 0, lineHeight: 1.6 }}>
                 {inspection.highlights.map((h) => (
-                  <li key={h}>{h}</li>
+                  <li key={h}>{ts(h)}</li>
                 ))}
               </ul>
             ) : null}
@@ -378,7 +380,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
               <InfoIcon />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 {inspection.warnings.map((w) => (
-                  <span key={w}>{w}</span>
+                  <span key={w}>{ts(w)}</span>
                 ))}
               </div>
             </div>
@@ -396,14 +398,14 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <ShieldIcon size={16} />
                 <strong style={{ fontSize: 14 }}>
-                  许可证：{inspection.licenseTitle || inspection.license || '未声明'}
+                  {ts(`许可证：${inspection.licenseTitle || inspection.license || '未声明'}`)}
                 </strong>
                 {inspection.license ? <span className="v2-tag blue">{inspection.license}</span> : null}
               </div>
               {inspection.licenseText ? (
                 <button type="button" className="v2-btn line" style={{ height: 28, fontSize: 12 }} onClick={handleCopyLicense}>
                   <CopyIcon size={14} />
-                  {copiedLicense ? '已复制' : '复制全文'}
+                  {copiedLicense ? ts('已复制') : ts('复制全文')}
                 </button>
               ) : null}
             </div>
@@ -427,7 +429,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
                         color: st.color,
                       }}
                     >
-                      {b.label}
+                      {ts(b.label)}
                     </span>
                   );
                 })}
@@ -436,7 +438,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
 
             {inspection.licenseSummary ? (
               <p className="v2-muted" style={{ margin: '8px 0 0', fontSize: 12.5, lineHeight: 1.5 }}>
-                {inspection.licenseSummary}
+                {ts(inspection.licenseSummary)}
               </p>
             ) : null}
 
@@ -461,7 +463,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
               </pre>
             ) : (
               <div className="v2-muted" style={{ marginTop: 8, fontSize: 12 }}>
-                未包含许可证全文
+                {ts('未包含许可证全文')}
               </div>
             )}
           </div>
@@ -476,12 +478,12 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <b>{resourceProgress.task || '正在导入…'}</b>
+                <b>{resourceProgress.task ? ts(resourceProgress.task) : ts('正在导入…')}</b>
                 <span className="v2-muted">{resourceProgress.percent ?? 0}%</span>
               </div>
               {resourceProgress.detail ? (
                 <div className="v2-muted" style={{ fontSize: 12, marginTop: 3 }}>
-                  {resourceProgress.detail}
+                  {ts(resourceProgress.detail)}
                 </div>
               ) : null}
               <div className="v2-bar" style={{ maxWidth: 'none', marginTop: 8 }}>
@@ -508,11 +510,15 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
             <div className="v2-notice" style={{ alignItems: 'center' }}>
               <InfoIcon />
               <span style={{ flex: 1 }}>
-                {importResult.ok ? importResult.message || '导入成功。' : `导入失败：${importResult.error || '未知错误'}`}
+                {importResult.ok
+                  ? importResult.message
+                    ? ts(importResult.message)
+                    : ts('导入成功。')
+                  : ts(`导入失败：${importResult.error || '未知错误'}`)}
               </span>
               {importResult.ok && importResult.targetTab ? (
                 <button type="button" className="v2-btn primary" onClick={handleGoToImported}>
-                  前往管理
+                  {ts('前往管理')}
                 </button>
               ) : null}
             </div>
@@ -522,7 +528,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
 
       {/* Resource Quick Overview */}
       <div className="v2-card" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <b style={{ fontSize: 14 }}>资源与皮肤</b>
+        <b style={{ fontSize: 14 }}>{ts('资源与皮肤')}</b>
         <div
           style={{
             display: 'grid',
@@ -551,7 +557,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
 
         <div style={{ borderTop: '1px solid var(--v2-border)', paddingTop: 12 }}>
           <div className="v2-muted" style={{ fontSize: 12, marginBottom: 8 }}>
-            旧版皮肤（兼容）
+            {ts('旧版皮肤（兼容）')}
           </div>
           <div
             style={{

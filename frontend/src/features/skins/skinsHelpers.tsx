@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { post } from '@/bridge/host';
+import { useI18n } from '@/i18n/context';
 import { Dialog } from '@/ui/Dialog';
 import { GamePicker } from '@/ui/GamePicker';
 import { ChevronRightIcon, CloseIcon } from '@/ui/icons';
@@ -49,10 +50,11 @@ export function SkinsFrameHead({
   gamePickerDisabled?: boolean;
   onManageGames: () => void;
 }) {
+  const { ts } = useI18n();
   return (
     <>
       <div className="v2-head">
-        <h1>自定义</h1>
+        <h1>{ts('自定义')}</h1>
         <span className="v2-top-spacer" />
         {action}
       </div>
@@ -72,21 +74,22 @@ export function SkinsCrumb({
   onBack: () => void;
   middle?: { label: string; onClick: () => void } | null;
 }) {
+  const { ts } = useI18n();
   return (
     <div className="v2-crumb">
       <button type="button" onClick={onBack}>
-        自定义
+        {ts('自定义')}
       </button>
       <ChevronRightIcon />
       {middle ? (
         <>
           <button type="button" onClick={middle.onClick}>
-            {middle.label}
+            {ts(middle.label)}
           </button>
           <ChevronRightIcon />
         </>
       ) : null}
-      <span className="cur">{name}</span>
+      <span className="cur">{ts(name)}</span>
     </div>
   );
 }
@@ -116,6 +119,7 @@ export function MetaFormModal({
   onClose: () => void;
   onSubmit: (values: Record<string, string>) => void;
 }) {
+  const { ts } = useI18n();
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
 
@@ -135,18 +139,14 @@ export function MetaFormModal({
     }
     const missing = fields.find((f) => f.required && !trimmed[f.key]);
     if (missing) {
-      setError(`请填写「${missing.label}」`);
+      setError(ts(`请填写「${missing.label}」`));
       return;
-    }
-    const firstField = fields[0];
-    if (firstField) {
-      /* autoFocus on first input handles initial focus */
     }
     const invalid = fields.find(
       (f) => f.pattern && trimmed[f.key] && !f.pattern.test(trimmed[f.key] ?? ''),
     );
     if (invalid) {
-      setError(`「${invalid.label}」${invalid.hint || '格式不正确'}`);
+      setError(ts(`「${invalid.label}」${invalid.hint || '格式不正确'}`));
       return;
     }
     onClose();
@@ -154,11 +154,11 @@ export function MetaFormModal({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} label={title}>
+    <Dialog open={open} onClose={onClose} label={ts(title)}>
       <form onSubmit={handleSubmit}>
         <div className="v2-modal-head">
-          <b>{title}</b>
-          <button type="button" className="v2-icon-btn" onClick={onClose} aria-label="关闭">
+          <b>{ts(title)}</b>
+          <button type="button" className="v2-icon-btn" onClick={onClose} aria-label={ts('关闭')}>
             <CloseIcon />
           </button>
         </div>
@@ -167,15 +167,15 @@ export function MetaFormModal({
             <div className="v2-field" key={f.key}>
               <label htmlFor={`v2sf_${f.key}`}>
                 <span className="v2-field-title">
-                  {f.label}
+                  {ts(f.label)}
                   {f.required ? (
                     <span className="v2-field-req" aria-hidden="true">*</span>
                   ) : (
-                    <span className="v2-muted" style={{ fontWeight: 400 }}>（可选）</span>
+                    <span className="v2-muted" style={{ fontWeight: 400 }}>{ts('（可选）')}</span>
                   )}
                 </span>
               </label>
-              {f.hint ? <small>{f.hint}</small> : null}
+              {f.hint ? <small>{ts(f.hint)}</small> : null}
               {f.multiline ? (
                 <textarea
                   id={`v2sf_${f.key}`}
@@ -202,10 +202,10 @@ export function MetaFormModal({
         <div className="v2-modal-foot">
           <span className="v2-top-spacer" />
           <button type="button" className="v2-btn ghost" onClick={onClose}>
-            取消
+            {ts('取消')}
           </button>
           <button type="submit" className="v2-btn primary">
-            {okLabel}
+            {ts(okLabel)}
           </button>
         </div>
       </form>
