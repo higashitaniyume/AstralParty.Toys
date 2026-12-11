@@ -234,9 +234,10 @@ public sealed class AndroidChannel : IDeviceChannel
             info.ArgumentList.Add(arg);
 
         using var process = Process.Start(info) ?? throw new IOException("无法启动 adb");
+        Task<string>? errorTask = null;
         try
         {
-            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+            errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
             using var memory = new MemoryStream();
             await process.StandardOutput.BaseStream.CopyToAsync(memory, cancellationToken);
             var stderr = await errorTask;
@@ -252,6 +253,10 @@ public sealed class AndroidChannel : IDeviceChannel
             }
             catch
             {
+            }
+            if (errorTask is not null)
+            {
+                try { await errorTask; } catch { }
             }
             throw;
         }

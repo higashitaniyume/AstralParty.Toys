@@ -1465,9 +1465,12 @@ public sealed class MobileContentPackService
 
     private static string NormalizeRelativePath(string relative)
     {
-        if (string.IsNullOrWhiteSpace(relative) || relative.Contains(':') || relative.StartsWith('/') || relative.StartsWith('\\'))
+        if (string.IsNullOrWhiteSpace(relative))
             throw new ArgumentException($"非法相对路径：{relative}");
-        var parts = relative.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var trimmed = relative.Trim();
+        if (trimmed.Contains(':') || trimmed.StartsWith('/') || trimmed.StartsWith('\\'))
+            throw new ArgumentException($"非法相对路径：{relative}");
+        var parts = trimmed.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         foreach (var part in parts)
         {
             if (part is "." or "..")
