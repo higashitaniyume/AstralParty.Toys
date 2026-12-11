@@ -286,6 +286,74 @@ public sealed class ConfigLocationTests
     }
 
     [Fact]
+    public void DataRootMover_SameVolumeLockedFile_PreservesSourceAndCleansTarget()
+    {
+        using var sandbox = new TestSandbox("ap-root-move-locked");
+        var source = sandbox.EnsureDirectory("old");
+        sandbox.WriteFile(@"old\a.json", "{}");
+        sandbox.WriteFile(@"old\logs\a.log", "keep-a");
+        var lockedPath = sandbox.WriteFile(@"old\logs\active.log", "keep-active");
+        var target = sandbox.EnsureDirectory("new");
+
+        using (new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+        {
+            var result = DataRootMover.Move(source, target);
+            Assert.False(result.Ok);
+        }
+
+        Assert.Equal("{}", File.ReadAllText(Path.Combine(source, "a.json")));
+        Assert.Equal("keep-a", File.ReadAllText(Path.Combine(source, "logs", "a.log")));
+        Assert.Equal("keep-active", File.ReadAllText(lockedPath));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(target));
+    }
+
+    [Fact]
+    public void DataRootMover_CopyFallbackWithLockedFile_PreservesSourceAndRemovesTargetCopy()
+    {
+        using var sandbox = new TestSandbox("ap-root-move-copy-locked");
+        var sourceDir = sandbox.EnsureDirectory(@"old\logs");
+        sandbox.WriteFile(@"old\logs\a.log", "keep-a");
+        var lockedPath = sandbox.WriteFile(@"old\logs\active.log", "keep-active");
+        var targetDir = sandbox.Combine(@"new\logs");
+
+        using (new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+        {
+            var ok = DataRootMover.TryCopyVerifyDelete(sourceDir, targetDir, directory: true, out var error);
+            Assert.False(ok);
+            Assert.NotEmpty(error);
+        }
+
+        Assert.Equal("keep-a", File.ReadAllText(Path.Combine(sourceDir, "a.log")));
+        Assert.Equal("keep-active", File.ReadAllText(lockedPath));
+        Assert.False(Directory.Exists(targetDir));
+    }
+
+    [Fact]
+    public void DataRootMover_NormalizePathAndIsInside_HandleDriveRoots()
+    {
+        Assert.Equal(@"E:\", DataRootMover.NormalizePath(@"E:\"));
+        Assert.Equal(@"E:\", DataRootMover.NormalizePath(@"E:\\"));
+        Assert.Equal(@"C:\foo\bar", DataRootMover.NormalizePath(@"C:\foo\bar\"));
+
+        Assert.True(DataRootMover.IsInside(@"E:\data", @"E:\"));
+        Assert.False(DataRootMover.IsInside(@"E:\", @"E:\"));
+        Assert.False(DataRootMover.IsInside(@"E:\data", @"E:\dat"));
+        Assert.True(DataRootMover.IsInside(@"C:\foo\bar", @"C:\foo"));
+    }
+
+    [Fact]
+    public void DataRootMover_IsCrossVolumeMoveError_DistinguishesSameVolumeLocks()
+    {
+        var sameVolumeLock = new IOException("locked", unchecked((int)0x80070020));
+        var crossDevice = new IOException("cross device", unchecked((int)0x80070011));
+        var differentRoot = new IOException("different root");
+
+        Assert.False(DataRootMover.IsCrossVolumeMoveError(sameVolumeLock, @"C:\old\logs", @"C:\new\logs"));
+        Assert.True(DataRootMover.IsCrossVolumeMoveError(crossDevice, @"C:\old\logs", @"C:\mount\logs"));
+        Assert.True(DataRootMover.IsCrossVolumeMoveError(differentRoot, @"C:\old\logs", @"D:\new\logs"));
+    }
+
+    [Fact]
     public void ConfigStore_DefaultHiddenSidebarPages_HidesHubByDefault()
     {
         using var sandbox = new TestSandbox("ap-sidebar-default");
