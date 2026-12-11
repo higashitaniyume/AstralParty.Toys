@@ -114,7 +114,8 @@ export function translateKey(
   let text = dict[key] ?? DICTS['zh-Hans'][key] ?? key;
   if (params) {
     for (const [paramKey, paramValue] of Object.entries(params)) {
-      text = text.replace(new RegExp(`\\{${escapeRegExp(paramKey)}\\}`, 'g'), String(paramValue));
+      const replacement = String(paramValue);
+      text = text.replace(new RegExp(`\\{${escapeRegExp(paramKey)}\\}`, 'g'), () => replacement);
     }
   }
   return text;

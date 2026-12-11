@@ -229,7 +229,11 @@ describe('Full React WebUI page coverage & store flows', () => {
 
   it('renders MarkdownView with react-markdown GFM and delegates external links', () => {
     render(
-      <MarkdownView markdown={'# 标题\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n[链接](https://example.com)'} />,
+      <MarkdownView
+        markdown={
+          '# 标题\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n[链接](https://example.com) [相对](docs/guide.md) [锚点](#sec)'
+        }
+      />,
     );
     expect(screen.getByRole('heading', { name: '标题' })).toBeInTheDocument();
     expect(screen.getByRole('table')).toBeInTheDocument();
@@ -237,6 +241,14 @@ describe('Full React WebUI page coverage & store flows', () => {
       screen.getByRole('link', { name: '链接' }).click();
     });
     expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://example.com' });
+
+    const relClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+    screen.getByRole('link', { name: '相对' }).dispatchEvent(relClick);
+    expect(relClick.defaultPrevented).toBe(true);
+
+    const anchorClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+    screen.getByRole('link', { name: '锚点' }).dispatchEvent(anchorClick);
+    expect(anchorClick.defaultPrevented).toBe(false);
   });
 
   it('renders WorkshopPage list and grid skeletons while loading', () => {
