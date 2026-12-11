@@ -13,6 +13,7 @@ public sealed class SingleInstanceGuard : IDisposable
 {
     public const string DefaultInstanceKey = "AstralParty.Toys.SingleInstance.8E9C6C61-5A60-4EF0-AD84-8F59E877A663";
     private const int MaxPayloadBytes = 64 * 1024;
+    internal int ReadTimeoutMs { get; set; } = 2000;
 
     private readonly string _pipeName;
     private Mutex? _mutex;
@@ -119,7 +120,9 @@ public sealed class SingleInstanceGuard : IDisposable
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
                 await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
-                var args = await ReadArgsAsync(server, ct).ConfigureAwait(false);
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                readCts.CancelAfter(Math.Max(50, ReadTimeoutMs));
+                var args = await ReadArgsAsync(server, readCts.Token).ConfigureAwait(false);
                 try
                 {
                     onSecondInstanceArgs(args);
@@ -129,9 +132,12 @@ public sealed class SingleInstanceGuard : IDisposable
                     // 回调异常不能中断单实例监听循环
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
+            }
+            catch (OperationCanceledException)
+            {
             }
             catch
             {

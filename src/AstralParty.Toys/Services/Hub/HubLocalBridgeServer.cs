@@ -86,7 +86,7 @@ public sealed class HubLocalBridgeServer : IDisposable
 
     public void SyncGameDirectories(IEnumerable<string> gameDirectories)
     {
-        if (!IsRunning && Port <= 0) return;
+        if (!IsRunning || Port <= 0) return;
 
         var json = JsonSerializer.Serialize(new BridgeEndpointInfo
         {
@@ -383,12 +383,7 @@ public sealed class HubLocalBridgeServer : IDisposable
             }
             else if (roomEl.ValueKind == JsonValueKind.Null)
             {
-                s.GameRoomId = 0;
-                s.GamePwd = "";
-                s.RoomServerId = 0;
-                s.IsMaster = false;
-                s.RoomState = "";
-                s.PlayerCount = 0;
+                ClearRoom(s);
             }
         }
     }
@@ -446,6 +441,11 @@ public sealed class HubLocalBridgeServer : IDisposable
 
     private static void ApplyEventToSession(BridgeSessionState s, BridgeEventEnvelope env)
     {
+        if (env.Type == "room_left")
+        {
+            ClearRoom(s);
+            return;
+        }
         if (env.Data.ValueKind != JsonValueKind.Object) return;
         var data = env.Data;
         switch (env.Type)
@@ -470,15 +470,20 @@ public sealed class HubLocalBridgeServer : IDisposable
                 s.RoomState = ReadString(data, "state", s.RoomState);
                 s.PlayerCount = ReadInt(data, "playerCount", s.PlayerCount);
                 break;
-            case "room_left":
-                s.GameRoomId = 0;
-                s.GamePwd = "";
-                s.RoomServerId = 0;
-                s.IsMaster = false;
-                s.RoomState = "";
-                s.PlayerCount = 0;
-                break;
         }
+    }
+
+    private static void ClearRoom(BridgeSessionState s)
+    {
+        s.GameRoomId = 0;
+        s.GamePwd = "";
+        s.RoomServerId = 0;
+        s.MapId = 0;
+        s.MapType = 0;
+        s.MasterId = 0;
+        s.IsMaster = false;
+        s.RoomState = "";
+        s.PlayerCount = 0;
     }
 
     private async Task AcceptLoopAsync(HttpListener listener, CancellationToken ct)
