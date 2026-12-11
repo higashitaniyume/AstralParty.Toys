@@ -75,7 +75,8 @@ public sealed class SingleInstanceGuard : IDisposable
 
         _listenerCts = new CancellationTokenSource();
         var ct = _listenerCts.Token;
-        _listenerTask = Task.Run(() => ListenLoopAsync(onSecondInstanceArgs, ct), ct);
+        // 同步创建首个异步命名管道并投递 WaitForConnectionAsync，避免高负载下副实例在管道就绪前超时
+        _listenerTask = ListenLoopAsync(onSecondInstanceArgs, ct);
     }
 
     /// <summary>

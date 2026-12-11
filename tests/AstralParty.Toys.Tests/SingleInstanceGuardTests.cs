@@ -38,9 +38,9 @@ public sealed class SingleInstanceGuardTests
         Assert.False(duplicate.IsPrimary);
 
         var expected = new[] { "aspatoys://install-mod?id=demo-mod&version=1.2.3" };
-        Assert.True(duplicate.TryNotifyPrimary(expected, timeoutMs: 2000));
+        Assert.True(duplicate.TryNotifyPrimary(expected, timeoutMs: 5000));
 
-        var actual = await received.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var actual = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(expected, actual);
     }
 
@@ -55,13 +55,13 @@ public sealed class SingleInstanceGuardTests
         primary.StartListening(args => received.TrySetResult(args));
 
         using var stalled = new NamedPipeClientStream(".", key, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-        stalled.Connect(2000);
+        stalled.Connect(5000);
 
         using var duplicate = SingleInstanceGuard.TryAcquire(key);
         var expected = new[] { "aspatoys://install-mod?id=after-timeout" };
-        Assert.True(duplicate.TryNotifyPrimary(expected, timeoutMs: 2000));
+        Assert.True(duplicate.TryNotifyPrimary(expected, timeoutMs: 5000));
 
-        var actual = await received.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var actual = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(expected, actual);
     }
 }
