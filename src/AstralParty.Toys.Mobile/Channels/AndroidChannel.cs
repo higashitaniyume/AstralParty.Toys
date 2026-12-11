@@ -29,6 +29,12 @@ public sealed class AndroidChannel : IDeviceChannel
     /// </summary>
     public static string Quote(string path) => "'" + path.Replace("'", "'\\''") + "'";
 
+    internal static string BuildExistsCommand(string path) =>
+        $"test -e {Quote(path)} && echo 1 || echo 0";
+
+    internal static string BuildFindBundleOuterCommand(string bundlesRoot, string inner) =>
+        $"find {Quote(bundlesRoot)} -maxdepth 2 -type d -name {Quote(inner)} -print -quit";
+
     public async Task<IReadOnlyList<DeviceInfo>> DiscoverAsync(CancellationToken cancellationToken = default)
     {
         var output = await RunTextAsync(["devices", "-l"], cancellationToken);
@@ -228,12 +234,27 @@ public sealed class AndroidChannel : IDeviceChannel
             info.ArgumentList.Add(arg);
 
         using var process = Process.Start(info) ?? throw new IOException("无法启动 adb");
-        var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        using var memory = new MemoryStream();
-        await process.StandardOutput.BaseStream.CopyToAsync(memory, cancellationToken);
-        var stderr = await errorTask;
-        await process.WaitForExitAsync(cancellationToken);
-        return (process.ExitCode, memory.ToArray(), stderr);
+        try
+        {
+            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+            using var memory = new MemoryStream();
+            await process.StandardOutput.BaseStream.CopyToAsync(memory, cancellationToken);
+            var stderr = await errorTask;
+            await process.WaitForExitAsync(cancellationToken);
+            return (process.ExitCode, memory.ToArray(), stderr);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+            }
+            throw;
+        }
     }
 
     private sealed class AdbFileSystem : IDeviceFileSystem
@@ -246,7 +267,7 @@ public sealed class AndroidChannel : IDeviceChannel
         }
 
         public async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default) =>
-            (await RunShellAsync($"test -e '{path}' && echo 1 || echo 0", cancellationToken)).Trim() == "1";
+            (await RunShellAsync(BuildExistsCommand(path), cancellationToken)).Trim() == "1";
 
         public async Task<DeviceFileInfo?> StatAsync(string path, CancellationToken cancellationToken = default)
         {
@@ -308,8 +329,7 @@ public sealed class AndroidChannel : IDeviceChannel
         async Task<string?> IDeviceFileSystem.FindBundleOuterAsync(
             string bundlesRoot, string inner, CancellationToken cancellationToken)
         {
-            var text = await RunShellAsync(
-                $"find '{bundlesRoot}' -maxdepth 2 -type d -name '{inner}' -print -quit", cancellationToken);
+            var text = await RunShellAsync(BuildFindBundleOuterCommand(bundlesRoot, inner), cancellationToken);
             var path = text.Trim().Replace('\\', '/');
             if (path.Length == 0)
                 return null;

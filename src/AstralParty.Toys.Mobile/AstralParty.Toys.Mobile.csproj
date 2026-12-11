@@ -17,4 +17,8 @@
     <ProjectReference Include="..\CesiumLoader.Mobile.Patcher\CesiumLoader.Mobile.Patcher.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AstralParty.Toys.Tests" />
+  </ItemGroup>
+
 </Project>
