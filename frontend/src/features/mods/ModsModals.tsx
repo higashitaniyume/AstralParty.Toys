@@ -3,6 +3,7 @@ import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
+import { NumberInput } from '@/ui/NumberInput';
 import { KeyBindButton, useUnityKeyCapture } from '@/ui/KeyBindButton';
 import { CloseIcon, FolderZipIcon, RefreshIcon } from '@/ui/icons';
 import { type ModConfigField, useModsStore } from './modsStore';
@@ -598,15 +599,12 @@ export function ModsModals() {
                 return (
                   <label key={f.name} className={`cfg-row${f.comment ? ' cfg-described' : ''}`}>
                     {labelNode()}
-                    <input
-                      type="number"
+                    <NumberInput
                       step="any"
-                      value={String(f.numberValue ?? 0)}
-                      onChange={(e) =>
+                      value={f.numberValue ?? 0}
+                      onValueChange={(numberValue) =>
                         setModFields((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, numberValue: Number(e.target.value) } : item,
-                          ),
+                          prev.map((item, i) => (i === idx ? { ...item, numberValue } : item)),
                         )
                       }
                     />

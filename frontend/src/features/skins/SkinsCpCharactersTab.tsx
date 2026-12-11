@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
+import { NumberInput } from '@/ui/NumberInput';
 import { ProgressBar } from '@/ui/ProgressBar';
 import {
   CloseIcon,
@@ -1383,57 +1384,53 @@ export function CpCharactersPanel({ packId }: { packId: string }) {
                     <div className="cp-anim-params">
                       <label className="cp-field">
                         <span>FPS</span>
-                        <input
-                          type="number"
+                        <NumberInput
                           className="v2-input"
                           min={1}
                           max={120}
                           step={1}
+                          integer
                           value={fps}
-                          onChange={(e) => setFps(Number(e.target.value) || 30)}
+                          onValueChange={setFps}
                         />
                       </label>
                       <label className="cp-field">
                         <span>锚点 X</span>
-                        <input
-                          type="number"
+                        <NumberInput
                           className="v2-input"
                           step={0.01}
                           value={pivotX}
-                          onChange={(e) => setPivotX(Number(e.target.value))}
+                          onValueChange={setPivotX}
                         />
                       </label>
                       <label className="cp-field">
                         <span>锚点 Y</span>
-                        <input
-                          type="number"
+                        <NumberInput
                           className="v2-input"
                           step={0.01}
                           value={pivotY}
-                          onChange={(e) => setPivotY(Number(e.target.value))}
+                          onValueChange={setPivotY}
                         />
                       </label>
                       <label className="cp-field">
                         <span>PPU</span>
-                        <input
-                          type="number"
+                        <NumberInput
                           className="v2-input"
                           min={1}
                           step={10}
                           value={ppu}
-                          onChange={(e) => setPpu(Number(e.target.value) || 100)}
+                          onValueChange={setPpu}
                         />
                       </label>
                       <label className="cp-field">
                         <span>缩放</span>
-                        <input
-                          type="number"
+                        <NumberInput
                           className="v2-input"
                           min={0.1}
                           max={10}
                           step={0.05}
                           value={scale}
-                          onChange={(e) => setScale(Number(e.target.value) || 1)}
+                          onValueChange={setScale}
                         />
                       </label>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

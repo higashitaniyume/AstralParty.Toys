@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
+import { NumberInput } from '@/ui/NumberInput';
 import { PlayIcon, RefreshIcon, SearchIcon, StopIcon, TrashIcon, UploadIcon } from '@/ui/icons';
 import { SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
@@ -251,22 +252,21 @@ export function CpAudioPanel({ packId }: { packId: string }) {
                       </select>
                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
                         <span className="v2-muted">音量</span>
-                        <input
-                          type="number"
+                        <NumberInput
                           className="v2-input"
                           style={{ width: 64, height: 30, fontSize: 12 }}
                           min={0}
                           max={2}
                           step={0.1}
                           value={item.volume}
-                          onChange={(e) =>
+                          onValueChange={(volume) =>
                             post({
                               type: 'cpUpdateAudioMeta',
                               packId,
                               configId: item.id,
                               eventName: item.eventName,
                               channel: item.channel,
-                              volume: Number(e.target.value) || 1,
+                              volume,
                               loop: item.loop,
                             })
                           }

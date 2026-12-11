@@ -5,6 +5,7 @@ import { post } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { useSettingsStore } from '@/features/settings/settingsStore';
 import { Dialog } from '@/ui/Dialog';
+import { NumberInput } from '@/ui/NumberInput';
 import { ProgressBar } from '@/ui/ProgressBar';
 import {
   CloseIcon,
@@ -520,26 +521,26 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}>
                   <label className="cp-field">
                     <span>输出宽 (px)</span>
-                    <input
-                      type="number"
+                    <NumberInput
                       className="v2-input"
                       min={32}
                       max={1920}
+                      integer
                       disabled={busy}
                       value={outW}
-                      onChange={(e) => setOutW(Math.min(1920, Math.max(32, Number(e.target.value) || 404)))}
+                      onValueChange={setOutW}
                     />
                   </label>
                   <label className="cp-field">
                     <span>输出高 (px)</span>
-                    <input
-                      type="number"
+                    <NumberInput
                       className="v2-input"
                       min={32}
                       max={1920}
+                      integer
                       disabled={busy}
                       value={outH}
-                      onChange={(e) => setOutH(Math.min(1920, Math.max(32, Number(e.target.value) || 400)))}
+                      onValueChange={setOutH}
                     />
                   </label>
                 </div>

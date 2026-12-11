@@ -5,6 +5,7 @@ import { useAppStore } from '@/stores/appStore';
 import { useTargetGuard } from '@/hooks/useTargetGuard';
 import { TargetGuardNotice } from '@/ui/TargetGuardNotice';
 import { Dialog } from '@/ui/Dialog';
+import { NumberInput } from '@/ui/NumberInput';
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -1820,7 +1821,6 @@ function PackageWorkbench({
           onSaveManifest={onSaveManifest}
           openContextMenu={openContextMenu}
           openConfirmDelete={openConfirmDelete}
-          pushToast={pushToast}
         />
       ) : pkgTab === 'text' ? (
         <TextWorkbench
@@ -2122,7 +2122,6 @@ function AnimWorkbench({
   onSaveManifest,
   openContextMenu,
   openConfirmDelete,
-  pushToast,
 }: {
   pkgId: string;
   manifest: CharacterManifest;
@@ -2138,7 +2137,6 @@ function AnimWorkbench({
   onSaveManifest: (m: unknown, msg?: string) => void;
   openContextMenu: ReturnType<typeof useAppStore.getState>['openContextMenu'];
   openConfirmDelete: ReturnType<typeof useAppStore.getState>['openConfirmDelete'];
-  pushToast: (msg: string) => void;
 }) {
   const [playing, setPlaying] = useState(false);
   const frameRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -2273,20 +2271,15 @@ function AnimWorkbench({
             <span className="v2-muted" style={{ fontSize: 12 }}>
               FPS
             </span>
-            <input
-              type="number"
+            <NumberInput
               className="v2-num"
               min={1}
               max={120}
+              integer
               disabled={!frames.length}
               value={fps}
-              onChange={(e) => {
-                const v = Number(e.target.value);
+              onValueChange={(v) => {
                 if (!currentAnim) return;
-                if (!(v >= 1 && v <= 120)) {
-                  pushToast('FPS 要在 1～120 之间');
-                  return;
-                }
                 const cloned = structuredClone(manifest);
                 const anims = ensureSub(cloned, 'animations');
                 const entry = anims[action] as Record<string, unknown>;
@@ -2613,13 +2606,12 @@ function LayoutWorkbench({
           aria-label={label}
           onChange={(e) => setVal(Number(e.target.value))}
         />
-        <input
-          type="number"
+        <NumberInput
           min={min}
           max={max}
           step={step}
           value={val}
-          onChange={(e) => setVal(Number(e.target.value))}
+          onValueChange={setVal}
         />
       </div>
     </div>

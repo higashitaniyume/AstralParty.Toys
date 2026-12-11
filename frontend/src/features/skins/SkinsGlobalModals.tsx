@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
+import { NumberInput } from '@/ui/NumberInput';
 import { CloseIcon } from '@/ui/icons';
 import { ResourcePackageMetaModal } from './ResourcePackageMetaModal';
 import { UsmVideoModals } from './UsmVideoImportModal';
@@ -348,14 +349,14 @@ function SkinCropModal({ payload }: { payload: SkinCropSourcePayload }) {
             <label htmlFor="skinCropSize">
               {animated ? '选区宽度（原图像素）' : '选区边长（原图像素）'}
             </label>
-            <input
+            <NumberInput
               id="skinCropSize"
               className="v2-input"
-              type="number"
               min={1}
               max={maximum}
+              integer
               value={crop.size}
-              onChange={(e) => setSizeCentered(Number(e.target.value))}
+              onValueChange={setSizeCentered}
             />
             <button type="button" className="v2-btn line" onClick={resetCenter}>
               居中重置
@@ -805,30 +806,28 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
             {mode === 'free' ? (
               <>
                 <label htmlFor="charCropFreeW">选区宽度（像素）</label>
-                <input
+                <NumberInput
                   id="charCropFreeW"
                   className="v2-input"
-                  type="number"
                   min={1}
                   max={payload.width}
+                  integer
                   value={displayRect.width}
-                  onChange={(e) => {
-                    const nw = clamp(Math.round(Number(e.target.value) || 1), 1, payload.width);
-                    setRect((prev) => boundMove(prev.x + (prev.w - nw) / 2, prev.y, nw, prev.h));
-                  }}
+                  onValueChange={(nw) =>
+                    setRect((prev) => boundMove(prev.x + (prev.w - nw) / 2, prev.y, nw, prev.h))
+                  }
                 />
                 <label htmlFor="charCropFreeH">选区高度（像素）</label>
-                <input
+                <NumberInput
                   id="charCropFreeH"
                   className="v2-input"
-                  type="number"
                   min={1}
                   max={payload.height}
+                  integer
                   value={displayRect.height}
-                  onChange={(e) => {
-                    const nh = clamp(Math.round(Number(e.target.value) || 1), 1, payload.height);
-                    setRect((prev) => boundMove(prev.x, prev.y + (prev.h - nh) / 2, prev.w, nh));
-                  }}
+                  onValueChange={(nh) =>
+                    setRect((prev) => boundMove(prev.x, prev.y + (prev.h - nh) / 2, prev.w, nh))
+                  }
                 />
               </>
             ) : (
