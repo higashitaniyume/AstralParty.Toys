@@ -329,4 +329,25 @@ public class ContentPackTests : IDisposable
         Assert.Throws<InvalidOperationException>(() =>
             mgr.DeleteCharacterAnimationFrame(gameDir, "Test.PerFrame", 101, 0, "Idle", 0));
     }
+
+    [Fact]
+    public void NormalizeRelativePath_RejectsLeadingTraversalAndPreservesLeadingDots()
+    {
+        Assert.Equal("assets/card.png", ContentPackManager.NormalizeRelativePath("./assets/card.png"));
+        Assert.Equal(".meta/icon.png", ContentPackManager.NormalizeRelativePath(".meta/icon.png"));
+        Assert.Throws<ArgumentException>(() => ContentPackManager.NormalizeRelativePath("../../secret.txt"));
+        Assert.Throws<ArgumentException>(() => ContentPackManager.NormalizeRelativePath("  /abs/path.png"));
+        Assert.Throws<ArgumentException>(() => ContentPackManager.NormalizeRelativePath("  \\abs\\path.png"));
+    }
+
+    [Fact]
+    public void MakeSafePackId_CollapsesConsecutiveDotsToPassValidation()
+    {
+        var id = ContentPackManager.MakeSafePackId("Cards.my..skin...v1");
+        Assert.Equal("Cards.my.skin.v1", id);
+        ContentPackManager.ValidatePackId(id);
+
+        var dotOnly = ContentPackManager.MakeSafePackId("...");
+        ContentPackManager.ValidatePackId(dotOnly);
+    }
 }
