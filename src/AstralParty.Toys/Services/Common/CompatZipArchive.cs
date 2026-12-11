@@ -12,35 +12,34 @@ internal static class CompatZipArchive
 {
     internal static ZipArchive OpenRead(string path)
     {
-        // 打开阶段失败（文件不存在、不是 ZIP 等）与编码无关，直接交给调用方。
-        ZipArchive archive = ZipFile.Open(path, ZipArchiveMode.Read, new UTF8Encoding(false, true));
-        try
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Encoding[] encodings =
+        [
+            new UTF8Encoding(false, true),
+            Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
+            Encoding.GetEncoding(932, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
+            new UTF8Encoding(false, false)
+        ];
+
+        for (var i = 0; i < encodings.Length; i++)
         {
-            _ = archive.Entries.Count; // 条目名在读中央目录时解码，提前触发以捕获编码错误。
-            return archive;
-        }
-        catch (DecoderFallbackException)
-        {
-            archive.Dispose();
-        }
-        catch
-        {
-            archive.Dispose();
-            throw;
+            ZipArchive archive = ZipFile.Open(path, ZipArchiveMode.Read, encodings[i]);
+            try
+            {
+                _ = archive.Entries.Count;
+                return archive;
+            }
+            catch (DecoderFallbackException) when (i < encodings.Length - 1)
+            {
+                archive.Dispose();
+            }
+            catch
+            {
+                archive.Dispose();
+                throw;
+            }
         }
 
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        archive = ZipFile.Open(path, ZipArchiveMode.Read,
-            Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback));
-        try
-        {
-            _ = archive.Entries.Count;
-            return archive;
-        }
-        catch
-        {
-            archive.Dispose();
-            throw;
-        }
+        throw new InvalidDataException($"无法读取压缩包：{path}");
     }
 }
