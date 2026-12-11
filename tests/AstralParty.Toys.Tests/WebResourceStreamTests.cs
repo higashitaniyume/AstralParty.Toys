@@ -52,4 +52,31 @@ public sealed class WebResourceStreamTests
         Assert.Throws<NotSupportedException>(() => stream.Write([1], 0, 1));
         Assert.Throws<NotSupportedException>(() => stream.SetLength(1));
     }
+
+    [Theory]
+    [InlineData("bytes=0-99", 1000, true, 0, 99, false)]
+    [InlineData("bytes=500-", 1000, true, 500, 999, false)]
+    [InlineData("bytes=500-5000", 1000, true, 500, 999, false)]
+    [InlineData("bytes=-200", 1000, true, 800, 999, false)]
+    [InlineData("bytes=-2000", 1000, true, 0, 999, false)]
+    [InlineData("bytes=0-0", 0, false, 0, 0, true)]
+    [InlineData("bytes=1000-1200", 1000, false, 0, 0, true)]
+    [InlineData("bytes=500-100", 1000, false, 0, 0, true)]
+    [InlineData("bytes=-0", 1000, false, 0, 0, true)]
+    [InlineData("bytes=-", 1000, false, 0, 0, false)]
+    [InlineData("items=0-5", 1000, false, 0, 0, false)]
+    public void TryParseByteRange_HandlesValidAndUnsatisfiableRanges(
+        string header,
+        long totalLength,
+        bool expectedOk,
+        long expectedStart,
+        long expectedEnd,
+        bool expectedUnsatisfiable)
+    {
+        var ok = HybridWindow.TryParseByteRange(header, totalLength, out var start, out var end, out var unsatisfiable);
+        Assert.Equal(expectedOk, ok);
+        Assert.Equal(expectedStart, start);
+        Assert.Equal(expectedEnd, end);
+        Assert.Equal(expectedUnsatisfiable, unsatisfiable);
+    }
 }

@@ -62,39 +62,25 @@ public partial class HybridWindow
             }
             catch { }
 
-            if (!string.IsNullOrWhiteSpace(rangeHeader)
-                && rangeHeader.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
+            if (TryParseByteRange(rangeHeader, totalLength, out var start, out var end, out var unsatisfiable))
             {
-                var spec = rangeHeader["bytes=".Length..].Split(',')[0].Trim();
-                var dash = spec.IndexOf('-');
-                if (dash >= 0)
-                {
-                    long start = 0;
-                    long end = totalLength - 1;
-                    var startStr = spec[..dash].Trim();
-                    var endStr = spec[(dash + 1)..].Trim();
-
-                    if (startStr.Length > 0 && long.TryParse(startStr, out var s))
-                    {
-                        start = Math.Clamp(s, 0, Math.Max(0, totalLength - 1));
-                        if (endStr.Length > 0 && long.TryParse(endStr, out var e))
-                            end = Math.Clamp(e, start, Math.Max(0, totalLength - 1));
-                    }
-                    else if (endStr.Length > 0 && long.TryParse(endStr, out var suffix))
-                    {
-                        start = Math.Max(0, totalLength - suffix);
-                    }
-
-                    long sliceLen = Math.Max(0, end - start + 1);
-                    var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    fs.Seek(start, SeekOrigin.Begin);
-                    var bounded = new BoundedReadStream(fs, sliceLen);
-                    return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
-                        new WebResourceStream(bounded),
-                        206,
-                        "Partial Content",
-                        $"Content-Type: {contentType}\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {start}-{end}/{totalLength}\r\nContent-Length: {sliceLen}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
-                }
+                long sliceLen = end - start + 1;
+                var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                fs.Seek(start, SeekOrigin.Begin);
+                var bounded = new BoundedReadStream(fs, sliceLen);
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                    new WebResourceStream(bounded),
+                    206,
+                    "Partial Content",
+                    $"Content-Type: {contentType}\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {start}-{end}/{totalLength}\r\nContent-Length: {sliceLen}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
+            }
+            if (unsatisfiable)
+            {
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                    Stream.Null,
+                    416,
+                    "Range Not Satisfiable",
+                    $"Content-Type: text/plain\r\nContent-Range: bytes */{totalLength}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
             }
 
             var fullStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -108,6 +94,75 @@ public partial class HybridWindow
         {
             return WebView.CoreWebView2.Environment.CreateWebResourceResponse(Stream.Null, 500, "Internal Error", "Content-Type: text/plain");
         }
+    }
+
+    internal static bool TryParseByteRange(
+        string? rangeHeader,
+        long totalLength,
+        out long start,
+        out long end,
+        out bool unsatisfiable)
+    {
+        start = 0;
+        end = 0;
+        unsatisfiable = false;
+
+        if (string.IsNullOrWhiteSpace(rangeHeader)
+            || !rangeHeader.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var spec = rangeHeader["bytes=".Length..].Split(',')[0].Trim();
+        var dash = spec.IndexOf('-');
+        if (dash < 0) return false;
+
+        var startStr = spec[..dash].Trim();
+        var endStr = spec[(dash + 1)..].Trim();
+        if (startStr.Length == 0 && endStr.Length == 0)
+            return false;
+
+        if (totalLength <= 0)
+        {
+            unsatisfiable = true;
+            return false;
+        }
+
+        if (startStr.Length > 0)
+        {
+            if (!long.TryParse(startStr, out var s) || s < 0)
+                return false;
+            if (s >= totalLength)
+            {
+                unsatisfiable = true;
+                return false;
+            }
+
+            long e = totalLength - 1;
+            if (endStr.Length > 0)
+            {
+                if (!long.TryParse(endStr, out e) || e < s)
+                {
+                    unsatisfiable = true;
+                    return false;
+                }
+                e = Math.Min(e, totalLength - 1);
+            }
+
+            start = s;
+            end = e;
+            return true;
+        }
+
+        if (!long.TryParse(endStr, out var suffix))
+            return false;
+        if (suffix <= 0)
+        {
+            unsatisfiable = true;
+            return false;
+        }
+
+        start = Math.Max(0, totalLength - suffix);
+        end = totalLength - 1;
+        return true;
     }
 
     private sealed class BoundedReadStream(Stream inner, long length) : Stream
