@@ -66,18 +66,30 @@ public static class AppSelfUpdater
 
     public static string DefaultResultFile => Path.Combine(UpdateTempDirectory, "self-update-result.txt");
 
+    private static string TrimTrailingSeparators(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return path;
+        var current = path;
+        while (true)
+        {
+            var next = Path.TrimEndingDirectorySeparator(current);
+            if (next.Length == current.Length) return current;
+            current = next;
+        }
+    }
+
     /// <summary>
     /// 便携版 / 目录增量：新版本带来的、旧版本里没有的文件清单（完整路径，一行一个）。
     /// 放在备份目录外面，免得回滚时被 robocopy 拷回程序目录。
     /// </summary>
     public static string AddedFilesListPath(string backupDirectory) =>
-        Path.TrimEndingDirectorySeparator(backupDirectory) + "-added-files.txt";
+        TrimTrailingSeparators(backupDirectory) + "-added-files.txt";
 
     /// <summary>
     /// 目录增量：新版本已废弃、需要在覆盖完成后删除的旧文件清单（完整路径，一行一个）。
     /// </summary>
     public static string DeletedFilesListPath(string backupDirectory) =>
-        Path.TrimEndingDirectorySeparator(backupDirectory) + "-deleted-files.txt";
+        TrimTrailingSeparators(backupDirectory) + "-deleted-files.txt";
 
     /// <summary>
     /// 便携版 / 目录增量：程序还开着时，先把会被新版覆盖或删除的旧文件复制一份（运行中的 dll 可以读）。
@@ -247,9 +259,9 @@ public static class AppSelfUpdater
         {
             var robocopy = Sys("Robocopy.exe");
             const string quiet = "/R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul";
-            var stagingDir = Path.TrimEndingDirectorySeparator(plan.StagingDirectory);
-            var appDir = Path.TrimEndingDirectorySeparator(plan.AppDirectory);
-            var backupDir = Path.TrimEndingDirectorySeparator(plan.BackupDirectory);
+            var stagingDir = TrimTrailingSeparators(plan.StagingDirectory);
+            var appDir = TrimTrailingSeparators(plan.AppDirectory);
+            var backupDir = TrimTrailingSeparators(plan.BackupDirectory);
             var addedList = AddedFilesListPath(backupDir);
             var deletedList = DeletedFilesListPath(backupDir);
 
@@ -305,10 +317,10 @@ public static class AppSelfUpdater
         if (plan.Mode == AppUpdateMode.ReplaceFolder)
         {
             if (!string.IsNullOrEmpty(plan.StagingDirectory))
-                lines.Add($"rd /s /q {Quote(Path.TrimEndingDirectorySeparator(plan.StagingDirectory))} >nul 2>&1");
+                lines.Add($"rd /s /q {Quote(TrimTrailingSeparators(plan.StagingDirectory))} >nul 2>&1");
             if (!string.IsNullOrEmpty(plan.BackupDirectory))
             {
-                var backupDir = Path.TrimEndingDirectorySeparator(plan.BackupDirectory);
+                var backupDir = TrimTrailingSeparators(plan.BackupDirectory);
                 lines.Add($"rd /s /q {Quote(backupDir)} >nul 2>&1");
                 lines.Add($"del /f /q {Quote(AddedFilesListPath(backupDir))} >nul 2>&1");
                 lines.Add($"del /f /q {Quote(DeletedFilesListPath(backupDir))} >nul 2>&1");
@@ -362,7 +374,7 @@ public static class AppSelfUpdater
     private static void RequireSafePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || path.Contains('"')
-            || string.IsNullOrEmpty(Path.GetFileName(Path.TrimEndingDirectorySeparator(path))))
+            || string.IsNullOrEmpty(Path.GetFileName(TrimTrailingSeparators(path))))
             throw new ArgumentException($"不安全的更新路径：{path}");
     }
 }

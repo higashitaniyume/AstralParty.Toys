@@ -179,16 +179,16 @@ public sealed class AppSelfUpdateTests
     public void BuildScript_TrimsTrailingDirectorySeparatorsForRobocopyAndListFiles()
     {
         Assert.Equal(@"C:\tmp\backup-added-files.txt", AppSelfUpdater.AddedFilesListPath(@"C:\tmp\backup\"));
-        Assert.Equal(@"C:\tmp\backup-deleted-files.txt", AppSelfUpdater.DeletedFilesListPath(@"C:\tmp\backup\"));
+        Assert.Equal(@"C:\tmp\backup-deleted-files.txt", AppSelfUpdater.DeletedFilesListPath(@"C:\tmp\backup\\"));
 
         var script = AppSelfUpdater.BuildScript(new AppReplacePlan
         {
             ProcessId = 1234,
             Mode = AppUpdateMode.ReplaceFolder,
             CurrentExe = @"C:\app\AstralParty.Toys.exe",
-            StagingDirectory = @"C:\tmp\staging\",
-            AppDirectory = @"C:\app\",
-            BackupDirectory = @"C:\tmp\backup\",
+            StagingDirectory = @"C:\tmp\staging\\",
+            AppDirectory = @"C:\app\\",
+            BackupDirectory = @"C:\tmp\backup\\",
             ResultFile = @"C:\tmp\result.txt",
             NewVersion = "3.0.6",
             Restart = false

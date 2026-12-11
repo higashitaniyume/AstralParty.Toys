@@ -123,6 +123,9 @@ public sealed class AppUpdateTests
     [InlineData("1.2.0-beta.1", "1.2.0-rc.1", true)]
     [InlineData("1.2.0-alpha", "1.2.0-alpha.1", true)]
     [InlineData("1.2.0-beta.2", "1.2.0-beta.1", false)]
+    [InlineData("1.2.0-dev.202612110930", "1.2.0-dev.202612111330", true)]
+    [InlineData("1.2.0-dev.202612111330", "1.2.0-dev.202612110930", false)]
+    [InlineData("1.2.0-beta.1", "1.2.0-beta.-1", true)]
     [InlineData("1.2.0", "2.0.0", true)]
     public void AppUpdateService_IsNewerVersion_ComparesCorrectly(string cur, string candidate, bool expected)
     {
