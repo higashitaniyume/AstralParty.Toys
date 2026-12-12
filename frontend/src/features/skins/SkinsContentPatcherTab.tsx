@@ -191,11 +191,10 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
   const openSentRef = useRef(false);
 
   useEffect(() => {
-    if (!cpLoaded || !openSentRef.current) {
-      openSentRef.current = true;
-      post({ type: 'cpGetOverview', onPageOpen: true });
-    }
-  }, [cpLoaded]);
+    if (openSentRef.current) return;
+    openSentRef.current = true;
+    post({ type: 'cpGetOverview', onPageOpen: true });
+  }, []);
 
   const activePack = editingPackId ? packs.find((p) => p.id === editingPackId) || null : null;
 

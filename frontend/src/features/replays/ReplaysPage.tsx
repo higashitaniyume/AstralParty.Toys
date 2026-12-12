@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
@@ -33,10 +33,10 @@ import {
   type ReplayLibraryEntry,
   useReplaysStore,
 } from './replaysStore';
+import { makeLibrarySearch, orderReplays, type LibraryFilter, type LibrarySort } from './replaySearch';
 import './replays.css';
 
-type LibraryFilter = 'all' | 'game' | 'lib';
-type LibrarySort = 'time' | 'size' | 'id';
+const NO_ENTRIES: ReplayLibraryEntry[] = [];
 
 const DETAIL_TABS: Array<{ id: ReplayDetailTab; key: string; fallback: string }> = [
   { id: 'summary', key: 'replay.tab_summary', fallback: '对局总览' },
@@ -57,7 +57,7 @@ export function ReplaysPage() {
   const openContextMenu = useAppStore((s) => s.openContextMenu);
   const showToast = useAppStore((s) => s.showToast);
 
-  const library = useReplaysStore((s) => s.library);
+  const library = useReplaysStore((s) => s.report ? null : s.library);
   const report = useReplaysStore((s) => s.report);
   const activeTab = useReplaysStore((s) => s.activeTab);
   const busyRowToken = useReplaysStore((s) => s.busyRowToken);
@@ -85,13 +85,13 @@ export function ReplaysPage() {
     };
   }, []);
 
-  const triggerRowBusy = (token: string) => {
+  const triggerRowBusy = useCallback((token: string) => {
     setBusyRowToken(token);
     if (busyTimerRef.current) window.clearTimeout(busyTimerRef.current);
     busyTimerRef.current = window.setTimeout(() => {
       setBusyRowToken(null);
     }, 15000);
-  };
+  }, [setBusyRowToken]);
 
   useEffect(() => {
     if (!busyRowToken && busyTimerRef.current) {
@@ -100,35 +100,17 @@ export function ReplaysPage() {
     }
   }, [busyRowToken]);
 
-  const entries = library?.entries ?? [];
+  const entries = library?.entries ?? NO_ENTRIES;
+  const search = useMemo(() => makeLibrarySearch(orderReplays(entries, sort)), [entries, sort]);
+  const filteredEntries = useMemo(() => search(filter, query), [search, filter, query]);
 
-  const filteredEntries = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = entries.filter((e) => {
-      if (filter === 'game' && !e.inGame) return false;
-      if (filter === 'lib' && !e.inLibrary) return false;
-      if (!q) return true;
-      return [e.replayId, e.mapName, e.playersText, e.heroesText, e.finishText, e.gameVersion].some(
-        (v) => String(v ?? '').toLowerCase().includes(q),
-      );
-    });
-    if (sort === 'size') {
-      list.sort((a, b) => (b.sizeBytes ?? 0) - (a.sizeBytes ?? 0));
-    } else if (sort === 'id') {
-      list.sort((a, b) => String(b.replayId).localeCompare(String(a.replayId)));
-    } else {
-      list.sort((a, b) => (b.sortTime ?? 0) - (a.sortTime ?? 0));
-    }
-    return list;
-  }, [entries, filter, query, sort]);
-
-  const openEntry = (entry: ReplayLibraryEntry) => {
+  const openEntry = useCallback((entry: ReplayLibraryEntry) => {
     if (!entry.healthy) {
       showToast(entry.error || ts('该回放无法解析'));
       return;
     }
     post({ type: 'openRecentReplay', token: entry.token });
-  };
+  }, [showToast, ts]);
 
   const openAddMenu = (anchor: HTMLElement) => {
     openContextMenu(anchor, [
@@ -172,7 +154,7 @@ export function ReplaysPage() {
     );
   };
 
-  const openEntryMenu = (anchor: HTMLElement, entry: ReplayLibraryEntry) => {
+  const openEntryMenu = useCallback((anchor: HTMLElement, entry: ReplayLibraryEntry) => {
     openContextMenu(anchor, [
       {
         label: entry.healthy ? ts('查看分析') : ts('无法解析'),
@@ -187,7 +169,168 @@ export function ReplaysPage() {
         onSelect: () => setDeleteTargetEntry(entry),
       },
     ]);
-  };
+  }, [openContextMenu, openEntry, ts]);
+
+  const isBusy = Boolean(busyRowToken);
+  const upgradeTargetVersion = library?.upgradeTargetVersion;
+  // 条目随目录刷新替换。弱引用不会延长旧列表生命周期。
+  const getParticipants = useMemo(() => {
+    const cache = new WeakMap<ReplayLibraryEntry, { players: string[]; heroes: string[] }>();
+    return (entry: ReplayLibraryEntry) => {
+      let result = cache.get(entry);
+      if (!result) {
+        result = {
+          players: isShown(entry.playersText) ? entry.playersText.split(' · ') : [],
+          heroes: isShown(entry.heroesText) ? entry.heroesText.split(' · ') : [],
+        };
+        cache.set(entry, result);
+      }
+      return result;
+    };
+  }, []);
+  const cards = useMemo(
+    () =>
+      filteredEntries.map((entry) => {
+        const title = isShown(entry.mapName) ? entry.mapName : `回放 #${entry.replayId}`;
+        const { players, heroes } = getParticipants(entry);
+        const upgradeTooltip = !entry.healthy
+          ? entry.error || ts('无法解析，不能升级')
+          : !upgradeTargetVersion
+            ? ts('本工具没有可用的版本配置')
+            : entry.isCurrentVersion
+              ? ts('已是当前支持版本')
+              : entry.isNewerVersion
+                ? `版本高于本工具支持的 ${upgradeTargetVersion}`
+                : !isShown(entry.gameVersion)
+                  ? ts('文件里没有版本标记')
+                  : `升级到本工具支持的 ${upgradeTargetVersion}`;
+
+        return (
+          <div
+            key={entry.token}
+            className={`v2-card v2-replay${entry.healthy ? '' : ' bad'}`}
+            onClick={() => openEntry(entry)}
+          >
+            <div className="v2-map">
+              {entry.healthy && isShown(entry.mapName) ? entry.mapName.slice(0, 1) : '?'}
+            </div>
+            <div className="body">
+              <div className="title">
+                <span>{title}</span>
+                {entry.inGame ? <span className="v2-tag">{t('replay.badge_game') || '游戏内'}</span> : null}
+                {entry.inLibrary ? <span className="v2-tag">{t('replay.badge_library') || '回放库'}</span> : null}
+                {!entry.healthy ? (
+                  <span className="v2-badge warn" title={entry.error || ''}>
+                    {t('replay.badge_unparseable') || '无法解析'}
+                  </span>
+                ) : entry.canUpgrade ? (
+                  <span
+                    className="v2-badge off"
+                    title={`可升级到 ${upgradeTargetVersion || ''}`}
+                  >
+                    旧版本 {entry.gameVersion}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="meta">
+                {entry.healthy ? (
+                  [
+                    isShown(entry.finishText) ? entry.finishText : '',
+                    isShown(entry.durationText) ? entry.durationText : '',
+                    entry.roundCount ? `${entry.roundCount} 回合` : '',
+                    `ID ${entry.replayId}`,
+                    entry.sizeText || '',
+                  ]
+                    .filter(Boolean)
+                    .map((part, idx) => <span key={idx}>{part}</span>)
+                ) : (
+                  <>
+                    <span>{entry.error || ts('解析不出结算帧，可能已损坏或版本不兼容')}</span>
+                    <span>ID {entry.replayId}</span>
+                    <span>{entry.sizeText || ''}</span>
+                  </>
+                )}
+              </div>
+
+              {players.length ? (
+                <div className="players">
+                  {players.map((p, idx) => (
+                    <span
+                      key={`${p}-${idx}`}
+                      className={`v2-player${p === entry.winnerText ? ' winner' : ''}`}
+                      title={p === entry.winnerText ? ts('获胜方') : undefined}
+                    >
+                      {p}
+                      {heroes[idx] ? <small>{heroes[idx]}</small> : null}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="v2-replay-acts" onClick={(e) => e.stopPropagation()}>
+              {entry.canUpgrade ? (
+                <button
+                  type="button"
+                  className="v2-btn line"
+                  disabled={isBusy}
+                  title={upgradeTooltip}
+                  onClick={() => {
+                    if (isBusy) return;
+                    triggerRowBusy(entry.token);
+                    post({ type: 'libraryUpgrade', ids: [entry.replayId] });
+                  }}
+                >
+                  <UpgradeIcon />
+                  {t('replay.action_upgrade') || ts('升级')}
+                </button>
+              ) : null}
+              {entry.inGame ? (
+                <button
+                  type="button"
+                  className="v2-btn line"
+                  disabled={isBusy}
+                  onClick={() => {
+                    if (isBusy) return;
+                    triggerRowBusy(entry.token);
+                    post({ type: 'libraryArchive', ids: [entry.replayId] });
+                  }}
+                >
+                  <ArchiveIcon />
+                  {t('replay.action_archive') || ts('归档')}
+                </button>
+              ) : null}
+              {entry.inLibrary ? (
+                <button
+                  type="button"
+                  className="v2-btn line"
+                  disabled={isBusy}
+                  onClick={() => {
+                    if (isBusy) return;
+                    triggerRowBusy(entry.token);
+                    post({ type: 'libraryRestore', ids: [entry.replayId] });
+                  }}
+                >
+                  <RestoreIcon />
+                  {t('replay.action_restore') || ts('放回游戏')}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="v2-icon-btn"
+                title={ts('更多')}
+                aria-label={ts('更多')}
+                onClick={(e) => openEntryMenu(e.currentTarget, entry)}
+              >
+                ···
+              </button>
+            </div>
+          </div>
+        );
+      }),
+    [filteredEntries, getParticipants, isBusy, openEntry, openEntryMenu, t, triggerRowBusy, ts, upgradeTargetVersion],
+  );
 
   if (report) {
     const frameCountText =
@@ -202,10 +345,7 @@ export function ReplaysPage() {
             <button
               type="button"
               className="v2-btn line"
-              onClick={() => {
-                closeReport();
-                post({ type: 'refreshReplays' });
-              }}
+              onClick={closeReport}
             >
               <ArrowLeftIcon style={{ width: 15, height: 15 }} />
               {t('replay.back_to_list') || ts('返回回放列表')}
@@ -265,7 +405,6 @@ export function ReplaysPage() {
   const full = gameCount >= cap;
   const near = gameCount >= cap - 1;
   const takeOldest = Math.max(gameCount - cap, 0) || 3;
-  const isBusy = Boolean(busyRowToken);
   const sortLabel = sort === 'size' ? ts('按文件大小') : sort === 'id' ? ts('按回放 ID') : ts('按对局时间');
 
   const notices = [
@@ -427,146 +566,7 @@ export function ReplaysPage() {
 
             <div className="v2-replay-list">
               {filteredEntries.length ? (
-                filteredEntries.map((entry) => {
-                  const title = isShown(entry.mapName) ? entry.mapName : `回放 #${entry.replayId}`;
-                  const players = isShown(entry.playersText) ? entry.playersText.split(' · ') : [];
-                  const heroes = isShown(entry.heroesText) ? entry.heroesText.split(' · ') : [];
-                  const upgradeTooltip = !entry.healthy
-                    ? entry.error || ts('无法解析，不能升级')
-                    : !library.upgradeTargetVersion
-                      ? ts('本工具没有可用的版本配置')
-                      : entry.isCurrentVersion
-                        ? ts('已是当前支持版本')
-                        : entry.isNewerVersion
-                          ? `版本高于本工具支持的 ${library.upgradeTargetVersion}`
-                          : !isShown(entry.gameVersion)
-                            ? ts('文件里没有版本标记')
-                            : `升级到本工具支持的 ${library.upgradeTargetVersion}`;
-
-                  return (
-                    <div
-                      key={entry.token}
-                      className={`v2-card v2-replay${entry.healthy ? '' : ' bad'}`}
-                      onClick={() => openEntry(entry)}
-                    >
-                      <div className="v2-map">
-                        {entry.healthy && isShown(entry.mapName) ? entry.mapName.slice(0, 1) : '?'}
-                      </div>
-                      <div className="body">
-                        <div className="title">
-                          <span>{title}</span>
-                          {entry.inGame ? <span className="v2-tag">{t('replay.badge_game') || '游戏内'}</span> : null}
-                          {entry.inLibrary ? <span className="v2-tag">{t('replay.badge_library') || '回放库'}</span> : null}
-                          {!entry.healthy ? (
-                            <span className="v2-badge warn" title={entry.error || ''}>
-                              {t('replay.badge_unparseable') || '无法解析'}
-                            </span>
-                          ) : entry.canUpgrade ? (
-                            <span
-                              className="v2-badge off"
-                              title={`可升级到 ${library.upgradeTargetVersion || ''}`}
-                            >
-                              旧版本 {entry.gameVersion}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div className="meta">
-                          {entry.healthy ? (
-                            [
-                              isShown(entry.finishText) ? entry.finishText : '',
-                              isShown(entry.durationText) ? entry.durationText : '',
-                              entry.roundCount ? `${entry.roundCount} 回合` : '',
-                              `ID ${entry.replayId}`,
-                              entry.sizeText || '',
-                            ]
-                              .filter(Boolean)
-                              .map((part, idx) => <span key={idx}>{part}</span>)
-                          ) : (
-                            <>
-                              <span>{entry.error || ts('解析不出结算帧，可能已损坏或版本不兼容')}</span>
-                              <span>ID {entry.replayId}</span>
-                              <span>{entry.sizeText || ''}</span>
-                            </>
-                          )}
-                        </div>
-
-                        {players.length ? (
-                          <div className="players">
-                            {players.map((p, idx) => (
-                              <span
-                                key={`${p}-${idx}`}
-                                className={`v2-player${p === entry.winnerText ? ' winner' : ''}`}
-                                title={p === entry.winnerText ? ts('获胜方') : undefined}
-                              >
-                                {p}
-                                {heroes[idx] ? <small>{heroes[idx]}</small> : null}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-
-                      <div className="v2-replay-acts" onClick={(e) => e.stopPropagation()}>
-                        {entry.canUpgrade ? (
-                          <button
-                            type="button"
-                            className="v2-btn line"
-                            disabled={isBusy}
-                            title={upgradeTooltip}
-                            onClick={() => {
-                              if (isBusy) return;
-                              triggerRowBusy(entry.token);
-                              post({ type: 'libraryUpgrade', ids: [entry.replayId] });
-                            }}
-                          >
-                            <UpgradeIcon />
-                            {t('replay.action_upgrade') || ts('升级')}
-                          </button>
-                        ) : null}
-                        {entry.inGame ? (
-                          <button
-                            type="button"
-                            className="v2-btn line"
-                            disabled={isBusy}
-                            onClick={() => {
-                              if (isBusy) return;
-                              triggerRowBusy(entry.token);
-                              post({ type: 'libraryArchive', ids: [entry.replayId] });
-                            }}
-                          >
-                            <ArchiveIcon />
-                            {t('replay.action_archive') || ts('归档')}
-                          </button>
-                        ) : null}
-                        {entry.inLibrary ? (
-                          <button
-                            type="button"
-                            className="v2-btn line"
-                            disabled={isBusy}
-                            onClick={() => {
-                              if (isBusy) return;
-                              triggerRowBusy(entry.token);
-                              post({ type: 'libraryRestore', ids: [entry.replayId] });
-                            }}
-                          >
-                            <RestoreIcon />
-                            {t('replay.action_restore') || ts('放回游戏')}
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="v2-icon-btn"
-                          title={ts('更多')}
-                          aria-label={ts('更多')}
-                          onClick={(e) => openEntryMenu(e.currentTarget, entry)}
-                        >
-                          ···
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
+                cards
               ) : (
                 <div className="v2-card v2-empty">{emptyMessage}</div>
               )}

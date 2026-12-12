@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/i18n/context';
 import type {
   ReplayReportPayload,
+  ReplayFrameSummary,
+  ReplayPlayer,
   ReplayTimelineEvent,
   ReplayTimelineSpan,
 } from './replaysStore';
+import { intervalIndex } from './timeline/timelineIndex';
 import { TimelineInspector } from './timeline/TimelineInspector';
 import { TimelineOverviewStrip } from './timeline/TimelineOverviewStrip';
 import { TimelineTracksViewport } from './timeline/TimelineTracksViewport';
@@ -15,6 +18,10 @@ import {
   matchesCategoryFilter,
   resolveNormalizedTimeline,
 } from './timeline/timelineModel';
+
+const MemoInspector = memo(TimelineInspector);
+const NO_PLAYERS: ReplayPlayer[] = [];
+const NO_FRAMES: ReplayFrameSummary[] = [];
 
 export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) {
   const { ts } = useI18n();
@@ -55,6 +62,7 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
 
   const filteredEvents = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (!q && catFilter === 'all') return timeline.events;
     return timeline.events.filter((ev) => {
       if (!matchesCategoryFilter(ev.category, catFilter)) return false;
       if (!q) return true;
@@ -89,7 +97,7 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
     (start: number, end: number) => {
       const a = Math.max(0, Math.min(maxIdx, Math.round(start)));
       const b = Math.max(a, Math.min(maxIdx, Math.round(end)));
-      setViewRange([a, b]);
+      setViewRange((old) => (old[0] === a && old[1] === b ? old : [a, b]));
     },
     [maxIdx],
   );
@@ -140,15 +148,15 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
 
   const [viewStart, viewEnd] = viewRange;
   const [focusStart, focusEnd] = focusRange;
+  const validRounds = useMemo(() => timeline.rounds.filter((r) => r.round > 0), [timeline.rounds]);
+  const roundsIndex = useMemo(() => intervalIndex(validRounds), [validRounds]);
   const visibleRoundsText = useMemo(() => {
-    const visRounds = timeline.rounds.filter(
-      (r) => r.round > 0 && r.endFrame >= viewStart && r.startFrame <= viewEnd,
-    );
+    const visRounds = roundsIndex.between(viewStart, viewEnd);
     const first = visRounds[0]?.round;
     const last = visRounds[visRounds.length - 1]?.round;
     if (first == null || last == null) return '';
     return first === last ? `R${first}` : `R${first} ~ R${last}`;
-  }, [timeline.rounds, viewEnd, viewStart]);
+  }, [roundsIndex, viewEnd, viewStart]);
 
   const zoomAround = useCallback(
     (factor: number) => {
@@ -200,7 +208,6 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
 
   const stepRound = useCallback(
     (dir: -1 | 1) => {
-      const validRounds = timeline.rounds.filter((r) => r.round > 0);
       if (!validRounds.length) return;
       const midFrame = Math.round((focusStart + focusEnd) / 2);
       let idx = validRounds.findIndex((r) => midFrame >= r.startFrame && midFrame <= r.endFrame);
@@ -210,7 +217,19 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
       handleViewportChange(target.startFrame, Math.max(target.startFrame + 1, target.endFrame));
       handleSelectRange(target.startFrame, target.endFrame, `第 ${target.round} 回合`);
     },
-    [focusEnd, focusStart, handleSelectRange, handleViewportChange, timeline.rounds],
+    [focusEnd, focusStart, handleSelectRange, handleViewportChange, validRounds],
+  );
+
+  // Keep the inspector independent of pan/zoom when its selection is unchanged.
+  const toggleInspector = useCallback(() => setInspectorCollapsed((v) => !v), []);
+  const prevSpan = useCallback(() => stepSpan(-1), [stepSpan]);
+  const nextSpan = useCallback(() => stepSpan(1), [stepSpan]);
+  const zoomToFocus = useCallback(() => {
+    const pad = Math.max(4, Math.round((focusEnd - focusStart + 1) * 0.15));
+    handleViewportChange(Math.max(0, focusStart - pad), Math.min(maxIdx, focusEnd + pad));
+  }, [focusStart, focusEnd, handleViewportChange, maxIdx]);
+  const clearFocus = useCallback(
+    () => handleSelectRange(0, maxIdx, '整局全览'), [handleSelectRange, maxIdx],
   );
 
   // Timeline keyboard shortcuts on the Timeline page
@@ -427,7 +446,7 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
         rounds={timeline.rounds}
         spans={filteredSpans}
         events={filteredEvents}
-        players={report.players ?? []}
+        players={report.players ?? NO_PLAYERS}
         mapImage={report.match?.mapImage}
         mapName={report.match?.mapName}
         assetLookup={assetLookup}
@@ -447,7 +466,7 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
       />
 
       {/* Bottom Selection Inspector */}
-      <TimelineInspector
+      <MemoInspector
         focusStart={focusStart}
         focusEnd={focusEnd}
         focusLabel={focusLabel}
@@ -455,21 +474,18 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
         selectedEvent={selectedEvent}
         allEvents={filteredEvents}
         snapshots={timeline.snapshots}
-        players={report.players ?? []}
-        rawFrames={report.frames ?? []}
+        players={report.players ?? NO_PLAYERS}
+        rawFrames={report.frames ?? NO_FRAMES}
         assetLookup={assetLookup}
         showAllFrames={showAllFrames}
         collapsed={inspectorCollapsed}
-        onToggleCollapse={() => setInspectorCollapsed((v) => !v)}
+        onToggleCollapse={toggleInspector}
         canPrevSpan={navSpans.length > 0 && (currentNavIdx > 0 || currentNavIdx === -1)}
         canNextSpan={navSpans.length > 0 && (currentNavIdx === -1 || currentNavIdx < navSpans.length - 1)}
-        onPrevSpan={() => stepSpan(-1)}
-        onNextSpan={() => stepSpan(1)}
-        onZoomToFocus={() => {
-          const pad = Math.max(4, Math.round((focusEnd - focusStart + 1) * 0.15));
-          handleViewportChange(Math.max(0, focusStart - pad), Math.min(maxIdx, focusEnd + pad));
-        }}
-        onClearFocus={() => handleSelectRange(0, maxIdx, '整局全览')}
+        onPrevSpan={prevSpan}
+        onNextSpan={nextSpan}
+        onZoomToFocus={zoomToFocus}
+        onClearFocus={clearFocus}
         onSelectEvent={handleSelectEvent}
       />
     </div>

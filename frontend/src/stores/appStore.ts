@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { shallow } from 'zustand/vanilla/shallow';
 import type { ReactNode } from 'react';
 import { post, rewriteHostToast } from '@/bridge/host';
 import type {
@@ -277,7 +278,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   setMaximized: (maximized) => {
     document.body.classList.toggle('v2-maximized', maximized);
-    set({ maximized });
+    if (get().maximized !== maximized) set({ maximized });
   },
 
   setSidebarPageVisible: (page, visible) => {
@@ -353,7 +354,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setReplayLibrary: (replayLibrary) => set({ replayLibrary }),
   setSkinsProfiles: (skinsProfiles) => set({ skinsProfiles }),
   setGameScan: (gameScan) => set({ gameScan }),
-  setAppUpdateState: (appUpdateState) => set({ appUpdateState }),
+  setAppUpdateState: (appUpdateState) => {
+    const previous = get().appUpdateState;
+    if (previous?.percent === appUpdateState?.percent &&
+        previous?.progress === appUpdateState?.progress &&
+        shallow(previous, appUpdateState)) return;
+    set({ appUpdateState });
+  },
 
   showToast: (rawMessage) => {
     const text = rewriteHostToast(rawMessage);
@@ -373,7 +380,11 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set((s) => ({ toast: { ...s.toast, visible: false } }));
   },
 
-  setLoading: (active, message = '') => set({ loading: { active, message } }),
+  setLoading: (active, message = '') => {
+    const current = get().loading;
+    if (current.active === active && current.message === message) return;
+    set({ loading: { active, message } });
+  },
 
   openChangelogModal: (payload) =>
     set({

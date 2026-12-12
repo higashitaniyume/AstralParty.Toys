@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { post } from '@/bridge/host';
+import { frameWindow } from './timelineIndex';
 import { useI18n } from '@/i18n/context';
 import { CheckIcon } from '@/ui/icons';
 import { RelicList, fmtNum } from '../replayHelpers';
@@ -75,7 +75,7 @@ export function TimelineInspector({
   const selectedFrame = useReplaysStore((s) => s.selectedFrame);
   const frameDetail = useReplaysStore((s) => s.frameDetail);
   const frameLoading = useReplaysStore((s) => s.frameLoading);
-  const setSelectedFrame = useReplaysStore((s) => s.setSelectedFrame);
+  const requestFrame = useReplaysStore((s) => s.requestFrame);
 
   // Switch automatically to Events when clicking a specific dot
   useEffect(() => {
@@ -93,15 +93,11 @@ export function TimelineInspector({
     }
   }, [activeTab, selectedEvent]);
 
-  const eventsInFocus = useMemo(() => {
-    const out: ReplayTimelineEvent[] = [];
-    for (const ev of allEvents) {
-      if (ev.frameIndex < focusStart || ev.frameIndex > focusEnd) continue;
-      if (!showAllFrames && ev.isRoutine && ev.id !== selectedEvent?.id) continue;
-      out.push(ev);
-    }
-    return out;
-  }, [allEvents, focusEnd, focusStart, selectedEvent?.id, showAllFrames]);
+  const eventWindow = useMemo(() => frameWindow(allEvents, (ev) => ev.frameIndex), [allEvents]);
+  const eventsInFocus = useMemo(
+    () => eventWindow(focusStart, focusEnd, (ev) => showAllFrames || !ev.isRoutine || ev.id === selectedEvent?.id),
+    [eventWindow, focusEnd, focusStart, selectedEvent?.id, showAllFrames],
+  );
 
   const summary = useMemo(() => {
     const counts = new Map<string, number>();
@@ -213,14 +209,13 @@ export function TimelineInspector({
     [focusEnd, focusStart, players, snapshots],
   );
 
+  const rawWindow = useMemo(() => frameWindow(rawFrames, (f) => f.index), [rawFrames]);
   const framesInFocus = useMemo(() => {
     const q = frameQuery.trim().toLowerCase();
-    const list = rawFrames.filter((f) => f.index >= focusStart && f.index <= focusEnd);
-    if (!q) return list.slice(0, 500);
-    return list
-      .filter((f) => `${f.index} ${f.cmdId} ${f.messageName}`.toLowerCase().includes(q))
-      .slice(0, 500);
-  }, [focusEnd, focusStart, frameQuery, rawFrames]);
+    return rawWindow(focusStart, focusEnd,
+      (f) => f.index >= focusStart && f.index <= focusEnd &&
+        (!q || `${f.index} ${f.cmdId} ${f.messageName}`.toLowerCase().includes(q)), 500);
+  }, [focusEnd, focusStart, frameQuery, rawWindow]);
 
   const spanFrames = Math.max(1, focusEnd - focusStart + 1);
   const ownerPlayer = selectedSpan
@@ -783,10 +778,7 @@ export function TimelineInspector({
                     <tr
                       key={f.index}
                       className={`proto-frame-row${selectedFrame === f.index ? ' selected' : ''}`}
-                      onClick={() => {
-                        setSelectedFrame(f.index);
-                        post({ type: 'getFrame', index: f.index });
-                      }}
+                      onClick={() => requestFrame(f.index)}
                     >
                       <td>#{f.index}</td>
                       <td>{f.cmdId}</td>

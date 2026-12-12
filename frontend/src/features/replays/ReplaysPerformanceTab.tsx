@@ -212,13 +212,6 @@ function normalizeDiceKind(roll: ReplayDiceRoll): 'move' | 'battle_attack' | 'ba
 }
 
 function buildDiceStats(dice: ReplayDiceRoll[], scope: DiceScope): DiceSummaryStats {
-  const scopedRolls = dice.filter((roll) => {
-    const kind = normalizeDiceKind(roll);
-    if (scope === 'move') return kind === 'move';
-    if (scope === 'battle') return kind === 'battle_attack' || kind === 'battle_defense';
-    return true;
-  });
-
   const bucketMap = new Map<
     number,
     { move: number; battleAttack: number; battleDefense: number; event: number }
@@ -232,10 +225,14 @@ function buildDiceStats(dice: ReplayDiceRoll[], scope: DiceScope): DiceSummarySt
   let sixCount = 0;
   let oneCount = 0;
   let hasEventDice = false;
-  const controlledCount = scopedRolls.filter((r) => Boolean(r.controlled)).length;
-
-  for (const roll of scopedRolls) {
+  let controlledCount = 0;
+  let rollCount = 0;
+  for (const roll of dice) {
     const kind = normalizeDiceKind(roll);
+    if (scope === 'move' && kind !== 'move') continue;
+    if (scope === 'battle' && kind !== 'battle_attack' && kind !== 'battle_defense') continue;
+    rollCount++;
+    if (roll.controlled) controlledCount++;
     for (const raw of roll.values ?? []) {
       const val = Number(raw);
       if (!Number.isFinite(val) || val <= 0) continue;
@@ -269,7 +266,7 @@ function buildDiceStats(dice: ReplayDiceRoll[], scope: DiceScope): DiceSummarySt
 
   const avgValue = dieCount > 0 ? sum / dieCount : 0;
   return {
-    rollCount: scopedRolls.length,
+    rollCount,
     dieCount,
     avgText: dieCount > 0 ? avgValue.toFixed(2) : '—',
     avgValue,
@@ -512,11 +509,20 @@ const PureMetricAreaChart = memo(function PureMetricAreaChart({
   );
 });
 
+interface MetricPlayerIndex {
+  id: string;
+  name: string;
+  color: string;
+  ptsByRound: Map<number, ReplayPerformancePoint>;
+}
+
 const MetricTrendCard = memo(function MetricTrendCard({
   metric,
   cumulative,
   damageSource,
   onDamageSourceChange,
+  roundIndexMap,
+  playerPointMaps,
   rounds,
   visible,
   players,
@@ -527,6 +533,8 @@ const MetricTrendCard = memo(function MetricTrendCard({
   cumulative: boolean;
   damageSource: DamageSourceFilter;
   onDamageSourceChange: (next: DamageSourceFilter) => void;
+  roundIndexMap: Map<number, number>;
+  playerPointMaps: MetricPlayerIndex[];
   rounds: number[];
   visible: ReplayPerformancePlayer[];
   players: ReplayPlayer[];
@@ -561,27 +569,9 @@ const MetricTrendCard = memo(function MetricTrendCard({
     [cumulative, damageSource, field, metric.key],
   );
 
-  const roundIndexMap = useMemo(() => {
-    const map = new Map<number, number>();
-    rounds.forEach((r, idx) => map.set(r, idx));
-    return map;
-  }, [rounds]);
-
   const { chartData, rowsByRound, fallbackEntries, yMax, yTicks } = useMemo(() => {
     const rows: Array<Record<string, number>> = [];
     const roundMap = new Map<number, SyncRoundPlayerEntry[]>();
-    const playerPointMaps = visible.map((item) => {
-      const ptsByRound = new Map<number, ReplayPerformancePoint>();
-      for (const pt of item.points ?? []) {
-        ptsByRound.set(pt.round, pt);
-      }
-      return {
-        id: String(item.playerId),
-        name: playerName(item.playerId),
-        color: colorOf(item.playerId),
-        ptsByRound,
-      };
-    });
 
     let maxVal = 0;
     for (const r of rounds) {
@@ -621,7 +611,7 @@ const MetricTrendCard = memo(function MetricTrendCard({
       yMax: scale.yMax,
       yTicks: scale.yTicks,
     };
-  }, [colorOf, getValue, playerName, rounds, visible]);
+  }, [getValue, playerPointMaps, rounds]);
 
   const leaderSummary = useMemo(() => {
     if (!visible.length) return null;
@@ -630,12 +620,12 @@ const MetricTrendCard = memo(function MetricTrendCard({
     for (const item of visible) {
       const pts = item.points ?? [];
       if (!pts.length) continue;
-      const value =
-        metric.key === 'attack'
-          ? Math.max(...pts.map((p) => getValue(p)))
-          : isSnapshot || cumulative
-            ? getValue(pts[pts.length - 1])
-            : Math.max(...pts.map((p) => getValue(p)));
+      let value = -Infinity;
+      if (metric.key !== 'attack' && (isSnapshot || cumulative)) {
+        value = getValue(pts[pts.length - 1]);
+      } else {
+        for (const pt of pts) value = Math.max(value, getValue(pt));
+      }
       if (value > bestValue) {
         bestValue = value;
         bestId = item.playerId;
@@ -864,7 +854,7 @@ const PlayerDiceHistogramCard = memo(function PlayerDiceHistogramCard({
   name,
   heroName,
   color,
-  dice,
+  stats,
   scope,
   reduceMotion,
 }: {
@@ -872,12 +862,11 @@ const PlayerDiceHistogramCard = memo(function PlayerDiceHistogramCard({
   name: string;
   heroName?: string;
   color: string;
-  dice: ReplayDiceRoll[];
+  stats: DiceSummaryStats;
   scope: DiceScope;
   reduceMotion: boolean;
 }) {
   const { ts } = useI18n();
-  const stats = useMemo(() => buildDiceStats(dice, scope), [dice, scope]);
 
   return (
     <article
@@ -1108,12 +1097,31 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
     [playerMeta],
   );
 
-  const rounds = useMemo(
-    () =>
-      [...new Set(data.flatMap((item) => (item.points ?? []).map((pt) => pt.round)))].sort(
-        (a, b) => a - b,
-      ),
-    [data],
+  // All metric cards share the same point lookup. Duplicate rounds still take the last point.
+  const { rounds, roundIndexMap, indexedPlayers } = useMemo(() => {
+    const unique = new Set<number>();
+    const indexedPlayers = data.map((item) => {
+      const ptsByRound = new Map<number, ReplayPerformancePoint>();
+      for (const pt of item.points ?? []) {
+        unique.add(pt.round);
+        ptsByRound.set(pt.round, pt);
+      }
+      return {
+        id: String(item.playerId),
+        name: playerName(item.playerId),
+        color: colorOf(item.playerId),
+        ptsByRound,
+      };
+    });
+    const rounds = [...unique].sort((a, b) => a - b);
+    const roundIndexMap = new Map<number, number>();
+    rounds.forEach((round, i) => roundIndexMap.set(round, i));
+    return { rounds, roundIndexMap, indexedPlayers };
+  }, [data, colorOf, playerName]);
+
+  const playerPointMaps = useMemo(
+    () => indexedPlayers.filter((item) => !hiddenPlayers.has(item.id)),
+    [indexedPlayers, hiddenPlayers],
   );
 
   const visible = useMemo(
@@ -1147,13 +1155,19 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
     [damageTakenOverviewData],
   );
 
+  const diceStats = useMemo(() => visible.map((item) => {
+    const dice = item.dice ?? [];
+    return {
+      all: buildDiceStats(dice, 'all'),
+      move: buildDiceStats(dice, 'move'),
+      battle: buildDiceStats(dice, 'battle'),
+    };
+  }), [visible]);
+
   const diceOverviewData = useMemo(
     () =>
-      visible.map((item) => {
-        const dice = item.dice ?? [];
-        const allStats = buildDiceStats(dice, 'all');
-        const moveStats = buildDiceStats(dice, 'move');
-        const battleStats = buildDiceStats(dice, 'battle');
+      visible.map((item, index) => {
+        const { all: allStats, move: moveStats, battle: battleStats } = diceStats[index]!;
         return {
           playerId: String(item.playerId),
           name: playerName(item.playerId),
@@ -1166,7 +1180,7 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
           battleCount: battleStats.dieCount,
         };
       }),
-    [playerMeta, playerName, visible],
+    [diceStats, playerMeta, playerName, visible],
   );
 
   const totalDiceCount = useMemo(
@@ -1305,7 +1319,9 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
               key={metric.key}
               metric={metric}
               cumulative={cumulative}
-              damageSource={damageSource}
+              damageSource={metric.key === 'damageTaken' ? damageSource : 'all'}
+              playerPointMaps={playerPointMaps}
+              roundIndexMap={roundIndexMap}
               onDamageSourceChange={setDamageSource}
               rounds={rounds}
               visible={visible}
@@ -1625,14 +1641,14 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
           </div>
         </div>
         <div className="performance-dice-grid">
-          {visible.map((item) => (
+          {visible.map((item, index) => (
             <PlayerDiceHistogramCard
               key={`all-${item.playerId}`}
               playerId={item.playerId}
               name={playerName(item.playerId)}
               heroName={playerMeta(item.playerId)?.heroName}
               color={colorOf(item.playerId)}
-              dice={item.dice ?? []}
+              stats={diceStats[index]!.all}
               scope="all"
               reduceMotion={reduceMotion}
             />
@@ -1644,14 +1660,14 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
           <p>{ts('统计回放中实际收到的移动掷骰点数；多骰逐颗计数，使用遥控骰子卡会单独标注次数。')}</p>
         </div>
         <div className="performance-dice-grid">
-          {visible.map((item) => (
+          {visible.map((item, index) => (
             <PlayerDiceHistogramCard
               key={`move-${item.playerId}`}
               playerId={item.playerId}
               name={playerName(item.playerId)}
               heroName={playerMeta(item.playerId)?.heroName}
               color={colorOf(item.playerId)}
-              dice={item.dice ?? []}
+              stats={diceStats[index]!.move}
               scope="move"
               reduceMotion={reduceMotion}
             />
@@ -1667,14 +1683,14 @@ export function ReplaysPerformanceTab({ report }: { report: ReplayReportPayload 
           </p>
         </div>
         <div className="performance-dice-grid">
-          {visible.map((item) => (
+          {visible.map((item, index) => (
             <PlayerDiceHistogramCard
               key={`battle-${item.playerId}`}
               playerId={item.playerId}
               name={playerName(item.playerId)}
               heroName={playerMeta(item.playerId)?.heroName}
               color={colorOf(item.playerId)}
-              dice={item.dice ?? []}
+              stats={diceStats[index]!.battle}
               scope="battle"
               reduceMotion={reduceMotion}
             />

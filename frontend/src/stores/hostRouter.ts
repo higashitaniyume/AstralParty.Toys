@@ -120,6 +120,9 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       }
       case 'gameScanProgress': {
         const p = msg.payload;
+        const prev = store.gameScan;
+        if (prev && prev.mode === p.mode && prev.running === Boolean(p.running) &&
+            prev.message === p.message && prev.current === p.current) break;
         store.setGameScan({
           mode: p.mode,
           running: Boolean(p.running),

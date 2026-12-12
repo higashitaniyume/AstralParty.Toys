@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { initializeHostBridge, post } from '@/bridge/host';
 import type { PageId, ResizeEdge } from '@/bridge/protocol';
 import { useI18n } from '@/i18n/context';
@@ -38,16 +38,30 @@ export function AppShell({
 }) {
   const { setLanguage, ts } = useI18n();
   const currentPage = useAppStore((s) => s.currentPage);
-  const loading = useAppStore((s) => s.loading);
-  const appUpdateState = useAppStore((s) => s.appUpdateState);
+  const loading = useAppStore((s) => s.loading.active ? s.loading : null);
+  // 只有安装阶段的两种原地更新需要重启遮罩，下载字节数不影响主框架。
+  const restart = useAppStore((s) => {
+    const state = s.appUpdateState;
+    if (String(state?.status ?? '').toLowerCase() !== 'installing') return null;
+    const mode = String(state?.updateMode ?? '').toLowerCase();
+    if (mode !== 'replace-exe' && mode !== 'replace-folder') return null;
+    return state?.isDelta ? 'delta' : 'full';
+  });
   useReducedMotion();
 
-  const updateStatus = String(appUpdateState?.status ?? '').toLowerCase();
-  const updateMode = String(appUpdateState?.updateMode ?? '').toLowerCase();
-  const isRestartingForSelfUpdate =
-    updateStatus === 'installing' &&
-    (updateMode === 'replace-exe' || updateMode === 'replace-folder');
-  const isDeltaSelfUpdate = Boolean(appUpdateState?.isDelta);
+  // 子组件继续订阅各自的数据和语言，遮罩文案变化不再重建整页。
+  const shell = useMemo(() => (
+    <div className="app-shell">
+      <TitleBar />
+      <Sidebar />
+      <main className="page-container">
+        <HubGlobalRoomBar />
+        <section key={currentPage} id={`${currentPage}View`} className="page-view">
+          {renderPage(currentPage)}
+        </section>
+      </main>
+    </div>
+  ), [currentPage, renderPage]);
 
   useEffect(() => {
     initializeHostBridge();
@@ -61,16 +75,7 @@ export function AppShell({
     <TooltipProvider delayDuration={350}>
       <div id="v2BgLayer" className="v2-bg-layer" aria-hidden="true" />
 
-      <div className="app-shell">
-        <TitleBar />
-        <Sidebar />
-        <main className="page-container">
-          <HubGlobalRoomBar />
-          <section key={currentPage} id={`${currentPage}View`} className="page-view">
-            {renderPage(currentPage)}
-          </section>
-        </main>
-      </div>
+      {shell}
 
       <ToastHost />
       <ContextMenu />
@@ -83,7 +88,7 @@ export function AppShell({
       <HubGlobalModals />
       <BackgroundEffectSync />
 
-      {isRestartingForSelfUpdate ? (
+      {restart ? (
         <div
           id="appUpdateRestartOverlay"
           className="loading-backdrop"
@@ -94,18 +99,18 @@ export function AppShell({
           <div className="loading-card loading-card-update">
             <div className="loading-spinner" />
             <div className="loading-card-title">
-              {ts(isDeltaSelfUpdate ? '即将重启自动增量更新' : '即将重启自动更新')}
+              {ts(restart === 'delta' ? '即将重启自动增量更新' : '即将重启自动更新')}
             </div>
             <div className="loading-card-desc">
               {ts(
-                isDeltaSelfUpdate
+                restart === 'delta'
                   ? '应用即将重启并自动完成增量更新，请不要重复打开，稍候将自动重新启动。'
                   : '应用即将重启并自动完成更新，请不要重复打开，稍候将自动重新启动。',
               )}
             </div>
           </div>
         </div>
-      ) : loading.active ? (
+      ) : loading ? (
         <div id="loadingOverlay" className="loading-backdrop" role="status" aria-live="polite">
           <div className="loading-card">
             <div className="loading-spinner" />

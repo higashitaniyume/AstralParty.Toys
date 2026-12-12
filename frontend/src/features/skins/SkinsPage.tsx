@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import {
@@ -62,12 +63,19 @@ export function SkinsPage() {
   const { ts } = useI18n();
   const navigate = useAppStore((s) => s.navigate);
   const tab = useSkinsStore((s) => s.tab);
-  const setTab = useSkinsStore((s) => s.setTab);
+  const selectTab = useSkinsStore((s) => s.setTab);
   const [legacyOpen, setLegacyOpen] = useState(() => LEGACY_TAB_IDS.has(tab));
 
   useEffect(() => {
-    setTab(useSkinsStore.getState().tab);
-  }, [setTab]);
+    const initial = useSkinsStore.getState().tab;
+    if (initial !== 'contentPatcher') selectTab(initial);
+  }, [selectTab]);
+
+  // 首次进入由内容包页携带 onPageOpen 请求，重复点击当前标签仍刷新列表。
+  const setTab = (id: SkinsTabId) => {
+    if (id === 'contentPatcher' && tab === id) post({ type: 'cpGetOverview' });
+    else selectTab(id);
+  };
 
   useEffect(() => {
     if (LEGACY_TAB_IDS.has(tab)) setLegacyOpen(true);

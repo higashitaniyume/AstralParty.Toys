@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { post } from '@/bridge/host';
 
 export type ReplayDetailTab =
   | 'summary'
@@ -421,6 +422,7 @@ interface ReplaysState {
   selectedFrame: number;
   frameDetail: ReplayFrameDetail | null;
   frameLoading: boolean;
+  frameRequestAt: number;
   busyRowToken: string | null;
   downloadDialogOpen: boolean;
   downloadPreset: ReplayDownloadPreset | null;
@@ -435,6 +437,7 @@ interface ReplaysState {
   setActiveTab: (tab: ReplayDetailTab) => void;
   setTechPane: (pane: ReplayTechPane) => void;
   setSelectedFrame: (index: number) => void;
+  requestFrame: (index: number) => void;
   setFrameDetail: (detail: ReplayFrameDetail | null) => void;
   setBusyRowToken: (token: string | null) => void;
   openDownloadDialog: (preset?: ReplayDownloadPreset) => void;
@@ -453,6 +456,7 @@ export const useReplaysStore = create<ReplaysState>((set, get) => ({
   selectedFrame: -1,
   frameDetail: null,
   frameLoading: false,
+  frameRequestAt: 0,
   busyRowToken: null,
   downloadDialogOpen: false,
   downloadPreset: null,
@@ -484,12 +488,20 @@ export const useReplaysStore = create<ReplaysState>((set, get) => ({
       selectedFrame,
       frameDetail: null,
       frameLoading: selectedFrame >= 0,
+      frameRequestAt: performance.now(),
     }),
-  setFrameDetail: (frameDetail) =>
-    set({
-      frameDetail,
-      frameLoading: false,
-    }),
+  requestFrame: (index) => {
+    const state = get();
+    // 只合并短时间内同一在途请求。宿主没有返回结果时，允许再次点击重试。
+    if (state.frameLoading && state.selectedFrame === index && performance.now() - state.frameRequestAt < 1000) return;
+    state.setSelectedFrame(index);
+    post({ type: 'getFrame', index });
+  },
+  setFrameDetail: (frameDetail) => {
+    // 快速切换时旧响应不能覆盖新选择，也不能提前关闭新帧的加载提示。
+    if (frameDetail && frameDetail.index !== get().selectedFrame) return;
+    set({ frameDetail, frameLoading: false });
+  },
   setBusyRowToken: (busyRowToken) => set({ busyRowToken }),
   openDownloadDialog: (preset) =>
     set((s) => ({

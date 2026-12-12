@@ -63,6 +63,8 @@ function licenseToneStyle(tone: string): { background: string; color: string; bo
   }
 }
 
+const NO_LOGS: string[] = [];
+
 export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void }) {
   const { ts } = useI18n();
   const setTab = useSkinsStore((s) => s.setTab);
@@ -79,15 +81,20 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
   const clearOverviewInspection = useSkinsStore((s) => s.clearOverviewInspection);
 
   const cpPacks = useSkinsStore((s) => s.cpPacks);
-  const cardProfiles = useSkinsStore((s) => s.cardProfiles);
+  const cardCount = useSkinsStore((s) => s.cardProfiles.length);
   const activeSkin = useSkinsStore((s) => s.activeSkin);
-  const audioProfiles = useSkinsStore((s) => s.audioProfiles);
+  const audioCount = useSkinsStore((s) => s.audioProfiles.length);
   const activeAudioScheme = useSkinsStore((s) => s.activeAudioScheme);
-  const charData = useSkinsStore((s) => s.charData);
-  const homeBgStatus = useSkinsStore((s) => s.homeBgStatus);
+  const charSchemesCount = useSkinsStore((s) => s.charData?.schemeProfiles?.length ?? 0);
+  const homeBgMode = useSkinsStore((s) => s.homeBgStatus?.mode);
   const resourceStatus = useSkinsStore((s) => s.resourceStatus);
-  const resourceProgress = useSkinsStore((s) => s.resourceProgress);
-  const resourceLogs = useSkinsStore((s) => s.resourceLogs);
+  // 只有本页导入面板会展示资源任务。其它来源的后台进度无需触发整页重绘。
+  const resourceProgress = useSkinsStore((s) =>
+    s.overviewInspection && s.overviewImporting ? s.resourceProgress : null,
+  );
+  const resourceLogs = useSkinsStore((s) =>
+    s.overviewInspection && s.overviewImporting && s.resourceProgress ? s.resourceLogs : null,
+  ) ?? NO_LOGS;
 
   const [dragOver, setDragOver] = useState(false);
   const [overrideType, setOverrideType] = useState('');
@@ -125,7 +132,6 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
   };
 
   const cpEnabledCount = cpPacks.filter((p) => p.enabled).length;
-  const charSchemesCount = charData?.schemeProfiles?.length ?? 0;
   const bundleCount = resourceStatus?.mods?.length ?? 0;
   const bundleEnabledCount = resourceStatus?.mods?.filter((m) => m.enabled).length ?? 0;
 
@@ -148,9 +154,9 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
       title: ts('主页背景'),
       subtitle: ts('主界面图片 / 视频背景'),
       stat:
-        homeBgStatus?.mode === 'video'
+        homeBgMode === 'video'
           ? ts('视频背景已启用')
-          : homeBgStatus?.mode === 'image'
+          : homeBgMode === 'image'
             ? ts('图片背景已启用')
             : ts('游戏默认'),
       icon: <NavHomeIcon />,
@@ -173,7 +179,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
     {
       tab: 'cards',
       title: ts('旧版卡面'),
-      stat: ts(`${cardProfiles.length} 个方案 · ${activeSkin || 'default'}`),
+      stat: ts(`${cardCount} 个方案 · ${activeSkin || 'default'}`),
       icon: <PlayingCardsIcon />,
     },
     {
@@ -185,7 +191,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
     {
       tab: 'audio',
       title: ts('旧版音效'),
-      stat: ts(`${audioProfiles.length} 个方案 · ${activeAudioScheme || 'default'}`),
+      stat: ts(`${audioCount} 个方案 · ${activeAudioScheme || 'default'}`),
       icon: <GraphicEqIcon />,
     },
   ];

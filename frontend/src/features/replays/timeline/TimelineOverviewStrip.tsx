@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/i18n/context';
 import type { ReplayTimelineEvent, ReplayTimelineRound } from '../replaysStore';
+import { intervalIndex } from './timelineIndex';
 import { getCategoryMeta } from './timelineModel';
 
 interface TimelineOverviewStripProps {
@@ -47,6 +48,7 @@ export function TimelineOverviewStrip({
   } | null>(null);
 
   const safeTotal = Math.max(1, frameCount);
+  const roundIndex = useMemo(() => intervalIndex(rounds), [rounds]);
 
   useEffect(() => {
     const el = trackRef.current;
@@ -226,7 +228,7 @@ export function TimelineOverviewStrip({
       const rect = el.getBoundingClientRect();
       const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
       const frame = Math.round(ratio * Math.max(0, safeTotal - 1));
-      const rObj = rounds.find((r) => frame >= r.startFrame && frame <= r.endFrame);
+      const rObj = roundIndex.at(frame);
       setHoverInfo({ pct: ratio * 100, frame, round: rObj?.round ?? 0 });
     }
 
@@ -272,9 +274,7 @@ export function TimelineOverviewStrip({
         onViewportChange(nextStart, nextStart + curSpan);
         return;
       }
-      const clickedRound = rounds.find(
-        (r) => d.anchorFrame >= r.startFrame && d.anchorFrame <= r.endFrame,
-      );
+      const clickedRound = roundIndex.at(d.anchorFrame);
       if (clickedRound) {
         onSelectRange(
           clickedRound.startFrame,

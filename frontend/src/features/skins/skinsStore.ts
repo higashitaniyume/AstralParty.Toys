@@ -915,8 +915,6 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
       post({ type: 'characterSkinsGet' });
       post({ type: 'homeBgGetStatus' });
       post({ type: 'resourceModsStatus' });
-    } else if (tab === 'contentPatcher') {
-      post({ type: 'cpGetOverview' });
     } else if (tab === 'cards') {
       post({ type: 'skinsGetProfiles' });
     } else if (tab === 'audio') {

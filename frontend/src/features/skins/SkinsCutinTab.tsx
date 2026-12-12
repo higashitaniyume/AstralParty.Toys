@@ -44,6 +44,9 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
   const previewsRef = useRef<Array<(ImageBitmap | HTMLImageElement) | null>>([]);
   const artRef = useRef<(ImageBitmap | HTMLImageElement) | null>(null);
   const loadIdRef = useRef(0);
+  const mediaController = useRef<AbortController | null>(null);
+  const encodingRef = useRef(false);
+  const downloadUrlRef = useRef('');
   const frameRef = useRef<number>(CUTIN_META.defaultPreviewFrame);
   const playingRef = useRef(false);
   const rafRef = useRef(0);
@@ -185,12 +188,25 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
     setStatusIsError(isError);
   }, []);
 
+  const revokeDownload = useCallback(() => {
+    if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
+    downloadUrlRef.current = '';
+  }, []);
+
   const clearDownloadFallback = useCallback(() => {
-    setDownloadFallback((prev) => {
-      if (prev?.url) URL.revokeObjectURL(prev.url);
-      return null;
-    });
+    revokeDownload();
+    setDownloadFallback(null);
     setSavedPath('');
+  }, [revokeDownload]);
+
+  const releaseRenderInputs = useCallback(() => {
+    // 已开始的导出仍需使用合成画布，等编码完成再释放，不中断保存和应用操作。
+    if (mediaController.current || encodingRef.current) return;
+    for (const canvas of [slotCanvasRef.current, tintCanvasRef.current]) {
+      if (canvas) canvas.width = canvas.height = 1;
+    }
+    slotCanvasRef.current = tintCanvasRef.current = null;
+    bundleRef.current = null;
   }, []);
 
   const drawCurrentPreview = useCallback(
@@ -234,7 +250,22 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
 
   // Load effects archive & default portrait once on mount
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    mediaController.current = controller;
+    // Promise.all 中任一帧失败时，既要关闭已完成的位图，也要回收稍后才完成的解码。
+    const pending = new Set<ImageBitmap | HTMLImageElement>();
+    const decode = async (blob: Blob, options?: ImageBitmapOptions) => {
+      const image = await decodeImageBlob(blob, options);
+      if (signal.aborted) closeDecodedImage(image);
+      else pending.add(image);
+      return image;
+    };
+    const cancelLoad = () => {
+      controller.abort();
+      pending.forEach(closeDecodedImage);
+      pending.clear();
+    };
     const [slotW, slotH] = CUTIN_META.slot;
     slotCanvasRef.current = createOffscreenCanvas(slotW, slotH);
     tintCanvasRef.current = createOffscreenCanvas(slotW, slotH);
@@ -242,8 +273,8 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
     (async () => {
       try {
         const [archiveRes, portraitRes] = await Promise.all([
-          fetch(CUTIN_META.archiveUrl),
-          fetch(CUTIN_META.portraitUrl),
+          fetch(CUTIN_META.archiveUrl, { signal }),
+          fetch(CUTIN_META.portraitUrl, { signal }),
         ]);
         if (!archiveRes.ok) throw new Error('内置技能特效包无法读取。');
         if (!portraitRes.ok) throw new Error('内置示例立绘无法读取。');
@@ -252,11 +283,13 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
         if (archiveBlob.size !== CUTIN_META.archiveBytes) {
           throw new Error('特效素材包大小校验不一致。');
         }
-        const portraitImg = await decodeImageBlob(await portraitRes.blob());
+        if (signal.aborted) return;
+        const portraitImg = await decode(await portraitRes.blob());
+        if (signal.aborted) return;
         const decodedPreviews = await Promise.all(
           CUTIN_META.effects.map((box) => {
             if (!box) return null;
-            return decodeImageBlob(getEffectSliceBlob(archiveBlob, box), {
+            return decode(getEffectSliceBlob(archiveBlob, box), {
               resizeWidth: Math.ceil(box[2] / 2),
               resizeHeight: Math.ceil(box[3] / 2),
               resizeQuality: 'high',
@@ -264,12 +297,8 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
           }),
         );
 
-        if (cancelled) {
-          closeDecodedImage(portraitImg);
-          decodedPreviews.forEach(closeDecodedImage);
-          return;
-        }
-
+        if (signal.aborted) return;
+        pending.clear();
         bundleRef.current = archiveBlob;
         artRef.current = portraitImg;
         previewsRef.current = decodedPreviews;
@@ -279,7 +308,10 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
         setStageError('');
         setStatus('素材已就绪。可拖入透明 PNG / WebP，或在画布上直接拖拽构图。');
       } catch (err) {
-        if (cancelled) return;
+        if (signal.aborted) return;
+        cancelLoad();
+        mediaController.current = null;
+        releaseRenderInputs();
         const msg = err instanceof Error ? err.message : '技能动画素材加载失败。';
         setStageError(msg);
         setFileLabel('加载失败');
@@ -288,15 +320,18 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
     })();
 
     return () => {
-      cancelled = true;
+      ++loadIdRef.current;
+      cancelLoad();
+      mediaController.current = null;
       stopPlayback();
       closeDecodedImage(artRef.current);
       artRef.current = null;
       previewsRef.current.forEach(closeDecodedImage);
       previewsRef.current = [];
-      clearDownloadFallback();
+      revokeDownload();
+      releaseRenderInputs();
     };
-  }, [clearDownloadFallback, stopPlayback, setStatus]);
+  }, [revokeDownload, releaseRenderInputs, stopPlayback, setStatus]);
 
   // Probe WebCodecs support whenever codec preference changes
   useEffect(() => {
@@ -401,14 +436,13 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
         frameRef.current = CUTIN_META.defaultPreviewFrame;
         setFrame(CUTIN_META.defaultPreviewFrame);
         setArtVersion((v) => v + 1);
-        syncSlotAndRedraw(nextTransform, echoColor, CUTIN_META.defaultPreviewFrame, showGuides);
         setStatus('立绘已替换，可拖拽调整构图、自动取色或直接导出。');
       } catch (err) {
         if (id !== loadIdRef.current) return;
         setStatus(err instanceof Error ? err.message : '无法读取该立绘文件。', true);
       }
     },
-    [ready, busyMode, echoColor, showGuides, setStatus, stopPlayback, clearDownloadFallback, syncSlotAndRedraw],
+    [ready, busyMode, setStatus, stopPlayback, clearDownloadFallback],
   );
 
   const restoreDefaultPortrait = useCallback(async () => {
@@ -416,7 +450,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
     const id = ++loadIdRef.current;
     setStatus('正在恢复示例立绘…');
     try {
-      const res = await fetch(CUTIN_META.portraitUrl);
+      const res = await fetch(CUTIN_META.portraitUrl, { signal: mediaController.current?.signal });
       if (!res.ok) throw new Error('无法加载默认示例立绘。');
       const img = await decodeImageBlob(await res.blob());
       if (id !== loadIdRef.current || busyMode) {
@@ -436,12 +470,11 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       frameRef.current = CUTIN_META.defaultPreviewFrame;
       setFrame(CUTIN_META.defaultPreviewFrame);
       setArtVersion((v) => v + 1);
-      syncSlotAndRedraw(nextTransform, CUTIN_META.defaultEchoColor, CUTIN_META.defaultPreviewFrame, showGuides);
       setStatus('已恢复默认示例立绘与配色。');
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : '恢复失败。', true);
+      if (id === loadIdRef.current) setStatus(err instanceof Error ? err.message : '恢复失败。', true);
     }
-  }, [ready, busyMode, showGuides, setStatus, stopPlayback, clearDownloadFallback, syncSlotAndRedraw]);
+  }, [ready, busyMode, setStatus, stopPlayback, clearDownloadFallback]);
 
   const handleAutoColor = useCallback(() => {
     if (!artRef.current || !ready || busyMode) return;
@@ -471,6 +504,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       if (format === 'webm' && !webmChoice) return;
 
       setBusyMode(format);
+      encodingRef.current = true;
       ++loadIdRef.current;
       stopPlayback();
       clearDownloadFallback();
@@ -501,7 +535,12 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
         } else {
           const url = URL.createObjectURL(blob);
           const summary = `已生成 40 帧透明 ${format.toUpperCase()} · ${sizeMb} MB`;
-          setDownloadFallback({ url, fileName: outputName, summary });
+          if (mediaController.current) {
+            downloadUrlRef.current = url;
+            setDownloadFallback({ url, fileName: outputName, summary });
+          } else {
+            window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+          }
           setStatus(summary);
           const anchor = document.createElement('a');
           anchor.href = url;
@@ -511,10 +550,12 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       } catch (err) {
         setStatus(err instanceof Error ? err.message : '导出失败，请重试。', true);
       } finally {
+        encodingRef.current = false;
+        releaseRenderInputs();
         setBusyMode(null);
       }
     },
-    [ready, busyMode, webmChoice, stopPlayback, clearDownloadFallback, renderExportFrame, artName, setStatus],
+    [ready, busyMode, webmChoice, stopPlayback, clearDownloadFallback, renderExportFrame, artName, setStatus, releaseRenderInputs],
   );
 
   const handleApplyToCharacterVideo = useCallback(async () => {
@@ -524,6 +565,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       return;
     }
     setBusyMode('apply_usm');
+    encodingRef.current = true;
     setApplyDoneInfo(null);
     setApplyProgress({ percent: 5, message: '正在无损渲染 40 帧透明动画…' });
     ++loadIdRef.current;
@@ -555,8 +597,11 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       setBusyMode(null);
       setApplyProgress(null);
       setStatus(err instanceof Error ? err.message : '生成透明动画失败。', true);
+    } finally {
+      encodingRef.current = false;
+      releaseRenderInputs();
     }
-  }, [ready, busyMode, selPackId, selVideoKey, selHeroId, selSkinId, applyQuality, stopPlayback, clearDownloadFallback, renderExportFrame, setStatus]);
+  }, [ready, busyMode, selPackId, selVideoKey, selHeroId, selSkinId, applyQuality, stopPlayback, clearDownloadFallback, renderExportFrame, setStatus, releaseRenderInputs]);
 
   // Canvas pointer drag + wheel zoom
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {

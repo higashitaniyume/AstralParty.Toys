@@ -1,7 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { post } from '@/bridge/host';
-import type { ModEntry } from '@/bridge/protocol';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
@@ -21,21 +20,26 @@ import {
 } from '@/ui/icons';
 import { ModProfilesCard } from './ModProfilesCard';
 import { ModsModals } from './ModsModals';
+import { normalizeWorkshopSource } from './modUpdateHelpers';
 import {
-  getModWorkshopUpdate,
-  isBuiltInMod,
-  normalizeWorkshopSource,
-} from './modUpdateHelpers';
+  filterMods,
+  findBatchItems,
+  groupMods,
+  indexMods,
+  searchText,
+  selectedModFiles,
+  sortMods,
+  visibleSelection,
+  type ExtendedMod,
+  type GroupMode,
+  type SortMode,
+} from './modList';
 import { useModsStore } from './modsStore';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import './mods.css';
 
-type SortMode = 'installed' | 'name' | 'status';
-type GroupMode = 'kind' | 'time' | 'none';
-
 const PREF_SORT_KEY = 'v2ModsSort';
 const PREF_GROUP_KEY = 'v2ModsGroup';
-const DAY_MS = 86400000;
 
 function readPref<T extends string>(key: string, fallback: T): T {
   try {
@@ -69,15 +73,6 @@ function cmpVer(a: string, b: string): number {
   return 0;
 }
 
-interface ExtendedMod extends ModEntry {
-  displayName?: string;
-  directoryName?: string;
-  modifiedUtc?: string;
-  disabledFolder?: boolean;
-  permissions?: number;
-  dependencies?: Array<{ id: string; minVersion?: string }>;
-}
-
 interface ExtendedModStatusInner {
   gameDirectory?: string;
   gameRunning?: boolean;
@@ -106,7 +101,9 @@ export function ModsPage() {
   const openContextMenu = useAppStore((s) => s.openContextMenu);
   const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
   const modStatusPayload = useAppStore((s) => s.modStatus);
-  const librarySettings = useAppStore((s) => s.librarySettings);
+  const workshopUrl = useAppStore((s) => s.librarySettings?.workshopUrl);
+  const mirrorType = useAppStore((s) => s.librarySettings?.githubMirrorType);
+  const customMirrorUrl = useAppStore((s) => s.librarySettings?.customGitHubMirrorUrl);
 
   const updateInfo = useModsStore((s) => s.updateInfo);
   const progress = useModsStore((s) => s.progress);
@@ -146,9 +143,7 @@ export function ModsPage() {
   const builtInIds = useMemo(() => modStatusPayload?.builtInMods ?? [], [modStatusPayload?.builtInMods]);
   const allMods = useMemo(() => (s?.mods ?? []) as ExtendedMod[], [s?.mods]);
 
-  const isBuiltIn = (m: ExtendedMod) => isBuiltInMod(m, builtInIds);
-
-  const currentWorkshopSource = normalizeWorkshopSource(librarySettings?.workshopUrl);
+  const currentWorkshopSource = normalizeWorkshopSource(workshopUrl);
 
   useEffect(() => {
     post({ type: 'modStatus' });
@@ -159,9 +154,6 @@ export function ModsPage() {
   useEffect(() => {
     post({ type: 'workshopModVersions' });
   }, [currentWorkshopSource]);
-
-  const getWorkshopUpdate = (m: ExtendedMod) =>
-    getModWorkshopUpdate(m, builtInIds, workshopVersions, workshopSource, currentWorkshopSource);
 
   const isAnyBusy = busy || recoveryBusy || packageImportPending;
   const isChecking = updateInfo.state === 'checking';
@@ -197,10 +189,6 @@ export function ModsPage() {
     setSpeedInput(String(currentSpeed));
   }, [currentSpeed]);
 
-  const speedMod = allMods.find(
-    (m) => m.name === 'SpeedHackMod' || /^SpeedHackMod\.dll$/i.test(m.fileName || ''),
-  );
-
   // Filter / Sort / Group
   const collator = useMemo(() => {
     try {
@@ -210,94 +198,27 @@ export function ModsPage() {
     }
   }, []);
 
-  const filteredList = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const matched = allMods.filter((m) => {
-      if (!q) return true;
-      const hay = [
-        m.displayName,
-        m.name,
-        m.fileName,
-        m.description,
-        m.author,
-        m.directoryName,
-        m.id,
-      ]
-        .map((v) => String(v ?? '').toLowerCase())
-        .join('\n');
-      return hay.includes(q);
-    });
-    const nameOf = (m: ExtendedMod) => String(m.displayName || m.name || m.fileName || '');
-    const modTime = (m: ExtendedMod) => {
-      const val = Date.parse(m.modifiedUtc || '');
-      return Number.isFinite(val) ? val : 0;
-    };
-    const updateRank = (m: ExtendedMod) => (getWorkshopUpdate(m) ? 0 : 1);
-    if (sort === 'name') {
-      matched.sort((a, b) => updateRank(a) - updateRank(b) || collator.compare(nameOf(a), nameOf(b)));
-    } else if (sort === 'status') {
-      matched.sort(
-        (a, b) =>
-          updateRank(a) - updateRank(b) ||
-          Number(a.enabled === false) - Number(b.enabled === false) ||
-          collator.compare(nameOf(a), nameOf(b)),
-      );
-    } else {
-      matched.sort(
-        (a, b) =>
-          updateRank(a) - updateRank(b) ||
-          modTime(b) - modTime(a) ||
-          collator.compare(nameOf(a), nameOf(b)),
-      );
-    }
-    return matched;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allMods, builtInIds, collator, currentWorkshopSource, query, sort, workshopSource, workshopVersions]);
-
-  const groups = useMemo(() => {
-    if (group === 'none') return [{ key: 'all', title: '', mods: filteredList }];
-    const updatable = filteredList.filter((m) => Boolean(getWorkshopUpdate(m)));
-    const rest = filteredList.filter((m) => !getWorkshopUpdate(m));
-    const out: Array<{ key: string; title: string; mods: ExtendedMod[] }> = [];
-    if (updatable.length) {
-      out.push({ key: 'updatable', title: t('mods.group_updatable'), mods: updatable });
-    }
-    if (group === 'time') {
-      const buckets = new Map<string, { key: string; title: string; order: number; mods: ExtendedMod[] }>();
-      const now = Date.now();
-      const startOfToday = new Date();
-      startOfToday.setHours(0, 0, 0, 0);
-      const dayStart = startOfToday.getTime();
-      for (const m of rest) {
-        const mt = Date.parse(m.modifiedUtc || '');
-        let bucketMeta = { key: 'unknown', title: '时间未知', order: 9 };
-        if (Number.isFinite(mt) && mt > 0) {
-          if (now - mt < 3600000) bucketMeta = { key: 'now', title: '刚刚', order: 0 };
-          else if (mt >= dayStart) bucketMeta = { key: 'today', title: '今天内', order: 1 };
-          else if (mt >= dayStart - DAY_MS) bucketMeta = { key: 'yesterday', title: '昨天', order: 2 };
-          else if (mt >= dayStart - 6 * DAY_MS) bucketMeta = { key: 'week', title: '一周内', order: 3 };
-          else bucketMeta = { key: 'older', title: '更早', order: 4 };
-        }
-        const entry = buckets.get(bucketMeta.key) ?? { ...bucketMeta, mods: [] };
-        entry.mods.push(m);
-        buckets.set(bucketMeta.key, entry);
-      }
-      return [...out, ...[...buckets.values()].sort((a, b) => a.order - b.order)];
-    }
-    const third = rest.filter((m) => !isBuiltIn(m));
-    const built = rest.filter((m) => isBuiltIn(m));
-    if (third.length) out.push({ key: 'third', title: ts('第三方模组'), mods: third });
-    if (built.length) out.push({ key: 'builtin', title: ts('内置模组'), mods: built });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredList, group, builtInIds, currentWorkshopSource, workshopSource, workshopVersions, t, ts]);
-
-  // Clean stale selection
-  const validFileSet = useMemo(() => new Set(allMods.map((m) => m.fileName)), [allMods]);
-  const validSelectedCount = [...selectedFiles].filter((f) => validFileSet.has(f)).length;
-  const visibleSelectedCount = filteredList.filter((m) => selectedFiles.has(m.fileName)).length;
-  const allVisibleSelected = filteredList.length > 0 && visibleSelectedCount === filteredList.length;
-  const someVisibleSelected = !allVisibleSelected && visibleSelectedCount > 0;
+  const { rows, byFile, enabledCount, speedMod } = useMemo(
+    () => indexMods(allMods, builtInIds, workshopVersions, workshopSource, currentWorkshopSource),
+    [allMods, builtInIds, workshopVersions, workshopSource, currentWorkshopSource],
+  );
+  const sorted = useMemo(() => sortMods(rows, sort, collator), [rows, sort, collator]);
+  const searching = Boolean(query.trim());
+  const search = useMemo(
+    () => (searching ? sorted.map(({ mod }) => searchText(mod)) : null),
+    [searching, sorted],
+  );
+  const { filteredList, toEnable, toDisable } = useMemo(
+    () => filterMods(sorted, query, search),
+    [sorted, query, search],
+  );
+  const groups = useMemo(() => groupMods(filteredList, group, t, ts), [filteredList, group, t, ts]);
+  const selected = useMemo(() => selectedModFiles(byFile, selectedFiles), [byFile, selectedFiles]);
+  const validSelectedCount = selected.length;
+  const { allVisibleSelected, someVisibleSelected } = useMemo(
+    () => visibleSelection(filteredList, selectedFiles),
+    [filteredList, selectedFiles],
+  );
 
   useEffect(() => {
     if (selectAllRef.current) {
@@ -427,8 +348,8 @@ export function ModsPage() {
     setBusy(true);
     post({
       type: restore ? 'modRestoreLoader' : 'modDisableLoader',
-      mirrorType: librarySettings?.githubMirrorType ?? 'auto',
-      customMirrorUrl: librarySettings?.customGitHubMirrorUrl ?? '',
+      mirrorType: mirrorType ?? 'auto',
+      customMirrorUrl: customMirrorUrl ?? '',
     });
   };
 
@@ -452,13 +373,13 @@ export function ModsPage() {
     });
   };
 
-  const toggleMod = (m: ExtendedMod, enabled: boolean) => {
+  const toggleMod = useCallback((m: ExtendedMod, enabled: boolean) => {
     if (!enabled && m === speedMod && baseSpeed > 1.0001) {
       setSpeedOffTarget(m);
       return;
     }
     post({ type: 'modToggle', fileName: m.fileName, enabled });
-  };
+  }, [baseSpeed, speedMod]);
 
   const needsSpeedGuard = (files: string[]) =>
     Boolean(speedMod && baseSpeed > 1.0001 && files.includes(speedMod.fileName));
@@ -487,13 +408,13 @@ export function ModsPage() {
       setSpeedBatchDialog({ fileNames: unique, enabled: false, mode: 'delete' });
       return;
     }
-    const items = unique.map((fn) => allMods.find((m) => m.fileName === fn)).filter(Boolean) as ExtendedMod[];
+    const items = findBatchItems(byFile, unique);
     const shown = items
       .slice(0, 10)
-      .map((m) => m.displayName || m.name || m.fileName)
+      .map((row) => row.name)
       .join('、');
     const suffix = items.length > 10 ? ` 等 ${items.length} 个` : '';
-    const hasBuiltIn = items.some((m) => isBuiltIn(m));
+    const hasBuiltIn = items.some((row) => row.builtIn);
     openConfirmDelete({
       title: `删除 ${unique.length} 个模组？`,
       lines: [
@@ -633,6 +554,185 @@ export function ModsPage() {
     );
   };
 
+  // 下载进度及其它表单状态改变时复用原列表节点，勾选、语言和游戏状态更新仍会重新渲染。
+  const gameRunning = s?.gameRunning;
+  const renderedGroups = useMemo(
+    () => groups.map((grp) => (
+      <section
+        key={grp.key}
+        className={`v2-mod-group${grp.key === 'updatable' ? ' is-updatable' : ''}`}
+      >
+        {grp.title ? (
+          <div className="v2-mod-group-head">
+            <span>{grp.title}</span>
+            <span className="n">{grp.mods.length}</span>
+          </div>
+        ) : null}
+        {grp.mods.map(({ mod: m, builtIn, update: wsUpdate }) => {
+          const off = m.enabled === false;
+          const checked = selectedFiles.has(m.fileName);
+          const tipId = `${baseTooltipId}-${encodeURIComponent(m.fileName)}`;
+          const deps = (m.dependencies ?? [])
+            .map((d) => `${d.id}${d.minVersion ? ` ≥ ${d.minVersion}` : ''}`)
+            .join('、');
+
+          return (
+            <div key={m.fileName} className={`v2-mod${off ? ' off' : ''}${checked ? ' sel' : ''}`}>
+              <label className="v2-check" title={ts('选中此模组')}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={isAnyBusy}
+                  onChange={(e) => {
+                    const nextChecked = e.target.checked;
+                    setSelectedFiles((prev) => {
+                      const next = new Set(prev);
+                      if (nextChecked) next.add(m.fileName);
+                      else next.delete(m.fileName);
+                      return next;
+                    });
+                  }}
+                />
+                <span />
+              </label>
+
+              <div className="body">
+                <div className="name">
+                  <span>{m.displayName || m.name || m.fileName}</span>
+                  {m.version ? (
+                    <span className="v2-mod-version">
+                      <span className="v2-tag">v{m.version}</span>
+                      {wsUpdate ? (
+                        <span className="v2-mod-update">
+                          <button
+                            type="button"
+                            className="v2-mod-update-btn"
+                            aria-describedby={tipId}
+                            aria-label={t('mods.workshop_update_detail', {
+                              name: m.displayName || m.name || m.fileName,
+                            })}
+                            onClick={() => {
+                              useWorkshopStore.getState().openDetailState(wsUpdate.id, 'mod');
+                              navigate('workshopDetail');
+                              post({ type: 'workshopDetail', id: wsUpdate.id });
+                            }}
+                          >
+                            <UpgradeIcon />
+                          </button>
+                          <span className="v2-mod-update-tip" role="tooltip" id={tipId}>
+                            <span>{t('workshop.installed_version', { version: wsUpdate.installed })}</span>
+                            <span>
+                              {t('workshop.latest')} v{wsUpdate.latest}
+                            </span>
+                          </span>
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : null}
+                  {builtIn ? (
+                    <span className="v2-tag blue" title={ts('随加载器一起安装的内置模组')}>
+                      {ts('内置')}
+                    </span>
+                  ) : (
+                    <span className="v2-tag" title={ts('不是随加载器内置的：来自市场或手动导入')}>
+                      {ts('第三方')}
+                    </span>
+                  )}
+                  {m.disabledFolder ? (
+                    <span className="v2-tag" title={ts('模组文件夹在 disabled_mods 里，加载器不会扫描这个目录')}>
+                      disabled_mods
+                    </span>
+                  ) : null}
+                  {(Number(m.permissions ?? 0) & 2) !== 0 ? (
+                    <span
+                      className="v2-badge warn"
+                      title={ts('此模组声明可以操作游戏（模拟出牌 / 掷骰 / 移动等），请确认来源可信')}
+                    >
+                      {ts('可操作游戏')}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="desc" title={m.description || ''}>
+                  {m.description || ''}
+                  {deps ? <span className="v2-muted">　依赖：{deps}</span> : null}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="v2-icon-btn"
+                title={ts('配置')}
+                aria-label={ts('配置')}
+                onClick={() => post({ type: 'modReadConfigFields', fileName: m.fileName })}
+              >
+                <SlidersIcon />
+              </button>
+
+              <button
+                type="button"
+                className="v2-icon-btn"
+                title={ts('更多')}
+                aria-label={ts('更多')}
+                onClick={(e) =>
+                  openContextMenu(e.currentTarget, [
+                    {
+                      label: ts('配置…'),
+                      icon: <SlidersIcon />,
+                      onSelect: () => post({ type: 'modReadConfigFields', fileName: m.fileName }),
+                    },
+                    {
+                      label: ts('打开 mods 目录'),
+                      icon: <FolderIcon />,
+                      onSelect: () => post({ type: 'modOpenModsFolder' }),
+                    },
+                    { type: 'separator' },
+                    {
+                      label: ts('删除…'),
+                      icon: <TrashIcon />,
+                      onSelect: () =>
+                        openConfirmDelete({
+                          title: `删除模组「${m.displayName || m.name || m.fileName}」？`,
+                          lines: [
+                            `会从游戏目录删除 ${m.directoryName ? `${m.disabledFolder ? 'disabled_mods\\' : 'mods\\'}${m.directoryName}\\` : m.fileName}`,
+                            builtIn
+                              ? ts('这是内置模组，以后重新安装加载器时可以装回来')
+                              : ts('这不是内置模组，删除后只能重新导入 DLL 或 ZIP'),
+                            ts('只想暂时不用的话，关掉开关就行，不必删除'),
+                            gameRunning ? ts('游戏正在运行，重启游戏后生效') : '',
+                          ].filter(Boolean),
+                          onConfirm: () => post({ type: 'modDelete', fileName: m.fileName }),
+                        }),
+                    },
+                  ])
+                }
+              >
+                ···
+              </button>
+
+              <label
+                className="v2-switch"
+                title={
+                  off
+                    ? ts('已停用：模组文件夹在 disabled_mods 里，加载器不会加载。打开开关会搬回 mods')
+                    : ts('启用 / 停用（停用会把模组文件夹搬到 disabled_mods，重启游戏后生效）')
+                }
+              >
+                <input
+                  type="checkbox"
+                  checked={!off}
+                  onChange={(e) => toggleMod(m, e.target.checked)}
+                />
+                <span />
+              </label>
+            </div>
+          );
+        })}
+      </section>
+    )),
+    [groups, selectedFiles, isAnyBusy, gameRunning, baseTooltipId, t, ts, navigate, openContextMenu, openConfirmDelete, toggleMod],
+  );
+
   if (!s) {
     return (
       <div className="v2-page-wrap v2-mods-wrap">
@@ -689,9 +789,6 @@ export function ModsPage() {
   const speedDownKey = String(activeSpeedSync?.settings?.speedDownKey || 'Minus');
   const nativeSpeed = activeSpeedSync?.settings?.mode === 'native';
   const hotkeyReady = Boolean(speedMod && speedMod.enabled !== false);
-  const enabledCount = allMods.filter((m) => m.enabled !== false).length;
-  const needEnableCount = filteredList.filter((m) => m.enabled === false).length;
-  const needDisableCount = filteredList.filter((m) => m.enabled !== false).length;
   const loaderIsPrimary = ['install', 'restore', 'update'].includes(loaderInfo.act ?? '');
 
   const showProgress =
@@ -1275,7 +1372,7 @@ export function ModsPage() {
                     const checked = e.target.checked;
                     setSelectedFiles((prev) => {
                       const next = new Set(prev);
-                      filteredList.forEach((m) => {
+                      filteredList.forEach(({ mod: m }) => {
                         if (checked) next.add(m.fileName);
                         else next.delete(m.fileName);
                       });
@@ -1293,26 +1390,16 @@ export function ModsPage() {
               <button
                 type="button"
                 className="v2-btn line"
-                disabled={isAnyBusy || needEnableCount === 0}
-                onClick={() =>
-                  batchToggle(
-                    filteredList.filter((m) => m.enabled === false).map((m) => m.fileName),
-                    true,
-                  )
-                }
+                disabled={isAnyBusy || toEnable.length === 0}
+                onClick={() => batchToggle(toEnable, true)}
               >
                 {ts('一键启用')}
               </button>
               <button
                 type="button"
                 className="v2-btn line"
-                disabled={isAnyBusy || needDisableCount === 0}
-                onClick={() =>
-                  batchToggle(
-                    filteredList.filter((m) => m.enabled !== false).map((m) => m.fileName),
-                    false,
-                  )
-                }
+                disabled={isAnyBusy || toDisable.length === 0}
+                onClick={() => batchToggle(toDisable, false)}
               >
                 {ts('一键禁用')}
               </button>
@@ -1321,180 +1408,7 @@ export function ModsPage() {
 
           {filteredList.length ? (
             <div>
-              {groups.map((grp) => (
-                <section
-                  key={grp.key}
-                  className={`v2-mod-group${grp.key === 'updatable' ? ' is-updatable' : ''}`}
-                >
-                  {grp.title ? (
-                    <div className="v2-mod-group-head">
-                      <span>{grp.title}</span>
-                      <span className="n">{grp.mods.length}</span>
-                    </div>
-                  ) : null}
-                  {grp.mods.map((m) => {
-                    const off = m.enabled === false;
-                    const checked = selectedFiles.has(m.fileName);
-                    const wsUpdate = getWorkshopUpdate(m);
-                    const tipId = `${baseTooltipId}-${encodeURIComponent(m.fileName)}`;
-                    const deps = (m.dependencies ?? [])
-                      .map((d) => `${d.id}${d.minVersion ? ` ≥ ${d.minVersion}` : ''}`)
-                      .join('、');
-
-                    return (
-                      <div key={m.fileName} className={`v2-mod${off ? ' off' : ''}${checked ? ' sel' : ''}`}>
-                        <label className="v2-check" title={ts('选中此模组')}>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            disabled={isAnyBusy}
-                            onChange={(e) => {
-                              const nextChecked = e.target.checked;
-                              setSelectedFiles((prev) => {
-                                const next = new Set(prev);
-                                if (nextChecked) next.add(m.fileName);
-                                else next.delete(m.fileName);
-                                return next;
-                              });
-                            }}
-                          />
-                          <span />
-                        </label>
-
-                        <div className="body">
-                          <div className="name">
-                            <span>{m.displayName || m.name || m.fileName}</span>
-                            {m.version ? (
-                              <span className="v2-mod-version">
-                                <span className="v2-tag">v{m.version}</span>
-                                {wsUpdate ? (
-                                  <span className="v2-mod-update">
-                                    <button
-                                      type="button"
-                                      className="v2-mod-update-btn"
-                                      aria-describedby={tipId}
-                                      aria-label={t('mods.workshop_update_detail', {
-                                        name: m.displayName || m.name || m.fileName,
-                                      })}
-                                      onClick={() => {
-                                        useWorkshopStore.getState().openDetailState(wsUpdate.id, 'mod');
-                                        navigate('workshopDetail');
-                                        post({ type: 'workshopDetail', id: wsUpdate.id });
-                                      }}
-                                    >
-                                      <UpgradeIcon />
-                                    </button>
-                                    <span className="v2-mod-update-tip" role="tooltip" id={tipId}>
-                                      <span>{t('workshop.installed_version', { version: wsUpdate.installed })}</span>
-                                      <span>
-                                        {t('workshop.latest')} v{wsUpdate.latest}
-                                      </span>
-                                    </span>
-                                  </span>
-                                ) : null}
-                              </span>
-                            ) : null}
-                            {isBuiltIn(m) ? (
-                              <span className="v2-tag blue" title={ts('随加载器一起安装的内置模组')}>
-                                {ts('内置')}
-                              </span>
-                            ) : (
-                              <span className="v2-tag" title={ts('不是随加载器内置的：来自市场或手动导入')}>
-                                {ts('第三方')}
-                              </span>
-                            )}
-                            {m.disabledFolder ? (
-                              <span className="v2-tag" title={ts('模组文件夹在 disabled_mods 里，加载器不会扫描这个目录')}>
-                                disabled_mods
-                              </span>
-                            ) : null}
-                            {(Number(m.permissions ?? 0) & 2) !== 0 ? (
-                              <span
-                                className="v2-badge warn"
-                                title={ts('此模组声明可以操作游戏（模拟出牌 / 掷骰 / 移动等），请确认来源可信')}
-                              >
-                                {ts('可操作游戏')}
-                              </span>
-                            ) : null}
-                          </div>
-
-                          <div className="desc" title={m.description || ''}>
-                            {m.description || ''}
-                            {deps ? <span className="v2-muted">　依赖：{deps}</span> : null}
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="v2-icon-btn"
-                          title={ts('配置')}
-                          aria-label={ts('配置')}
-                          onClick={() => post({ type: 'modReadConfigFields', fileName: m.fileName })}
-                        >
-                          <SlidersIcon />
-                        </button>
-
-                        <button
-                          type="button"
-                          className="v2-icon-btn"
-                          title={ts('更多')}
-                          aria-label={ts('更多')}
-                          onClick={(e) =>
-                            openContextMenu(e.currentTarget, [
-                              {
-                                label: ts('配置…'),
-                                icon: <SlidersIcon />,
-                                onSelect: () => post({ type: 'modReadConfigFields', fileName: m.fileName }),
-                              },
-                              {
-                                label: ts('打开 mods 目录'),
-                                icon: <FolderIcon />,
-                                onSelect: () => post({ type: 'modOpenModsFolder' }),
-                              },
-                              { type: 'separator' },
-                              {
-                                label: ts('删除…'),
-                                icon: <TrashIcon />,
-                                onSelect: () =>
-                                  openConfirmDelete({
-                                    title: `删除模组「${m.displayName || m.name || m.fileName}」？`,
-                                    lines: [
-                                      `会从游戏目录删除 ${m.directoryName ? `${m.disabledFolder ? 'disabled_mods\\' : 'mods\\'}${m.directoryName}\\` : m.fileName}`,
-                                      isBuiltIn(m)
-                                        ? ts('这是内置模组，以后重新安装加载器时可以装回来')
-                                        : ts('这不是内置模组，删除后只能重新导入 DLL 或 ZIP'),
-                                      ts('只想暂时不用的话，关掉开关就行，不必删除'),
-                                      s.gameRunning ? ts('游戏正在运行，重启游戏后生效') : '',
-                                    ].filter(Boolean),
-                                    onConfirm: () => post({ type: 'modDelete', fileName: m.fileName }),
-                                  }),
-                              },
-                            ])
-                          }
-                        >
-                          ···
-                        </button>
-
-                        <label
-                          className="v2-switch"
-                          title={
-                            off
-                              ? ts('已停用：模组文件夹在 disabled_mods 里，加载器不会加载。打开开关会搬回 mods')
-                              : ts('启用 / 停用（停用会把模组文件夹搬到 disabled_mods，重启游戏后生效）')
-                          }
-                        >
-                          <input
-                            type="checkbox"
-                            checked={!off}
-                            onChange={(e) => toggleMod(m, e.target.checked)}
-                          />
-                          <span />
-                        </label>
-                      </div>
-                    );
-                  })}
-                </section>
-              ))}
+              {renderedGroups}
             </div>
           ) : (
             <div className="v2-empty">
@@ -1520,12 +1434,7 @@ export function ModsPage() {
                 type="button"
                 className="v2-btn line"
                 disabled={isAnyBusy}
-                onClick={() =>
-                  batchToggle(
-                    allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName),
-                    true,
-                  )
-                }
+                onClick={() => batchToggle(selected, true)}
               >
                 {ts('启用已选')}
               </button>
@@ -1533,12 +1442,7 @@ export function ModsPage() {
                 type="button"
                 className="v2-btn line"
                 disabled={isAnyBusy}
-                onClick={() =>
-                  batchToggle(
-                    allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName),
-                    false,
-                  )
-                }
+                onClick={() => batchToggle(selected, false)}
               >
                 {ts('禁用已选')}
               </button>
@@ -1546,9 +1450,7 @@ export function ModsPage() {
                 type="button"
                 className="v2-btn danger"
                 disabled={isAnyBusy}
-                onClick={() =>
-                  batchDelete(allMods.filter((m) => selectedFiles.has(m.fileName)).map((m) => m.fileName))
-                }
+                onClick={() => batchDelete(selected)}
               >
                 {ts('删除已选')}
               </button>
@@ -1648,7 +1550,7 @@ export function ModsPage() {
                     {speedBatchDialog.fileNames
                       .slice(0, 8)
                       .map((f) => {
-                        const mod = allMods.find((m) => m.fileName === f);
+                        const mod = byFile.get(f)?.mod;
                         return mod?.displayName || mod?.name || f;
                       })
                       .join('、')}

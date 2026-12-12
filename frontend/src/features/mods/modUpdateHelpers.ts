@@ -24,26 +24,39 @@ export function compareWorkshopVersions(a: string, b: string): number {
   return 0;
 }
 
-export function isBuiltInMod(mod: ModEntry, builtInIds: readonly string[]): boolean {
+type VersionTable = Readonly<Record<string, { id: string; version: string }>>;
+
+export function isBuiltInMod(mod: ModEntry, builtInIds: readonly string[] | ReadonlySet<string>): boolean {
   const fileBase = String(mod.fileName || '').replace(/\.dll$/i, '');
+  if ('has' in builtInIds) {
+    return (mod.name !== undefined && builtInIds.has(mod.name)) || builtInIds.has(fileBase);
+  }
   return builtInIds.some((id) => id === mod.name || id === fileBase);
+}
+
+export function matchingWorkshopVersions(
+  versions: VersionTable,
+  workshopSource: string,
+  currentWorkshopSource: string,
+): VersionTable | null {
+  return workshopSource && normalizeWorkshopSource(workshopSource) === normalizeWorkshopSource(currentWorkshopSource)
+    ? versions
+    : null;
 }
 
 export function getModWorkshopUpdate(
   mod: ModEntry,
   builtInIds: readonly string[],
-  workshopVersions: Readonly<Record<string, { id: string; version: string }>>,
+  workshopVersions: VersionTable,
   workshopSource: string,
   currentWorkshopSource: string,
 ): ModWorkshopUpdate | null {
-  if (
-    !mod.version ||
-    isBuiltInMod(mod, builtInIds) ||
-    !workshopSource ||
-    normalizeWorkshopSource(workshopSource) !== normalizeWorkshopSource(currentWorkshopSource)
-  ) {
-    return null;
-  }
+  if (isBuiltInMod(mod, builtInIds)) return null;
+  return lookupWorkshopUpdate(mod, matchingWorkshopVersions(workshopVersions, workshopSource, currentWorkshopSource));
+}
+
+export function lookupWorkshopUpdate(mod: ModEntry, workshopVersions: VersionTable | null): ModWorkshopUpdate | null {
+  if (!workshopVersions || !mod.version) return null;
   const id = String(mod.id || mod.name || String(mod.fileName || '').replace(/\.dll$/i, ''))
     .trim()
     .toLowerCase();
@@ -59,15 +72,16 @@ export function getModWorkshopUpdate(
 export function countUpdatableMods(
   mods: readonly ModEntry[],
   builtInIds: readonly string[],
-  workshopVersions: Readonly<Record<string, { id: string; version: string }>>,
+  workshopVersions: VersionTable,
   workshopSource: string,
   currentWorkshopSource: string,
 ): number {
+  const versions = matchingWorkshopVersions(workshopVersions, workshopSource, currentWorkshopSource);
+  if (!versions) return 0;
+  const builtIns = new Set(builtInIds);
   let count = 0;
   for (const mod of mods) {
-    if (
-      getModWorkshopUpdate(mod, builtInIds, workshopVersions, workshopSource, currentWorkshopSource)
-    ) {
+    if (!isBuiltInMod(mod, builtIns) && lookupWorkshopUpdate(mod, versions)) {
       count++;
     }
   }

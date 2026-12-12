@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { intervalIndex, laneEventIndex } from './timelineIndex';
 import { useI18n } from '@/i18n/context';
 import type {
   ReplayPlayer,
@@ -36,7 +37,7 @@ interface TimelineTracksViewportProps {
   onHoverFrameChange?: (frame: number | null) => void;
 }
 
-interface SwimlaneSpec {
+interface IndexedSwimlane {
   key: string;
   kind: 'system' | 'player' | 'monster';
   playerId?: string;
@@ -45,8 +46,8 @@ interface SwimlaneSpec {
   avatar?: string;
   badge?: string;
   hasSpans: boolean;
-  spans: ReplayTimelineSpan[];
-  events: ReplayTimelineEvent[];
+  spanIndex: ReturnType<typeof intervalIndex<ReplayTimelineSpan>>;
+  eventIndex: ReturnType<typeof laneEventIndex>;
 }
 
 interface HoverTipState {
@@ -121,14 +122,14 @@ export function TimelineTracksViewport({
   }, []);
 
   // Build ordered swimlanes: System + each Player + Monster/Boss (if monster lane events exist)
-  const lanes = useMemo<SwimlaneSpec[]>(() => {
-    const list: SwimlaneSpec[] = [];
+  const roundIndex = useMemo(() => intervalIndex(rounds), [rounds]);
+  const indexedLanes = useMemo<IndexedSwimlane[]>(() => {
+    const list: IndexedSwimlane[] = [];
     const spansByPlayer = new Map<string, ReplayTimelineSpan[]>();
     const eventsByPlayer = new Map<string, ReplayTimelineEvent[]>();
     const systemEvents: ReplayTimelineEvent[] = [];
 
     for (const s of spans) {
-      if (s.endFrame < viewStart || s.startFrame > viewEnd) continue;
       const pid = String(s.playerId ?? '');
       if (s.lane === 'player' && pid && pid !== '0') {
         const arr = spansByPlayer.get(pid);
@@ -138,7 +139,6 @@ export function TimelineTracksViewport({
     }
 
     for (const ev of events) {
-      if (ev.frameIndex < viewStart || ev.frameIndex > viewEnd) continue;
       if (!showAllFrames && ev.isRoutine) continue;
       const pid = String(ev.playerId ?? '');
       if (ev.lane === 'player' && pid && pid !== '0') {
@@ -157,8 +157,8 @@ export function TimelineTracksViewport({
       subtitle: mapName || ts('全局事件'),
       avatar: mapImage,
       hasSpans: false,
-      spans: [],
-      events: systemEvents,
+      spanIndex: intervalIndex<ReplayTimelineSpan>([]),
+      eventIndex: laneEventIndex(systemEvents),
     });
 
     for (const p of players) {
@@ -172,13 +172,19 @@ export function TimelineTracksViewport({
         avatar: p.avatar,
         badge: p.finalBossKill ? 'MVP' : undefined,
         hasSpans: true,
-        spans: spansByPlayer.get(pid) ?? [],
-        events: eventsByPlayer.get(pid) ?? [],
+        spanIndex: intervalIndex(spansByPlayer.get(pid) ?? []),
+        eventIndex: laneEventIndex(eventsByPlayer.get(pid) ?? []),
       });
     }
 
     return list;
-  }, [events, mapImage, mapName, players, showAllFrames, spans, ts, viewEnd, viewStart]);
+  }, [events, mapImage, mapName, players, showAllFrames, spans, ts]);
+
+  const lanes = useMemo(() => indexedLanes.map((lane) => ({
+    ...lane,
+    spans: lane.spanIndex.between(viewStart, viewEnd),
+    events: lane.eventIndex.paint(viewStart, viewEnd),
+  })), [indexedLanes, viewStart, viewEnd]);
 
   const laneLayout = useMemo(() => {
     const rulerHeight = 28;
@@ -216,8 +222,8 @@ export function TimelineTracksViewport({
     ctx.fillStyle = 'rgba(13, 17, 27, 0.9)';
     ctx.fillRect(0, 0, w, laneLayout.rulerHeight);
 
-    for (const r of rounds) {
-      if (r.round <= 0 || r.endFrame < viewStart || r.startFrame > viewEnd) continue;
+    for (const r of roundIndex.between(viewStart, viewEnd)) {
+      if (r.round <= 0) continue;
       const x1 = Math.max(0, frameToX(r.startFrame));
       const x2 = Math.min(w, frameToX(r.endFrame + 1));
       if (r.round % 2 === 0) {
@@ -322,12 +328,8 @@ export function TimelineTracksViewport({
 
       if (row.isCollapsed || row.lane.events.length === 0) continue;
 
-      // Sort low priority first so kills/battles/skills/transfers render cleanly on top
-      const sorted = [...row.lane.events].sort(
-        (a, b) => getCategoryMeta(a.category).priority - getCategoryMeta(b.category).priority,
-      );
-
-      for (const ev of sorted) {
+      // The window already follows the original stable low-to-high paint order.
+      for (const ev of row.lane.events) {
         const cx = frameToX(ev.frameIndex);
         if (cx < -6 || cx > w + 6) continue;
         const meta = getCategoryMeta(ev.category);
@@ -359,7 +361,7 @@ export function TimelineTracksViewport({
         }
       }
     }
-  }, [laneLayout, plotWidth, rounds, selectedEventId, selectionEnd, selectionStart, viewEnd, viewStart, visibleSpan]);
+  }, [laneLayout, plotWidth, roundIndex, selectedEventId, selectionEnd, selectionStart, viewEnd, viewStart, visibleSpan]);
 
   const xToFrame = useCallback(
     (localX: number) => {
@@ -374,7 +376,7 @@ export function TimelineTracksViewport({
       const frameIndex = xToFrame(localX);
       const row = laneLayout.rows.find((r) => localY >= r.top && localY <= r.top + r.height);
       const roundObj =
-        rounds.find((r) => frameIndex >= r.startFrame && frameIndex <= r.endFrame) ??
+        roundIndex.at(frameIndex) ??
         rounds[rounds.length - 1];
       const round = roundObj?.round ?? 0;
 
@@ -384,33 +386,20 @@ export function TimelineTracksViewport({
 
       // Check closest event dot in this lane within 10px horizontally
       const toleranceFrames = Math.max(1, Math.round((10 / Math.max(1, plotWidth)) * visibleSpan));
-      let bestEv: ReplayTimelineEvent | undefined;
-      let bestScore = Infinity;
-      for (const ev of row.lane.events) {
-        const dist = Math.abs(ev.frameIndex - frameIndex);
-        if (dist > toleranceFrames) continue;
-        const score = dist * 20 - getCategoryMeta(ev.category).priority;
-        if (score < bestScore) {
-          bestScore = score;
-          bestEv = ev;
-        }
-      }
+      const bestEv = row.lane.eventIndex.nearest(frameIndex, toleranceFrames, viewStart, viewEnd);
 
       // Check span under pointer if in upper part of row
       let hitSpan: ReplayTimelineSpan | undefined;
       if (row.lane.hasSpans && localY < row.dotsY - 6) {
-        hitSpan =
-          row.lane.spans.find(
-            (s) => s.level === 1 && frameIndex >= s.startFrame && frameIndex <= s.endFrame,
-          ) ??
-          row.lane.spans.find(
-            (s) => s.level === 0 && frameIndex >= s.startFrame && frameIndex <= s.endFrame,
-          );
+        const findLevel = (level: number) => row.lane.spanIndex.at(frameIndex, (span) =>
+          span.level === level && span.endFrame >= viewStart && span.startFrame <= viewEnd,
+        );
+        hitSpan = findLevel(1) ?? findLevel(0);
       }
 
       return { x: localX, y: localY, frameIndex, round, event: bestEv, span: hitSpan };
     },
-    [laneLayout.rows, plotWidth, rounds, visibleSpan, xToFrame],
+    [laneLayout.rows, plotWidth, rounds, roundIndex, viewStart, viewEnd, visibleSpan, xToFrame],
   );
 
   const flushHover = useCallback(() => {
@@ -585,7 +574,78 @@ export function TimelineTracksViewport({
     };
   }, []);
 
-  const frameToPct = (f: number) => ((f - viewStart) / visibleSpan) * 100;
+  const frameToPct = useCallback((f: number) => ((f - viewStart) / visibleSpan) * 100,
+    [viewStart, visibleSpan]);
+  // Pointer motion only moves the crosshair/tooltip. Retain span DOM and click handlers.
+  const spanNodes = useMemo(() => laneLayout.rows.map(({ lane, isCollapsed, top }) => {
+    if (isCollapsed || !lane.hasSpans) return null;
+    return lane.spans.map((span) => {
+      const clampedStart = Math.max(viewStart, span.startFrame);
+      const clampedEnd = Math.min(viewEnd, span.endFrame);
+      const left = Math.max(0, frameToPct(clampedStart));
+      const right = Math.min(100, frameToPct(clampedEnd + 0.8));
+      const wPct = Math.max(0.35, right - left);
+      const approxPx = (wPct / 100) * plotWidth;
+      const isSelected = span.id === selectedSpanId;
+      const meta = getCategoryMeta(span.category);
+      const rowY = span.level === 0 ? top + 4 : top + 27;
+      const rowH = span.level === 0 ? 19 : 23;
+      const durationFrames = span.endFrame - span.startFrame + 1;
+      const timeTag = span.timerSeconds ? ` · ${span.timerSeconds}s` : '';
+
+      return (
+        <button
+          key={span.id}
+          type="button"
+          className={`tl-span-bar level-${span.level}${isSelected ? ' selected' : ''}`}
+          style={{
+            left: `${left}%`,
+            width: `${wPct}%`,
+            top: rowY,
+            height: rowH,
+            background: span.level === 0 ? 'rgba(148, 163, 184, 0.14)' : meta.bg,
+            borderColor: isSelected ? '#ffffff' : meta.border,
+            color: span.level === 0 ? '#cbd5e1' : '#f8fafc',
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectSpan(span);
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            const pad = Math.max(4, Math.round(durationFrames * 0.2));
+            onViewportChange(
+              Math.max(0, span.startFrame - pad),
+              Math.min(Math.max(1, frameCount - 1), span.endFrame + pad),
+            );
+            onSelectSpan(span);
+          }}
+          title={`${span.title} (#${span.startFrame}~#${span.endFrame} · ${durationFrames}帧${timeTag})${span.subtitle ? ` | ${span.subtitle}` : ''}`}
+        >
+          {approxPx >= 42 ? (
+            <span className="tl-span-inner">
+              {(span.targetAvatar || span.icon) && approxPx >= 86 ? (
+                <img
+                  src={span.targetAvatar || span.icon}
+                  alt=""
+                  className="tl-span-mini-icon"
+                  onError={(e) => {
+                    e.currentTarget.hidden = true;
+                  }}
+                />
+              ) : null}
+              <span className="tl-span-title">{span.title}</span>
+              {approxPx >= 115 ? (
+                <span className="tl-span-dur">
+                  {durationFrames}帧{timeTag}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+        </button>
+      );
+    });
+  }), [laneLayout.rows, viewStart, viewEnd, frameToPct, plotWidth, selectedSpanId, onSelectSpan, onViewportChange, frameCount]);
 
   return (
     <div className="tl-tracks-shell" role="region" aria-label={ts('多玩家帧级时间轴轨道')}>
@@ -653,75 +713,7 @@ export function TimelineTracksViewport({
 
         {/* Visible Spans layer (Phase bars) */}
         <div className="tl-spans-layer" style={{ height: laneLayout.totalHeight }}>
-          {laneLayout.rows.map(({ lane, isCollapsed, top }) => {
-            if (isCollapsed || !lane.hasSpans) return null;
-            return lane.spans.map((span) => {
-              const clampedStart = Math.max(viewStart, span.startFrame);
-              const clampedEnd = Math.min(viewEnd, span.endFrame);
-              const left = Math.max(0, frameToPct(clampedStart));
-              const right = Math.min(100, frameToPct(clampedEnd + 0.8));
-              const wPct = Math.max(0.35, right - left);
-              const approxPx = (wPct / 100) * plotWidth;
-              const isSelected = span.id === selectedSpanId;
-              const meta = getCategoryMeta(span.category);
-              const rowY = span.level === 0 ? top + 4 : top + 27;
-              const rowH = span.level === 0 ? 19 : 23;
-              const durationFrames = span.endFrame - span.startFrame + 1;
-              const timeTag = span.timerSeconds ? ` · ${span.timerSeconds}s` : '';
-
-              return (
-                <button
-                  key={span.id}
-                  type="button"
-                  className={`tl-span-bar level-${span.level}${isSelected ? ' selected' : ''}`}
-                  style={{
-                    left: `${left}%`,
-                    width: `${wPct}%`,
-                    top: rowY,
-                    height: rowH,
-                    background: span.level === 0 ? 'rgba(148, 163, 184, 0.14)' : meta.bg,
-                    borderColor: isSelected ? '#ffffff' : meta.border,
-                    color: span.level === 0 ? '#cbd5e1' : '#f8fafc',
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectSpan(span);
-                  }}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    const pad = Math.max(4, Math.round(durationFrames * 0.2));
-                    onViewportChange(
-                      Math.max(0, span.startFrame - pad),
-                      Math.min(Math.max(1, frameCount - 1), span.endFrame + pad),
-                    );
-                    onSelectSpan(span);
-                  }}
-                  title={`${span.title} (#${span.startFrame}~#${span.endFrame} · ${durationFrames}帧${timeTag})${span.subtitle ? ` | ${span.subtitle}` : ''}`}
-                >
-                  {approxPx >= 42 ? (
-                    <span className="tl-span-inner">
-                      {(span.targetAvatar || span.icon) && approxPx >= 86 ? (
-                        <img
-                          src={span.targetAvatar || span.icon}
-                          alt=""
-                          className="tl-span-mini-icon"
-                          onError={(e) => {
-                            e.currentTarget.hidden = true;
-                          }}
-                        />
-                      ) : null}
-                      <span className="tl-span-title">{span.title}</span>
-                      {approxPx >= 115 ? (
-                        <span className="tl-span-dur">
-                          {durationFrames}帧{timeTag}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            });
-          })}
+          {spanNodes}
         </div>
 
         {/* Live brush overlay while sweeping range */}
