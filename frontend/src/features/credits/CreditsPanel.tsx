@@ -38,6 +38,7 @@ const AVATARS = {
   sean: 'images/credits/sean.webp',
   jhuli5254: 'images/credits/jhuli5254.webp',
   nullumeta: 'images/credits/nullumeta.webp',
+  shinku: 'images/credits/shinku.webp',
   nineAq7xpm: 'images/credits/9aq7xpm.webp',
   creeperdisco: 'images/credits/creeperdisco.webp',
   sunyuheng365: 'images/credits/sunyuheng365.webp',
@@ -134,6 +135,14 @@ const PEOPLE = {
     note,
     links: [{ platform: 'GitHub', label: '@nullumeta', url: 'https://github.com/nullumeta' }],
   }),
+  shinku: (
+    note = '大幅优化了回放读取、分析统计、流式 JSON 导出、资源索引缓存与市场下载缓冲，并修复了协议解析回调泄漏与多语言重载并发竞态咪～',
+  ): CreditPerson => ({
+    name: '岛村月月（Shinku）',
+    avatar: AVATARS.shinku,
+    note,
+    links: [],
+  }),
   nineAq7xpm: (note = '在 Forge 带来了自动选角色、弹窗广告与自动闪退等趣味模组～'): CreditPerson => ({
     name: '9aQ7Xpm',
     avatar: AVATARS.nineAq7xpm,
@@ -194,7 +203,7 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     subtitle: '主要开发者',
     repoUrl: 'https://github.com/higashitaniyume/AstralParty.Toys',
     repoLabel: 'higashitaniyume/AstralParty.Toys',
-    members: [PEOPLE.fengmiao(), PEOPLE.aperfish(), PEOPLE.nullumeta()],
+    members: [PEOPLE.fengmiao(), PEOPLE.aperfish(), PEOPLE.nullumeta(), PEOPLE.shinku()],
   },
   {
     id: 'android',
