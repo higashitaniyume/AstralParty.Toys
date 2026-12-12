@@ -145,4 +145,53 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
       expect.objectContaining({ type: 'deviceCpImportZip', targetId: 'android:demo-1' }),
     );
   });
+
+  it('uses container-relative CesiumLoader shortcuts on Android without duplicating files/', () => {
+    useDevicesStore.setState({
+      initialized: true,
+      selectedId: 'android:px8',
+      tab: 'files',
+      filesTargetId: 'android:px8',
+      filesRootLabel: '/sdcard/Android/data/com.feimo.astralparty/files',
+      filesPath: '',
+      filesEntries: [],
+      targets: [
+        {
+          id: 'android:px8',
+          kind: 'android',
+          serial: 'PX8-001',
+          label: 'Pixel 8',
+          model: 'Pixel 8',
+          osVersion: 'Android 14',
+          state: 'online',
+          paired: true,
+          appId: 'com.feimo.astralparty',
+          online: true,
+          installed: true,
+        },
+      ],
+    });
+    useAppStore.setState({ currentPage: 'devices' });
+    render(<App />);
+
+    expect(screen.queryByRole('button', { name: 'files' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'CesiumLoader' }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'deviceFilesList',
+        targetId: 'android:px8',
+        path: 'CesiumLoader',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'mods' }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'deviceFilesList',
+        targetId: 'android:px8',
+        path: 'CesiumLoader/mods',
+      }),
+    );
+  });
 });

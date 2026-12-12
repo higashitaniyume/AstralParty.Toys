@@ -76,10 +76,10 @@ export function DeviceFilesTab({
   const shortcuts = useMemo(() => {
     const isAndroid = target.kind === 'android';
     const rootLabel = filesRootLabel || (isAndroid ? ts('应用数据根目录') : ts('Documents 根目录'));
-    const prefix = isAndroid ? 'files/CesiumLoader' : 'CesiumLoader';
+    // AndroidChannel.BuildRoot 已经指向 /sdcard/Android/data/<pkg>/files/，不能再叠一层 files/
+    const prefix = 'CesiumLoader';
     return [
       { label: rootLabel, path: '' },
-      ...(isAndroid ? [{ label: 'files', path: 'files' }] : []),
       { label: 'CesiumLoader', path: prefix },
       { label: 'mods', path: `${prefix}/mods` },
       { label: 'disabled_mods', path: `${prefix}/disabled_mods` },

@@ -61,6 +61,23 @@ public static partial class MobileAssemblyPatcher
         string bootType = "CesiumLoader.Mobile.Bootstrap.Boot",
         string bootMethod = "LoadForGame",
         string bootArg = "root",
+        params string[] refDirs) =>
+        BootstrapWithFallback(inputPath, outputPath, loaderDir, bootDll, bootType, bootMethod, bootArg, fallbackRoot: null, refDirs);
+
+    /// <summary>
+    /// 与 <see cref="Bootstrap"/> 相同，但允许指定备用加载器根目录（用于安卓：当
+    /// <c>Application.persistentDataPath</c> 在部分机型/多开环境下与 adb 写入的
+    /// <c>/sdcard/Android/data/&lt;pkg&gt;/files</c> 不一致时自动回退）。
+    /// </summary>
+    public static PatchResult BootstrapWithFallback(
+        string inputPath,
+        string outputPath,
+        string loaderDir,
+        string bootDll,
+        string bootType,
+        string bootMethod,
+        string bootArg,
+        string? fallbackRoot,
         params string[] refDirs)
     {
         try
@@ -79,8 +96,10 @@ public static partial class MobileAssemblyPatcher
                 var objArray = new ArrayType(obj);
 
                 var concat2 = CreateStaticMethod(module, corlib, "System", "String", "Concat", str, str, str);
+                var fileExists = CreateStaticMethod(module, corlib, "System.IO", "File", "Exists", module.TypeSystem.Boolean, str);
                 var readAllBytes = CreateStaticMethod(module, corlib, "System.IO", "File", "ReadAllBytes", bytes, str);
                 var getPp = CreateStaticMethod(module, unity, "UnityEngine", "Application", "get_persistentDataPath", str);
+                var logError = CreateStaticMethod(module, unity, "UnityEngine", "Debug", "LogError", module.TypeSystem.Void, obj);
 
                 var assemblyType = new TypeReference("System.Reflection", "Assembly", module, corlib);
                 var assemblyLoad = new MethodReference("Load", assemblyType, assemblyType) { HasThis = false };
@@ -114,7 +133,8 @@ public static partial class MobileAssemblyPatcher
 
                 var tail = createdCctor ? il.Create(OpCodes.Ret) : body.Instructions[0];
                 var tryStart = il.Create(OpCodes.Call, getPp);
-                var handlerStart = il.Create(OpCodes.Pop);
+                var readStart = il.Create(OpCodes.Ldloc, dllLocal);
+                var handlerStart = il.Create(OpCodes.Call, logError);
 
                 var block = new List<Instruction>();
 
@@ -130,7 +150,18 @@ public static partial class MobileAssemblyPatcher
                 block.Add(Instruction.Create(OpCodes.Stloc, ppLocal));
                 ConcatInto(rootLocal, ppLocal, "/" + loaderDir);
                 ConcatInto(dllLocal, rootLocal, "/" + bootDll);
-                block.Add(Instruction.Create(OpCodes.Ldloc, dllLocal));
+                if (!string.IsNullOrEmpty(fallbackRoot))
+                {
+                    var normalizedFallback = fallbackRoot.TrimEnd('/');
+                    block.Add(Instruction.Create(OpCodes.Ldloc, dllLocal));
+                    block.Add(Instruction.Create(OpCodes.Call, fileExists));
+                    block.Add(Instruction.Create(OpCodes.Brtrue, readStart));
+                    block.Add(Instruction.Create(OpCodes.Ldstr, normalizedFallback));
+                    block.Add(Instruction.Create(OpCodes.Stloc, rootLocal));
+                    block.Add(Instruction.Create(OpCodes.Ldstr, normalizedFallback + "/" + bootDll));
+                    block.Add(Instruction.Create(OpCodes.Stloc, dllLocal));
+                }
+                block.Add(readStart);
                 block.Add(Instruction.Create(OpCodes.Call, readAllBytes));
                 block.Add(Instruction.Create(OpCodes.Call, assemblyLoad));
                 block.Add(Instruction.Create(OpCodes.Ldstr, bootType));

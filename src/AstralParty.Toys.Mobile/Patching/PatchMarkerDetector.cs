@@ -19,6 +19,9 @@ public static class PatchMarkerDetector
         "CesiumLoader.Android.Bootstrap.Boot",   // 旧名：兼容读，不能跟着批量替换
     ];
 
+    /// <summary>安卓注入版必须在引导路径中包含 <c>bootstrap/</c> 子目录，否则与投放布局错位。</summary>
+    public const string AndroidBootstrapPathMarker = "bootstrap/CesiumLoader.Mobile.Bootstrap.dll";
+
     public static bool ContainsMarker(ReadOnlySpan<byte> data)
     {
         foreach (var name in TypeNames)
@@ -35,6 +38,9 @@ public static class PatchMarkerDetector
 
     public static bool ContainsLegacyMarker(ReadOnlySpan<byte> data) =>
         ContainsAscii(data, TypeNames[1]) || ContainsUtf16Le(data, TypeNames[1]);
+
+    public static bool ContainsAndroidBootstrapPath(ReadOnlySpan<byte> data) =>
+        ContainsAscii(data, AndroidBootstrapPathMarker) || ContainsUtf16Le(data, AndroidBootstrapPathMarker);
 
     private static bool ContainsAscii(ReadOnlySpan<byte> data, string text)
     {

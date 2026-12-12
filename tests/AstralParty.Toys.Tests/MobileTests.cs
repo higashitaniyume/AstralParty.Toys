@@ -322,6 +322,7 @@ public class MobileTests
             Encoding.UTF8.GetString(fs.Files[root + "CesiumLoader/mods/CesiumOverlayMod/config.json"]));
 
         using var doc = JsonDocument.Parse(fs.Files[root + "CesiumLoader/installed.json"]);
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("loaderVersion").GetString()));
         var builtInMods = doc.RootElement.GetProperty("builtInMods").EnumerateArray().Select(x => x.GetString()).ToList();
         Assert.Contains("CesiumOverlayMod", builtInMods);
         Assert.Contains("SpeedHackMod", builtInMods);
@@ -534,6 +535,23 @@ public class MobileTests
         Assert.True(PatchMarkerDetector.ContainsLegacyMarker(Encoding.Unicode.GetBytes(legacy)));
         Assert.False(PatchMarkerDetector.ContainsCurrentMarker(Encoding.Unicode.GetBytes(legacy)));
         Assert.False(PatchMarkerDetector.ContainsMarker(Encoding.ASCII.GetBytes("boot")));
+
+        Assert.True(PatchMarkerDetector.ContainsAndroidBootstrapPath(
+            Encoding.Unicode.GetBytes("/bootstrap/CesiumLoader.Mobile.Bootstrap.dll")));
+        Assert.False(PatchMarkerDetector.ContainsAndroidBootstrapPath(
+            Encoding.Unicode.GetBytes("/CesiumLoader.Mobile.Bootstrap.dll")));
+    }
+
+    [Fact]
+    public void InstallService_ResolveBootstrapPathMatchesDeployLayoutPerPlatform()
+    {
+        var androidBoot = MobileInstallService.ResolveBootstrapPath("android");
+        var iosBoot = MobileInstallService.ResolveBootstrapPath("ios");
+
+        Assert.Equal("bootstrap/CesiumLoader.Mobile.Bootstrap.dll", androidBoot);
+        Assert.Equal("CesiumLoader.Mobile.Bootstrap.dll", iosBoot);
+        Assert.Equal(MobilePayload.DeviceRelativePath(MobileInstallService.BootDll, android: true), androidBoot);
+        Assert.Equal(MobilePayload.DeviceRelativePath(MobileInstallService.BootDll, android: false), iosBoot);
     }
 
     [Fact]
@@ -797,17 +815,26 @@ public class MobileTests
         using var sandbox = new TestSandbox("ap-mobile-asset-hooks");
         var outputDll = sandbox.Combine("patched.dll");
 
-        var result = CesiumLoader.Mobile.Patcher.MobileAssemblyPatcher.Bootstrap(
+        var androidFallback = "/sdcard/Android/data/com.feimo.astralparty/files/CesiumLoader";
+        var result = CesiumLoader.Mobile.Patcher.MobileAssemblyPatcher.BootstrapWithFallback(
             runtimeDll,
             outputDll,
             "CesiumLoader",
-            "CesiumLoader.Mobile.Bootstrap.dll",
+            MobileInstallService.ResolveBootstrapPath("android"),
             "CesiumLoader.Mobile.Bootstrap.Boot",
             "LoadForGame",
             "root",
+            androidFallback,
             protocolDir);
 
         Assert.True(result.Ok, result.Message);
+        var patchedBytes = File.ReadAllBytes(outputDll);
+        Assert.True(PatchMarkerDetector.ContainsCurrentMarker(patchedBytes));
+        Assert.True(PatchMarkerDetector.ContainsAndroidBootstrapPath(patchedBytes),
+            "安卓注入后的程序集必须包含 bootstrap/CesiumLoader.Mobile.Bootstrap.dll 路径");
+        Assert.True(
+            patchedBytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(androidFallback + "/bootstrap/CesiumLoader.Mobile.Bootstrap.dll")) >= 0,
+            "安卓注入后的程序集必须包含 /sdcard 回退引导路径");
         var inspected = CesiumLoader.Mobile.Patcher.MobileAssemblyPatcher.InspectAssetHooks(outputDll, protocolDir);
         Assert.True(inspected.HasHooksType);
         Assert.Equal(5, inspected.HookFields);

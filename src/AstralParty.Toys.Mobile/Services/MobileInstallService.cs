@@ -25,6 +25,16 @@ public sealed class MobileInstallService
     public const string BootDll = "CesiumLoader.Mobile.Bootstrap.dll";
     public const string BootType = "CesiumLoader.Mobile.Bootstrap.Boot";
 
+    /// <summary>
+    /// 解析注入进 &lt;Module&gt;.cctor 的引导 DLL 相对路径（相对 CesiumLoader 根）：
+    /// 安卓与 <see cref="MobilePayload.DeviceRelativePath"/> 对齐放在 <c>bootstrap/</c> 下，iOS 平铺在根目录。
+    /// </summary>
+    public static string ResolveBootstrapPath(string targetKind)
+    {
+        var android = !string.Equals(targetKind, "ios", StringComparison.OrdinalIgnoreCase);
+        return MobilePayload.DeviceRelativePath(BootDll, android);
+    }
+
     private readonly IDeviceChannel _channel;
     private readonly MobileInstallStore _store;
     private readonly MobileTargetStore _targets;
@@ -131,8 +141,13 @@ public sealed class MobileInstallService
 
             var inputDll = Path.Combine(assetsDir, SafeFileName(RuntimeAsset));
             var patchedDll = Path.Combine(work, "patched.dll");
+            var bootRelativePath = ResolveBootstrapPath(target.Kind);
+            var fallbackLoaderRoot = !string.Equals(target.Kind, "ios", StringComparison.OrdinalIgnoreCase)
+                ? root + MobilePaths.LoaderRelative
+                : null;
             Step("注入引导…", 45, progress);
-            var patcherResult = await RunPatcherAsync(inputDll, patchedDll, assetsDir, cancellationToken);
+            var patcherResult = await RunPatcherAsync(
+                inputDll, patchedDll, assetsDir, bootRelativePath, fallbackLoaderRoot, cancellationToken);
             if (!patcherResult.Ok)
                 return FailWith("注入器失败：" + patcherResult.Message);
 
@@ -168,32 +183,34 @@ public sealed class MobileInstallService
             if (!string.Equals(patchedSha, Sha(patchedBytes), StringComparison.Ordinal))
                 return FailWith("回读校验失败：设备上的代码包与写入内容不一致");
 
+            var existingOriginal = _store.Get(Key(target))?.Installed.OriginalSha256;
+            var effectiveOriginalSha = alreadyInjected && !string.IsNullOrEmpty(existingOriginal)
+                ? existingOriginal
+                : originalSha;
             _store.Update(Key(target), record =>
             {
                 record.BundleOuter = outer;
                 record.CatalogBuildHash = buildHash;
                 record.Installed.Inner = inner;
-                record.Installed.OriginalSha256 = alreadyInjected
-                    ? _store.Get(Key(target))?.Installed.OriginalSha256 ?? ""
-                    : originalSha;
+                record.Installed.OriginalSha256 = effectiveOriginalSha;
                 record.Installed.PatchedSha256 = patchedSha;
                 record.Installed.At = DateTimeOffset.Now.ToString("o");
             });
             target.BundleOuter = outer;
             target.InstalledInner = inner;
-            target.OriginalSha256 = alreadyInjected ? target.OriginalSha256 : originalSha;
+            target.OriginalSha256 = effectiveOriginalSha;
             target.InstalledPatchedSha256 = patchedSha;
             target.Installed = true;
             _targets.Upsert(target);
 
             Step("注入完成", 100, progress);
-            _log?.Info($"注入完成：包名={target.AppId} inner={inner} 原始 sha={Short(originalSha)} " +
+            _log?.Info($"注入完成：包名={target.AppId} inner={inner} boot={bootRelativePath} 原始 sha={Short(originalSha)} " +
                        $"注入后 sha={Short(patchedSha)} 备份={(alreadyInjected ? "沿用已有记录" : "已保存")}");
             return new MobileOperationResult
             {
                 Ok = true,
-                Message = alreadyInjected ? "代码包已是注入态，已刷新安装记录" : "已注入并写回代码包",
-                Detail = $"inner={inner}  sha256={patchedSha}",
+                Message = alreadyInjected ? "已使用原始备份重新注入并写回代码包" : "已注入并写回代码包",
+                Detail = $"inner={inner}  boot={bootRelativePath}  sha256={patchedSha}",
             };
         }
     }
@@ -414,6 +431,7 @@ public sealed class MobileInstallService
                 {
                     layout = 2,
                     loaderPackage = "com.hiynet.cesiumloader.core",
+                    loaderVersion = payload.Version,
                     sdkVersion = payload.SdkVersion,
                     bootstrap = MobilePayload.DeviceRelativePath(payload.Bootstrap, true),
                     sdk = MobilePayload.SdkRelative,
@@ -955,18 +973,24 @@ public sealed class MobileInstallService
     }
 
     private Task<(bool Ok, string Message)> RunPatcherAsync(
-        string inputDll, string outputDll, string refsDirectory, CancellationToken cancellationToken)
+        string inputDll,
+        string outputDll,
+        string refsDirectory,
+        string bootRelativePath,
+        string? fallbackLoaderRoot,
+        CancellationToken cancellationToken)
     {
         return Task.Run(() =>
         {
-            var result = MobileAssemblyPatcher.Bootstrap(
+            var result = MobileAssemblyPatcher.BootstrapWithFallback(
                 inputDll,
                 outputDll,
                 MobilePaths.LoaderRelative,
-                BootDll,
+                bootRelativePath,
                 BootType,
                 "LoadForGame",
                 "root",
+                fallbackLoaderRoot,
                 refsDirectory);
             return (result.Ok, result.Message);
         }, cancellationToken);

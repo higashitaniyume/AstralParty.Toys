@@ -317,6 +317,7 @@ public sealed class MobileDeviceService
             progress?.Invoke("正在校验代码包…", 55);
             var bundleBytes = await fileSystem.ReadAllBytesAsync(dataPath, cancellationToken);
             report.BundleSha256 = Sha256(bundleBytes);
+            var hasAndroidBootstrapPath = false;
             try
             {
                 var assembly = RuntimeAssemblyReader.Read(bundleBytes, AddressablesCatalog.RuntimeAssetKey);
@@ -325,6 +326,7 @@ public sealed class MobileDeviceService
                 report.LegacyMarker = PatchMarkerDetector.ContainsLegacyMarker(dll);
                 report.CurrentMarker = PatchMarkerDetector.ContainsCurrentMarker(dll);
                 report.Injected = report.LegacyMarker || report.CurrentMarker;
+                hasAndroidBootstrapPath = PatchMarkerDetector.ContainsAndroidBootstrapPath(dll);
             }
             catch (Exception ex)
             {
@@ -334,9 +336,21 @@ public sealed class MobileDeviceService
             progress?.Invoke("正在读取加载器状态…", 80);
             await ReadLoaderAsync(fileSystem, root, report, cancellationToken);
 
+            var isAndroid = !string.Equals(target.Kind, "ios", StringComparison.OrdinalIgnoreCase);
+            var androidBootstrapPathMismatch = isAndroid && report.CurrentMarker && !hasAndroidBootstrapPath;
+            if (androidBootstrapPathMismatch)
+            {
+                report.Issues.Add("检测到旧版安卓注入路径（指向 CesiumLoader 根目录而非 bootstrap/ 子目录），加载器将无法启动；请点击「重新注入」或「一键安装」修复。");
+            }
+
             // After the Mobile rename, a new bootstrap with a legacy-only marker is a stale patch.
             // Before the rename, the legacy marker is the valid injected form.
-            if (report.LegacyMarker && !report.CurrentMarker &&
+            if (androidBootstrapPathMismatch)
+            {
+                report.Injected = false;
+                report.PatchState = PatchStates.Stale;
+            }
+            else if (report.LegacyMarker && !report.CurrentMarker &&
                 report.BootstrapAssembly.Contains("CesiumLoader.Mobile.Bootstrap", StringComparison.OrdinalIgnoreCase))
             {
                 report.Injected = false;
