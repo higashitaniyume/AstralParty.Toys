@@ -1186,7 +1186,7 @@ export function ModsModals() {
               <div className="cfg-hint" role="status" aria-live="polite">
                 {logExportPending
                   ? ts('正在压缩日志文件，请稍候…')
-                  : ts('会自动附带系统/硬件、游戏版本、加载器配置与模组清单（export-info.txt），导出后定位该 ZIP。')}
+                  : ts('会自动附带系统/硬件、热更与网络环境、加载器配置、全部启用与停用模组的 config.json 及模组清单（export-info.txt，自动脱敏敏感凭据），导出后定位该 ZIP。')}
               </div>
             )}
           </div>

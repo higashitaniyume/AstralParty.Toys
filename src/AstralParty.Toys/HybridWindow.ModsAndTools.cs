@@ -519,7 +519,9 @@ public partial class HybridWindow
 
             var fileName = Path.GetFileName(result.ZipPath);
             var destHint = destination == "browse" ? result.ZipPath : $"桌面\\{fileName}";
-            var summary = $"已导出 {result.TotalFiles} 个日志文件到 {destHint}";
+            var summary = result.ConfigFiles > 0
+                ? $"已导出 {result.TotalFiles} 个诊断文件（含 {result.ConfigFiles} 份配置）到 {destHint}"
+                : $"已导出 {result.TotalFiles} 个日志文件到 {destHint}";
             if (result.Notes.Length > 0)
                 summary += $"（{string.Join("；", result.Notes)}）";
 
@@ -537,6 +539,7 @@ public partial class HybridWindow
                     crashDumpFiles = result.CrashDumpFiles,
                     unityLogFiles = result.UnityLogFiles,
                     toysLogFiles = result.ToysLogFiles,
+                    configFiles = result.ConfigFiles,
                     zipBytes = result.ZipBytes,
                     notes = result.Notes
                 }

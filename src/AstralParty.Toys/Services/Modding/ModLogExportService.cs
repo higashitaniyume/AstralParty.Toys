@@ -71,7 +71,8 @@ public sealed record ModLogExportResult(
     int TotalFiles,
     long ZipBytes,
     string? UnityLogDirectory,
-    string[] Notes);
+    string[] Notes,
+    int ConfigFiles = 0);
 
 /// <summary>
 /// 模组与游戏日志打包导出服务：
@@ -82,7 +83,7 @@ public sealed record ModLogExportResult(
 ///    并兼容 Steam 国服 <c>AstralParty_CN</c>、渠道服 <c>吉星派对</c>、国际服 <c>AstralParty_INT</c> 与多开 profile）；
 /// 4) 使用共享读模式安全拷贝（游戏运行中也不报文件占用），打包成 ZIP 并附带详细环境诊断清单。
 /// </summary>
-public static class ModLogExportService
+public static partial class ModLogExportService
 {
     private static readonly Regex SessionLogRegex = new(
         @"^[A-Za-z0-9_.-]+?-(\d{8})-(\d{6})-(\d+)(?:-[A-Za-z0-9_]+)?\.(?:log|txt)$",
@@ -218,6 +219,7 @@ public static class ModLogExportService
             : new List<string>();
 
         var notes = new List<string>();
+        var selectedConfigEntries = CollectConfigEntries(gameDirectory, notes);
         if (selectedLoaderFiles.Count == 0)
             notes.Add(options.Scope == ModLogExportScope.Today
                 ? "今天没有找到加载器日志（可改选「近几次启动」或「所有日志」）。"
@@ -242,8 +244,9 @@ public static class ModLogExportService
         var tempPath = outputZipPath + ".tmp";
         if (File.Exists(tempPath)) File.Delete(tempPath);
 
-        int writtenLoader = 0, writtenCrashTxt = 0, writtenCrashDmp = 0, writtenUnity = 0, writtenToys = 0;
+        int writtenLoader = 0, writtenCrashTxt = 0, writtenCrashDmp = 0, writtenUnity = 0, writtenToys = 0, writtenConfigs = 0;
         var includedEntries = new List<(string EntryName, long Bytes)>();
+        var includedConfigEntries = new List<(string EntryName, long Bytes)>();
         try
         {
             using (var zipStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -300,10 +303,20 @@ public static class ModLogExportService
                     }
                 }
 
-                // 附带完整的环境诊断清单（系统/硬件、Toys、游戏客户端、加载器配置、模组与崩溃文件清单）
+                foreach (var cfg in selectedConfigEntries)
+                {
+                    if (TryAddRedactedConfigFile(archive, cfg.SourcePath, cfg.EntryName, notes, out var size))
+                    {
+                        writtenConfigs++;
+                        includedEntries.Add((cfg.EntryName, size));
+                        includedConfigEntries.Add((cfg.EntryName, size));
+                    }
+                }
+
+                // 附带完整的环境诊断清单（系统/硬件、Toys、游戏客户端、热更/网络、加载器配置、模组与崩溃文件清单）
                 var manifestText = BuildExportManifest(
                     now, options, recentCount, gameDirectory, crashDir, loaderStatus, loaderConfig,
-                    effectiveProfile, unity, includedEntries, notes);
+                    effectiveProfile, unity, localLowOverride, includedEntries, includedConfigEntries, notes);
                 var manifestEntry = archive.CreateEntry("export-info.txt", CompressionLevel.Optimal);
                 using var writer = new StreamWriter(manifestEntry.Open(), new UTF8Encoding(false));
                 writer.Write(manifestText);
@@ -318,7 +331,7 @@ public static class ModLogExportService
         }
 
         long zipBytes = new FileInfo(outputZipPath).Length;
-        int totalFiles = writtenLoader + writtenCrashTxt + writtenCrashDmp + writtenUnity + writtenToys;
+        int totalFiles = writtenLoader + writtenCrashTxt + writtenCrashDmp + writtenUnity + writtenToys + writtenConfigs;
         return new ModLogExportResult(
             ZipPath: outputZipPath,
             LoaderLogFiles: writtenLoader,
@@ -329,7 +342,8 @@ public static class ModLogExportService
             TotalFiles: totalFiles,
             ZipBytes: zipBytes,
             UnityLogDirectory: unity.Directory,
-            Notes: notes.ToArray());
+            Notes: notes.ToArray(),
+            ConfigFiles: writtenConfigs);
     }
 
     public static string BuildDefaultFileName(DateTime? nowOverride = null)
@@ -764,7 +778,9 @@ public static class ModLogExportService
         LoaderConfig? loaderConfig,
         string? activeAccountProfile,
         (string? Directory, string? ProductName, List<string> Files) unity,
+        string? localLowOverride,
         List<(string EntryName, long Bytes)> includedEntries,
+        List<(string EntryName, long Bytes)> includedConfigEntries,
         List<string> notes)
     {
         var appInfo = AppInfo.Get(loaderStatus);
@@ -831,6 +847,7 @@ public static class ModLogExportService
         var unityVer = TryReadFileVersion(Path.Combine(gameDirectory, "UnityPlayer.dll"));
         if (!string.IsNullOrEmpty(unityVer))
             sb.AppendLine($"UnityPlayerVersion: {unityVer}");
+        sb.AppendLine($"GameAssembly.dll: {DescribeBinaryFile(Path.Combine(gameDirectory, "GameAssembly.dll"))}");
         if (AccountProfileService.TryReadAppInfo(gameDirectory, out var company, out var product))
             sb.AppendLine($"AppInfo: {company} / {product}");
         else
@@ -838,6 +855,12 @@ public static class ModLogExportService
         sb.AppendLine($"ActiveAccountProfile: {(string.IsNullOrWhiteSpace(activeAccountProfile) ? "(default)" : activeAccountProfile)}");
         sb.AppendLine($"UnityLogDirectory: {unity.Directory ?? "(not found)"}");
         sb.AppendLine($"UnityLogFiles: {(unity.Files.Count > 0 ? string.Join(", ", unity.Files.Select(f => $"{Path.GetFileName(f)} ({FormatBytes(SafeGetFileLength(f))})")) : "(none)")}");
+        AppendGameClientExtras(sb, gameDirectory, unity.Directory, localLowOverride);
+
+        AppendAddressablesSection(sb, gameDirectory, unity.Directory);
+        AppendNetworkProxySection(sb);
+        AppendEnvironmentSecuritySection(sb, gameDirectory, unity.Directory);
+        AppendCompatibilityFlagsSection(sb, gameDirectory, detectedExe);
 
         sb.AppendLine();
         sb.AppendLine("[CesiumLoader]");
@@ -849,22 +872,21 @@ public static class ModLogExportService
         }
         sb.AppendLine($"version.dll: {DescribeBinaryFile(Path.Combine(gameDirectory, ModManager.LoaderDllName))}");
         sb.AppendLine($"CesiumLoader.dll: {DescribeBinaryFile(Path.Combine(gameDirectory, ModManager.CoreDllName))}");
+        AppendLoaderMetadataFiles(sb, gameDirectory);
         if (loaderConfig != null)
         {
             sb.AppendLine("LoaderConfig:");
-            sb.AppendLine($"  enabled={loaderConfig.Enabled}, logLevel={OrUnknown(loaderConfig.LogLevel)}, console={loaderConfig.ConsoleEnabled}, debugShell={loaderConfig.DebugShell}");
-            sb.AppendLine($"  speedhackBaseSpeed={loaderConfig.SpeedhackBaseSpeed:0.##}, speedControl={loaderConfig.SpeedControlEnabled}");
-            sb.AppendLine($"  crashDump={loaderConfig.CrashDumpEnabled}, fullMemoryDump={loaderConfig.CrashDumpFullMemory}, watchdog={loaderConfig.NativeWatchdogEnabled} ({loaderConfig.NativeWatchdogTimeoutSec}s)");
-            sb.AppendLine($"  steamBypass={loaderConfig.SteamBypassEnabled}, tapTapBypass={loaderConfig.TapTapBypassEnabled}, updateCheck={loaderConfig.UpdateCheckEnabled}");
+            sb.AppendLine($"  enabled={loaderConfig.Enabled}, logLevel={OrUnknown(loaderConfig.LogLevel)}, console={loaderConfig.ConsoleEnabled}, topmost={loaderConfig.ConsoleTopmost}, debugShell={loaderConfig.DebugShell}, forwardActivityLog={loaderConfig.ForwardActivityLog}");
+            sb.AppendLine($"  useManagedBootstrap={loaderConfig.UseManagedBootstrap}, timeouts(ga/domain/hybridclr)={loaderConfig.GameAssemblyTimeoutSec}s/{loaderConfig.DomainTimeoutSec}s/{loaderConfig.HybridclrTimeoutSec}s");
+            sb.AppendLine($"  profile={(string.IsNullOrWhiteSpace(loaderConfig.Profile) ? "(none)" : loaderConfig.Profile)}, profileWindowTitle={loaderConfig.ProfileWindowTitle}");
+            sb.AppendLine($"  speedhackBaseSpeed={loaderConfig.SpeedhackBaseSpeed:0.##}, speedControl={loaderConfig.SpeedControlEnabled}, windowControl={loaderConfig.WindowControlEnabled}, audioControl={loaderConfig.AudioControlEnabled}");
+            sb.AppendLine($"  crashDump={loaderConfig.CrashDumpEnabled}, fullMemoryDump={loaderConfig.CrashDumpFullMemory}, watchdog={loaderConfig.NativeWatchdogEnabled} ({loaderConfig.NativeWatchdogTimeoutSec}s), waitDebugger={loaderConfig.DebugWaitForDebugger}");
+            sb.AppendLine($"  steamBypass={loaderConfig.SteamBypassEnabled} (restart={loaderConfig.SteamBypassRestartCheck}, matchmaking={loaderConfig.SteamBypassMatchmaking}, lobbyQuery={loaderConfig.SteamBypassLobbyQuery}, lobbyMethods={loaderConfig.SteamBypassLobbyMethods}, taskCtor={OrUnknown(loaderConfig.SteamBypassTaskCtorMode)})");
+            sb.AppendLine($"  tapTapBypass={loaderConfig.TapTapBypassEnabled} (restart={loaderConfig.TapTapBypassRestartCheck}, login={loaderConfig.TapTapBypassLogin})");
+            sb.AppendLine($"  updateCheck={loaderConfig.UpdateCheckEnabled} (mirror={OrUnknown(loaderConfig.UpdateCheckMirror)}, timeout={loaderConfig.UpdateCheckTimeoutSec}s)");
         }
 
-        if (loaderStatus?.Sdk is { Count: > 0 })
-        {
-            sb.AppendLine();
-            sb.AppendLine($"[SDK Assemblies ({loaderStatus.Sdk.Count})]");
-            foreach (var sdk in loaderStatus.Sdk)
-                sb.AppendLine($"  - {sdk.FileName} v{OrUnknown(sdk.Version)}");
-        }
+        AppendSdkSection(sb, gameDirectory, loaderStatus);
 
         if (loaderStatus?.Mods is { Count: > 0 })
         {
@@ -875,9 +897,15 @@ public static class ModLogExportService
             {
                 var state = m.Enabled ? "ON " : "OFF";
                 var author = string.IsNullOrWhiteSpace(m.Author) ? "" : $" by {m.Author}";
-                sb.AppendLine($"  [{state}] {m.Name} ({m.FileName}) v{OrUnknown(m.Version)}{author}");
+                var folderTag = m.DisabledFolder ? " [disabled_mods]" : "";
+                var sizeTag = m.SizeBytes > 0 ? $" · {FormatBytes(m.SizeBytes)}" : "";
+                sb.AppendLine($"  [{state}] {m.Name} ({m.FileName}) v{OrUnknown(m.Version)}{author}{folderTag}{sizeTag}");
             }
         }
+
+        AppendModDirectoryIntegritySection(sb, gameDirectory, loaderStatus);
+        AppendContentPatcherAndSkinsSection(sb, gameDirectory);
+        AppendBundledConfigsSection(sb, includedConfigEntries);
 
         var allCrashFiles = Directory.Exists(crashDir)
             ? SafeEnumerateTopFiles(crashDir).OrderByDescending(SafeGetLastWriteUtc).ToList()
@@ -892,10 +920,13 @@ public static class ModLogExportService
         {
             foreach (var f in allCrashFiles.Take(40))
             {
-                sb.AppendLine($"  - {Path.GetFileName(f)} ({FormatBytes(SafeGetFileLength(f))}, {SafeGetLastWriteLocalString(f)})");
+                var len = SafeGetFileLength(f);
+                var emptyTag = len == 0 && f.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase) ? " [EMPTY]" : "";
+                sb.AppendLine($"  - {Path.GetFileName(f)} ({FormatBytes(len)}, {SafeGetLastWriteLocalString(f)}){emptyTag}");
             }
             if (allCrashFiles.Count > 40)
                 sb.AppendLine($"  ... and {allCrashFiles.Count - 40} more files");
+            AppendLatestCrashTextDigest(sb, allCrashFiles);
         }
 
         sb.AppendLine();
