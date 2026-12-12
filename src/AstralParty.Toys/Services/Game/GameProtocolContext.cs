@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.Loader;
 
 namespace AstralParty.Toys.Services.Game;
@@ -6,7 +7,7 @@ namespace AstralParty.Toys.Services.Game;
 public sealed class GameProtocolContext
 {
     private readonly Assembly _gameAssembly;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (object Parser, MethodInfo ParseFrom)> _parsers = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Func<byte[], object?>> _parsers = new(StringComparer.Ordinal);
     private static readonly HashSet<string> ProtocolDirectories = new(StringComparer.OrdinalIgnoreCase);
     private MethodInfo? _settlementMethod;
     private bool _settlementProbed;
@@ -139,18 +140,20 @@ public sealed class GameProtocolContext
 
     public object Decode(string typeName, byte[] payload)
     {
-        if (!_parsers.TryGetValue(typeName, out var parser))
+        var parseFrom = _parsers.GetOrAdd(typeName, name =>
         {
-            var type = _gameAssembly.GetType(typeName, throwOnError: true)!;
+            var type = _gameAssembly.GetType(name, throwOnError: true)!;
             var instance = type.GetProperty("Parser", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
-                     ?? throw new InvalidOperationException($"{typeName} 没有 protobuf Parser。");
+                     ?? throw new InvalidOperationException($"{name} 没有 protobuf Parser。");
             var method = instance.GetType().GetMethod("ParseFrom", [typeof(byte[])])
-                ?? throw new InvalidDataException($"无法解码 {typeName}。");
-            parser = (instance, method);
-            _parsers[typeName] = parser;
-        }
+                ?? throw new InvalidDataException($"无法解码 {name}。");
+            var payloadParam = Expression.Parameter(typeof(byte[]), "payload");
+            var call = Expression.Call(Expression.Constant(instance), method, payloadParam);
+            return Expression.Lambda<Func<byte[], object?>>(
+                Expression.Convert(call, typeof(object)), payloadParam).Compile();
+        });
 
-        return parser.ParseFrom.Invoke(parser.Parser, [payload])
+        return parseFrom(payload)
                ?? throw new InvalidDataException($"无法解码 {typeName}。");
     }
 
