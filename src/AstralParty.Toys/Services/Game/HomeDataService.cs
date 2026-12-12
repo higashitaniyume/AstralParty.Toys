@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 
 namespace AstralParty.Toys.Services.Game;
 
@@ -92,6 +92,7 @@ public sealed class HomeDataService
 
     private readonly string _appDirectory;
     private readonly ConfigCatalog? _catalog;
+    private readonly ConfigSnapshot? _characters;
     private List<PortraitItem>? _cachedPortraits;
 
     public HomeDataService(string appDirectory, ConfigCatalog? catalog = null)
@@ -107,7 +108,7 @@ public sealed class HomeDataService
                 if (Directory.Exists(protocolDir) && Directory.Exists(dataDir))
                 {
                     var protocol = new GameProtocolContext(protocolDir);
-                    _catalog = new ConfigCatalog(protocol, dataDir);
+                    _characters = new ConfigSnapshot(protocol, dataDir, AppLanguage.SimplifiedChinese, portraitsOnly: true);
                 }
             }
             catch
@@ -152,13 +153,13 @@ public sealed class HomeDataService
             }
         }
 
-        var heroName = _catalog?.Character(heroId) ?? HeroNames.GetValueOrDefault(heroId, $"角色 {heroId}");
+        var heroName = _catalog?.Character(heroId) ?? _characters?.Character(heroId) ?? HeroNames.GetValueOrDefault(heroId, $"角色 {heroId}");
         if (heroName.StartsWith("角色 ") && HeroNames.TryGetValue(heroId, out var mappedName))
         {
             heroName = mappedName;
         }
 
-        var heroNick = _catalog?.CharacterNick(heroId);
+        var heroNick = _catalog?.CharacterNick(heroId) ?? _characters?.CharacterNick(heroId);
         var heroTitle = !string.IsNullOrWhiteSpace(heroNick) ? heroNick : HeroTitles.GetValueOrDefault(heroId, "吉星派对冒险家");
 
         return new PortraitItem

@@ -1,8 +1,24 @@
+using System.Text.Json;
+
 namespace AstralParty.Toys.Services.Replay;
 
 /// <summary>WebView2 的报告格式。原始载荷仅用于帧详情和文件导出。</summary>
 internal sealed class ReplayClientReport(Func<string, string> assetUrl)
 {
+    // 缓存仅在这次序列化期间有效，换目录或更换素材后不会沿用旧路径。
+    internal static string Serialize(ReplayReport report, Func<string, string> resolve, JsonSerializerOptions options)
+    {
+        var urls = new Dictionary<string, string>(StringComparer.Ordinal);
+        string Map(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            if (!urls.TryGetValue(path, out var url)) urls[path] = url = resolve(path);
+            return url;
+        }
+        var payload = new ReplayClientReport(Map).Build(report);
+        return JsonSerializer.Serialize(new { type = "report", payload }, options);
+    }
+
     private object BuildClientRelic(RelicDisplay relic) => new
     {
         relic.Id, relic.Name, relic.Quality, image = assetUrl(relic.ImagePath)

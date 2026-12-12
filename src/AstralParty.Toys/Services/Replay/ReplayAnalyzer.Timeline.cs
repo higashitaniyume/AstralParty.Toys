@@ -96,7 +96,7 @@ public sealed partial class ReplayAnalyzer
             foreach (var frame in frames)
             {
                 if (frame.CmdId != 1007) continue;
-                var msg = _protocol.TryDecode(1007, frame.Payload);
+                var msg = _protocol.TryDecode(1007, frame.ReadPayload());
                 var battle = ReflectionValue.Get(msg, "Battle");
                 if (battle is null) continue;
                 RegisterBattleRoleCards(ReflectionValue.Get(battle, "Attacker"));
@@ -363,7 +363,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleRoundStart(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(1015, frame.Payload);
+            var msg = _protocol.TryDecode(1015, frame.ReadPayload());
             if (msg is null) return;
             var round = ReflectionValue.Int(msg, "Round");
             var playerId = ReflectionValue.Long(msg, "PlayerId");
@@ -396,7 +396,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleActionStartNotify(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(1026, frame.Payload);
+            var msg = _protocol.TryDecode(1026, frame.ReadPayload());
             if (msg is null) return;
             CloseSubSpan(Math.Max(0, frame.Index - 1));
             var playerId = ReflectionValue.Long(msg, "PlayerId");
@@ -480,7 +480,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleTimeWasting(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(5308, frame.Payload);
+            var msg = _protocol.TryDecode(5308, frame.ReadPayload());
             if (msg is null) return;
             var seconds = ReflectionValue.Int(msg, "Time");
             var playerId = ReflectionValue.Long(msg, "PlayerId");
@@ -505,7 +505,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandlePredictAction(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(1002, frame.Payload);
+            decoded ??= _protocol.TryDecode(1002, frame.ReadPayload());
             if (decoded is null) return;
 
             var actions = ReflectionValue.Items(ReflectionValue.Get(decoded, "Actions")).ToList();
@@ -617,7 +617,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleUseEffectCard(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(5056, frame.Payload);
+            var msg = _protocol.TryDecode(5056, frame.ReadPayload());
             if (msg is null) return;
             var playerId = ReflectionValue.Long(msg, "PlayerId");
             var cardId = ReflectionValue.Int(msg, "CardId");
@@ -669,7 +669,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleUseQuickCard(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(5074, frame.Payload);
+            var msg = _protocol.TryDecode(5074, frame.ReadPayload());
             if (msg is null) return;
             var playerId = ReflectionValue.Long(msg, "PlayerId");
             var cardId = ReflectionValue.Int(msg, "CardId");
@@ -693,7 +693,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleAskBattle(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(5048, frame.Payload);
+            var msg = _protocol.TryDecode(5048, frame.ReadPayload());
             if (msg is null) return;
             var deciderId = ReflectionValue.Long(msg, "PlayerId");
             var askId = ReflectionValue.Long(msg, "AskPlayerId");
@@ -722,7 +722,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleBattle(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(1007, frame.Payload);
+            decoded ??= _protocol.TryDecode(1007, frame.ReadPayload());
             if (decoded is null) return;
             var battle = ReflectionValue.Get(decoded, "Battle");
             if (battle is null) return;
@@ -831,7 +831,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleBattleUseCard(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(5036, frame.Payload);
+            var msg = _protocol.TryDecode(5036, frame.ReadPayload());
             if (msg is null) return;
             var playerId = ReflectionValue.Long(msg, "PlayerId");
             var rawCardId = ReflectionValue.Int(msg, "CardId");
@@ -894,7 +894,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleBattleDiceOrChoice(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(frame.CmdId, frame.Payload);
+            decoded ??= _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
             if (decoded is null) return;
             var playerId = ReflectionValue.Long(decoded, "PlayerId");
             var val = ReflectionValue.Int(decoded, "Val");
@@ -934,7 +934,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleThrowDice(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(5022, frame.Payload);
+            decoded ??= _protocol.TryDecode(5022, frame.ReadPayload());
             if (decoded is null) return;
             var playerId = ReflectionValue.Long(decoded, "PlayerId");
             var vals = ReflectionValue.Items(ReflectionValue.Get(decoded, "Vals")).Select(Convert.ToInt32).ToArray();
@@ -960,7 +960,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleMove(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(5028, frame.Payload);
+            var msg = _protocol.TryDecode(5028, frame.ReadPayload());
             if (msg is null) return;
             var playerId = ReflectionValue.Long(msg, "PlayerId");
             var end = ReflectionValue.Bool(msg, "End");
@@ -994,7 +994,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleShopBuy(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(frame.CmdId, frame.Payload);
+            decoded ??= _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
             if (decoded is null) return;
             var playerId = ReflectionValue.Long(decoded, "PlayerId");
             var buyIndices = ReflectionValue.Items(ReflectionValue.Get(decoded, "BuyCards")).Select(Convert.ToInt32).ToArray();
@@ -1027,7 +1027,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleVendorBuy(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(5324, frame.Payload);
+            decoded ??= _protocol.TryDecode(5324, frame.ReadPayload());
             if (decoded is null) return;
             var playerId = ReflectionValue.Long(decoded, "PlayerId");
             var isBuy = ReflectionValue.Bool(decoded, "IsBuy");
@@ -1049,7 +1049,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandlePlantOrCardSelect(ProtocolFrame frame)
         {
-            var msg = _protocol.TryDecode(frame.CmdId, frame.Payload);
+            var msg = _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
             if (msg is null) return;
             var playerId = ReflectionValue.Long(msg, "PlayerId");
             var cardId = ReflectionValue.Int(msg, "CardId");
@@ -1079,7 +1079,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleSelectRelic(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(5212, frame.Payload);
+            decoded ??= _protocol.TryDecode(5212, frame.ReadPayload());
             if (decoded is null) return;
             var playerId = ReflectionValue.Long(decoded, "PlayerId");
             var relicId = ReflectionValue.Int(decoded, "RelicId");
@@ -1139,7 +1139,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleBuyRelic(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(5250, frame.Payload);
+            decoded ??= _protocol.TryDecode(5250, frame.ReadPayload());
             if (decoded is null) return;
             var playerId = ReflectionValue.Long(decoded, "PlayerId");
             var select = ReflectionValue.Int(decoded, "Select");
@@ -1164,7 +1164,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleSelectEvent(ProtocolFrame frame, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(5318, frame.Payload);
+            decoded ??= _protocol.TryDecode(5318, frame.ReadPayload());
             if (decoded is null) return;
             var playerId = ReflectionValue.Long(decoded, "PlayerId");
             var eventId = ReflectionValue.Int(decoded, "EventId");
@@ -1187,14 +1187,14 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleUpdateHeroAttr(ProtocolFrame frame, object? decoded, int round)
         {
-            decoded ??= _protocol.TryDecode(1040, frame.Payload);
+            decoded ??= _protocol.TryDecode(1040, frame.ReadPayload());
             if (decoded is null) return;
             EmitAttrMessage(frame, decoded, round, skillMoveId: 0);
         }
 
         private void HandleSkillMoveEffect(ProtocolFrame frame, object? decoded, int round)
         {
-            decoded ??= _protocol.TryDecode(1096, frame.Payload);
+            decoded ??= _protocol.TryDecode(1096, frame.ReadPayload());
             if (decoded is null) return;
             foreach (var entry in ReflectionValue.Items(ReflectionValue.Get(decoded, "EffectData")))
             {
@@ -1529,7 +1529,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleDie(ProtocolFrame frame, object? decoded, int round)
         {
-            decoded ??= _protocol.TryDecode(1115, frame.Payload);
+            decoded ??= _protocol.TryDecode(1115, frame.ReadPayload());
             if (decoded is null) return;
             var dyingId = ReflectionValue.Long(decoded, "PlayerId");
             var killerId = ReflectionValue.Long(decoded, "KillerId");
@@ -1585,7 +1585,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleMonsterRefresh(ProtocolFrame frame, object? decoded, int round)
         {
-            var msg = decoded ?? _protocol.TryDecode(1018, frame.Payload);
+            var msg = decoded ?? _protocol.TryDecode(1018, frame.ReadPayload());
             if (msg is null) return;
             var monster = ReflectionValue.Get(msg, "Monster");
             if (monster is null) return;
@@ -1619,7 +1619,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleProgressChange(ProtocolFrame frame, int round)
         {
-            var msg = _protocol.TryDecode(1071, frame.Payload);
+            var msg = _protocol.TryDecode(1071, frame.ReadPayload());
             if (msg is null) return;
             var cur = ReflectionValue.Int(msg, "Progress");
             var max = ReflectionValue.Int(msg, "MaxProgress");
@@ -1637,7 +1637,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleMission(ProtocolFrame frame, int round)
         {
-            var msg = _protocol.TryDecode(frame.CmdId, frame.Payload);
+            var msg = _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
             if (msg is null) return;
             var mission = ReflectionValue.Get(msg, "Mission");
             var actorId = frame.CmdId == 1122
@@ -1669,7 +1669,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleMapEvent(ProtocolFrame frame, int round)
         {
-            var msg = _protocol.TryDecode(1055, frame.Payload);
+            var msg = _protocol.TryDecode(1055, frame.ReadPayload());
             if (msg is null) return;
             var eventId = ReflectionValue.Int(msg, "EventId");
             if (eventId <= 0) return;
@@ -1689,7 +1689,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleSayPhrase(ProtocolFrame frame, int round)
         {
-            var msg = _protocol.TryDecode(1098, frame.Payload);
+            var msg = _protocol.TryDecode(1098, frame.ReadPayload());
             if (msg is null) return;
             var phrase = ReflectionValue.Get(msg, "Phrase");
             if (phrase is null) return;
@@ -1720,7 +1720,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleRoomHeroCardChange(ProtocolFrame frame, int round)
         {
-            var msg = _protocol.TryDecode(1109, frame.Payload);
+            var msg = _protocol.TryDecode(1109, frame.ReadPayload());
             if (msg is null) return;
             var playerId = ReflectionValue.Long(msg, "PlayerId");
             var cardsObj = ReflectionValue.Get(msg, "Cards");
@@ -1748,7 +1748,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleMiscGameplayFrame(ProtocolFrame frame, int round, long fallbackPlayerId, object? decoded)
         {
-            decoded ??= _protocol.TryDecode(frame.CmdId, frame.Payload);
+            decoded ??= _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
             if (decoded is null) return;
             var playerId = ReflectionValue.Long(decoded, "PlayerId");
             if (playerId == 0) playerId = fallbackPlayerId;
@@ -1899,7 +1899,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleFinish(ProtocolFrame frame, object? decoded, int round)
         {
-            decoded ??= _protocol.TryDecode(1016, frame.Payload);
+            decoded ??= _protocol.TryDecode(1016, frame.ReadPayload());
             CloseSubSpan(frame.Index);
             CloseTurnSpan(frame.Index);
             var winner = ReflectionValue.Long(decoded, "Winer");

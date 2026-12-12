@@ -1708,6 +1708,7 @@ public partial class HybridWindow
                     _materialDirectories,
                     cts.Token).ConfigureAwait(false);
 
+                using var replayLifetime = report;
                 if (cts.IsCancellationRequested) return;
 
                 if (ok && report is not null)

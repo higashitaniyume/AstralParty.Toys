@@ -57,6 +57,7 @@ public partial class HybridWindow : Window
     private readonly Services.Skins.ContentPatcher.ContentPackManager _contentPacks;
     private readonly ReplayAnalysisSession _replaySession;
     private ReplayReport? _report;
+    private readonly CancellationTokenSource _replayLifetime = new();
     private CoreWebView2Environment? _webEnvironment;
     private bool _webReady;
     private bool _webRootIsEmbedded;
@@ -125,6 +126,10 @@ public partial class HybridWindow : Window
         {
             AppDomain.CurrentDomain.ProcessExit -= onProcessExit;
             Services.ToysLog.Written -= OnToysLogWritten;
+            _replayLifetime.Cancel();
+            _report?.Dispose();
+            _report = null;
+            _libraryService.Dispose();
             DisposeHub();
         };
     }
@@ -295,10 +300,16 @@ public partial class HybridWindow : Window
             Dispatcher.BeginInvoke(() => Post(message));
             return;
         }
+        SendToWebView(message, null);
+    }
+
+    private void SendToWebView(object? message, string? serialized)
+    {
+        Dispatcher.VerifyAccess();
         if (!_webReady || WebView.CoreWebView2 is null) return;
         try
         {
-            WebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, JsonOptions));
+            WebView.CoreWebView2.PostWebMessageAsJson(serialized ?? JsonSerializer.Serialize(message, JsonOptions));
         }
         catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {

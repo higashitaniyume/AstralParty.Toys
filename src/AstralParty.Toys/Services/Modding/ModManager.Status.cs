@@ -147,9 +147,10 @@ public sealed partial class ModManager
     {
         var list = ScanModsIn(directory, disabled: false);
         if (string.IsNullOrEmpty(disabledDirectory)) return list;
+        var names = list.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in ScanModsIn(disabledDirectory, disabled: true))
         {
-            if (list.Any(m => string.Equals(m.Name, entry.Name, StringComparison.OrdinalIgnoreCase))) continue;
+            if (!names.Add(entry.Name)) continue;
             list.Add(entry);
         }
         return list;
@@ -169,10 +170,11 @@ public sealed partial class ModManager
                 if (!File.Exists(dllPath)) continue;   // 文件夹里没有同名 dll, 不是 mod 文件夹
                 list.Add(ScanModEntry(dllPath, dirName, disabled));
             }
-            // 旧布局兼容: 根下平铺的 .dll (sidecar 在同级)
-            foreach (var file in Directory.EnumerateFiles(directory, "*.dll").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            // 子目录优先。文件名只解析一次，目录枚举时同步取得文件长度和时间戳。
+            var names = list.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*.dll").OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
             {
-                if (list.Any(m => string.Equals(m.Name, Path.GetFileNameWithoutExtension(file), StringComparison.OrdinalIgnoreCase)))
+                if (!names.Add(Path.GetFileNameWithoutExtension(file.Name)))
                     continue;
                 list.Add(ScanModEntry(file, null, disabled));
             }
@@ -186,7 +188,12 @@ public sealed partial class ModManager
 
     internal static ModEntryInfo ScanModEntry(string file, string? directoryName, bool disabled = false)
     {
-        var info = new FileInfo(file);
+        return ScanModEntry(new FileInfo(file), directoryName, disabled);
+    }
+
+    private static ModEntryInfo ScanModEntry(FileInfo info, string? directoryName, bool disabled)
+    {
+        var file = info.FullName;
         var entry = new ModEntryInfo
         {
             Name = Path.GetFileNameWithoutExtension(file),

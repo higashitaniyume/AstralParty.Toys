@@ -198,13 +198,9 @@ public sealed class AssetEngine
                 session.Report(EngineStage.Planning, 30, "并发读取 Mod Bundle 结构", $"共 {directBundleOps.Count} 个 Bundle",
                     logMessage: $"开始多核并发解析 {directBundleOps.Count} 个 Mod Bundle 的头部签名与资源清单…");
                 int readDone = 0;
-                var readOptions = new ParallelOptions
-                {
-                    CancellationToken = session.CancellationToken,
-                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4)
-                };
                 var uniqueFiles = directBundleOps.Select(b => b.SourceFile).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                Parallel.ForEach(uniqueFiles, readOptions, file =>
+                BundleBudget.ForEach(uniqueFiles, session.CancellationToken,
+                    path => BundleBudget.ForRead(BundleBudget.FileBytes(path)), file =>
                 {
                     session.Checkpoint(file);
                     signaturesByPath[file] = CatalogIndexer.ReadBundleSignature(file, session.WorkDirectory);
@@ -423,13 +419,10 @@ public sealed class AssetEngine
 
                 int doneMerge = 0;
                 int totalMerge = pendingMerges.Count;
-                var mergeOptions = new ParallelOptions
-                {
-                    CancellationToken = session.CancellationToken,
-                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4)
-                };
-
-                Parallel.ForEach(pendingMerges, mergeOptions, item =>
+                BundleBudget.ForEach(pendingMerges, session.CancellationToken,
+                    item => BundleBudget.ForMerge(BundleBudget.FileBytes(item.Official.DiskPath)
+                        + item.ModInputs.Sum(BundleBudget.FileBytes)
+                        + item.Patches.Sum(p => BundleBudget.FileBytes(p.SourceFile))), item =>
                 {
                     session.Checkpoint(item.Official.PrimaryKey);
                     var itemSw = Stopwatch.StartNew();

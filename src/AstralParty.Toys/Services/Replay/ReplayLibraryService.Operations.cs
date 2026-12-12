@@ -21,20 +21,38 @@ public sealed partial class ReplayLibraryService
         var targets = gameEntries.Skip(Math.Max(gameEntries.Count - take, 0)).Select(x => x.ReplayId).ToList();
         if (targets.Count == 0) return ReplayOperationResult.Fail("游戏目录里没有可归档的回放。");
 
-        var result = Archive(targets);
+        var result = Archive(targets, snapshot);
         result.Messages.Insert(0, $"已归档 {result.Applied} 局最旧的回放，游戏内席位腾出 {result.Applied} 个。");
         return result;
     }
 
     /// <summary>把游戏目录里的回放移动到库（腾出席位）。</summary>
     public ReplayOperationResult Archive(IReadOnlyCollection<string> replayIds)
+        => Archive(replayIds, null);
+
+    private ReplayOperationResult Archive(IReadOnlyCollection<string> replayIds, LibrarySnapshot? snapshot)
+    {
+        // 两个刷新可共享读取结果，但不能并行写同一个 .part。固定本轮的源和目标目录，
+        // 避免切换区服后继续按旧列表归档新目录的同名回放。
+        lock (_archiveGate)
+        {
+            var gameDirectory = GameDirectory;
+            var libraryRoot = LibraryRoot;
+            if (snapshot is not null && (snapshot.GameDirectory != gameDirectory || snapshot.LibraryRoot != libraryRoot))
+                return ReplayOperationResult.Fail("回放目录已切换，请刷新列表后再试。");
+            if (IsSameFolder(gameDirectory, libraryRoot))
+                return ReplayOperationResult.Fail("回放库目录与游戏回放目录不能是同一个路径，操作已拒绝。请先在设置里修改库目录。");
+            return ArchiveCore(replayIds, gameDirectory, libraryRoot);
+        }
+    }
+
+    private ReplayOperationResult ArchiveCore(IReadOnlyCollection<string> replayIds, string gameDirectory, string libraryRoot)
     {
         var result = new ReplayOperationResult();
-        if (Guard(result) is { } guard) return guard;
 
         foreach (var id in replayIds)
         {
-            var source = GameFile(id);
+            var source = Path.Combine(gameDirectory, id, id);
             if (!File.Exists(source))
             {
                 result.Skipped++;
@@ -42,14 +60,14 @@ public sealed partial class ReplayLibraryService
                 continue;
             }
 
-            var target = LibraryFile(id);
+            var target = Path.Combine(libraryRoot, id, id);
             try
             {
                 if (File.Exists(target))
                 {
                     if (FilesIdentical(source, target))
                     {
-                        DeleteReplayFolder(Path.GetDirectoryName(source)!, out _);
+                        if (DeleteReplayFolder(Path.GetDirectoryName(source)!, out _)) Forget(source);
                         result.Applied++;
                         result.Messages.Add($"{id}：库里已有同一份回放，已直接腾出游戏席位。");
                         continue;
@@ -65,8 +83,7 @@ public sealed partial class ReplayLibraryService
                 var meta = BuildMeta(id, bytes, "game-archive", sha256);
                 meta.SizeBytes = new FileInfo(target).Length;
                 meta.ModifiedUtcTicks = File.GetLastWriteTimeUtc(target).Ticks;
-                WriteSidecar(meta);
-                _cache[target] = new CacheEntry(meta.SizeBytes, meta.ModifiedUtcTicks, meta);
+                RecordWrite(target, meta, inLibrary: true);
 
                 if (!DeleteReplayFolder(Path.GetDirectoryName(source)!, out var error))
                 {
@@ -75,6 +92,7 @@ public sealed partial class ReplayLibraryService
                     continue;
                 }
 
+                Forget(source);
                 result.Applied++;
                 result.Messages.Add($"{id}：已归档到回放库。");
                 Log("archive", id, $"{source} -> {target}");
@@ -113,7 +131,9 @@ public sealed partial class ReplayLibraryService
             {
                 // 游戏列本地回放时解析不出结算帧就会把整个目录删掉，
                 // 所以解析不了的先拦一次问清楚，而不是直接放回去。
-                var meta = ReadMeta(id, source, useSidecar: true);
+                ReplayMeta meta;
+                lock (_indexGate)
+                    meta = ReadMeta(id, new FileInfo(source), true, Path.GetDirectoryName(Path.GetDirectoryName(source))!);
                 if (!meta.Healthy && !allowUnparseable)
                 {
                     result.Ok = false;
@@ -139,6 +159,7 @@ public sealed partial class ReplayLibraryService
                 }
 
                 CopyVerified(source, target);
+                Forget(target);
                 result.Applied++;
                 result.Messages.Add($"{id}：已放回游戏目录，游戏内「本地回放」可直接观看。");
                 Log("restore", id, $"{source} -> {target}");
@@ -150,16 +171,15 @@ public sealed partial class ReplayLibraryService
             }
         }
 
-        if (result.Applied > 0 && CountGameSlots() > GameSlotCapacity)
+        var slots = result.Applied > 0 ? EnumerateReplayFiles(GameDirectory).Count() : 0;
+        if (slots > GameSlotCapacity)
         {
-            result.Messages.Add($"注意：现在游戏目录里有 {CountGameSlots()} 局，超过游戏上限 {GameSlotCapacity}，" +
+            result.Messages.Add($"注意：现在游戏目录里有 {slots} 局，超过游戏上限 {GameSlotCapacity}，" +
                                 "继续保存新回放会失败。播放不受影响，建议归档几局。");
         }
 
         return result;
     }
-
-    private int CountGameSlots() => EnumerateReplays(GameDirectory).Count();
 
     /// <summary>
     /// 把旧回放的结算版本标记升级到本工具当前支持的版本。
@@ -242,8 +262,7 @@ public sealed partial class ReplayLibraryService
                     var meta = BuildMeta(id, upgraded, "version-upgrade");
                     meta.SizeBytes = new FileInfo(path).Length;
                     meta.ModifiedUtcTicks = File.GetLastWriteTimeUtc(path).Ticks;
-                    _cache[path] = new CacheEntry(meta.SizeBytes, meta.ModifiedUtcTicks, meta);
-                    if (kind == "library") WriteSidecar(meta);
+                    RecordWrite(path, meta, inLibrary: kind == "library");
 
                     appliedForId = true;
                     var libraryOnlyHint = kind == "library" && !File.Exists(gameFile)
@@ -320,6 +339,19 @@ public sealed partial class ReplayLibraryService
         }
     }
 
+    /// <summary>无需整理时直接返回已取得的列表，避免启动和手动刷新都将整个库扫描两次。</summary>
+    internal LibrarySnapshot Refresh(bool runMaintain, out string? maintainMessage)
+    {
+        maintainMessage = null;
+        var snapshot = Snapshot();
+        if (!runMaintain || !snapshot.AutoMaintain || snapshot.SameFolder) return snapshot;
+        var keep = Math.Clamp(snapshot.KeepInGame, 1, GameSlotCapacity);
+        if (snapshot.GameCount <= keep) return snapshot;
+        var maintained = MaintainCore(snapshot, keep);
+        if (maintained.Applied > 0) maintainMessage = maintained.Messages[0];
+        return Snapshot();
+    }
+
     /// <summary>归档游戏目录里最旧的若干局，只保留最新 keepCount 个。</summary>
     public ReplayOperationResult Maintain(int? keepCount = null)
     {
@@ -327,22 +359,27 @@ public sealed partial class ReplayLibraryService
         if (Guard(result) is { } guard) return guard;
 
         var keep = Math.Clamp(keepCount ?? Settings.KeepInGame, 1, GameSlotCapacity);
-        var snapshot = Snapshot();
-        var excess = snapshot.Entries.Where(x => x.InGame).Skip(keep).ToList();
+        return MaintainCore(Snapshot(), keep);
+    }
+
+    private ReplayOperationResult MaintainCore(LibrarySnapshot snapshot, int keep)
+    {
+        var result = new ReplayOperationResult();
+        var excess = snapshot.Entries.Where(x => x.InGame).Skip(keep).Select(x => x.ReplayId).ToList();
         if (excess.Count == 0)
         {
             result.Messages.Add($"游戏目录里只有 {snapshot.GameCount} 局，未超过保留名额 {keep}，无需整理。");
             return result;
         }
 
-        var archived = Archive(excess.Select(x => x.ReplayId).ToList());
+        var archived = Archive(excess, snapshot);
         result.Applied = archived.Applied;
         result.Skipped = archived.Skipped;
         result.Failed = archived.Failed;
         result.Ok = archived.Ok;
         result.Messages.AddRange(archived.Messages);
         result.Messages.Insert(0, $"整理完成：游戏目录保留最新 {keep} 局，归档 {archived.Applied} 局。");
-        Log("maintain", string.Join(',', excess.Select(x => x.ReplayId)), $"keep={keep}");
+        Log("maintain", string.Join(',', excess), $"keep={keep}");
         return result;
     }
 
@@ -377,8 +414,7 @@ public sealed partial class ReplayLibraryService
             meta.ReplayId = id;
             meta.SizeBytes = new FileInfo(target).Length;
             meta.ModifiedUtcTicks = File.GetLastWriteTimeUtc(target).Ticks;
-            WriteSidecar(meta);
-            _cache[target] = new CacheEntry(meta.SizeBytes, meta.ModifiedUtcTicks, meta);
+            RecordWrite(target, meta, inLibrary: true);
             result.Applied++;
             result.Messages.Add($"已导入 {id} 到回放库。");
             Log("import", id, filePath);
@@ -402,12 +438,14 @@ public sealed partial class ReplayLibraryService
         {
             if (target is ReplayDeleteTarget.Game or ReplayDeleteTarget.Both)
             {
-                var folder = Path.GetDirectoryName(GameFile(id))!;
+                var file = GameFile(id);
+                var folder = Path.GetDirectoryName(file)!;
                 if (Directory.Exists(folder))
                 {
                     var outcome = RecycleBinHelper.Delete(folder, out var error);
                     if (outcome != DeleteOutcome.Failed)
                     {
+                        Forget(file);
                         result.Applied++;
                         result.Messages.Add($"{id}：已从游戏目录删除{RecycleBinHelper.Describe(outcome, toRecycleBin: true)}。");
                         Log("delete-game", id, folder);
@@ -422,12 +460,14 @@ public sealed partial class ReplayLibraryService
 
             if (target is ReplayDeleteTarget.Library or ReplayDeleteTarget.Both)
             {
-                var folder = Path.GetDirectoryName(LibraryFile(id))!;
+                var file = LibraryFile(id);
+                var folder = Path.GetDirectoryName(file)!;
                 if (Directory.Exists(folder))
                 {
                     var outcome = RecycleBinHelper.Delete(folder, out var error);
                     if (outcome != DeleteOutcome.Failed)
                     {
+                        Forget(file, inLibrary: true);
                         result.Applied++;
                         result.Messages.Add($"{id}：已从回放库删除{RecycleBinHelper.Describe(outcome, toRecycleBin: true)}。");
                         touchedLibrary = true;

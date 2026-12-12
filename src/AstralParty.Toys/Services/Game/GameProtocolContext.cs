@@ -205,16 +205,33 @@ public sealed class GameProtocolContext
 
     public string FormatFrame(ProtocolFrame frame)
     {
-        if (frame.Payload.Length == 0) return "（空载荷）";
-        var decoded = TryDecode(frame.CmdId, frame.Payload);
+        if (frame.PayloadLength == 0) return "（空载荷）";
+        // 未登记的消息只显示十六进制预览，不能为了前 4 KiB 读入整个大载荷。
+        var payload = MessageTypes.ContainsKey(frame.CmdId) ? frame.ReadPayload() : null;
+        var decoded = payload is null ? null : TryDecode(frame.CmdId, payload);
         if (decoded is not null) return decoded.ToString() ?? "（已解码，无可显示字段）";
 
-        var shown = frame.Payload.AsSpan(0, Math.Min(4096, frame.Payload.Length));
-        var hex = Convert.ToHexString(shown);
-        var grouped = string.Join(' ', Enumerable.Range(0, (hex.Length + 1) / 2)
-            .Select(i => hex.Substring(i * 2, Math.Min(2, hex.Length - i * 2))));
-        return frame.Payload.Length > shown.Length
-            ? $"未注册的消息类型。原始十六进制（前 {shown.Length} 字节）：\n{grouped}\n\n已省略 {frame.Payload.Length - shown.Length:N0} 字节。"
-            : $"未注册的消息类型。原始十六进制：\n{grouped}";
+        var length = Math.Min(4096, frame.PayloadLength);
+        var truncated = frame.PayloadLength > length;
+        var prefix = truncated ? $"未注册的消息类型。原始十六进制（前 {length} 字节）：\n" : "未注册的消息类型。原始十六进制：\n";
+        var suffix = truncated ? $"\n\n已省略 {frame.PayloadLength - length:N0} 字节。" : "";
+        // 直接写入最后的字符串。4 KiB 的预览无需 4096 个两字符子串和一份中间十六进制字符串。
+        return string.Create(prefix.Length + length * 3 - 1 + suffix.Length,
+            (frame, payload, length, prefix, suffix), static (destination, state) =>
+            {
+                const string digits = "0123456789ABCDEF";
+                Span<byte> preview = stackalloc byte[state.length];
+                if (state.payload is null) state.frame.CopyPayload(0, preview);
+                else state.payload.AsSpan(0, state.length).CopyTo(preview);
+                state.prefix.AsSpan().CopyTo(destination);
+                int pos = state.prefix.Length;
+                for (int i = 0; i < preview.Length; i++)
+                {
+                    if (i != 0) destination[pos++] = ' ';
+                    destination[pos++] = digits[preview[i] >> 4];
+                    destination[pos++] = digits[preview[i] & 15];
+                }
+                state.suffix.AsSpan().CopyTo(destination[pos..]);
+            });
     }
 }

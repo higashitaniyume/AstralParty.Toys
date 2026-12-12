@@ -70,8 +70,7 @@ public sealed partial class ReplayLibraryService
             var meta = BuildMeta(replayId, bytes, "cdn-download");
             meta.SizeBytes = new FileInfo(target).Length;
             meta.ModifiedUtcTicks = File.GetLastWriteTimeUtc(target).Ticks;
-            WriteSidecar(meta);
-            _cache[target] = new CacheEntry(meta.SizeBytes, meta.ModifiedUtcTicks, meta);
+            RecordWrite(target, meta, inLibrary: true);
 
             result.Applied++;
             result.Messages.Add($"{replayId}：已从{ReplayCdn.Label(endpoint)}下载并存入回放库（{FormatBytes(meta.SizeBytes)}）。");

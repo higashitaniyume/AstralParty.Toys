@@ -839,13 +839,10 @@ public sealed partial class ContentPackManager
                 continue;
             }
 
+            // 图集已使用 OnLoad 解码并关闭文件，所有待编辑帧共享只读图集。
             var crop = new CroppedBitmap(atlas, new Int32Rect(cx, cy, cw, ch));
-            int stride = cw * 4;
-            var pixels = new byte[ch * stride];
-            crop.CopyPixels(pixels, stride, 0);
-            var independent = BitmapSource.Create(cw, ch, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
-            independent.Freeze();
-            frames.Add(new SpriteBitmapInput(independent, r.Px, r.Py, Trim: false));
+            crop.Freeze();
+            frames.Add(new SpriteBitmapInput(crop, r.Px, r.Py, Trim: false));
         }
         return frames;
     }
@@ -913,21 +910,11 @@ public sealed partial class ContentPackManager
         int ch = Math.Min(r.H, atlas.PixelHeight - cy);
         if (cw <= 0 || ch <= 0) return null;
 
-        var crop = new CroppedBitmap(atlas, new Int32Rect(cx, cy, cw, ch));
-        var srcBuf = new byte[cw * ch * 4];
-        crop.CopyPixels(srcBuf, cw * 4, 0);
-
-        int dstStride = canvasW * 4;
-        var dstBuf = new byte[canvasH * dstStride];
         int dstX = Math.Clamp(anchorLeft - (int)Math.Round(r.Px * cw), 0, Math.Max(0, canvasW - cw));
         int dstY = Math.Clamp(anchorAbove - (int)Math.Round((1.0 - r.Py) * ch), 0, Math.Max(0, canvasH - ch));
 
-        for (int row = 0; row < ch; row++)
-        {
-            Buffer.BlockCopy(srcBuf, row * cw * 4, dstBuf, (dstY + row) * dstStride + dstX * 4, cw * 4);
-        }
-
-        var frameBmp = BitmapSource.Create(canvasW, canvasH, 96, 96, PixelFormats.Bgra32, null, dstBuf, dstStride);
+        var frameBmp = new WriteableBitmap(canvasW, canvasH, 96, 96, PixelFormats.Bgra32, null);
+        SpriteAtlasPacker.CopyRegion(atlas, new Int32Rect(cx, cy, cw, ch), frameBmp, dstX, dstY);
         frameBmp.Freeze();
         return frameBmp;
     }

@@ -11,11 +11,6 @@ namespace AstralParty.Toys;
 
 public partial class HybridWindow
 {
-    /// <summary>
-    /// 内嵌资源的唯一入口。必须保持"只有一个处理器"——见 <see cref="InitializeWebViewAsync"/> 里的说明：
-    /// 多个 filter 共用一个事件，处理器要自己按 host 判断该不该接管，否则会互相覆盖响应。
-    /// </summary>
-
     // ============================== 回放库 ==============================
 
     /// <summary>重新扫描游戏回放目录与回放库；runMaintain 为真时先跑一次自动托管。</summary>
@@ -25,15 +20,7 @@ public partial class HybridWindow
         string? maintainMessage = null;
         try
         {
-            snapshot = await Task.Run(() =>
-            {
-                if (runMaintain && _libraryService.Settings.AutoMaintain && !_libraryService.IsSameFolder())
-                {
-                    var maintained = _libraryService.Maintain();
-                    if (maintained.Applied > 0) maintainMessage = maintained.Messages[0];
-                }
-                return _libraryService.Snapshot();
-            });
+            snapshot = await Task.Run(() => _libraryService.Refresh(runMaintain, out maintainMessage));
         }
         catch (Exception ex)
         {
@@ -560,10 +547,23 @@ public partial class HybridWindow
         try
         {
             var progress = new Progress<string>(message => Post(new { type = "loading", active = true, message }));
-            _report = await _replaySession.AnalyzeAsync(path, _libraryService.Settings.Language, progress);
+            var (next, json) = await _replaySession.AnalyzeAsync(path, _libraryService.Settings.Language,
+                progress, report => (report, ReplayClientReport.Serialize(report, AssetUrl, JsonOptions)),
+                _replayLifetime.Token);
+            if (_replayLifetime.IsCancellationRequested)
+            {
+                next.Dispose();
+                return;
+            }
+            _report?.Dispose();
+            _report = next;
             _replayLogger.LogInformation("回放解析完成：file={File}, version={Version}, map={Map}, rounds={Rounds}, frames={Frames}",
                 _report.FileName, _report.GameVersion, _report.MapName, _report.RoundCount, _report.FrameCount);
-            Post(new { type = "report", payload = new ReplayClientReport(AssetUrl).Build(_report) });
+            SendToWebView(null, json);
+        }
+        catch (OperationCanceledException) when (_replayLifetime.IsCancellationRequested)
+        {
+            // 关闭窗口后不再发送报告。
         }
         catch (Exception ex)
         {
@@ -579,6 +579,7 @@ public partial class HybridWindow
     private async Task SendFrameDetailAsync(int index)
     {
         if (_report is null || index < 0 || index >= _report.Frames.Count) return;
+        using var lease = _report.AcquireFrameLease();
         var frame = _report.Frames[index];
         var detail = await _replaySession.FormatFrameAsync(frame);
         Post(new
@@ -856,7 +857,7 @@ public partial class HybridWindow
         {
             var report = _report;
             var path = dialog.FileName;
-            var length = await Task.Run(() => ReplayJsonExporter.WriteReportAsync(path, report));
+            var length = await ReplayJsonExporter.WriteReportAsync(path, report);
             _replayLogger.LogInformation("导出回放完整报告：{Path} ({Length} chars)", path, length);
             // 只报文件名：完整路径不换行，会长到把居中的 toast 胶囊撑出窗口
             Post(new { type = "toast", message = $"已导出到 {Path.GetFileName(dialog.FileName)}" });

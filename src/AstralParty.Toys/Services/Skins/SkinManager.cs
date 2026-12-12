@@ -28,12 +28,18 @@ public sealed partial class SkinManager
         "card_"
     ];
 
-    private readonly ConfigCatalog? _catalog;
+    private readonly Lazy<ConfigCatalog?> _cardCatalog;
+    private ConfigCatalog? _catalog => _cardCatalog.Value;
     private readonly ILogger<SkinManager> _logger;
 
     public SkinManager(string appDirectory = "", ILogger<SkinManager>? logger = null)
     {
         _logger = logger ?? ToysLog.CreateLogger<SkinManager>();
+        _cardCatalog = new Lazy<ConfigCatalog?>(() => LoadCatalog(appDirectory));
+    }
+
+    private ConfigCatalog? LoadCatalog(string appDirectory)
+    {
         if (!string.IsNullOrEmpty(appDirectory))
         {
             try
@@ -43,7 +49,7 @@ public sealed partial class SkinManager
                 if (Directory.Exists(protocolDir) && Directory.Exists(dataDir))
                 {
                     var protocol = new GameProtocolContext(protocolDir);
-                    _catalog = new ConfigCatalog(protocol, dataDir);
+                    return new ConfigCatalog(protocol, dataDir);
                 }
             }
             catch (Exception ex)
@@ -52,11 +58,12 @@ public sealed partial class SkinManager
                 // Catalog optional
             }
         }
+        return null;
     }
 
     public SkinManager(ConfigCatalog catalog, ILogger<SkinManager>? logger = null)
     {
-        _catalog = catalog;
+        _cardCatalog = new Lazy<ConfigCatalog?>(catalog);
         _logger = logger ?? ToysLog.CreateLogger<SkinManager>();
     }
 

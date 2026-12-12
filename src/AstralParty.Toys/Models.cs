@@ -2,8 +2,21 @@ using System.Collections.ObjectModel;
 
 namespace AstralParty.Toys;
 
-public sealed class ReplayReport
+public sealed class ReplayReport : IDisposable
 {
+    private ReplayPayloadStore? _payloadStore;
+    private IDisposable? _payloadLease;
+
+    internal void RetainPayloads(ReplayPayloadStore store)
+    {
+        _payloadLease = store.Acquire();
+        if (_payloadLease is not null) _payloadStore = store;
+    }
+
+    // 帧详情和导出开始时各自取得引用。切换报告不会中断已经开始的读操作。
+    internal IDisposable? AcquireFrameLease() => _payloadStore?.Acquire();
+    public void Dispose() => Interlocked.Exchange(ref _payloadLease, null)?.Dispose();
+
     public string FilePath { get; init; } = "";
     public string FileName { get; init; } = "";
     public string FileSizeText { get; init; } = "";
@@ -299,11 +312,52 @@ public sealed class ShopRecord
 
 public sealed class ProtocolFrame
 {
+    private byte[]? _payload;
+    private readonly ReplayPayloadStore? _store;
+    private readonly int _storedLength;
+    private readonly int _storedOffset;
+
+    public ProtocolFrame() => _payload = [];
+
+    internal ProtocolFrame(byte[]? payload, ReplayPayloadStore? store, int length, int storedOffset)
+    {
+        _payload = payload;
+        _store = store;
+        _storedLength = length;
+        _storedOffset = storedOffset;
+    }
+
     public int Index { get; init; }
     public int Offset { get; init; }
     public int CmdId { get; init; }
-    public int PayloadLength => Payload.Length;
-    public byte[] Payload { get; init; } = [];
+    public int PayloadLength => _payload?.Length ?? _storedLength;
+    // 保留原有 byte[] 接口。只有显式索取数组才物化且保留，后续修改也会反映在导出中。
+    public byte[] Payload
+    {
+        get
+        {
+            if (_payload is { } bytes) return bytes;
+            var loaded = ReadPayload();
+            return Interlocked.CompareExchange(ref _payload, loaded, null) ?? loaded;
+        }
+        init => _payload = value;
+    }
+
+    internal byte[] ReadPayload()
+    {
+        if (_payload is { } bytes) return bytes;
+        var loaded = GC.AllocateUninitializedArray<byte>(_storedLength);
+        CopyPayload(0, loaded);
+        return loaded;
+    }
+
+    internal void CopyPayload(int offset, Span<byte> destination)
+    {
+        if ((uint)offset > (uint)PayloadLength || destination.Length > PayloadLength - offset)
+            throw new ArgumentOutOfRangeException(nameof(offset));
+        if (_payload is { } bytes) bytes.AsSpan(offset, destination.Length).CopyTo(destination);
+        else _store!.Read(_storedOffset + offset, destination);
+    }
     public string MessageName { get; init; } = "未知消息";
     public string OffsetText => $"0x{Offset:X8}";
 }

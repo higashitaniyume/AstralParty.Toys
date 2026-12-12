@@ -1,4 +1,5 @@
 #nullable enable
+using System.Buffers;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -26,6 +27,7 @@ public static class SpriteAtlasPacker
 {
     private const int PaddingPx = 2;
     private const int DefaultMaxWidth = 4096;
+    private const int StripBytes = 128 * 1024;
 
     private sealed record TrimmedFrame(
         int Index,
@@ -46,17 +48,18 @@ public static class SpriteAtlasPacker
         if (frames == null || frames.Count == 0)
             throw new InvalidOperationException("请至少提供一张动画帧图片。");
 
-        var inputs = new List<SpriteBitmapInput>(frames.Count);
+        var trimmed = new List<TrimmedFrame>(frames.Count);
         for (int i = 0; i < frames.Count; i++)
         {
             var input = frames[i];
             if (!File.Exists(input.SourceFilePath))
                 throw new FileNotFoundException("找不到动画帧文件: " + input.SourceFilePath, input.SourceFilePath);
 
-            inputs.Add(new SpriteBitmapInput(DecodeImage(input.SourceFilePath), input.PivotX, input.PivotY, Trim: true));
+            trimmed.Add(PrepareFrame(i, DecodeImage(input.SourceFilePath), input.PivotX, input.PivotY,
+                trim: true, detachCrop: true));
         }
 
-        return PackFromBitmaps(inputs, outputPngPath, outputAtlasJsonPath, maxWidth);
+        return PackPrepared(trimmed, outputPngPath, outputAtlasJsonPath, maxWidth);
     }
 
     public static AtlasPackResult PackFromBitmaps(
@@ -75,15 +78,22 @@ public static class SpriteAtlasPacker
             trimmed.Add(PrepareFrame(i, input.Image, input.PivotX, input.PivotY, input.Trim));
         }
 
+        return PackPrepared(trimmed, outputPngPath, outputAtlasJsonPath, maxWidth);
+    }
+
+    private static AtlasPackResult PackPrepared(List<TrimmedFrame> trimmed, string outputPngPath,
+        string outputAtlasJsonPath, int maxWidth)
+    {
         var (atlasW, atlasH, placements) = ArrangeShelf(trimmed, maxWidth);
         RenderAtlasPng(atlasW, atlasH, placements, outputPngPath);
         WriteAtlasJson(atlasW, atlasH, placements, Path.GetFileName(outputPngPath), outputAtlasJsonPath);
 
         long pngBytes = new FileInfo(outputPngPath).Length;
-        return new AtlasPackResult(atlasW, atlasH, frames.Count, pngBytes, atlasW > 4096 || atlasH > 4096);
+        return new AtlasPackResult(atlasW, atlasH, trimmed.Count, pngBytes, atlasW > 4096 || atlasH > 4096);
     }
 
-    private static TrimmedFrame PrepareFrame(int index, BitmapSource src, double pivotX, double pivotY, bool trim)
+    private static TrimmedFrame PrepareFrame(int index, BitmapSource src, double pivotX, double pivotY, bool trim,
+        bool detachCrop = false)
     {
         if (src.Format != PixelFormats.Bgra32)
         {
@@ -104,42 +114,83 @@ public static class SpriteAtlasPacker
             return new TrimmedFrame(index, src, w, h, pivotX, pivotY);
         }
 
-        int stride = w * 4;
-        var pixels = new byte[h * stride];
-        src.CopyPixels(pixels, stride, 0);
-
-        int minX = w, minY = h, maxX = -1, maxY = -1;
-        for (int y = 0; y < h; y++)
-        {
-            int row = y * stride;
-            for (int x = 0; x < w; x++)
-            {
-                if (pixels[row + x * 4 + 3] == 0) continue;
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
-            }
-        }
-
-        if (maxX < minX || maxY < minY)
+        var bounds = OpaqueBounds(src);
+        if (bounds.IsEmpty)
         {
             var blank = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, new byte[16], 8);
             blank.Freeze();
             return new TrimmedFrame(index, blank, 2, 2, 0.5, 0.5);
         }
 
-        int cw = maxX - minX + 1;
-        int ch = maxY - minY + 1;
-        BitmapSource cropped = (cw == w && ch == h)
-            ? src
-            : new CroppedBitmap(src, new Int32Rect(minX, minY, cw, ch));
+        int cw = bounds.Width, ch = bounds.Height;
+        BitmapSource cropped = src;
+        if (cw != w || ch != h)
+        {
+            // 文件导入时 CroppedBitmap 会一直引用原始大图，裁边显著时只保留可见区域。
+            if (detachCrop && (long)cw * ch <= (long)w * h / 2)
+            {
+                var compact = new WriteableBitmap(cw, ch, 96, 96, PixelFormats.Bgra32, null);
+                CopyRegion(src, bounds, compact, 0, 0);
+                cropped = compact;
+            }
+            else cropped = new CroppedBitmap(src, bounds);
+        }
         if (!cropped.IsFrozen) cropped.Freeze();
 
-        int lower = maxY + 1;
-        double trimmedPx = ((pivotX * w) - minX) / cw;
+        int lower = bounds.Y + ch;
+        double trimmedPx = ((pivotX * w) - bounds.X) / cw;
         double trimmedPy = ((pivotY * h) - (h - lower)) / ch;
         return new TrimmedFrame(index, cropped, cw, ch, trimmedPx, trimmedPy);
+    }
+
+    // 按行块扫描 BGRA32 的 alpha，避免每帧分配完整像素数组。每行只需找左右两个非零端点。
+    internal static Int32Rect OpaqueBounds(BitmapSource src)
+    {
+        int w = src.PixelWidth, h = src.PixelHeight;
+        int stride = checked(w * 4);
+        int rows = Math.Min(h, Math.Max(1, StripBytes / stride));
+        var pixels = ArrayPool<byte>.Shared.Rent(rows * stride);
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        try
+        {
+            for (int y = 0; y < h; y += rows)
+            {
+                int count = Math.Min(rows, h - y);
+                src.CopyPixels(new Int32Rect(0, y, w, count), pixels, stride, 0);
+                for (int r = 0; r < count; r++)
+                {
+                    int alpha = r * stride + 3;
+                    int first = 0;
+                    while (first < w && pixels[alpha + first * 4] == 0) first++;
+                    if (first == w) continue;
+                    int last = w - 1;
+                    while (last > first && pixels[alpha + last * 4] == 0) last--;
+                    minX = Math.Min(first, minX);
+                    maxX = Math.Max(last, maxX);
+                    minY = Math.Min(y + r, minY);
+                    maxY = y + r;
+                }
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(pixels); }
+        return maxX < 0 ? Int32Rect.Empty : new Int32Rect(minX, minY, maxX - minX + 1, maxY - minY + 1);
+    }
+
+    internal static void CopyRegion(BitmapSource source, Int32Rect region, WriteableBitmap destination, int x, int y)
+    {
+        int stride = checked(region.Width * 4);
+        int rows = Math.Min(region.Height, Math.Max(1, StripBytes / stride));
+        var pixels = ArrayPool<byte>.Shared.Rent(rows * stride);
+        try
+        {
+            for (int offset = 0; offset < region.Height; offset += rows)
+            {
+                int count = Math.Min(rows, region.Height - offset);
+                source.CopyPixels(new Int32Rect(region.X, region.Y + offset, region.Width, count), pixels, stride, 0);
+                destination.WritePixels(new Int32Rect(0, 0, region.Width, count), pixels, stride, x, y + offset);
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(pixels); }
     }
 
     internal static BitmapSource DecodeImage(string filePath)
@@ -190,26 +241,11 @@ public static class SpriteAtlasPacker
     private static void RenderAtlasPng(int width, int height, List<Placement> placements, string outputPngPath)
     {
         var wb = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
-        int atlasStride = width * 4;
-        var canvas = new byte[height * atlasStride];
-
         foreach (var p in placements)
         {
-            int fw = p.Frame.Width;
-            int fh = p.Frame.Height;
-            int fStride = fw * 4;
-            var buf = new byte[fh * fStride];
-            p.Frame.Image.CopyPixels(buf, fStride, 0);
-
-            for (int row = 0; row < fh; row++)
-            {
-                int srcOff = row * fStride;
-                int dstOff = (p.Y + row) * atlasStride + p.X * 4;
-                Buffer.BlockCopy(buf, srcOff, canvas, dstOff, fStride);
-            }
+            CopyRegion(p.Frame.Image, new Int32Rect(0, 0, p.Frame.Width, p.Frame.Height), wb, p.X, p.Y);
         }
 
-        wb.WritePixels(new Int32Rect(0, 0, width, height), canvas, atlasStride, 0);
         Directory.CreateDirectory(Path.GetDirectoryName(outputPngPath)!);
         var encoder = new PngBitmapEncoder { Interlace = PngInterlaceOption.Off };
         encoder.Frames.Add(BitmapFrame.Create(wb));

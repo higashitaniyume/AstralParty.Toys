@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
@@ -19,7 +19,7 @@ namespace AstralParty.Toys.Services.Replay;
 /// 即 <c>Temp\Replay</c> 下有多少个「目录名 == 内部文件名」的子目录，与服务器无关。
 /// 因此把回放移出该目录即可立刻腾出席位；需要时再按同样结构复制回去，游戏就能认出它。
 /// </summary>
-public sealed partial class ReplayLibraryService
+public sealed partial class ReplayLibraryService : IDisposable
 {
     /// <summary>游戏客户端写死的本地回放席位上限（Global 配置 MAX_BATTLE_RECORDS）。</summary>
     public const int GameSlotCapacity = 10;
@@ -37,7 +37,10 @@ public sealed partial class ReplayLibraryService
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private sealed record CacheEntry(long Size, long Ticks, ReplayMeta Meta);
+    private sealed record CacheEntry(long Size, long Ticks, ReplayMeta Meta)
+    {
+        public int LastScan { get; set; }
+    }
 
     private readonly string _appDirectory;
     private readonly string? _dataRootOverride;
@@ -46,6 +49,16 @@ public sealed partial class ReplayLibraryService
     private readonly string? _gameDirectoryOverride;
     private string? _gameInstallDirectory;
     private readonly Dictionary<string, CacheEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxCachedReplays = 16_384;
+    private readonly ReplayDirectoryIndex _gameIndex = new();
+    private readonly ReplayDirectoryIndex _libraryIndex = new();
+    private readonly object _indexGate = new();
+    private readonly object _protocolGate = new();
+    private readonly object _scanGate = new();
+    private readonly object _archiveGate = new();
+    private Lazy<LibrarySnapshot>? _activeScan;
+    private int _scanId;
+    private bool _disposed;
     private GameProtocolContext? _protocol;
     private ConfigCatalog? _config;
     private bool _protocolUnavailable;
@@ -97,7 +110,11 @@ public sealed partial class ReplayLibraryService
     public void SetGameInstallDirectory(string? gameInstallDirectory)
     {
         var normalized = SpeedhackManager.NormalizeDirectoryPath(gameInstallDirectory);
-        _gameInstallDirectory = normalized.Length == 0 ? null : normalized;
+        var next = normalized.Length == 0 ? null : normalized;
+        if (_gameInstallDirectory == next) return;
+        _gameInstallDirectory = next;
+        _gameIndex.Invalidate();
+        InvalidateScan();
     }
 
     /// <summary>游戏的本地回放热位目录。</summary>
@@ -123,33 +140,31 @@ public sealed partial class ReplayLibraryService
     {
         get
         {
-            if (!_supportedGameVersionProbed)
+            lock (_protocolGate)
             {
-                _supportedGameVersionProbed = true;
-                try
+                if (!_supportedGameVersionProbed)
                 {
-                    if (EnsureProtocol())
-                    {
-                        var path = Path.Combine(_appDirectory, "GameData", "Version.bin");
-                        if (File.Exists(path))
-                        {
-                            var config = _protocol!.Decode("VersionConfigure", File.ReadAllBytes(path));
-                            var data = ReflectionValue.Items(ReflectionValue.Get(config, "DataDict"))
-                                .FirstOrDefault(item => ReflectionValue.Int(item, "Key") == 1);
-                            var value = ReflectionValue.Get(data, "Value");
-                            var app = ReflectionValue.Text(value, "AppVersion");
-                            var res = ReflectionValue.Text(value, "ResVersion");
-                            if (app.Length > 0 && res.Length > 0) _supportedGameVersion = $"{app}-{res}";
-                        }
-                    }
+                    try { _supportedGameVersion = ReadSupportedGameVersion(); }
+                    catch { _supportedGameVersion = null; }
+                    _supportedGameVersionProbed = true;
                 }
-                catch
-                {
-                    _supportedGameVersion = null;
-                }
+                return _supportedGameVersion;
             }
-            return _supportedGameVersion;
         }
+    }
+
+    private string? ReadSupportedGameVersion()
+    {
+        if (!EnsureProtocolCore()) return null;
+        var path = Path.Combine(_appDirectory, "GameData", "Version.bin");
+        if (!File.Exists(path)) return null;
+        var config = _protocol!.Decode("VersionConfigure", File.ReadAllBytes(path));
+        var data = ReflectionValue.Items(ReflectionValue.Get(config, "DataDict"))
+            .FirstOrDefault(item => ReflectionValue.Int(item, "Key") == 1);
+        var value = ReflectionValue.Get(data, "Value");
+        var app = ReflectionValue.Text(value, "AppVersion");
+        var res = ReflectionValue.Text(value, "ResVersion");
+        return app.Length > 0 && res.Length > 0 ? $"{app}-{res}" : null;
     }
 
     /// <summary>
@@ -235,7 +250,7 @@ public sealed partial class ReplayLibraryService
         // 2. 否则命中已存在的 Temp\Replay 目录；
         // 3. 若游戏尚未保存过回放，命中已存在的游戏产品数据目录；
         // 4. 兼容历史拼接目录（仅当真实存在时）。
-        var withReplays = replayCandidates.FirstOrDefault(dir => Directory.Exists(dir) && EnumerateReplays(dir).Any());
+        var withReplays = replayCandidates.FirstOrDefault(dir => EnumerateReplayFiles(dir).Any());
         if (withReplays is not null) return withReplays;
 
         var existingReplayDir = replayCandidates.FirstOrDefault(Directory.Exists);
@@ -261,13 +276,15 @@ public sealed partial class ReplayLibraryService
 
     private string SidecarFile(string replayId) => Path.Combine(IndexDirectory, replayId + ".json");
 
-    public bool IsSameFolder()
+    public bool IsSameFolder() => IsSameFolder(GameDirectory, LibraryRoot);
+
+    private static bool IsSameFolder(string gameDirectory, string libraryRoot)
     {
         try
         {
             return string.Equals(
-                Path.GetFullPath(GameDirectory).TrimEnd('\\'),
-                Path.GetFullPath(LibraryRoot).TrimEnd('\\'),
+                Path.GetFullPath(gameDirectory).TrimEnd('\\'),
+                Path.GetFullPath(libraryRoot).TrimEnd('\\'),
                 StringComparison.OrdinalIgnoreCase);
         }
         catch
@@ -346,10 +363,11 @@ public sealed partial class ReplayLibraryService
             config.Update.CustomGitHubMirrorUrl = normalized.CustomGitHubMirrorUrl;
         });
 
-        if (prevLang != null && Settings.Language != prevLang && _config is not null)
+        if (prevLang != null && Settings.Language != prevLang)
         {
-            _config.Reload(Settings.Language);
+            lock (_protocolGate) _config?.Reload(Settings.Language);
         }
+        InvalidateScan();
     }
 
     public void EnsureLibrary()
@@ -359,65 +377,107 @@ public sealed partial class ReplayLibraryService
     }
 
     /// <summary>重新读一遍统一配置（数据文件夹换了以后调用）。</summary>
-    public void ReloadSettings() => Settings = LoadSettings();
+    public void ReloadSettings()
+    {
+        Settings = LoadSettings();
+        lock (_indexGate)
+        {
+            _libraryIndex.Dispose();
+            _gameIndex.Dispose();
+            _cache.Clear();
+            InvalidateScan();
+        }
+    }
 
     // ============================== 扫描 ==============================
 
     public LibrarySnapshot Snapshot()
     {
+        // 只合并时间重叠的刷新。上一次完成后即销毁请求，下一次始终检查磁盘。
+        Lazy<LibrarySnapshot> scan;
+        lock (_scanGate)
+            scan = _activeScan ??= new Lazy<LibrarySnapshot>(Scan);
+        try { return scan.Value; }
+        finally
+        {
+            lock (_scanGate)
+                if (ReferenceEquals(scan, _activeScan)) _activeScan = null;
+        }
+    }
+
+    private void InvalidateScan()
+    {
+        lock (_scanGate) _activeScan = null;
+    }
+
+    private LibrarySnapshot Scan()
+    {
+        lock (_indexGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return ScanCore(GameDirectory, LibraryRoot);
+        }
+    }
+
+    private LibrarySnapshot ScanCore(string gameDirectory, string libraryRoot)
+    {
+        _scanId++;
         var snapshot = new LibrarySnapshot
         {
-            GameDirectory = GameDirectory,
-            GameDirectoryAvailable = Directory.Exists(GameDirectory),
-            LibraryRoot = LibraryRoot,
-            LibraryAvailable = Directory.Exists(LibraryRoot),
+            GameDirectory = gameDirectory,
+            GameDirectoryAvailable = Directory.Exists(gameDirectory),
+            LibraryRoot = libraryRoot,
+            LibraryAvailable = Directory.Exists(libraryRoot),
             KeepInGame = Settings.KeepInGame,
             AutoMaintain = Settings.AutoMaintain,
-            SameFolder = IsSameFolder(),
-            GameRunning = IsGameRunning()
+            SameFolder = IsSameFolder(gameDirectory, libraryRoot),
+            GameRunning = GameRunningProbe()
         };
 
         if (snapshot.SameFolder)
             snapshot.Warnings.Add("回放库目录与游戏回放目录被设置成了同一个路径，已停用所有归档操作。请在设置里改成别的目录。");
 
-        var merged = new Dictionary<string, ReplayEntry>(StringComparer.Ordinal);
+        var merged = new Dictionary<string, (ReplayEntry Entry, FileInfo Source)>(_cache.Count, StringComparer.Ordinal);
 
-        foreach (var (id, file) in EnumerateReplays(GameDirectory))
+        foreach (var file in _gameIndex.Enumerate(gameDirectory))
         {
+            var id = file.Name;
             var entry = new ReplayEntry
             {
                 ReplayId = id,
                 InGame = true,
-                GamePath = file,
-                SizeBytes = SafeLength(file),
-                ModifiedUtc = SafeModified(file)
+                GamePath = file.ToString(),
+                SizeBytes = file.Length,
+                ModifiedUtc = file.LastWriteTimeUtc
             };
-            merged[id] = entry;
+            merged[id] = (entry, file);
+            snapshot.GameCount++;
         }
 
-        foreach (var (id, file) in EnumerateReplays(LibraryRoot))
+        foreach (var file in _libraryIndex.Enumerate(libraryRoot))
         {
-            if (!merged.TryGetValue(id, out var entry))
-            {
-                entry = new ReplayEntry { ReplayId = id };
-                merged[id] = entry;
-            }
+            var id = file.Name;
+            var entry = merged.TryGetValue(id, out var existing) ? existing.Entry : new ReplayEntry { ReplayId = id };
             entry.InLibrary = true;
-            entry.LibraryPath = file;
+            entry.LibraryPath = file.ToString();
             if (!entry.InGame)
             {
-                entry.SizeBytes = SafeLength(file);
-                entry.ModifiedUtc = SafeModified(file);
+                entry.SizeBytes = file.Length;
+                entry.ModifiedUtc = file.LastWriteTimeUtc;
             }
+            // 两边都有副本时，列表的长度和修改时间仍来自游戏，解析和索引来自库内副本。
+            merged[id] = (entry, file);
+            snapshot.LibraryCount++;
+            snapshot.LibraryBytes = checked(snapshot.LibraryBytes + entry.SizeBytes);
         }
 
-        foreach (var entry in merged.Values)
+        var entries = new List<ReplayEntry>(merged.Count);
+        foreach (var (entry, source) in merged.Values)
         {
+            entries.Add(entry);
             try
             {
-                // 库内条目优先用 sidecar + 缓存，避免每次都重读 1MB 文件。
-                var source = entry.InLibrary ? entry.LibraryPath! : entry.GamePath!;
-                entry.Meta = ReadMeta(entry.ReplayId, source, useSidecar: entry.InLibrary);
+                entry.Meta = ReadMeta(entry.ReplayId, source, entry.InLibrary, libraryRoot);
             }
             catch (Exception ex)
             {
@@ -425,18 +485,21 @@ public sealed partial class ReplayLibraryService
             }
         }
 
-        snapshot.Entries = merged.Values
-            .OrderByDescending(x => x.SortTime)
-            .ThenByDescending(x => x.ReplayId, StringComparer.Ordinal)
-            .ToList();
-        snapshot.GameCount = snapshot.Entries.Count(x => x.InGame);
-        snapshot.LibraryCount = snapshot.Entries.Count(x => x.InLibrary);
-        snapshot.LibraryBytes = snapshot.Entries.Where(x => x.InLibrary).Sum(x => x.SizeBytes);
+        // 扫描完成后只保留本次实际用到的元数据，避免旧目录、已删除或被遮蔽的副本常驻。
+        foreach (var (path, entry) in _cache)
+            if (entry.LastScan != _scanId) _cache.Remove(path);
+
+        entries.Sort(static (left, right) =>
+        {
+            int result = right.SortTime.CompareTo(left.SortTime);
+            return result != 0 ? result : StringComparer.Ordinal.Compare(right.ReplayId, left.ReplayId);
+        });
+        snapshot.Entries = entries;
         return snapshot;
     }
 
     /// <summary>游戏只认「目录名 == 内部文件名」的结构，这里用同一套规则列举。</summary>
-    private static IEnumerable<(string Id, string File)> EnumerateReplays(string root)
+    private static IEnumerable<FileInfo> EnumerateReplayFiles(string root)
     {
         if (!Directory.Exists(root)) yield break;
         string[] directories;
@@ -451,37 +514,30 @@ public sealed partial class ReplayLibraryService
         {
             var id = Path.GetFileName(directory);
             if (string.IsNullOrEmpty(id)) continue;
-            var file = Path.Combine(directory, id);
-            if (File.Exists(file)) yield return (id, file);
+            var file = new FileInfo(Path.Combine(directory, id));
+            if (file.Exists) yield return file;
         }
     }
 
-    private static long SafeLength(string path)
-    {
-        try { return new FileInfo(path).Length; } catch { return 0; }
-    }
-
-    private static DateTime SafeModified(string path)
-    {
-        try { return File.GetLastWriteTimeUtc(path); } catch { return DateTime.UnixEpoch; }
-    }
-
     /// <summary>注意用游戏主程序的精确进程名判断：工具自己是 AstralParty.Toys.exe，前缀匹配会误判成"游戏在运行"。</summary>
-    private static bool IsGameRunning() => SpeedhackManager.IsGameRunning();
+    internal Func<bool> GameRunningProbe { get; init; } = SpeedhackManager.IsGameRunning;
 
     // ============================== 元数据 ==============================
 
-    private ReplayMeta ReadMeta(string replayId, string filePath, bool useSidecar)
+    private ReplayMeta ReadMeta(string replayId, FileInfo info, bool useSidecar, string libraryRoot)
     {
-        var info = new FileInfo(filePath);
+        var filePath = info.ToString();
         var ticks = info.LastWriteTimeUtc.Ticks;
         if (_cache.TryGetValue(filePath, out var hit) && hit.Size == info.Length && hit.Ticks == ticks)
+        {
+            hit.LastScan = _scanId;
             return hit.Meta;
+        }
 
-        if (useSidecar && TryReadSidecar(replayId, out var sidecar) &&
+        if (useSidecar && TryReadSidecar(replayId, out var sidecar, libraryRoot) &&
             sidecar!.SizeBytes == info.Length && sidecar.ModifiedUtcTicks == ticks)
         {
-            _cache[filePath] = new CacheEntry(info.Length, ticks, sidecar);
+            CacheMeta(filePath, sidecar);
             return sidecar;
         }
 
@@ -489,20 +545,20 @@ public sealed partial class ReplayLibraryService
         var meta = BuildMeta(replayId, bytes, useSidecar ? "library-scan" : "game-scan");
         meta.SizeBytes = info.Length;
         meta.ModifiedUtcTicks = ticks;
-        _cache[filePath] = new CacheEntry(info.Length, ticks, meta);
+        CacheMeta(filePath, meta);
         if (useSidecar)
         {
-            try { WriteSidecar(meta); } catch { /* sidecar 只是缓存，写不进去不影响主流程 */ }
+            try { WriteSidecar(meta, libraryRoot); } catch { /* sidecar 只是缓存，写不进去不影响主流程 */ }
         }
         return meta;
     }
 
-    private bool TryReadSidecar(string replayId, out ReplayMeta? meta)
+    private bool TryReadSidecar(string replayId, out ReplayMeta? meta, string? libraryRoot = null)
     {
         meta = null;
         try
         {
-            var path = SidecarFile(replayId);
+            var path = Path.Combine(libraryRoot ?? LibraryRoot, IndexFolderName, replayId + ".json");
             if (!File.Exists(path)) return false;
             var loaded = JsonSerializer.Deserialize<ReplayMeta>(File.ReadAllText(path), StoreJson);
             if (loaded is null || loaded.SchemaVersion != CurrentSchemaVersion) return false;
@@ -531,10 +587,50 @@ public sealed partial class ReplayLibraryService
     public int IndexedMapId(string replayId) => ReplayCdn.IsValidReplayId(replayId, out _) &&
         TryReadSidecar(replayId, out var meta) && meta?.ReplayId == replayId ? Math.Max(0, meta.MapId) : 0;
 
-    private void WriteSidecar(ReplayMeta meta)
+    private static void WriteSidecar(ReplayMeta meta, string libraryRoot)
     {
-        EnsureLibrary();
-        WriteAtomic(SidecarFile(meta.ReplayId), JsonSerializer.Serialize(meta, StoreJson));
+        var file = Path.Combine(libraryRoot, IndexFolderName, meta.ReplayId + ".json");
+        WriteAtomic(file, JsonSerializer.Serialize(meta, StoreJson));
+    }
+
+    private void CacheMeta(string path, ReplayMeta meta)
+    {
+        if (_cache.Count < MaxCachedReplays || _cache.ContainsKey(path))
+            _cache[path] = new CacheEntry(meta.SizeBytes, meta.ModifiedUtcTicks, meta) { LastScan = _scanId };
+    }
+
+    private void RecordWrite(string path, ReplayMeta meta, bool inLibrary)
+    {
+        lock (_indexGate)
+        {
+            _cache.Remove(path);
+            (inLibrary ? _libraryIndex : _gameIndex).Invalidate();
+            InvalidateScan();
+            if (inLibrary) WriteSidecar(meta, Path.GetDirectoryName(Path.GetDirectoryName(path))!);
+            CacheMeta(path, meta);
+        }
+    }
+
+    private void Forget(string path, bool inLibrary = false)
+    {
+        lock (_indexGate)
+        {
+            _cache.Remove(path);
+            (inLibrary ? _libraryIndex : _gameIndex).Invalidate();
+            InvalidateScan();
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_indexGate)
+        {
+            _disposed = true;
+            _libraryIndex.Dispose();
+            _gameIndex.Dispose();
+            _cache.Clear();
+            _httpClient?.Dispose();
+        }
     }
 
     private ReplayMeta BuildMeta(string replayId, byte[] bytes, string source, string? sha256 = null)
@@ -549,7 +645,13 @@ public sealed partial class ReplayLibraryService
             FrameCount = CountFrames(bytes)
         };
 
-        if (!EnsureProtocol())
+        // 扫描与下载可能同时生成元数据。锁住解析器初始化和配表读取，不阻塞文件下载、哈希计算。
+        lock (_protocolGate) return PopulateMeta(meta, bytes);
+    }
+
+    private ReplayMeta PopulateMeta(ReplayMeta meta, byte[] bytes)
+    {
+        if (!EnsureProtocolCore())
         {
             meta.Error = "协议程序集不可用，无法解析结算信息。";
             return meta;
@@ -614,6 +716,11 @@ public sealed partial class ReplayLibraryService
     }
 
     private bool EnsureProtocol()
+    {
+        lock (_protocolGate) return EnsureProtocolCore();
+    }
+
+    private bool EnsureProtocolCore()
     {
         if (_protocol is not null) return true;
         if (_protocolUnavailable) return false;

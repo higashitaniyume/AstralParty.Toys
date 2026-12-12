@@ -34,7 +34,8 @@ public sealed partial class ReplayAnalyzer
         progress?.Report("读取回放文件…");
         var file = new FileInfo(filePath);
         if (!file.Exists) throw new FileNotFoundException("回放文件不存在。", filePath);
-        var (frames, commandCounts, length, sha256) = ReplayFrameReader.Read(file.FullName, _protocol);
+        using var storage = new ReplayPayloadStore();
+        var (frames, commandCounts, length, sha256) = ReplayFrameReader.Read(file.FullName, _protocol, storage);
         progress?.Report($"已拆分 {frames.Count:N0} 帧，正在解析协议…");
 
         var report = new ReplayReport
@@ -50,15 +51,15 @@ public sealed partial class ReplayAnalyzer
 
         var runningFrame = frames.FirstOrDefault(x => x.CmdId == 1003)
             ?? throw new InvalidDataException("找不到开局锚点 RunningGameS2C（cmd 1003）。");
-        var running = _protocol.TryDecode(1003, runningFrame.Payload)
+        var running = _protocol.TryDecode(1003, runningFrame.ReadPayload())
             ?? throw new InvalidDataException("RunningGameS2C 解码失败，可能与当前游戏协议版本不兼容。");
         var initialRoom = ReflectionValue.Get(running, "Room")
             ?? throw new InvalidDataException("开局消息中没有 Room 数据。");
 
         var finishFrame = frames.LastOrDefault(x => x.CmdId == 1016);
-        var finish = finishFrame is null ? null : _protocol.TryDecode(1016, finishFrame.Payload);
+        var finish = finishFrame is null ? null : _protocol.TryDecode(1016, finishFrame.ReadPayload());
         var snapshots = frames.Where(x => x.CmdId == 1113)
-            .Select(x => (Frame: x, Value: _protocol.TryDecode(1113, x.Payload)))
+            .Select(x => (Frame: x, Value: _protocol.TryDecode(1113, x.ReadPayload())))
             .Where(x => x.Value is not null)
             .Select(x => (x.Frame, Value: x.Value!))
             .ToList();
@@ -121,18 +122,18 @@ public sealed partial class ReplayAnalyzer
             object? decodedForTimeline = frame == finishFrame ? finish : null;
             if (frame.Index > runningFrame.Index && frame.CmdId == 1007)
             {
-                decodedForTimeline = _protocol.TryDecode(1007, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(1007, frame.ReadPayload());
                 if (decodedForTimeline is not null) frameMetrics.RecordBattle(decodedForTimeline);
             }
             else if (frame.Index > runningFrame.Index && frame.CmdId is 1040 or 1096)
             {
-                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                     frameMetrics.RecordAttrMessage(frame.CmdId, decodedForTimeline, Math.Max(initialRound, currentRound));
             }
             else if (frame.Index > runningFrame.Index && frame.CmdId == 1018)
             {
-                decodedForTimeline = _protocol.TryDecode(1018, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(1018, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     frameMetrics.RecordMonsterRefresh(decodedForTimeline);
@@ -142,7 +143,7 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId == 5022)
             {
-                decodedForTimeline = _protocol.TryDecode(5022, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(5022, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -162,7 +163,7 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId is 5038 or 5040)
             {
-                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -180,7 +181,7 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId is 5052 or 5060 or 5084)
             {
-                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -228,14 +229,14 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId == 1002)
             {
-                decodedForTimeline = _protocol.TryDecode(1002, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(1002, frame.ReadPayload());
                 ParseActions(decodedForTimeline, frame.Index, currentRound, playerNames, playerHeroes, seenActions, pendingRelicOffers,
                     pendingRelicPurchaseCosts, confirmedRelicPurchases, pendingShopVisits, pendingEventSelections,
                     actionCounts, report);
             }
             else if (frame.CmdId == 5318)
             {
-                decodedForTimeline = _protocol.TryDecode(5318, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(5318, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -276,7 +277,7 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId == 5212)
             {
-                decodedForTimeline = _protocol.TryDecode(5212, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(5212, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -344,7 +345,7 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId == 5250)
             {
-                decodedForTimeline = _protocol.TryDecode(5250, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(5250, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -371,7 +372,7 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId == 1115)
             {
-                decodedForTimeline = _protocol.TryDecode(1115, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(1115, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var heroId = ReflectionValue.Int(decodedForTimeline, "HeroId");
@@ -443,7 +444,7 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId is 5030 or 5216)
             {
-                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(frame.CmdId, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -480,7 +481,7 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId == 5324)
             {
-                decodedForTimeline = _protocol.TryDecode(5324, frame.Payload);
+                decodedForTimeline = _protocol.TryDecode(5324, frame.ReadPayload());
                 if (decodedForTimeline is not null)
                 {
                     var playerId = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -612,6 +613,7 @@ public sealed partial class ReplayAnalyzer
         FillStats(actionCounts, Math.Max(1, actionCounts.Values.Sum()), report.ActionStats);
         FillStats(qualityCounts, Math.Max(1, qualityCounts.Values.Sum()), report.RelicQualityStats);
         progress?.Report("回放解析完成");
+        report.RetainPayloads(storage);
         return report;
     }
 
