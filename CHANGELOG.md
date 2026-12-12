@@ -5,6 +5,25 @@
 
 您的问题我们会在工作时间内尽快回复与解决~
 
+## [v3.0.7] - 2026-12-12
+
+### 新增与改进
+
+- **诊断日志包信息收集增强**：
+  - 导出日志 ZIP 自动打包加载器配置（`doorstop_config.json`、`boot-overlay.json`、`cesium-loader.json`、`update/state.json`）以及全部已启用（`mods/`）与已停用（`disabled_mods/`）模组的 `config.json`；内置敏感凭据字段脱敏（保留快捷键等常规配置），并严格排除账号凭据文件。
+  - `export-info.txt` 新增热更与 Addressables 摘要（本地 `catalog_*.hash` 原文与 `catalog_*.json` 指纹、`StreamingAssets/aa/settings.json` 与 `catalog.bundle`、`AssetBundles` 缓存目录计数、`GameAssembly.dll` 指纹与 `LocalLow` 目录联接/兄弟渠道概览）。
+  - 新增本地网络代理配置（WinInet 系统代理与代理环境变量）、权限与冲突检查（`Zone.Identifier` 拦截标记、游戏根目录常见第三方注入 DLL/目录）、SDK 二进制指纹、`mods/` 与 `disabled_mods/` 目录一致性检查、ContentPatcher 内容包与旧皮肤方案摘要，以及最新崩溃报告一行摘要。
+  - 新增 Windows 兼容性属性提取（`HKCU` / `HKLM` `AppCompatFlags\Layers`），自动采集游戏本体、`AstralParty.Toys` 及 Steam / TapTap / WeGame / Bilibili 启动器（若已安装）的完整兼容性设置（兼容模式、颜色模式、640×480、禁用全屏优化、管理员运行、高 DPI 替代与程序 DPI 等）。
+- **回放解析与后端性能优化**：
+  - 优化回放帧读取、JSON 导出、版本升级、资源目录索引与下载缓冲链路，并为 `ReflectionValue` 访问器与协议解析委托引入编译缓存，显著降低大回放解析开销。
+- **感谢页更新**：新增 Windows 端贡献者 `Shinku`。
+
+### 加载器
+
+- **内置 CesiumLoader 升级至 `4.3.0`**：
+  - 移除桌面端实验性托管引导，全面加固 Unicode/中文路径处理（消除非简体中文系统下的路径编码崩溃）、线程异常防线与多项原生并发/ABI/IPC 安全问题；修复 `ModHost` 场景生命周期回调签名匹配与多项 SDK 竞态。
+  - `CombatOddsMod`（`3.0.1`）新增局内队友掉线状态 HUD 指示器。
+
 ## [v3.0.6] - 2026-12-11
 
 ### 新增与改进
