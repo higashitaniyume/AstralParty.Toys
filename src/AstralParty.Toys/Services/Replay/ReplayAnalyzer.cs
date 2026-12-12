@@ -1,13 +1,7 @@
-﻿using System.Buffers.Binary;
-using System.Security.Cryptography;
-
 namespace AstralParty.Toys.Services.Replay;
 
 public sealed partial class ReplayAnalyzer
 {
-    private const int MaxFileSize = 512 * 1024 * 1024;
-    private const int MaxPayloadSize = 64 * 1024 * 1024;
-
     private readonly GameProtocolContext _protocol;
     private readonly ConfigCatalog _config;
     private readonly AssetLocator _assets;
@@ -40,19 +34,15 @@ public sealed partial class ReplayAnalyzer
         progress?.Report("读取回放文件…");
         var file = new FileInfo(filePath);
         if (!file.Exists) throw new FileNotFoundException("回放文件不存在。", filePath);
-        if (file.Length == 0) throw new InvalidDataException("回放文件为空。");
-        if (file.Length > MaxFileSize) throw new InvalidDataException("回放文件超过 512 MB 安全限制。");
-
-        var bytes = File.ReadAllBytes(filePath);
-        var frames = ReadFrames(bytes);
+        var (frames, commandCounts, length, sha256) = ReplayFrameReader.Read(file.FullName, _protocol);
         progress?.Report($"已拆分 {frames.Count:N0} 帧，正在解析协议…");
 
         var report = new ReplayReport
         {
             FilePath = file.FullName,
             FileName = file.Name,
-            FileSizeText = FormatSize(file.Length),
-            Sha256 = Convert.ToHexString(SHA256.HashData(bytes)),
+            FileSizeText = FormatSize(length),
+            Sha256 = sha256,
             FrameCount = frames.Count
         };
         foreach (var frame in frames) report.Frames.Add(frame);
@@ -87,7 +77,6 @@ public sealed partial class ReplayAnalyzer
         var refreshedMonsters = new List<object>();
         report.BossName = FindBossName(finalRoom, snapshots, initialRoom);
 
-        var commandCounts = frames.GroupBy(x => x.CmdId).ToDictionary(x => x.Key, x => x.Count());
         report.CommandTypeCount = commandCounts.Count;
         FillStats(commandCounts.ToDictionary(x => $"{x.Key} · {_protocol.MessageName(x.Key)}", x => x.Value), frames.Count, report.CommandStats);
 
@@ -125,9 +114,11 @@ public sealed partial class ReplayAnalyzer
         timelineBuilder.SeedBattleCardFallback(frames);
         timelineBuilder.SeedInitialRoom(runningFrame, initialRoom, initialRound);
 
+        // snapshots 只包含成功解码的快照，按原始帧号匹配，损坏的帧不能让后续快照错位。
+        var snapshotIndex = 0;
         foreach (var frame in frames)
         {
-            object? decodedForTimeline = null;
+            object? decodedForTimeline = frame == finishFrame ? finish : null;
             if (frame.Index > runningFrame.Index && frame.CmdId == 1007)
             {
                 decodedForTimeline = _protocol.TryDecode(1007, frame.Payload);
@@ -207,7 +198,8 @@ public sealed partial class ReplayAnalyzer
             }
             else if (frame.CmdId == 1113)
             {
-                decodedForTimeline = _protocol.TryDecode(1113, frame.Payload);
+                if (snapshotIndex < snapshots.Count && snapshots[snapshotIndex].Frame.Index == frame.Index)
+                    decodedForTimeline = snapshots[snapshotIndex++].Value;
                 if (decodedForTimeline is not null)
                 {
                     currentPlayer = ReflectionValue.Long(decodedForTimeline, "PlayerId");
@@ -237,7 +229,7 @@ public sealed partial class ReplayAnalyzer
             else if (frame.CmdId == 1002)
             {
                 decodedForTimeline = _protocol.TryDecode(1002, frame.Payload);
-                ParseActions(frame, currentRound, playerNames, playerHeroes, seenActions, pendingRelicOffers,
+                ParseActions(decodedForTimeline, frame.Index, currentRound, playerNames, playerHeroes, seenActions, pendingRelicOffers,
                     pendingRelicPurchaseCosts, confirmedRelicPurchases, pendingShopVisits, pendingEventSelections,
                     actionCounts, report);
             }
@@ -537,7 +529,7 @@ public sealed partial class ReplayAnalyzer
 
         FinalizeMonsters(report, snapshots.Count > 0 ? snapshots[^1].Frame.Index : -1);
         report.BossName = FindBossName(finalRoom, snapshots, initialRoom, refreshedMonsters, report.Monsters);
-        PopulatePerformancePoints(players, initialRoom, finalRoom, snapshots, frameMetrics, performanceByPlayer,
+        PopulatePerformancePoints(players, initialRoom, snapshots, frameMetrics, performanceByPlayer,
             playerDeathRounds, settlementDeaths.ByPlayer);
 
         // 结算帧缺少逐玩家数据时，退回阵亡广播的计数（快照 Cond.SelfDie 不可靠）。
@@ -639,40 +631,4 @@ public sealed partial class ReplayAnalyzer
     }
 
     public string FormatFrame(ProtocolFrame frame) => _protocol.FormatFrame(frame);
-
-    private static List<ProtocolFrame> ReadFrames(byte[] bytes)
-    {
-        var frames = new List<ProtocolFrame>();
-        var offset = 0;
-        while (offset < bytes.Length)
-        {
-            var frameOffset = offset;
-            if (bytes.Length - offset < 6)
-                throw new InvalidDataException($"帧头被截断：offset=0x{offset:X}，剩余 {bytes.Length - offset} 字节。");
-
-            var cmdId = BinaryPrimitives.ReadInt16BigEndian(bytes.AsSpan(offset, 2));
-            var payloadLength = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(offset + 2, 4));
-            offset += 6;
-            if (cmdId <= 0) throw new InvalidDataException($"无效命令号 {cmdId}：offset=0x{frameOffset:X}。");
-            if (payloadLength < 0 || payloadLength > MaxPayloadSize)
-                throw new InvalidDataException($"无效载荷长度 {payloadLength}：帧 {frames.Count}，offset=0x{frameOffset:X}。");
-            if (payloadLength > bytes.Length - offset)
-                throw new InvalidDataException($"帧载荷被截断：帧 {frames.Count}，需要 {payloadLength} 字节，只剩 {bytes.Length - offset} 字节。");
-
-            var payload = bytes.AsSpan(offset, payloadLength).ToArray();
-            frames.Add(new ProtocolFrame
-            {
-                Index = frames.Count,
-                Offset = frameOffset,
-                CmdId = cmdId,
-                Payload = payload,
-                MessageName = GameProtocolContext.MessageTypes.TryGetValue(cmdId, out var typeName)
-                    ? typeName.Split('.').Last()
-                    : $"CMD {cmdId}"
-            });
-            offset += payloadLength;
-        }
-        return frames;
-    }
-
 }

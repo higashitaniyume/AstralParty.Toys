@@ -53,42 +53,48 @@ internal static class ReplayVersionUpgrader
         }
 
         var targetBytes = Encoding.UTF8.GetBytes(targetVersion);
-        using var output = new MemoryStream(bytes.Length + 16);
-        var header = new byte[FrameHeaderLength];
+        // 先收集结算帧的替换内容。其它帧只借用输入切片，最后直接拷进定长结果。
+        var patches = new List<(int LengthOffset, int FrameEnd, byte[] Payload)>();
+        long outputLength = bytes.Length;
         var offset = 0;
-        var patched = 0;
 
         while (offset < bytes.Length)
         {
             if (!TryReadFrame(bytes, ref offset, out var cmdId, out var payload, out error)) return false;
+            if (cmdId != CmdGameFinish || payload.IsEmpty) continue;
+            if (!TryPatchVersionField(payload, targetBytes, out var patchedPayload, out var frameVersion, out error))
+                return false;
 
-            if (cmdId == CmdGameFinish && payload.Length > 0)
-            {
-                if (!TryPatchVersionField(payload, targetBytes, out var patchedPayload, out var frameVersion, out error))
-                    return false;
-                payload = patchedPayload;
-                oldVersion = frameVersion;
-                patched++;
-            }
-
-            Span<byte> headerSpan = header;
-            BinaryPrimitives.WriteInt16BigEndian(headerSpan, (short)cmdId);
-            BinaryPrimitives.WriteInt32BigEndian(headerSpan[2..], payload.Length);
-            output.Write(headerSpan);
-            output.Write(payload);
+            patches.Add((offset - payload.Length - sizeof(int), offset, patchedPayload));
+            outputLength += patchedPayload.Length - payload.Length;
+            oldVersion = frameVersion;
         }
 
-        if (patched == 0)
+        if (patches.Count == 0)
         {
             error = "回放里没有可升级的 1016 结算帧。";
             return false;
         }
 
-        upgraded = output.ToArray();
+        upgraded = new byte[checked((int)outputLength)];
+        var sourceOffset = 0;
+        var remaining = upgraded.AsSpan();
+        foreach (var (lengthOffset, frameEnd, patchedPayload) in patches)
+        {
+            // 跳过未变的帧及本帧命令号，只重写大端长度和载荷。
+            var unchanged = bytes.AsSpan(sourceOffset, lengthOffset - sourceOffset);
+            unchanged.CopyTo(remaining);
+            remaining = remaining[unchanged.Length..];
+            BinaryPrimitives.WriteInt32BigEndian(remaining, patchedPayload.Length);
+            patchedPayload.AsSpan().CopyTo(remaining[sizeof(int)..]);
+            remaining = remaining[(sizeof(int) + patchedPayload.Length)..];
+            sourceOffset = frameEnd;
+        }
+        bytes.AsSpan(sourceOffset).CopyTo(remaining);
         return true;
     }
 
-    private static bool TryReadFrame(byte[] bytes, ref int offset, out int cmdId, out byte[] payload, out string error)
+    private static bool TryReadFrame(byte[] bytes, ref int offset, out int cmdId, out ReadOnlySpan<byte> payload, out string error)
     {
         cmdId = 0;
         payload = [];
@@ -109,13 +115,13 @@ internal static class ReplayVersionUpgrader
             return false;
         }
 
-        payload = bytes.AsSpan(offset, payloadLength).ToArray();
+        payload = bytes.AsSpan(offset, payloadLength);
         offset += payloadLength;
         return true;
     }
 
     /// <summary>读取顶层 field 12（string）的值。</summary>
-    private static bool TryReadVersionField(byte[] payload, out string version, out string error)
+    private static bool TryReadVersionField(ReadOnlySpan<byte> payload, out string version, out string error)
     {
         version = "";
         error = "";
@@ -134,7 +140,7 @@ internal static class ReplayVersionUpgrader
                     error = $"1016.Version 的 wire type 不是 string（实际 {wireType}）。";
                     return false;
                 }
-                version = Encoding.UTF8.GetString(payload, valueStart, valueLength);
+                version = Encoding.UTF8.GetString(payload.Slice(valueStart, valueLength));
                 found = true;
             }
         }
@@ -148,7 +154,7 @@ internal static class ReplayVersionUpgrader
     }
 
     /// <summary>复制 payload，只替换 field 12 的字符串值，其它字段（包括未知字段）逐字节保留。</summary>
-    private static bool TryPatchVersionField(byte[] payload, byte[] targetBytes, out byte[] patched, out string oldVersion, out string error)
+    private static bool TryPatchVersionField(ReadOnlySpan<byte> payload, byte[] targetBytes, out byte[] patched, out string oldVersion, out string error)
     {
         patched = [];
         oldVersion = "";
@@ -176,22 +182,22 @@ internal static class ReplayVersionUpgrader
                 var valueLength = (int)lengthValue;
                 if (fieldNumber == VersionFieldNumber)
                 {
-                    oldVersion = Encoding.UTF8.GetString(payload, valueStart, valueLength);
-                    output.Write(payload, fieldStart, lengthStart - fieldStart);
+                    oldVersion = Encoding.UTF8.GetString(payload.Slice(valueStart, valueLength));
+                    output.Write(payload.Slice(fieldStart, lengthStart - fieldStart));
                     WriteVarint(output, (ulong)targetBytes.Length);
                     output.Write(targetBytes);
                     found = true;
                 }
                 else
                 {
-                    output.Write(payload, fieldStart, valueStart - fieldStart + valueLength);
+                    output.Write(payload.Slice(fieldStart, valueStart - fieldStart + valueLength));
                 }
                 offset += valueLength;
                 continue;
             }
 
             if (!TrySkipValue(payload, ref offset, wireType, out _, out _, out error)) return false;
-            output.Write(payload, fieldStart, offset - fieldStart);
+            output.Write(payload.Slice(fieldStart, offset - fieldStart));
         }
 
         if (!found)
@@ -204,7 +210,7 @@ internal static class ReplayVersionUpgrader
         return true;
     }
 
-    private static bool TryReadKey(byte[] payload, ref int offset, out int fieldNumber, out int wireType, out string error)
+    private static bool TryReadKey(ReadOnlySpan<byte> payload, ref int offset, out int fieldNumber, out int wireType, out string error)
     {
         fieldNumber = 0;
         wireType = 0;
@@ -222,7 +228,7 @@ internal static class ReplayVersionUpgrader
 
     /// <summary>跳过当前字段的值，并给出 wire type 2 的字符串/字节区间。</summary>
     private static bool TrySkipValue(
-        byte[] payload,
+        ReadOnlySpan<byte> payload,
         ref int offset,
         int wireType,
         out int valueStart,
@@ -262,7 +268,7 @@ internal static class ReplayVersionUpgrader
         }
     }
 
-    private static bool TryReadVarint(byte[] data, ref int offset, out ulong value, out string error)
+    private static bool TryReadVarint(ReadOnlySpan<byte> data, ref int offset, out ulong value, out string error)
     {
         value = 0;
         error = "";

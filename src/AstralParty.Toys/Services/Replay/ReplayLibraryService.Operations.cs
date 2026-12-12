@@ -11,6 +11,21 @@ public sealed partial class ReplayLibraryService
 {
     // ============================== 归档 / 放回 ==============================
 
+    /// <summary>归档游戏目录里最旧的 count 局（保留名额以内的部分不动）。</summary>
+    internal ReplayOperationResult ArchiveOldest(int count)
+    {
+        var snapshot = Snapshot();
+        var gameEntries = snapshot.Entries.Where(x => x.InGame).ToList();
+        var excess = gameEntries.Count - ReplayLibraryService.GameSlotCapacity;
+        var take = excess > 0 ? excess : Math.Min(count, gameEntries.Count);
+        var targets = gameEntries.Skip(Math.Max(gameEntries.Count - take, 0)).Select(x => x.ReplayId).ToList();
+        if (targets.Count == 0) return ReplayOperationResult.Fail("游戏目录里没有可归档的回放。");
+
+        var result = Archive(targets);
+        result.Messages.Insert(0, $"已归档 {result.Applied} 局最旧的回放，游戏内席位腾出 {result.Applied} 个。");
+        return result;
+    }
+
     /// <summary>把游戏目录里的回放移动到库（腾出席位）。</summary>
     public ReplayOperationResult Archive(IReadOnlyCollection<string> replayIds)
     {
@@ -45,8 +60,9 @@ public sealed partial class ReplayLibraryService
                 }
 
                 var bytes = File.ReadAllBytes(source);
-                CopyVerified(source, target);
-                var meta = BuildMeta(id, bytes, "game-archive");
+                var sha256 = ReplaySha256(bytes);
+                CopyVerified(source, target, sha256);
+                var meta = BuildMeta(id, bytes, "game-archive", sha256);
                 meta.SizeBytes = new FileInfo(target).Length;
                 meta.ModifiedUtcTicks = File.GetLastWriteTimeUtc(target).Ticks;
                 WriteSidecar(meta);
@@ -220,7 +236,7 @@ public sealed partial class ReplayLibraryService
                         continue;
                     }
 
-                    BackupBeforeUpgrade(id, path, kind, frameVersion);
+                    BackupBeforeUpgrade(id, path, kind, frameVersion, bytes);
                     WriteBytesAtomic(path, upgraded);
 
                     var meta = BuildMeta(id, upgraded, "version-upgrade");
@@ -277,7 +293,7 @@ public sealed partial class ReplayLibraryService
     }
 
     /// <summary>升级前把原文件复制到库内 <c>_backup\&lt;id&gt;</c>；同名备份已存在时保留最早那份。</summary>
-    private void BackupBeforeUpgrade(string replayId, string sourceFile, string kind, string oldVersion)
+    private void BackupBeforeUpgrade(string replayId, string sourceFile, string kind, string oldVersion, byte[] original)
     {
         var safeVersion = new string(oldVersion.Select(ch =>
             char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_' ? ch : '_').ToArray());
@@ -285,7 +301,7 @@ public sealed partial class ReplayLibraryService
         var directory = Path.Combine(LibraryRoot, "_backup", replayId);
         Directory.CreateDirectory(directory);
         var backup = Path.Combine(directory, $"{replayId}.{safeVersion}.{kind}.bak");
-        if (!File.Exists(backup)) CopyVerified(sourceFile, backup);
+        if (!File.Exists(backup)) CopyVerified(sourceFile, backup, ReplaySha256(original));
     }
 
     private static void WriteBytesAtomic(string path, byte[] bytes)
@@ -350,14 +366,14 @@ public sealed partial class ReplayLibraryService
             if (id.Length == 0) return ReplayOperationResult.Fail("无法确定回放 ID。");
 
             var target = LibraryFile(id);
-            if (File.Exists(target) && FilesIdentical(filePath, target))
+            if (File.Exists(target) && FilesIdentical(filePath, target, meta.Sha256))
             {
                 result.Skipped++;
                 result.Messages.Add($"{id}：库里已经有这一局了。");
                 return result;
             }
 
-            CopyVerified(filePath, target);
+            CopyVerified(filePath, target, meta.Sha256);
             meta.ReplayId = id;
             meta.SizeBytes = new FileInfo(target).Length;
             meta.ModifiedUtcTicks = File.GetLastWriteTimeUtc(target).Ticks;
@@ -446,13 +462,24 @@ public sealed partial class ReplayLibraryService
         return null;
     }
 
-    private static bool FilesIdentical(string left, string right)
+    private static string ReplaySha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+
+    private static string ReplaySha256(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 64 * 1024, FileOptions.SequentialScan);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    // 只复用本次操作刚读取的字节的摘要，不能信任缓存里可能已过时的哈希。
+    private static bool FilesIdentical(string left, string right, string? leftSha256 = null)
     {
         try
         {
-            if (new FileInfo(left).Length != new FileInfo(right).Length) return false;
-            return Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(left)))
-                == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(right)));
+            var length = new FileInfo(left).Length;
+            // 保留原先 ReadAllBytes 对超大文件的拒绝行为，避免重复归档时误删源目录。
+            if (length > Array.MaxLength || length != new FileInfo(right).Length) return false;
+            return (leftSha256 ?? ReplaySha256(left)) == ReplaySha256(right);
         }
         catch
         {
@@ -461,14 +488,14 @@ public sealed partial class ReplayLibraryService
     }
 
     /// <summary>复制到目标（先写 .part、校验哈希、再改名），保证库/游戏目录里不会出现半截文件。</summary>
-    private static void CopyVerified(string sourceFile, string targetFile)
+    private static void CopyVerified(string sourceFile, string targetFile, string? expected = null)
     {
         var directory = Path.GetDirectoryName(targetFile)!;
         Directory.CreateDirectory(directory);
-        var expected = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(sourceFile)));
+        expected ??= ReplaySha256(sourceFile);
         var temp = targetFile + ".part";
         File.Copy(sourceFile, temp, overwrite: true);
-        var actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(temp)));
+        var actual = ReplaySha256(temp);
         if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
         {
             try { File.Delete(temp); } catch { }

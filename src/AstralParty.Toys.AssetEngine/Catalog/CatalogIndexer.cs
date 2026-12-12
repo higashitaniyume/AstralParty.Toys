@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using AssetsTools.NET;
@@ -73,6 +74,7 @@ public sealed class CatalogIndexer
     private Dictionary<string, int>? _nameDocFreqCache;
     private Dictionary<string, CachedBundleTokens>? _tokenCache;
     private bool _dirty;
+    private bool _lookupDirty;
 
     private CatalogIndexer(string indexPath, BundleCatalogIndexData data)
     {
@@ -90,7 +92,18 @@ public sealed class CatalogIndexer
         {
             try
             {
-                data = JsonSerializer.Deserialize<BundleCatalogIndexData>(File.ReadAllText(indexPath), JsonOptions);
+                using var input = File.OpenRead(indexPath);
+                try
+                {
+                    data = JsonSerializer.Deserialize<BundleCatalogIndexData>(input, JsonOptions);
+                }
+                catch (JsonException)
+                {
+                    // 兼容旧读取路径支持的带 BOM 的 UTF-16/32 索引。
+                    input.Position = 0;
+                    using var reader = new StreamReader(input);
+                    data = JsonSerializer.Deserialize<BundleCatalogIndexData>(reader.ReadToEnd(), JsonOptions);
+                }
                 if (data is not null && data.SchemaVersion != 1)
                     data = null;
             }
@@ -115,7 +128,7 @@ public sealed class CatalogIndexer
         foreach (var staleKey in _data.Bundles.Keys.Where(k => !currentKeys.Contains(k)).ToList())
         {
             _data.Bundles.Remove(staleKey);
-            _dirty = true;
+            _lookupDirty = _dirty = true;
         }
 
         var toScan = new List<OfficialBundleEntry>();
@@ -148,7 +161,7 @@ public sealed class CatalogIndexer
                     FileLength = info.Length,
                     LastWriteUtcTicks = info.LastWriteTimeUtc.Ticks
                 };
-                _dirty = true;
+                _lookupDirty = _dirty = true;
             }
         }
 
@@ -184,11 +197,13 @@ public sealed class CatalogIndexer
             foreach (var item in scanned)
             {
                 _data.Bundles[item.PrimaryKey] = item;
-                _dirty = true;
+                _lookupDirty = _dirty = true;
             }
         }
 
-        RebuildLookup();
+        // 每个未直接命中的 Mod 都会同步一次。只更新旧名映射或 Unity 版本时，
+        // 官方包的内容没有改变，可复用分词和词频索引。
+        if (_lookupDirty) RebuildLookup();
         SaveIfDirty();
     }
 
@@ -325,7 +340,8 @@ public sealed class CatalogIndexer
         var dir = Path.GetDirectoryName(_indexPath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var temp = _indexPath + ".prism-tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(_data, JsonOptions));
+        using (var output = File.Create(temp))
+            JsonSerializer.Serialize(output, _data, JsonOptions);
         File.Move(temp, _indexPath, overwrite: true);
         _dirty = false;
     }
@@ -340,6 +356,7 @@ public sealed class CatalogIndexer
             if (bundle.Stem.Length > 0 && !_byStem.ContainsKey(bundle.Stem))
                 _byStem[bundle.Stem] = bundle;
         }
+        _lookupDirty = false;
     }
 
     private (Dictionary<string, int> NameDocFreq, Dictionary<string, CachedBundleTokens> Tokens) GetOrBuildContentCaches()
@@ -843,9 +860,37 @@ public sealed class CatalogIndexer
     {
         if (a.ByteSize != b.ByteSize) return false;
         afA.Reader.Position = a.GetAbsoluteByteOffset(afA);
-        var bufA = afA.Reader.ReadBytes((int)a.ByteSize);
         afB.Reader.Position = b.GetAbsoluteByteOffset(afB);
-        var bufB = afB.Reader.ReadBytes((int)b.ByteSize);
-        return bufA.AsSpan().SequenceEqual(bufB);
+        return AssetBytesEqual(afA.Reader.BaseStream, afB.Reader.BaseStream, checked((int)a.ByteSize));
+    }
+
+    internal static bool AssetBytesEqual(Stream left, Stream right, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0) return true;
+
+        // 两个独立 Bundle 的资源可能很大，按块比较，不把两份完整资源载入内存。
+        int chunkSize = Math.Min(length, 32 * 1024);
+        var buffer = ArrayPool<byte>.Shared.Rent(chunkSize * 2);
+        try
+        {
+            while (length > 0)
+            {
+                int count = Math.Min(chunkSize, length);
+                var a = buffer.AsSpan(0, count);
+                var b = buffer.AsSpan(chunkSize, count);
+                int readA = left.ReadAtLeast(a, count, throwOnEndOfStream: false);
+                int readB = right.ReadAtLeast(b, count, throwOnEndOfStream: false);
+                if (readA != readB || !a[..readA].SequenceEqual(b[..readB])) return false;
+                // 原 ReadBytes 在 EOF 返回实际读到的字节，两边同时截断时沿用此行为。
+                if (readA < count) return true;
+                length -= count;
+            }
+            return true;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 }

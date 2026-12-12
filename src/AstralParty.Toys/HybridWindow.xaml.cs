@@ -55,7 +55,7 @@ public partial class HybridWindow : Window
     private readonly AudioSkinSchemeManager _audioSkins;
     private readonly CharacterExportQueue _characterExports;
     private readonly Services.Skins.ContentPatcher.ContentPackManager _contentPacks;
-    private ReplayAnalyzer? _analyzer;
+    private readonly ReplayAnalysisSession _replaySession;
     private ReplayReport? _report;
     private CoreWebView2Environment? _webEnvironment;
     private bool _webReady;
@@ -106,6 +106,8 @@ public partial class HybridWindow : Window
         _modManager = modManager;
         _skinManager = skinManager;
         _libraryService = libraryService;
+        _replaySession = new ReplayAnalysisSession(language =>
+            new ReplayAnalyzer(_appDirectory, _assetDirectory, _materialDirectories, language: language));
         _gameLibrary = gameLibrary;
         _appUpdateService = appUpdateService;
         _workshopService = workshopService;

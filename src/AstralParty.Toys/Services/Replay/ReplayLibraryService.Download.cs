@@ -55,7 +55,7 @@ public sealed partial class ReplayLibraryService
 
             if (alreadyInLibrary)
             {
-                if (FilesIdentical(temp, target))
+                if (FilesIdentical(temp, target, ReplaySha256(bytes)))
                 {
                     result.Skipped++;
                     result.Messages.Add($"{replayId}：回放库里已经有同一份回放（{ReplayCdn.Label(endpoint)}），本次下载已丢弃。");

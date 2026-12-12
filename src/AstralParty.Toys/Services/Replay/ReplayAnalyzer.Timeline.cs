@@ -418,7 +418,7 @@ public sealed partial class ReplayAnalyzer
 
         private void HandleSnapshot(ProtocolFrame frame, object? decoded, bool isLastSnapshot)
         {
-            decoded ??= _protocol.TryDecode(1113, frame.Payload);
+            // 分析器已按帧号传入预解码结果。空值表示该快照无法解码。
             if (decoded is null) return;
             var actorId = ReflectionValue.Long(decoded, "PlayerId");
             var room = ReflectionValue.Get(decoded, "Room");

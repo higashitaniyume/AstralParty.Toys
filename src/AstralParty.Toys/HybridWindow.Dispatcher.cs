@@ -53,6 +53,7 @@ public partial class HybridWindow
             }
             if (_cardAnimationConversion != null && type is "skinsDelete" or "skinsImportZip" or "skinsDownloadDefault" or "skinsImportLegacyZip" or "skinsCropSave" or "skinsExportZip" or "skinsExportConfirmed")
                 throw new InvalidOperationException("请先等待或取消当前动态卡面转换，再修改或导出皮肤方案。");
+            if (await HandleReplayMessageAsync(type, root)) return;
             switch (type)
             {
                 case "clientError":
@@ -143,66 +144,6 @@ public partial class HybridWindow
                 case "setAppUpdateSwitchToInstaller":
                     SetAppUpdateSwitchToInstaller(root.TryGetProperty("enabled", out var switchElement) && switchElement.ValueKind == JsonValueKind.True);
                     break;
-                case "openReplay":
-                    await PickAndLoadReplayAsync();
-                    break;
-                case "openRecentReplay":
-                    if (root.TryGetProperty("token", out var tokenElement) &&
-                        tokenElement.GetString() is { Length: > 0 } token &&
-                        _replayLibrary.TryGetValue(token, out var replayPath) && File.Exists(replayPath))
-                    {
-                        _replayLogger.LogInformation("打开最近回放：{Path}", replayPath);
-                        await LoadReplayAsync(replayPath);
-                    }
-                    else
-                    {
-                        _replayLogger.LogWarning("打开最近回放失败：文件不存在或已失效");
-                        Post(new { type = "toast", message = "这个回放找不到了（可能已被移动或删除），点「刷新列表」重新扫描。" });
-                    }
-                    break;
-                case "refreshReplays":
-                    await SendReplayLibraryAsync(runMaintain: true);
-                    break;
-                case "libraryArchive":
-                    await RunLibraryOperationAsync(() => _libraryService.Archive(ReadIds(root)));
-                    break;
-                case "libraryArchiveOldest":
-                    var archiveCount = root.TryGetProperty("count", out var countElement) && countElement.TryGetInt32(out var parsedCount)
-                        ? Math.Clamp(parsedCount, 1, ReplayLibraryService.GameSlotCapacity)
-                        : 3;
-                    await RunLibraryOperationAsync(() => ArchiveOldest(archiveCount));
-                    break;
-                case "libraryRestore":
-                    var allowUnparseable = root.TryGetProperty("allowUnparseable", out var allowElement) && allowElement.GetBoolean();
-                    await RunLibraryOperationAsync(() => _libraryService.Restore(ReadIds(root), allowUnparseable));
-                    break;
-                case "libraryUpgrade":
-                    await RunLibraryOperationAsync(() => _libraryService.Upgrade(ReadIds(root)));
-                    break;
-                case "libraryDelete":
-                    var deleteTarget = (root.TryGetProperty("target", out var targetElement) ? targetElement.GetString() : null) switch
-                    {
-                        "game" => ReplayDeleteTarget.Game,
-                        "both" => ReplayDeleteTarget.Both,
-                        _ => ReplayDeleteTarget.Library
-                    };
-                    await RunLibraryOperationAsync(() => _libraryService.Delete(ReadIds(root), deleteTarget));
-                    break;
-                case "libraryMaintain":
-                    await RunLibraryOperationAsync(() => _libraryService.Maintain());
-                    break;
-                case "libraryImport":
-                    await HandleLibraryImportAsync();
-                    break;
-                case "replayDownload":
-                    await HandleReplayDownloadAsync(root);
-                    break;
-                case "replayDownloadCancel":
-                    _replayDownloadCts?.Cancel();
-                    break;
-                case "libraryOpenFolder":
-                    HandleLibraryOpenFolder();
-                    break;
                 case "openDataRoot":
                     try
                     {
@@ -213,15 +154,6 @@ public partial class HybridWindow
                     {
                         Post(new { type = "toast", message = $"打开数据文件夹失败：{ex.Message}" });
                     }
-                    break;
-                case "libraryBrowseRoot":
-                    HandleLibraryBrowseRoot();
-                    break;
-                case "libraryGetSettings":
-                    Post(new { type = "librarySettings", payload = BuildLibrarySettingsPayload() });
-                    break;
-                case "librarySaveSettings":
-                    HandleLibrarySaveSettings(root);
                     break;
                 case "openLogsFolder":
                     ToysLog.OpenFolder();
@@ -251,7 +183,7 @@ public partial class HybridWindow
                             GitHubMirrorType = curSettings.GitHubMirrorType,
                             CustomGitHubMirrorUrl = curSettings.CustomGitHubMirrorUrl
                         });
-                        _analyzer?.Reload(normLang);
+                        await _replaySession.ReloadLanguageAsync(normLang);
                         Post(new { type = "librarySettings", payload = BuildLibrarySettingsPayload() });
                     }
                     break;
@@ -362,19 +294,6 @@ public partial class HybridWindow
                     break;
                 case "gameScanCancel":
                     _deepScanCts?.Cancel();
-                    break;
-                case "getFrame":
-                    if (root.TryGetProperty("index", out var indexElement)) await SendFrameDetailAsync(indexElement.GetInt32());
-                    break;
-                case "export":
-                    await ExportAsync();
-                    break;
-                case "exportRelics":
-                    var relicFormat = root.TryGetProperty("format", out var formatElement) ? formatElement.GetString() : "csv";
-                    await ExportRelicsAsync(relicFormat);
-                    break;
-                case "exportShops":
-                    await ExportShopsAsync("csv");
                     break;
                 case "openBrowser":
                     if (root.TryGetProperty("url", out var urlElement) &&

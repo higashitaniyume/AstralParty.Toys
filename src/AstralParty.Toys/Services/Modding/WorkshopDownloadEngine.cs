@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
@@ -221,7 +222,8 @@ internal static class WorkshopDownloadEngine
             // 先消费首包 0..initialTo 的响应流，按实际字节更新对应分片进度（不重下首片）。
             await using (var initialStream = await initialResponse.Content.ReadAsStreamAsync(cancellationToken))
             {
-                var buffer = new byte[StreamBufferBytes];
+                using var lease = MemoryPool<byte>.Shared.Rent(StreamBufferBytes);
+                var buffer = lease.Memory[..StreamBufferBytes];
                 long writeOffset = initialFrom;
                 long expectedEnd = initialTo + 1;
                 while (writeOffset < expectedEnd)
@@ -229,7 +231,7 @@ internal static class WorkshopDownloadEngine
                     var read = await initialStream.ReadAsync(buffer, cancellationToken);
                     if (read == 0) break;
                     var toWrite = (int)Math.Min(read, expectedEnd - writeOffset);
-                    await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, toWrite), writeOffset, cancellationToken);
+                    await RandomAccess.WriteAsync(fileHandle, buffer[..toWrite], writeOffset, cancellationToken);
                     MarkBytesDownloaded(state, writeOffset, toWrite, stateGate);
                     writeOffset += toWrite;
                     tracker.AddBytes(toWrite);
@@ -346,7 +348,8 @@ internal static class WorkshopDownloadEngine
         {
             workers[i] = Task.Run(async () =>
             {
-                var buffer = new byte[StreamBufferBytes];
+                using var lease = MemoryPool<byte>.Shared.Rent(StreamBufferBytes);
+                var buffer = lease.Memory[..StreamBufferBytes];
                 try
                 {
                     while (pending.TryDequeue(out var segment))
@@ -389,7 +392,7 @@ internal static class WorkshopDownloadEngine
         SafeFileHandle fileHandle,
         ResumeState state,
         ResumeSegment segment,
-        byte[] buffer,
+        Memory<byte> buffer,
         object stateGate,
         SpeedTracker tracker,
         Action<bool> maybeReport,
@@ -461,7 +464,7 @@ internal static class WorkshopDownloadEngine
                         if (read == 0) break;
 
                         var toWrite = (int)Math.Min(read, remaining);
-                        await RandomAccess.WriteAsync(fileHandle, buffer.AsMemory(0, toWrite), offset, cancellationToken);
+                        await RandomAccess.WriteAsync(fileHandle, buffer[..toWrite], offset, cancellationToken);
                         lock (stateGate)
                         {
                             segment.Downloaded += toWrite;
@@ -569,15 +572,7 @@ internal static class WorkshopDownloadEngine
         string sha;
         await using (var readStream = new FileStream(partPath, FileMode.Open, FileAccess.Read, FileShare.Read, StreamBufferBytes, useAsync: true))
         {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buf = new byte[StreamBufferBytes];
-            while (true)
-            {
-                var read = await readStream.ReadAsync(buf, cancellationToken);
-                if (read == 0) break;
-                hash.AppendData(buf, 0, read);
-            }
-            sha = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+            sha = Convert.ToHexString(await SHA256.HashDataAsync(readStream, cancellationToken)).ToLowerInvariant();
         }
 
         File.Move(partPath, targetPath, overwrite: true);
@@ -604,7 +599,8 @@ internal static class WorkshopDownloadEngine
             targetPath, FileMode.Create, FileAccess.Write, FileShare.None, StreamBufferBytes, useAsync: true);
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = new byte[StreamBufferBytes];
+        using var lease = MemoryPool<byte>.Shared.Rent(StreamBufferBytes);
+        var buffer = lease.Memory[..StreamBufferBytes];
         long received = 0;
         var tracker = new SpeedTracker(total ?? 0, 0, activeThreads: 1, resumable: false, resumed: false);
         var lastReportTicks = 0L;
@@ -620,8 +616,8 @@ internal static class WorkshopDownloadEngine
             if (received > maxPackageBytes)
                 throw new WorkshopException($"下载超过 {maxPackageBytes / 1024 / 1024} MB 上限，已中止。");
 
-            hash.AppendData(buffer, 0, read);
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            hash.AppendData(buffer.Span[..read]);
+            await output.WriteAsync(buffer[..read], cancellationToken);
             tracker.AddBytes(read);
 
             var now = Environment.TickCount64;

@@ -6,7 +6,8 @@ namespace AstralParty.Toys.Services.Game;
 public sealed class GameProtocolContext
 {
     private readonly Assembly _gameAssembly;
-    private readonly Dictionary<string, object> _parsers = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (object Parser, MethodInfo ParseFrom)> _parsers = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> ProtocolDirectories = new(StringComparer.OrdinalIgnoreCase);
     private MethodInfo? _settlementMethod;
     private bool _settlementProbed;
 
@@ -109,8 +110,12 @@ public sealed class GameProtocolContext
         [5418] = "party.protocol.RelicContendPkEndS2C"
     };
 
+    private static readonly Dictionary<int, string> ShortNames =
+        MessageTypes.ToDictionary(x => x.Key, x => x.Value[(x.Value.LastIndexOf('.') + 1)..]);
+
     public GameProtocolContext(string protocolDirectory)
     {
+        protocolDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(protocolDirectory));
         var gamePath = Path.Combine(protocolDirectory, "AstralParty.Runtime.dll");
         if (!File.Exists(gamePath))
             throw new FileNotFoundException("找不到游戏协议程序集 AstralParty.Runtime.dll。", gamePath);
@@ -123,7 +128,12 @@ public sealed class GameProtocolContext
             return File.Exists(candidate) ? context.LoadFromAssemblyPath(candidate) : null;
         }
 
-        AssemblyLoadContext.Default.Resolving += Resolve;
+        // 默认程序集加载上下文与进程同寿命。同一协议目录只注册一次，避免每次打开回放都累积回调。
+        lock (ProtocolDirectories)
+        {
+            if (ProtocolDirectories.Add(protocolDirectory))
+                AssemblyLoadContext.Default.Resolving += Resolve;
+        }
         _gameAssembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(gamePath);
     }
 
@@ -132,12 +142,15 @@ public sealed class GameProtocolContext
         if (!_parsers.TryGetValue(typeName, out var parser))
         {
             var type = _gameAssembly.GetType(typeName, throwOnError: true)!;
-            parser = type.GetProperty("Parser", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
+            var instance = type.GetProperty("Parser", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
                      ?? throw new InvalidOperationException($"{typeName} 没有 protobuf Parser。");
+            var method = instance.GetType().GetMethod("ParseFrom", [typeof(byte[])])
+                ?? throw new InvalidDataException($"无法解码 {typeName}。");
+            parser = (instance, method);
             _parsers[typeName] = parser;
         }
 
-        return parser.GetType().GetMethod("ParseFrom", new[] { typeof(byte[]) })?.Invoke(parser, new object[] { payload })
+        return parser.ParseFrom.Invoke(parser.Parser, [payload])
                ?? throw new InvalidDataException($"无法解码 {typeName}。");
     }
 
@@ -185,7 +198,7 @@ public sealed class GameProtocolContext
     }
 
     public string MessageName(int cmdId)
-        => MessageTypes.TryGetValue(cmdId, out var typeName) ? typeName.Split('.').Last() : $"CMD {cmdId}";
+        => ShortNames.TryGetValue(cmdId, out var name) ? name : $"CMD {cmdId}";
 
     public string FormatFrame(ProtocolFrame frame)
     {
@@ -193,7 +206,7 @@ public sealed class GameProtocolContext
         var decoded = TryDecode(frame.CmdId, frame.Payload);
         if (decoded is not null) return decoded.ToString() ?? "（已解码，无可显示字段）";
 
-        var shown = frame.Payload.Take(4096).ToArray();
+        var shown = frame.Payload.AsSpan(0, Math.Min(4096, frame.Payload.Length));
         var hex = Convert.ToHexString(shown);
         var grouped = string.Join(' ', Enumerable.Range(0, (hex.Length + 1) / 2)
             .Select(i => hex.Substring(i * 2, Math.Min(2, hex.Length - i * 2))));

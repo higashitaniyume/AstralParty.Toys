@@ -281,7 +281,6 @@ public sealed partial class ReplayAnalyzer
     private static void PopulatePerformancePoints(
         List<PlayerSummary> players,
         object initialRoom,
-        object? finalRoom,
         List<(ProtocolFrame Frame, object Value)> snapshots,
         ReplayFrameMetricsAccumulator frameMetrics,
         Dictionary<long, PlayerPerformance> performanceByPlayer,
@@ -290,59 +289,31 @@ public sealed partial class ReplayAnalyzer
     {
         var initialPlayers = ReflectionValue.Items(ReflectionValue.Get(initialRoom, "Players"))
             .ToDictionary(x => ReflectionValue.Long(x, "Id"));
-        var finalPlayers = ReflectionValue.Items(ReflectionValue.Get(finalRoom, "Players"))
-            .ToDictionary(x => ReflectionValue.Long(x, "Id"));
+        var histories = players.ToDictionary(p => p.Id, _ => new PlayerRoundHistory());
         var lastSnapshotFrame = snapshots.Count > 0 ? snapshots[^1].Frame.Index : -1;
+        // 逐快照读一次玩家列表，避免每个玩家都重新遍历其余玩家。重复 ID 沿用首次出现的记录。
+        foreach (var (frame, value) in snapshots)
+        {
+            var room = ReflectionValue.Get(value, "Room");
+            var actorId = ReflectionValue.Long(value, "PlayerId");
+            var roomRound = ReflectionValue.Int(room, "Round");
+            foreach (var snapshotPlayer in ReflectionValue.Items(ReflectionValue.Get(room, "Players")))
+            {
+                var id = ReflectionValue.Long(snapshotPlayer, "Id");
+                if (!histories.TryGetValue(id, out var history) || history.LastFrame == frame.Index) continue;
+                history.LastFrame = frame.Index;
+                var hero = ReflectionValue.Get(snapshotPlayer, "Hero");
+                if (hero is not null) history.Record(hero, roomRound, id == actorId, frame.Index == lastSnapshotFrame);
+            }
+        }
 
         foreach (var player in players)
         {
             initialPlayers.TryGetValue(player.Id, out var baseline);
             var initialHero = ReflectionValue.Get(baseline, "Hero");
             var initialCond = ReflectionValue.Get(initialHero, "Cond");
-
-            // 快照记录的是回合边界上的累计值：回合结束后的快照归到刚结束的回合，
-            // 最后一个快照保留当前回合，避免把决胜回合的数字算到下一回合。
-            var rounds = new SortedDictionary<int, PerformanceTotals>();
-            var boundaryHeroes = new Dictionary<int, object?>();
-            var roundStartHeroes = new Dictionary<int, object?>();
-            var ownTurnHeroes = new Dictionary<int, object?>();
-
-            foreach (var (frame, value) in snapshots)
-            {
-                var room = ReflectionValue.Get(value, "Room");
-                var actorId = ReflectionValue.Long(value, "PlayerId");
-                var roomRound = ReflectionValue.Int(room, "Round");
-                var snapshotPlayer = ReflectionValue.Items(ReflectionValue.Get(room, "Players"))
-                    .FirstOrDefault(x => ReflectionValue.Long(x, "Id") == player.Id);
-                var hero = ReflectionValue.Get(snapshotPlayer, "Hero");
-                if (hero is null) continue;
-                var cond = ReflectionValue.Get(hero, "Cond");
-
-                if (roomRound >= 1)
-                {
-                    roundStartHeroes.TryAdd(roomRound, hero);
-                    // 同回合若存在终局/追加快照，只保留首次轮到该玩家行动时的回合开始快照。
-                    if (actorId == player.Id)
-                    {
-                        ownTurnHeroes.TryAdd(roomRound, hero);
-                    }
-                }
-
-                int round = Math.Max(0, roomRound - (frame.Index == lastSnapshotFrame ? 0 : 1));
-                if (!rounds.ContainsKey(round) || frame.Index == lastSnapshotFrame)
-                {
-                    rounds[round] = new PerformanceTotals(
-                        ReflectionValue.Int(cond, "TotalDamage"),
-                        ReflectionValue.Int(cond, "TransferGold"),
-                        ReflectionValue.Int(cond, "UseCard"),
-                        ReflectionValue.Int(cond, "Gold"),
-                        ReflectionValue.Int(hero, "Gold"),
-                        ReadCondDeaths(cond),
-                        ReadCondKills(cond));
-                    boundaryHeroes[round] = hero;
-                }
-            }
-
+            var history = histories[player.Id];
+            var rounds = history.Totals;
             int damage = ReflectionValue.Int(initialCond, "TotalDamage");
             int transfer = ReflectionValue.Int(initialCond, "TransferGold");
             int cards = ReflectionValue.Int(initialCond, "UseCard");
@@ -361,8 +332,11 @@ public sealed partial class ReplayAnalyzer
             var settlementDeaths = settlementDeathsByPlayer.GetValueOrDefault(player.Id);
 
             var roundKeys = rounds.Keys.ToList();
-            var points = new List<PerformancePoint>(roundKeys.Count);
-            var previousRound = 0;
+            var points = performanceByPlayer[player.Id].Points;
+            points.EnsureCapacity(roundKeys.Count);
+            deathRounds?.Sort();
+            var eventDeaths = 0;
+            var metrics = frameMetrics.GroupByBoundary(player.Id, roundKeys);
 
             for (var i = 0; i < roundKeys.Count; i++)
             {
@@ -377,8 +351,7 @@ public sealed partial class ReplayAnalyzer
                 if (round > 0)
                 {
                     (effectiveDelta, receivedDelta, deltaBattle, deltaSkill, deltaCard, deltaLandEvent, deltaOther) =
-                        frameMetrics.SumRange(player.Id, previousRound, isLastPoint ? int.MaxValue : round);
-                    previousRound = round;
+                        metrics[i];
                 }
 
                 effectiveDamageTotal += effectiveDelta;
@@ -391,14 +364,14 @@ public sealed partial class ReplayAnalyzer
 
                 var attackHero = round == 0
                     ? initialHero
-                    : (ownTurnHeroes.GetValueOrDefault(round)
-                       ?? roundStartHeroes.GetValueOrDefault(round)
-                       ?? boundaryHeroes.GetValueOrDefault(round));
+                    : (history.OwnTurnHeroes.GetValueOrDefault(round)
+                       ?? history.RoundStartHeroes.GetValueOrDefault(round)
+                       ?? history.BoundaryHeroes.GetValueOrDefault(round));
                 var attackEval = EvaluateHeroAttack(attackHero);
 
-                var eventDeaths = deathRounds is { Count: > 0 }
-                    ? deathRounds.Count(deathRound => deathRound <= round || isLastPoint)
-                    : 0;
+                while (deathRounds is not null && eventDeaths < deathRounds.Count &&
+                       (isLastPoint || deathRounds[eventDeaths] <= round))
+                    eventDeaths++;
                 var pointDeaths = Math.Max(totals.Deaths, eventDeaths);
                 if (isLastPoint) pointDeaths = Math.Max(pointDeaths, settlementDeaths);
                 var pointKills = isLastPoint ? Math.Max(totals.Kills, player.Kills) : totals.Kills;
@@ -468,11 +441,6 @@ public sealed partial class ReplayAnalyzer
                 kills = pointKills;
             }
 
-            if (performanceByPlayer.TryGetValue(player.Id, out var perf))
-            {
-                perf.Points.AddRange(points);
-            }
-
             // 结算汇总字段同步回 PlayerSummary；若无分帧数据，总计保持 0（不虚构）
             var (allEff, allRecv, sumBattle, sumSkill, sumCard, sumLandEvent, sumOther) =
                 frameMetrics.SumAll(player.Id);
@@ -487,7 +455,6 @@ public sealed partial class ReplayAnalyzer
                 LandEvent = sumLandEvent,
                 Other = sumOther
             };
-            _ = finalPlayers;
         }
     }
 
@@ -557,6 +524,39 @@ public sealed partial class ReplayAnalyzer
 
     private readonly record struct PerformanceTotals(int Damage, int Transfer, int Cards, int EarnedGold,
         int CurrentGold, int Deaths, int Kills);
+
+    private sealed class PlayerRoundHistory
+    {
+        public int LastFrame = -1;
+        public readonly SortedDictionary<int, PerformanceTotals> Totals = [];
+        public readonly Dictionary<int, object> BoundaryHeroes = [];
+        public readonly Dictionary<int, object> RoundStartHeroes = [];
+        public readonly Dictionary<int, object> OwnTurnHeroes = [];
+
+        public void Record(object hero, int roomRound, bool ownTurn, bool final)
+        {
+            if (roomRound >= 1)
+            {
+                RoundStartHeroes.TryAdd(roomRound, hero);
+                if (ownTurn) OwnTurnHeroes.TryAdd(roomRound, hero);
+            }
+            // 边界快照归到刚结束的回合，末个快照覆盖当前回合。
+            int round = Math.Max(0, roomRound - (final ? 0 : 1));
+            if (!final && Totals.ContainsKey(round)) return;
+            var cond = ReflectionValue.Get(hero, "Cond");
+            Totals[round] = new PerformanceTotals(
+                ReflectionValue.Int(cond, "TotalDamage"),
+                ReflectionValue.Int(cond, "TransferGold"),
+                ReflectionValue.Int(cond, "UseCard"),
+                ReflectionValue.Int(cond, "Gold"),
+                ReflectionValue.Int(hero, "Gold"),
+                ReadCondDeaths(cond), ReadCondKills(cond));
+            BoundaryHeroes[round] = hero;
+        }
+    }
+
+    private readonly record struct RoundMetrics(int Effective, int Received, int Battle,
+        int Skill, int Card, int LandEvent, int Other);
 
     private sealed class ReplayFrameMetricsAccumulator
     {
@@ -688,28 +688,36 @@ public sealed partial class ReplayAnalyzer
             }
         }
 
-        public (int EffectiveDamage, int ReceivedTransfer, int Battle, int Skill, int Card, int LandEvent, int Other)
-            SumRange(long playerId, int exclusiveStartRound, int inclusiveEndRound)
+        // 每个事件桶只归入一个区间 (上一边界, 当前边界]，晚于最后边界的事件并入末点。
+        public RoundMetrics[] GroupByBoundary(long playerId, List<int> boundaries)
         {
-            if (!_byPlayerRound.TryGetValue(playerId, out var rounds))
-                return default;
-            int eff = 0, recv = 0, b = 0, s = 0, c = 0, l = 0, o = 0;
+            var result = new RoundMetrics[boundaries.Count];
+            if (boundaries.Count == 0 || !_byPlayerRound.TryGetValue(playerId, out var rounds)) return result;
             foreach (var (round, bucket) in rounds)
             {
-                if (round <= exclusiveStartRound || round > inclusiveEndRound) continue;
-                eff += bucket.EffectiveDamage;
-                recv += bucket.ReceivedTransfer;
-                b += bucket.TakenBattle;
-                s += bucket.TakenSkill;
-                c += bucket.TakenCard;
-                l += bucket.TakenLandEvent;
-                o += bucket.TakenOther;
+                if (round <= 0) continue;
+                var index = boundaries.BinarySearch(round);
+                if (index < 0) index = Math.Min(~index, boundaries.Count - 1);
+                ref var current = ref result[index];
+                current = Add(current, bucket);
             }
-            return (eff, recv, b, s, c, l, o);
+            return result;
         }
 
-        public (int EffectiveDamage, int ReceivedTransfer, int Battle, int Skill, int Card, int LandEvent, int Other)
-            SumAll(long playerId) => SumRange(playerId, int.MinValue, int.MaxValue);
+        public RoundMetrics SumAll(long playerId)
+        {
+            RoundMetrics total = default;
+            if (_byPlayerRound.TryGetValue(playerId, out var rounds))
+                foreach (var (round, bucket) in rounds)
+                    if (round > int.MinValue) total = Add(total, bucket);
+            return total;
+        }
+
+        private static RoundMetrics Add(
+            RoundMetrics a, RoundBucket b)
+            => new(a.Effective + b.EffectiveDamage, a.Received + b.ReceivedTransfer,
+                a.Battle + b.TakenBattle, a.Skill + b.TakenSkill, a.Card + b.TakenCard,
+                a.LandEvent + b.TakenLandEvent, a.Other + b.TakenOther);
 
         private RoundBucket BucketOf(long playerId, int round)
         {

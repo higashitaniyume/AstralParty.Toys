@@ -125,34 +125,6 @@ public partial class HybridWindow
         };
     }
 
-    private static List<string> ReadIds(JsonElement root)
-    {
-        var ids = new List<string>();
-        if (root.TryGetProperty("ids", out var element) && element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in element.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } id) ids.Add(id);
-            }
-        }
-        return ids;
-    }
-
-    /// <summary>归档游戏目录里最旧的 count 局（保留名额以内的部分不动）。</summary>
-    private ReplayOperationResult ArchiveOldest(int count)
-    {
-        var snapshot = _libraryService.Snapshot();
-        var gameEntries = snapshot.Entries.Where(x => x.InGame).ToList();
-        var excess = gameEntries.Count - ReplayLibraryService.GameSlotCapacity;
-        var take = Math.Max(excess, 0) > 0 ? Math.Max(excess, 0) : Math.Min(count, gameEntries.Count);
-        var targets = gameEntries.Skip(Math.Max(gameEntries.Count - take, 0)).Select(x => x.ReplayId).ToList();
-        if (targets.Count == 0) return ReplayOperationResult.Fail("游戏目录里没有可归档的回放。");
-
-        var result = _libraryService.Archive(targets);
-        result.Messages.Insert(0, $"已归档 {result.Applied} 局最旧的回放，游戏内席位腾出 {result.Applied} 个。");
-        return result;
-    }
-
     private async Task RunLibraryOperationAsync(Func<ReplayOperationResult> operation)
     {
         ReplayOperationResult result;
@@ -588,15 +560,10 @@ public partial class HybridWindow
         try
         {
             var progress = new Progress<string>(message => Post(new { type = "loading", active = true, message }));
-            _report = await Task.Run(() =>
-            {
-                _analyzer ??= new ReplayAnalyzer(_appDirectory, _assetDirectory, _materialDirectories, language: _libraryService.Settings.Language);
-                _analyzer.Reload(_libraryService.Settings.Language);
-                return _analyzer.Analyze(path, progress);
-            });
+            _report = await _replaySession.AnalyzeAsync(path, _libraryService.Settings.Language, progress);
             _replayLogger.LogInformation("回放解析完成：file={File}, version={Version}, map={Map}, rounds={Rounds}, frames={Frames}",
                 _report.FileName, _report.GameVersion, _report.MapName, _report.RoundCount, _report.FrameCount);
-            Post(new { type = "report", payload = BuildClientReport(_report) });
+            Post(new { type = "report", payload = new ReplayClientReport(AssetUrl).Build(_report) });
         }
         catch (Exception ex)
         {
@@ -611,9 +578,9 @@ public partial class HybridWindow
 
     private async Task SendFrameDetailAsync(int index)
     {
-        if (_report is null || _analyzer is null || index < 0 || index >= _report.Frames.Count) return;
+        if (_report is null || index < 0 || index >= _report.Frames.Count) return;
         var frame = _report.Frames[index];
-        var detail = await Task.Run(() => _analyzer.FormatFrame(frame));
+        var detail = await _replaySession.FormatFrameAsync(frame);
         Post(new
         {
             type = "frameDetail",
@@ -657,7 +624,8 @@ public partial class HybridWindow
             var ext = Path.GetExtension(dialog.FileName).ToLowerInvariant();
             if (ext == ".txt" || isTxt)
             {
-                var text = await Task.Run(() => BuildRelicsAiSummary(_report));
+                var report = _report;
+                var text = await Task.Run(() => BuildRelicsAiSummary(report));
                 await File.WriteAllTextAsync(dialog.FileName, text, Encoding.UTF8);
             }
             else if (ext == ".csv" || isCsv)
@@ -689,31 +657,9 @@ public partial class HybridWindow
             }
             else
             {
-                var payload = new
-                {
-                    replayFile = _report.FileName,
-                    totalRelicEvents = _report.Relics.Count,
-                    relics = _report.Relics.Select(r => new
-                    {
-                        frameIndex = r.FrameIndex,
-                        round = r.Round,
-                        playerId = r.PlayerId,
-                        playerName = r.PlayerName,
-                        heroName = r.HeroName,
-                        actionKind = r.Kind,
-                        level = r.Level,
-                        relicId = r.RelicId,
-                        relicName = r.RelicName,
-                        quality = r.Quality,
-                        source = r.Source,
-                        refreshCount = r.RefreshNumber,
-                        isRefresh = r.IsRefresh,
-                        refreshText = r.RefreshText,
-                        optionsText = r.OptionsText
-                    })
-                };
-                var json = await Task.Run(() => JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonOptions) { WriteIndented = true }));
-                await File.WriteAllTextAsync(dialog.FileName, json, Encoding.UTF8);
+                var report = _report;
+                var path = dialog.FileName;
+                await Task.Run(() => ReplayJsonExporter.WriteRelicsAsync(path, report));
             }
 
             _replayLogger.LogInformation("导出筹码时间线完成：{Path}", dialog.FileName);
@@ -908,9 +854,10 @@ public partial class HybridWindow
         Post(new { type = "loading", active = true, message = "正在导出完整协议数据…" });
         try
         {
-            var json = await Task.Run(() => JsonSerializer.Serialize(BuildExportReport(_report), new JsonSerializerOptions(JsonOptions) { WriteIndented = true }));
-            await File.WriteAllTextAsync(dialog.FileName, json, Encoding.UTF8);
-            _replayLogger.LogInformation("导出回放完整报告：{Path} ({Length} chars)", dialog.FileName, json.Length);
+            var report = _report;
+            var path = dialog.FileName;
+            var length = await Task.Run(() => ReplayJsonExporter.WriteReportAsync(path, report));
+            _replayLogger.LogInformation("导出回放完整报告：{Path} ({Length} chars)", path, length);
             // 只报文件名：完整路径不换行，会长到把居中的 toast 胶囊撑出窗口
             Post(new { type = "toast", message = $"已导出到 {Path.GetFileName(dialog.FileName)}" });
         }
@@ -919,163 +866,4 @@ public partial class HybridWindow
             Post(new { type = "loading", active = false, message = "" });
         }
     }
-
-    private object BuildClientRelic(RelicDisplay relic) => new
-    {
-        relic.Id, relic.Name, relic.Quality, image = AssetUrl(relic.ImagePath)
-    };
-
-    private object BuildClientReport(ReplayReport report) => new
-    {
-        file = new { report.FileName, report.FilePath, report.FileSizeText, report.Sha256 },
-        assets = report.UiAssets.ToDictionary(pair => pair.Key, pair => AssetUrl(pair.Value)),
-        match = new
-        {
-            report.ReplayId, report.GameVersion, report.RoomId, report.RoomServerId,
-            report.MapId, report.MapName, mapImage = AssetUrl(report.MapImagePath),
-            report.MapType, report.Difficulty, report.RoundCount, report.TurnCount,
-            report.FrameCount, report.CommandTypeCount, report.PlayerDeaths,
-            report.GameProgress, report.GameMaxProgress, report.ProgressText,
-            report.StartTimeText, report.FinishTimeText, report.DurationText,
-            report.ResultText, report.WinnerText, report.BossName, report.AwardsText,
-            report.WarningCount
-        },
-        players = report.Players.Select(x => new
-        {
-            x.Id, x.Nickname, x.Slot, x.AccountLevel, x.HeroId, x.HeroName,
-            avatar = AssetUrl(x.AvatarPath), x.FinalStatus, x.Hp, x.MaxHp, x.HpText,
-            x.Gold, x.Attack, x.Defense, x.Damage, x.EffectiveDamage, x.Injured, x.DamageTakenSources, x.Kills, x.Deaths, x.Healing,
-            x.MovePoints, x.UsedCards, x.UsedSkills, x.TransferGold, x.ReceivedTransferGold, x.BoughtRelics,
-            x.FinalBossKill, x.SelectedRelicCount, x.SelectedRelicsText,
-            selectedRelics = x.SelectedRelics.Select(BuildClientRelic)
-        }),
-        performance = report.Performance.Select(x => new
-        {
-            x.PlayerId,
-            points = x.Points,
-            dice = x.Dice
-        }),
-        monsters = report.Monsters.Select(x => new
-        {
-            x.Id, x.HeroId, x.MonsterName, image = AssetUrl(x.ImagePath), x.MonsterIndex,
-            x.SpawnFrameIndex, x.SpawnRound, x.SpawnNodeId, x.SpawnLandType, x.SpawnedOnMonsterTile,
-            x.SpawnedByMonsterTile, x.Hp, x.MaxHp, x.Attack, x.Defense, x.LastFrameIndex, x.LastRound, x.LastNodeId,
-            x.DeathFrameIndex, x.DeathRound, x.KillerId, x.KillerName, x.Status, x.StatusKey
-        }),
-        monsterTileSteps = report.MonsterTileSteps.Select(x => new
-        {
-            x.FrameIndex, x.Round, x.PlayerId, x.PlayerName, x.NodeId, x.MonsterIds, x.MonsterCount,
-            monsterNames = x.MonsterIds.Select(id => report.Monsters.FirstOrDefault(monster => monster.Id == id)?.MonsterName ?? "").Where(name => name.Length > 0)
-        }),
-        monsterSummary = new
-        {
-            total = report.Monsters.Count,
-            defeated = report.Monsters.Count(x => x.StatusKey == "defeated"),
-            alive = report.Monsters.Count(x => x.StatusKey == "alive"),
-            spawnTile = report.Monsters.Count(x => x.SpawnedOnMonsterTile),
-            tileSpawned = report.Monsters.Count(x => x.SpawnedByMonsterTile),
-            tileDefeated = report.Monsters.Count(x => x.SpawnedByMonsterTile && x.StatusKey == "defeated"),
-            steps = report.MonsterTileSteps.Count,
-            tileSteps = report.MonsterTileSteps.Count(x => x.MonsterIds.Count > 0)
-        },
-        events = report.Events.Select(x => new
-        {
-            x.FrameIndex, x.Round, x.RoundText, x.PlayerId, x.PlayerName, x.Type,
-            x.Title, x.Description, icon = AssetUrl(x.IconPath),
-            eventSelection = x.EventSelection is null ? null : new
-            {
-                skillName = x.EventSelection.SkillName,
-                selectedId = x.EventSelection.SelectedId,
-                selectedName = x.EventSelection.SelectedName,
-                options = x.EventSelection.Options.Select(opt => new
-                {
-                    opt.Id,
-                    opt.Name,
-                    opt.Description,
-                    image = AssetUrl(opt.ImagePath),
-                    opt.Selected
-                })
-            }
-        }),
-        relics = report.Relics.Select(x => new
-        {
-            x.FrameIndex, x.Round, x.PlayerId, x.PlayerName, x.HeroName, x.Kind, x.Level, x.LevelText,
-            x.RelicId, x.RelicName, x.Quality, x.OptionsText, x.Source, x.RefreshNumber, x.IsRefresh,
-            x.RefreshText, image = AssetUrl(x.ImagePath), sourceIcon = AssetUrl(x.SourceIconPath),
-            options = x.Options.Select(BuildClientRelic)
-        }),
-        timeline = new
-        {
-            frameCount = report.Timeline.FrameCount,
-            matchStartUnix = report.Timeline.MatchStartUnix,
-            matchFinishUnix = report.Timeline.MatchFinishUnix,
-            rounds = report.Timeline.Rounds,
-            spans = report.Timeline.Spans.Select(s => new
-            {
-                s.Id, s.Level, s.Lane, s.PlayerId, s.Round, s.StartFrame, s.EndFrame,
-                s.Category, s.Title, s.Subtitle, s.TimerSeconds, s.TargetId, s.TargetHeroId,
-                targetAvatar = AssetUrl(s.TargetAvatarPath),
-                icon = AssetUrl(s.IconPath),
-                s.IconKey
-            }),
-            events = report.Timeline.Events.Select(ev => new
-            {
-                ev.Id, ev.FrameIndex, ev.CmdId, ev.MessageName, ev.Round, ev.Lane,
-                ev.PlayerId, ev.PlayerName, ev.TargetId, ev.TargetName, ev.TargetHeroId,
-                targetAvatar = AssetUrl(ev.TargetAvatarPath),
-                ev.Category, ev.IsRoutine, ev.Title, ev.Detail,
-                icon = AssetUrl(ev.IconPath),
-                ev.IconKey, ev.SpanId,
-                ev.DamageDealt, ev.EffectiveDamageDealt, ev.DamageTaken,
-                ev.HealAmount, ev.GoldDelta, ev.TransferAmount, ev.DiceValues,
-                ev.CardId, ev.SkillId, ev.RelicId, ev.BuffId, ev.LandType
-            }),
-            snapshots = report.Timeline.Snapshots
-        },
-        shops = report.Shops.Select(x => new
-        {
-            x.FrameIndex, x.Round, x.PlayerId, x.PlayerName, x.HeroName, x.ShopType,
-            x.OptionsText, x.Price, x.Discount, x.PriceText, x.FreeCard, x.FreeCardNum,
-            x.Alreadys, x.BuyIndices, x.BoughtText, x.PurchaseText,
-            x.IsClosed, x.HasPurchase, x.SoldOutText
-        }),
-        frames = report.Frames.Select(x => new { x.Index, x.Offset, x.OffsetText, x.CmdId, x.MessageName, x.PayloadLength }),
-        statistics = new
-        {
-            commands = report.CommandStats,
-            actions = report.ActionStats,
-            relicQualities = report.RelicQualityStats
-        },
-        warnings = report.Warnings
-    };
-
-    private static object BuildExportReport(ReplayReport report) => new
-    {
-        schemaVersion = 1,
-        source = new { report.FileName, report.FileSizeText, report.Sha256 },
-        match = new
-        {
-            report.ReplayId, report.GameVersion, report.RoomId, report.RoomServerId,
-            report.MapId, report.MapName, report.MapType, report.Difficulty,
-            report.StartTimeText, report.FinishTimeText, report.DurationText,
-            report.ResultText, report.WinnerText, report.RoundCount, report.TurnCount,
-            report.PlayerDeaths, report.GameProgress, report.GameMaxProgress,
-            report.BossName, report.AwardsText
-        },
-        players = report.Players,
-        performance = report.Performance,
-        timeline = report.Events,
-        relics = report.Relics,
-        shops = report.Shops,
-        monsters = report.Monsters,
-        monsterTileSteps = report.MonsterTileSteps,
-        statistics = new { commands = report.CommandStats, actions = report.ActionStats, relicQualities = report.RelicQualityStats },
-        frames = report.Frames.Select(frame => new
-        {
-            frame.Index, frame.Offset, frame.CmdId, frame.MessageName, frame.PayloadLength,
-            payloadBase64 = Convert.ToBase64String(frame.Payload)
-        }),
-        warnings = report.Warnings
-    };
-
 }

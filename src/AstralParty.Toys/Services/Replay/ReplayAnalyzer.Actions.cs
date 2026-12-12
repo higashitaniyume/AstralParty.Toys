@@ -6,7 +6,7 @@ namespace AstralParty.Toys.Services.Replay;
 
 public sealed partial class ReplayAnalyzer
 {
-    private void ParseActions(ProtocolFrame frame, int round, IReadOnlyDictionary<long, string> playerNames,
+    private void ParseActions(object? predict, int frameIndex, int round, IReadOnlyDictionary<long, string> playerNames,
         IReadOnlyDictionary<long, string> playerHeroes,
         HashSet<long> seenActions, Dictionary<long, PendingRelicOffer> pendingRelicOffers,
         Dictionary<long, int> pendingRelicPurchaseCosts, HashSet<long> confirmedRelicPurchases,
@@ -14,7 +14,6 @@ public sealed partial class ReplayAnalyzer
         Dictionary<long, PendingEventSelection> pendingEventSelections,
         Dictionary<string, int> actionCounts, ReplayReport report)
     {
-        var predict = _protocol.TryDecode(1002, frame.Payload);
         if (predict is null) return;
         foreach (var action in ReflectionValue.Items(ReflectionValue.Get(predict, "Actions")))
         {
@@ -25,7 +24,8 @@ public sealed partial class ReplayAnalyzer
             var meta = ActionNames.TryGetValue(actionId, out var knownAction)
                 ? knownAction
                 : (Name: $"动作 {actionId}", Key: "event");
-            actionCounts[$"{actionId} · {meta.Name}"] = actionCounts.GetValueOrDefault($"{actionId} · {meta.Name}") + 1;
+            var key = $"{actionId} · {meta.Name}";
+            actionCounts[key] = actionCounts.GetValueOrDefault(key) + 1;
 
             if (actionId == 5317)
             {
@@ -40,7 +40,7 @@ public sealed partial class ReplayAnalyzer
                     {
                         pendingEventSelections[playerId] = new PendingEventSelection
                         {
-                            FrameIndex = frame.Index,
+                            FrameIndex = frameIndex,
                             Round = round,
                             PlayerId = playerId,
                             CandidateIds = candidateIds
@@ -70,13 +70,13 @@ public sealed partial class ReplayAnalyzer
 
             if (actionId is 5029 or 5215)
             {
-                HandleShopAction(frame.Index, action, actionId, round, playerNames, playerHeroes, pendingShopVisits, report);
+                HandleShopAction(frameIndex, action, actionId, round, playerNames, playerHeroes, pendingShopVisits, report);
                 continue;
             }
 
             if (actionId == 5323)
             {
-                HandleVendorAction(frame.Index, action, round, playerNames, playerHeroes, report);
+                HandleVendorAction(frameIndex, action, round, playerNames, playerHeroes, report);
                 continue;
             }
 
@@ -109,7 +109,7 @@ public sealed partial class ReplayAnalyzer
                     var options = string.Join("、", ids.Select(id => $"{_config.Relic(id)}（{_config.RelicQuality(id)}）"));
                     report.Relics.Add(new RelicRecord
                     {
-                        FrameIndex = frame.Index,
+                        FrameIndex = frameIndex,
                         Round = round,
                         PlayerId = playerId,
                         PlayerName = PlayerName(playerNames, playerId),
@@ -125,7 +125,7 @@ public sealed partial class ReplayAnalyzer
                     });
                     report.Events.Add(new TimelineEvent
                     {
-                        FrameIndex = frame.Index,
+                        FrameIndex = frameIndex,
                         Round = round,
                         PlayerId = playerId,
                         PlayerName = PlayerName(playerNames, playerId),
@@ -142,7 +142,7 @@ public sealed partial class ReplayAnalyzer
 
             report.Events.Add(new TimelineEvent
             {
-                FrameIndex = frame.Index,
+                FrameIndex = frameIndex,
                 Round = round,
                 PlayerId = playerId,
                 PlayerName = PlayerName(playerNames, playerId),

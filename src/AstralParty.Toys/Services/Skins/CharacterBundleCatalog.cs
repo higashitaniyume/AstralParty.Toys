@@ -7,7 +7,7 @@ internal sealed class CharacterBundleCatalog
 {
     readonly JsonDocument document;
     readonly List<(string? Key,int[] Entries)> buckets=[];
-    readonly int[][] entries;
+    readonly (int InternalId, int DependencyBucket)[] entries;
     readonly Dictionary<string,List<string>> files=new(StringComparer.OrdinalIgnoreCase);
     public string CatalogPath {get;}
 
@@ -58,7 +58,19 @@ internal sealed class CharacterBundleCatalog
             var indexes=new int[count];for(int j=0;j<count;j++){indexes[j]=BitConverter.ToInt32(bd,p);p+=4;}
             byte type=kd[offset];string? key=null;if(type is 0 or 1){int length=BitConverter.ToInt32(kd,offset+1);key=(type==0?Encoding.ASCII:Encoding.Unicode).GetString(kd,offset+5,length);}buckets.Add((key,indexes));
         }
-        entries=Enumerable.Range(0,BitConverter.ToInt32(ed,0)).Select(i=>Enumerable.Range(0,7).Select(j=>BitConverter.ToInt32(ed,4+i*28+j*4)).ToArray()).ToArray();
+        // Addressables 每行包含 7 个 int。解析资源只需要第 1、3 列，避免为每行创建独立的数组。
+        const int rowSize = 7 * sizeof(int);
+        int entryCount = BitConverter.ToInt32(ed, 0);
+        ArgumentOutOfRangeException.ThrowIfNegative(entryCount, "count");
+        // 先检查整行长度。截断时读取第一个不完整的 int，保留旧解析器的异常类型和提示。
+        if (entryCount > (ed.Length - sizeof(int)) / rowSize)
+            _ = BitConverter.ToInt32(ed, ed.Length - ed.Length % sizeof(int));
+        entries = new (int InternalId, int DependencyBucket)[entryCount];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            int offset = sizeof(int) + i * rowSize;
+            entries[i] = (BitConverter.ToInt32(ed, offset), BitConverter.ToInt32(ed, offset + 2 * sizeof(int)));
+        }
         foreach(var root in roots)
         foreach(var file in Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories).Where(x=>x.EndsWith(".bundle",StringComparison.OrdinalIgnoreCase)||Path.GetFileName(x)=="__data"))
         foreach(Match hash in Regex.Matches(file,"[a-fA-F0-9]{32}"))
@@ -67,15 +79,16 @@ internal sealed class CharacterBundleCatalog
     public List<string> Resolve(IEnumerable<string> keys)
     {
         var wanted=keys.ToHashSet(StringComparer.Ordinal);var result=new List<string>();var seen=new HashSet<int>();
+        var resolved = new HashSet<string>(StringComparer.Ordinal);
         void Visit(int index)
         {
-            if(!seen.Add(index))return;var e=entries[index];string iid=document.RootElement.GetProperty("m_InternalIds")[e[0]].GetString()!;
+            if(!seen.Add(index))return;var e=entries[index];string iid=document.RootElement.GetProperty("m_InternalIds")[e.InternalId].GetString()!;
             if(iid.Contains(".bundle"))foreach(Match hash in Regex.Matches(iid,"[a-fA-F0-9]{32}"))
             {
                 if(!files.TryGetValue(hash.Value,out var candidates))continue;
-                string file=candidates.Distinct().OrderByDescending(x=>Path.GetFileName(x)=="__data").ThenByDescending(File.GetLastWriteTimeUtc).First();if(!result.Contains(file))result.Add(file);break;
+                string file=candidates.Distinct().OrderByDescending(x=>Path.GetFileName(x)=="__data").ThenByDescending(File.GetLastWriteTimeUtc).First();if(resolved.Add(file))result.Add(file);break;
             }
-            if(e[2]>=0&&e[2]<buckets.Count)foreach(int child in buckets[e[2]].Entries)Visit(child);
+            if(e.DependencyBucket>=0&&e.DependencyBucket<buckets.Count)foreach(int child in buckets[e.DependencyBucket].Entries)Visit(child);
         }
         foreach(var bucket in buckets)if(bucket.Key!=null&&wanted.Contains(bucket.Key))foreach(int index in bucket.Entries)Visit(index);
         return result;

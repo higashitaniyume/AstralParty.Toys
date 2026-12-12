@@ -3,7 +3,6 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -538,13 +537,13 @@ public sealed partial class ReplayLibraryService
         WriteAtomic(SidecarFile(meta.ReplayId), JsonSerializer.Serialize(meta, StoreJson));
     }
 
-    private ReplayMeta BuildMeta(string replayId, byte[] bytes, string source)
+    private ReplayMeta BuildMeta(string replayId, byte[] bytes, string source, string? sha256 = null)
     {
         var meta = new ReplayMeta
         {
             ReplayId = replayId,
             SizeBytes = bytes.LongLength,
-            Sha256 = Convert.ToHexString(SHA256.HashData(bytes)),
+            Sha256 = sha256 ?? ReplaySha256(bytes),
             Source = source,
             CapturedUtc = DateTime.UtcNow,
             FrameCount = CountFrames(bytes)
