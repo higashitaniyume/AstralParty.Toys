@@ -1,3 +1,4 @@
+using AstralParty.Toys.Mobile.Bundles;
 using AstralParty.Toys.Mobile.Channels;
 using AstralParty.Toys.Mobile.Logging;
 using AstralParty.Toys.Mobile.Models;
@@ -13,6 +14,34 @@ public static class MobileDeviceAccess
     /// <summary>给设备文件系统套上日志；把「读了哪个文件」这件事记全。</summary>
     public static IDeviceFileSystem Wrap(IDeviceFileSystem fileSystem, MobileOperationLog? log) =>
         log is null ? fileSystem : new LoggingFileSystem(fileSystem, log);
+
+    /// <summary>
+    /// 在 <c>com.unity.addressables</c> 目录下选出最新的 <c>catalog_*.json</c> 文件名。
+    /// </summary>
+    public static async Task<string?> SelectLatestCatalogAsync(
+        IDeviceFileSystem fileSystem,
+        string addressablesDir,
+        CancellationToken cancellationToken = default,
+        string? preferredAppVersion = null)
+    {
+        var names = await fileSystem.ListAsync(addressablesDir, cancellationToken);
+        var catalogs = names
+            .Where(n => n.StartsWith("catalog_", StringComparison.Ordinal) &&
+                        n.EndsWith(".json", StringComparison.Ordinal))
+            .ToList();
+        if (catalogs.Count == 0)
+            return null;
+
+        var prefix = addressablesDir.TrimEnd('/');
+        var candidates = new List<(string Name, DateTimeOffset? Modified)>(catalogs.Count);
+        foreach (var name in catalogs)
+        {
+            var stat = await fileSystem.StatAsync($"{prefix}/{name}", cancellationToken);
+            candidates.Add((name, stat?.Modified));
+        }
+
+        return AddressablesCatalog.SelectLatestCatalogName(candidates, preferredAppVersion);
+    }
 
     /// <summary>
     /// 按候选包名逐个试探，返回第一个「有 Addressables 容器」的包。

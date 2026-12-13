@@ -255,32 +255,15 @@ public sealed class MobileDeviceService
         await using (fileSystem)
         {
             progress?.Invoke("正在读取 catalog…", 15);
-            var catalogNames = await fileSystem.ListAsync(root + AddressablesRelative, cancellationToken);
-            var catalogs = catalogNames
-                .Where(n => n.StartsWith("catalog_", StringComparison.Ordinal) &&
-                            n.EndsWith(".json", StringComparison.Ordinal))
-                .ToList();
-            if (catalogs.Count == 0)
+            var catalogName = await MobileDeviceAccess.SelectLatestCatalogAsync(
+                fileSystem, root + AddressablesRelative, cancellationToken);
+            if (string.IsNullOrEmpty(catalogName))
             {
                 report.Issues.Add("容器里找不到 catalog（热更可能还没下完）");
                 Cache(target.Id, report);
                 return report;
             }
 
-            string? catalogName = null;
-            DateTimeOffset newest = DateTimeOffset.MinValue;
-            foreach (var name in catalogs)
-            {
-                var stat = await fileSystem.StatAsync(root + AddressablesRelative + "/" + name, cancellationToken);
-                var modified = stat?.Modified ?? DateTimeOffset.MinValue;
-                if (modified >= newest)
-                {
-                    newest = modified;
-                    catalogName = name;
-                }
-            }
-
-            catalogName ??= catalogs[^1];
             report.Catalog = catalogName;
             var appVersionMatch = Regex.Match(catalogName, @"catalog_(?<v>.+)\.json");
             if (appVersionMatch.Success)

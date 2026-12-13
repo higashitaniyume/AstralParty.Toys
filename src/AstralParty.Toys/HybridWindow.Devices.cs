@@ -429,6 +429,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
+            MobileLog.Error($"{errorPrefix}：{ex.Message}");
             Post(new { type = "error", message = $"{errorPrefix}：{ex.Message}" });
         }
         finally

@@ -910,27 +910,13 @@ public sealed class MobileInstallService
         var (fileSystem, root, _) = opened.Value;
 
         Step("读取 catalog…", 10, progress);
-        var catalogs = (await fileSystem.ListAsync(root + MobilePaths.AddressablesRelative, cancellationToken))
-            .Where(n => n.StartsWith("catalog_", StringComparison.Ordinal) && n.EndsWith(".json", StringComparison.Ordinal))
-            .ToList();
-        if (catalogs.Count == 0)
+        var catalogName = await MobileDeviceAccess.SelectLatestCatalogAsync(
+            fileSystem, root + MobilePaths.AddressablesRelative, cancellationToken);
+        if (string.IsNullOrEmpty(catalogName))
         {
             await fileSystem.DisposeAsync();
             return null;
         }
-        string? catalogName = null;
-        DateTimeOffset newest = DateTimeOffset.MinValue;
-        foreach (var name in catalogs)
-        {
-            var stat = await fileSystem.StatAsync(root + MobilePaths.AddressablesRelative + "/" + name, cancellationToken);
-            var modified = stat?.Modified ?? DateTimeOffset.MinValue;
-            if (modified >= newest)
-            {
-                newest = modified;
-                catalogName = name;
-            }
-        }
-        catalogName ??= catalogs[^1];
         var catalogBytes = await fileSystem.ReadAllBytesAsync(
             root + MobilePaths.AddressablesRelative + "/" + catalogName, cancellationToken);
         var catalog = AddressablesCatalog.Parse(catalogBytes);

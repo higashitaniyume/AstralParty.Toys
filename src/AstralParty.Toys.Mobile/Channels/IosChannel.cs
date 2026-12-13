@@ -204,6 +204,17 @@ public sealed class IosChannel : IDeviceChannel
             "设备上没找到游戏（候选包名：" + string.Join("、", CandidateBundleIds) + "）。请确认游戏已安装。");
     }
 
+    /// <summary>
+    /// Netimobiledevice 2.5.2 的 <c>AfcService.RunOperation</c> 对非 <c>ObjectNotFound</c> 状态使用单参
+    /// <c>new AfcException(string)</c>，导致 <c>AfcError</c> 丢失为 <c>UnknownError</c>、使库内置的
+    /// <c>ReadError</c> 兜底失效（如把普通文件当目录路径探测触发 ENOTDIR → ReadError）。这里同时兼容枚举与消息。
+    /// </summary>
+    internal static bool IsNonExistentOrUnreadable(AfcException ex) =>
+        ex is AfcFileNotFoundException ||
+        ex.AfcError is AfcError.ObjectNotFound or AfcError.ReadError or AfcError.OpNotSupported ||
+        ex.Message.Contains("status: ReadError", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("status: ObjectNotFound", StringComparison.OrdinalIgnoreCase);
+
     private sealed class AfcFileSystem(
         LockdownClient lockdown,
         HouseArrestService house,
@@ -211,20 +222,35 @@ public sealed class IosChannel : IDeviceChannel
     {
         private readonly RawAfcClient _raw = new(rawConnection);
 
-        public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default) =>
-            house.Exists(path, cancellationToken);
+        public async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return await house.Exists(path, cancellationToken);
+            }
+            catch (AfcException ex) when (IsNonExistentOrUnreadable(ex))
+            {
+                return false;
+            }
+        }
 
         public async Task<DeviceFileInfo?> StatAsync(string path, CancellationToken cancellationToken = default)
         {
-            var info = await house.GetFileInfo(path, cancellationToken);
+            DictionaryNode? info;
+            try
+            {
+                info = await house.GetFileInfo(path, cancellationToken);
+            }
+            catch (AfcException ex) when (IsNonExistentOrUnreadable(ex))
+            {
+                return null;
+            }
+
             if (info is null)
                 return null;
             var size = info.Number("st_size");
-            var modifiedSeconds = info.Number("st_mtime");
             var isDir = string.Equals(info.Text("st_ifmt"), "S_IFDIR", StringComparison.OrdinalIgnoreCase);
-            var modified = modifiedSeconds > 0
-                ? DateTimeOffset.FromUnixTimeSeconds(modifiedSeconds)
-                : (DateTimeOffset?)null;
+            var modified = info.Timestamp("st_mtime");
             return new DeviceFileInfo(size, modified, isDir);
         }
 

@@ -16,6 +16,8 @@ using Xunit.Abstractions;
 using AstralParty.Toys.Mobile.Payload;
 using AstralParty.Toys.Services.Mobile;
 using AstralParty.Toys.Tests.Support;
+using Netimobiledevice.Afc;
+using Netimobiledevice.Plist;
 
 namespace AstralParty.Toys.Tests;
 
@@ -47,6 +49,138 @@ public class MobileTests
         Assert.Equal("build-123", catalog.BuildResultHash);
         Assert.Equal("deadbeef", catalog.BundleHashFor(AddressablesCatalog.RuntimeAssetKey));
         Assert.Null(catalog.BundleHashFor("NoSuchAsset.dll"));
+    }
+
+    [Fact]
+    public void CatalogSelector_PicksHighestVersionEvenWhenTimestampsMissingOrSkewed()
+    {
+        // 复现 iOS APFS 目录顺序（3.1.0 排在最后）且 mtime 全部缺失的场景
+        var selected = AddressablesCatalog.SelectLatestCatalogName(
+        [
+            ("catalog_3.0.1.json", null),
+            ("catalog_3.2.0.json", null),
+            ("catalog_3.3.0.json", null),
+            ("catalog_3.1.0.json", null),
+        ]);
+        Assert.Equal("catalog_3.3.0.json", selected);
+
+        // 即使旧版本因备份恢复拥有更新的 mtime，版本号更高的仍应胜出，且按数字比较 3.10.0 > 3.3.0
+        var tOld = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        var tNew = new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
+        Assert.Equal("catalog_3.10.0.json", AddressablesCatalog.SelectLatestCatalogName(
+        [
+            ("catalog_3.3.0.json", tNew),
+            ("catalog_3.10.0.json", tOld),
+            ("catalog_3.1.0.json", tNew.AddDays(1)),
+        ]));
+
+        // 指定 preferredAppVersion 时精确命中
+        Assert.Equal("catalog_3.2.0.json", AddressablesCatalog.SelectLatestCatalogName(
+        [
+            ("catalog_3.3.0.json", tNew),
+            ("catalog_3.2.0.json", tOld),
+        ], preferredAppVersion: "3.2.0"));
+
+        // 非版本号命名退回修改时间降序
+        Assert.Equal("catalog_beta.json", AddressablesCatalog.SelectLatestCatalogName(
+        [
+            ("catalog_alpha.json", tOld),
+            ("catalog_beta.json", tNew),
+        ]));
+    }
+
+    [Fact]
+    public void PlistTimestamp_ReadsDateNodeAndUnixIntegers()
+    {
+        var local = new DateTime(2026, 12, 8, 12, 30, 0, DateTimeKind.Local);
+        var dict = new DictionaryNode
+        {
+            { "st_mtime", new DateNode(local) },
+            { "st_ns", new StringNode("1765168200000000000") },
+            { "st_sec", new IntegerNode(1765168200UL) },
+            { "st_min", new DateNode(DateTime.MinValue) },
+        };
+
+        var fromDate = dict.Timestamp("st_mtime");
+        Assert.NotNull(fromDate);
+        Assert.Equal(new DateTimeOffset(local), fromDate!.Value);
+
+        var fromNs = dict.Timestamp("st_ns");
+        var fromSec = dict.Timestamp("st_sec");
+        Assert.NotNull(fromNs);
+        Assert.Equal(fromSec, fromNs);
+        Assert.Null(dict.Timestamp("st_min"));
+        Assert.Null(dict.Timestamp("missing"));
+    }
+
+    [Fact]
+    public void IosChannel_ClassifiesNetimobiledeviceReadErrorBugAsNonExistent()
+    {
+        // Netimobiledevice 2.5.2 对 ReadError 使用单参构造导致 AfcError 丢失为 UnknownError
+        var rawReadError = new AfcException("Afc opcode GetFileInfo failed with status: ReadError");
+        Assert.Equal(AfcError.UnknownError, rawReadError.AfcError);
+        Assert.True(IosChannel.IsNonExistentOrUnreadable(rawReadError));
+        Assert.True(IosChannel.IsNonExistentOrUnreadable(new AfcFileNotFoundException(AfcError.ObjectNotFound)));
+        Assert.True(IosChannel.IsNonExistentOrUnreadable(new AfcException(AfcError.ReadError, "read")));
+
+        // 真正链路断开类错误不得被吞掉
+        Assert.False(IosChannel.IsNonExistentOrUnreadable(new AfcException(AfcError.MuxError, "mux lost")));
+    }
+
+    [Fact]
+    public async Task FindBundleOuter_SkipsBadEntriesAndFailsFastOnChannelDeath()
+    {
+        // 单个非目录残留项抛 ReadError，且前面有隐藏文件：应跳过并命中真正的外层目录
+        IDeviceFileSystem resilient = new FaultInjectingBundleFs(
+            outers: [".DS_Store", "stray_file", "outer_ok"],
+            matchOuter: "outer_ok",
+            throwOuters: ["stray_file"]);
+        Assert.Equal("outer_ok", await resilient.FindBundleOuterAsync("Documents/com.unity.addressables/AssetBundles", "hash330"));
+
+        // 连续 5 次异常说明通道断开，必须快速抛错而非盲扫整棵目录
+        IDeviceFileSystem dead = new FaultInjectingBundleFs(
+            outers: ["a", "b", "c", "d", "e", "f"],
+            matchOuter: "f",
+            throwOuters: ["a", "b", "c", "d", "e"]);
+        await Assert.ThrowsAsync<IOException>(() =>
+            dead.FindBundleOuterAsync("Documents/com.unity.addressables/AssetBundles", "hash330"));
+    }
+
+    [Fact]
+    public async Task MobileDeviceService_DetectPicksLatestCatalogVersionWhenStatModifiedIsNull()
+    {
+        using var sandbox = new TestSandbox("ap-mobile-detect-catalog");
+        var fs = new NullMtimeMultiCatalogFs(
+            catalogOrder: ["catalog_3.0.1.json", "catalog_3.2.0.json", "catalog_3.3.0.json", "catalog_3.1.0.json"],
+            catalogBodies: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["catalog_3.0.1.json"] = BuildCatalog("AstralParty.Runtime.dll", "hash301.bundle"),
+                ["catalog_3.1.0.json"] = BuildCatalog("AstralParty.Runtime.dll", "hash310.bundle"),
+                ["catalog_3.2.0.json"] = BuildCatalog("AstralParty.Runtime.dll", "hash320.bundle"),
+                ["catalog_3.3.0.json"] = BuildCatalog("AstralParty.Runtime.dll", "hash330.bundle"),
+            },
+            bundleOuters: [".DS_Store", "bad_entry", "outer_330"],
+            validBundleOuter: "outer_330",
+            validBundleInner: "hash330",
+            throwOuter: "bad_entry");
+
+        var channel = new FakeFileChannel("ios", "Documents/", fs);
+        var service = new MobileDeviceService(sandbox.Root, [channel]);
+        service.Store.Upsert(new MobileTarget
+        {
+            Id = "ios:u-test",
+            Kind = "ios",
+            Serial = "u-test",
+            Label = "Test iPhone",
+            AppId = "com.feimo.astralpartycn",
+            Online = true,
+        });
+
+        var report = await service.DetectAsync("ios:u-test");
+        Assert.Equal("catalog_3.3.0.json", report.Catalog);
+        Assert.Equal("3.3.0", report.AppVersion);
+        Assert.Equal("hash330", report.CodeBundleHash);
+        Assert.Equal("Documents/com.unity.addressables/AssetBundles/outer_330/hash330", report.BundleDir);
     }
 
     [Fact]
@@ -973,6 +1107,98 @@ public class MobileTests
         var invalidFallback = AndroidChannel.ResolveAdbDetailed(sandbox.Combine("missing-adb.exe"));
         Assert.True(invalidFallback.ConfigInvalid);
         Assert.Equal("https://www.apple.com/itunes/download/win64", MobileEnvironmentService.ItunesDownloadUrl);
+    }
+
+    private sealed class FaultInjectingBundleFs(
+        IReadOnlyList<string> outers,
+        string matchOuter,
+        IReadOnlyCollection<string> throwOuters) : IDeviceFileSystem
+    {
+        private readonly HashSet<string> _throws = new(throwOuters, StringComparer.Ordinal);
+
+        public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+        {
+            foreach (var bad in _throws)
+            {
+                if (path.Contains($"/{bad}/", StringComparison.Ordinal))
+                    throw new IOException("simulated read error on " + bad);
+            }
+            return Task.FromResult(path.Contains($"/{matchOuter}/", StringComparison.Ordinal));
+        }
+
+        public Task<DeviceFileInfo?> StatAsync(string path, CancellationToken cancellationToken = default) =>
+            Task.FromResult<DeviceFileInfo?>(null);
+        public Task<IReadOnlyList<string>> ListAsync(string path, CancellationToken cancellationToken = default) =>
+            Task.FromResult(outers);
+        public Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult<byte[]>([]);
+        public Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult("");
+        public Task WriteAllBytesAsync(string path, byte[] data, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DeleteAsync(string path, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task MakeDirectoriesAsync(string path, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RenameAsync(string from, string to, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class NullMtimeMultiCatalogFs(
+        IReadOnlyList<string> catalogOrder,
+        Dictionary<string, string> catalogBodies,
+        IReadOnlyList<string> bundleOuters,
+        string validBundleOuter,
+        string validBundleInner,
+        string throwOuter) : IDeviceFileSystem
+    {
+        private const string AaRoot = "Documents/com.unity.addressables";
+        private const string BundlesRoot = AaRoot + "/AssetBundles";
+
+        public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+        {
+            if (path == AaRoot)
+                return Task.FromResult(true);
+            if (path.Contains($"/{throwOuter}/", StringComparison.Ordinal))
+                throw new AfcException("Afc opcode GetFileInfo failed with status: ReadError");
+            if (path == $"{BundlesRoot}/{validBundleOuter}/{validBundleInner}/__data")
+                return Task.FromResult(true);
+            return Task.FromResult(false);
+        }
+
+        public Task<DeviceFileInfo?> StatAsync(string path, CancellationToken cancellationToken = default)
+        {
+            if (path.StartsWith(AaRoot + "/", StringComparison.Ordinal))
+            {
+                var name = path[(AaRoot.Length + 1)..];
+                if (catalogBodies.TryGetValue(name, out var json))
+                    return Task.FromResult<DeviceFileInfo?>(new DeviceFileInfo(Encoding.UTF8.GetByteCount(json), null, false));
+            }
+            if (path == $"{BundlesRoot}/{validBundleOuter}/{validBundleInner}/__data")
+                return Task.FromResult<DeviceFileInfo?>(new DeviceFileInfo(4, null, false));
+            return Task.FromResult<DeviceFileInfo?>(null);
+        }
+
+        public Task<IReadOnlyList<string>> ListAsync(string path, CancellationToken cancellationToken = default) =>
+            path switch
+            {
+                AaRoot => Task.FromResult(catalogOrder),
+                BundlesRoot => Task.FromResult(bundleOuters),
+                _ => Task.FromResult<IReadOnlyList<string>>([]),
+            };
+
+        public Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken = default)
+        {
+            if (path.StartsWith(AaRoot + "/", StringComparison.Ordinal))
+            {
+                var name = path[(AaRoot.Length + 1)..];
+                if (catalogBodies.TryGetValue(name, out var json))
+                    return Task.FromResult(Encoding.UTF8.GetBytes(json));
+            }
+            return Task.FromResult<byte[]>([1, 2, 3, 4]);
+        }
+
+        public Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult("");
+        public Task WriteAllBytesAsync(string path, byte[] data, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DeleteAsync(string path, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task MakeDirectoriesAsync(string path, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RenameAsync(string from, string to, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class FakeFileChannel(string kind, string root, IDeviceFileSystem fs) : IDeviceChannel

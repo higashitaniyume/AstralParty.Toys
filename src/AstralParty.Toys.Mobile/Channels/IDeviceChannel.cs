@@ -58,11 +58,30 @@ public interface IDeviceFileSystem : IAsyncDisposable
         Task<IReadOnlyList<string>> outersTask, string inner, string bundlesRoot, CancellationToken cancellationToken)
     {
         var outers = await outersTask;
+        var root = bundlesRoot.TrimEnd('/');
+        var consecutiveErrors = 0;
         foreach (var outer in outers)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (await ExistsAsync($"{bundlesRoot.TrimEnd('/')}/{outer}/{inner}/__data", cancellationToken))
-                return outer;
+            if (string.IsNullOrEmpty(outer) || outer.StartsWith('.'))
+                continue;
+            try
+            {
+                if (await ExistsAsync($"{root}/{outer}/{inner}/__data", cancellationToken))
+                    return outer;
+                consecutiveErrors = 0;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // 单个缓存条目可能是非目录文件或偶发单条目读错误，跳过继续扫描；
+                // 连续多次失败说明底层通道已断开，不再盲扫整棵目录。
+                if (++consecutiveErrors >= 5)
+                    throw;
+            }
         }
 
         return null;

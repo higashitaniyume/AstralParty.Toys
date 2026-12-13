@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -108,6 +109,96 @@ public sealed class AddressablesCatalog
             return null;
         var preferred = $"catalog_{appVersion}.json";
         return list.Contains(preferred, StringComparer.Ordinal) ? preferred : null;
+    }
+
+    /// <summary>
+    /// 从候选 <c>catalog_*.json</c> 列表选出最新的一份：
+    /// 优先匹配 <paramref name="preferredAppVersion"/>，否则按文件名中的数字版本号降序
+    ///（如 3.3.0 &gt; 3.2.0 &gt; 3.1.0 &gt; 3.0.1），再按修改时间降序与文件名序兜底，
+    /// 避免文件系统时间戳缺失/重置或目录枚举顺序导致误读历史旧版 catalog。
+    /// </summary>
+    public static string? SelectLatestCatalogName(
+        IEnumerable<(string Name, DateTimeOffset? Modified)> candidates,
+        string? preferredAppVersion = null)
+    {
+        var list = candidates
+            .Where(c => !string.IsNullOrEmpty(c.Name) &&
+                        c.Name.StartsWith("catalog_", StringComparison.Ordinal) &&
+                        c.Name.EndsWith(".json", StringComparison.Ordinal))
+            .ToList();
+        if (list.Count == 0)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(preferredAppVersion))
+        {
+            var preferred = $"catalog_{preferredAppVersion.Trim()}.json";
+            if (list.Any(c => string.Equals(c.Name, preferred, StringComparison.Ordinal)))
+                return preferred;
+        }
+
+        var best = list[0];
+        var bestVersion = TryParseCatalogVersion(best.Name);
+        for (var i = 1; i < list.Count; i++)
+        {
+            var current = list[i];
+            var currentVersion = TryParseCatalogVersion(current.Name);
+            if (CompareCatalogCandidate(current, currentVersion, best, bestVersion) > 0)
+            {
+                best = current;
+                bestVersion = currentVersion;
+            }
+        }
+
+        return best.Name;
+    }
+
+    private static int CompareCatalogCandidate(
+        (string Name, DateTimeOffset? Modified) a, int[]? aVersion,
+        (string Name, DateTimeOffset? Modified) b, int[]? bVersion)
+    {
+        if ((aVersion is not null) != (bVersion is not null))
+            return aVersion is not null ? 1 : -1;
+
+        if (aVersion is not null && bVersion is not null)
+        {
+            var length = Math.Max(aVersion.Length, bVersion.Length);
+            for (var i = 0; i < length; i++)
+            {
+                var av = i < aVersion.Length ? aVersion[i] : 0;
+                var bv = i < bVersion.Length ? bVersion[i] : 0;
+                if (av != bv)
+                    return av.CompareTo(bv);
+            }
+        }
+
+        var modifiedCmp = (a.Modified ?? DateTimeOffset.MinValue)
+            .CompareTo(b.Modified ?? DateTimeOffset.MinValue);
+        if (modifiedCmp != 0)
+            return modifiedCmp;
+
+        return string.CompareOrdinal(a.Name, b.Name);
+    }
+
+    internal static int[]? TryParseCatalogVersion(string fileName)
+    {
+        const string prefix = "catalog_";
+        const string suffix = ".json";
+        if (!fileName.StartsWith(prefix, StringComparison.Ordinal) ||
+            !fileName.EndsWith(suffix, StringComparison.Ordinal) ||
+            fileName.Length <= prefix.Length + suffix.Length)
+            return null;
+
+        var raw = fileName[prefix.Length..^suffix.Length];
+        var parts = raw.Split(['.', '-']);
+        var numbers = new int[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (parts[i].Length == 0 ||
+                !int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out numbers[i]))
+                return null;
+        }
+
+        return numbers;
     }
 
     private static string? GetString(JsonElement root, string name) =>
