@@ -228,7 +228,7 @@ public sealed partial class ContentPackManager
                 var c = obj.Value;
                 string clipName = c["m_Name"].AsString;
                 float fps = c["m_SampleRate"].AsFloat;
-                bool loop = c["m_MuscleClip"]["m_LoopTime"].AsBool;
+                bool loop = c["m_MuscleClip"]["m_LoopTime"].AsBool || IsDefaultLoopingAction(clipName);
                 var frames = new List<(string SpriteName, string Path, double Px, double Py, float Ppu)>();
                 foreach (var pointer in c["m_ClipBindingConstant"]["pptrCurveMapping"]["Array"].Children)
                 {
@@ -389,9 +389,10 @@ public sealed partial class ContentPackManager
                 float avgPx = (float)Math.Round(clip.Frames[0].Px, 4);
                 float avgPy = (float)Math.Round(clip.Frames[0].Py, 4);
 
+                string pageSuffix = packed.PageCount > 1 ? $", {packed.PageCount}p" : "";
                 UpsertRule(doc, new ContentPatchEntry
                 {
-                    LogName = $"Anim {clip.ActionName} ({packed.FrameCount}f, {packed.Width}x{packed.Height})",
+                    LogName = $"Anim {clip.ActionName} ({packed.FrameCount}f, {packed.Width}x{packed.Height}{pageSuffix})",
                     Action = "Load",
                     Target = target,
                     AtlasFile = relPng,
@@ -459,7 +460,7 @@ public sealed partial class ContentPackManager
             return written;
         }
 
-        var (atlas, rects) = LoadAtlasAndRects(packDir, entry);
+        var (atlases, rects) = LoadAtlasPagesAndRects(packDir, entry);
 
         // 统一画布并按各帧 pivot 对齐，确保导出的散帧在外部绘图软件里脚底位置稳定不抖动
         var (canvasW, canvasH, maxLeft, maxAbove) = ComputeUnifiedCanvas(rects);
@@ -467,7 +468,8 @@ public sealed partial class ContentPackManager
         for (int i = 0; i < rects.Count; i++)
         {
             var r = rects[i];
-            var frameBmp = RenderAlignedFrame(atlas, r, canvasW, canvasH, maxLeft, maxAbove);
+            var pageAtlas = r.Page >= 0 && r.Page < atlases.Count ? atlases[r.Page] : atlases[0];
+            var frameBmp = RenderAlignedFrame(pageAtlas, r, canvasW, canvasH, maxLeft, maxAbove);
             if (frameBmp == null) continue;
             SaveBitmapPng(frameBmp, Path.Combine(destinationFolder, $"{safeAct}_{i:D3}.png"));
         }
@@ -682,7 +684,7 @@ public sealed partial class ContentPackManager
             return;
         }
 
-        var (atlas, rects) = LoadAtlasAndRects(packDir, entry);
+        var (atlases, rects) = LoadAtlasPagesAndRects(packDir, entry);
         if (frameIndex < 0 || frameIndex >= rects.Count)
             throw new ArgumentOutOfRangeException(nameof(frameIndex), "帧索引超出范围。");
 
@@ -691,7 +693,8 @@ public sealed partial class ContentPackManager
         double actionPy = entry.PivotY ?? 0.1;
 
         var (canvasW, canvasH, maxLeft, maxAbove) = ComputePivotMatchedCanvas(targetRect, rects, actionPx, actionPy);
-        var frameBmp = RenderAlignedFrame(atlas, targetRect, canvasW, canvasH, maxLeft, maxAbove)
+        var pageAtlas = targetRect.Page >= 0 && targetRect.Page < atlases.Count ? atlases[targetRect.Page] : atlases[0];
+        var frameBmp = RenderAlignedFrame(pageAtlas, targetRect, canvasW, canvasH, maxLeft, maxAbove)
             ?? throw new InvalidOperationException("导出该帧失败：帧区域无效。");
         SaveBitmapPng(frameBmp, outputPngPath);
     }
@@ -739,7 +742,8 @@ public sealed partial class ContentPackManager
             ResolveSafePackFilePath(packDir, relPng),
             ResolveSafePackFilePath(packDir, relJson));
 
-        entry.LogName = $"Anim {actionName} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height})";
+        string pageSuffix = packRes.PageCount > 1 ? $", {packRes.PageCount}p" : "";
+        entry.LogName = $"Anim {actionName} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height}{pageSuffix})";
         entry.AtlasFile = relPng;
         entry.AtlasData = relJson;
         entry.Frames = null;
@@ -750,7 +754,29 @@ public sealed partial class ContentPackManager
         return packRes;
     }
 
-    private (BitmapSource Atlas, List<(int X, int Y, int W, int H, double Px, double Py)> Rects) LoadAtlasAndRects(
+    private static bool IsDefaultLoopingAction(string actionName)
+    {
+        if (string.IsNullOrWhiteSpace(actionName)) return false;
+        return actionName.StartsWith("Fight-idle", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(actionName, "Fight-move", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(actionName, "Fight-dead", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(actionName, "Fight-win", StringComparison.OrdinalIgnoreCase)
+            || actionName.StartsWith("Idle", StringComparison.OrdinalIgnoreCase)
+            || actionName.StartsWith("Walk", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static BitmapSource LoadBgra32Bitmap(string path)
+    {
+        using var fs = File.OpenRead(path);
+        var dec = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        BitmapSource bmp = dec.Frames[0];
+        if (bmp.Format != PixelFormats.Bgra32)
+            bmp = new FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0);
+        if (bmp.CanFreeze) bmp.Freeze();
+        return bmp;
+    }
+
+    private (List<BitmapSource> Atlases, List<(int X, int Y, int W, int H, double Px, double Py, int Page)> Rects) LoadAtlasPagesAndRects(
         string packDir,
         ContentPatchEntry entry)
     {
@@ -761,24 +787,45 @@ public sealed partial class ContentPackManager
         if (!File.Exists(atlasPngPath))
             throw new FileNotFoundException("找不到图集图片文件。", atlasPngPath);
 
-        BitmapSource atlas;
-        using (var fs = File.OpenRead(atlasPngPath))
-        {
-            var dec = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            atlas = dec.Frames[0];
-            if (atlas.Format != PixelFormats.Bgra32)
-                atlas = new FormatConvertedBitmap(atlas, PixelFormats.Bgra32, null, 0);
-            if (atlas.CanFreeze) atlas.Freeze();
-        }
+        var atlases = new List<BitmapSource> { LoadBgra32Bitmap(atlasPngPath) };
+        string atlasDir = Path.GetDirectoryName(atlasPngPath) ?? packDir;
 
-        var rects = new List<(int X, int Y, int W, int H, double Px, double Py)>();
+        var rects = new List<(int X, int Y, int W, int H, double Px, double Py, int Page)>();
         if (!string.IsNullOrWhiteSpace(entry.AtlasData))
         {
             string atlasJsonPath = ResolveSafePackFilePath(packDir, entry.AtlasData);
             if (File.Exists(atlasJsonPath))
             {
                 using var jsonDoc = JsonDocument.Parse(File.ReadAllText(atlasJsonPath));
-                if (jsonDoc.RootElement.TryGetProperty("frames", out var framesEl))
+                var root = jsonDoc.RootElement;
+                if (root.TryGetProperty("meta", out var metaEl)
+                    && metaEl.TryGetProperty("pages", out var pagesEl)
+                    && pagesEl.ValueKind == JsonValueKind.Array)
+                {
+                    int pageIdx = 0;
+                    foreach (var pEl in pagesEl.EnumerateArray())
+                    {
+                        if (pageIdx > 0)
+                        {
+                            string? imgName = pEl.ValueKind == JsonValueKind.Object && pEl.TryGetProperty("image", out var imEl)
+                                ? imEl.GetString()
+                                : (pEl.ValueKind == JsonValueKind.String ? pEl.GetString() : null);
+                            if (!string.IsNullOrWhiteSpace(imgName))
+                            {
+                                string pagePath = Path.IsPathRooted(imgName)
+                                    ? imgName
+                                    : Path.GetFullPath(Path.Combine(atlasDir, imgName));
+                                if (File.Exists(pagePath))
+                                    atlases.Add(LoadBgra32Bitmap(pagePath));
+                                else
+                                    atlases.Add(atlases[0]);
+                            }
+                        }
+                        pageIdx++;
+                    }
+                }
+
+                if (root.TryGetProperty("frames", out var framesEl))
                 {
                     var items = framesEl.ValueKind == JsonValueKind.Array
                         ? framesEl.EnumerateArray().ToList()
@@ -792,6 +839,7 @@ public sealed partial class ContentPackManager
                         int y = rEl.TryGetProperty("y", out var ye) ? ye.GetInt32() : 0;
                         int w = rEl.TryGetProperty("w", out var we) ? we.GetInt32() : 0;
                         int h = rEl.TryGetProperty("h", out var he) ? he.GetInt32() : 0;
+                        int page = item.TryGetProperty("page", out var pgEl) && pgEl.TryGetInt32(out var pgVal) ? Math.Max(0, pgVal) : 0;
                         double px = entry.PivotX ?? 0.5;
                         double py = entry.PivotY ?? 0.1;
                         if (item.TryGetProperty("pivot", out var pe) && pe.ValueKind == JsonValueKind.Object)
@@ -799,7 +847,7 @@ public sealed partial class ContentPackManager
                             if (pe.TryGetProperty("x", out var pxe) && pxe.TryGetDouble(out var v)) px = v;
                             if (pe.TryGetProperty("y", out var pye) && pye.TryGetDouble(out var v2)) py = v2;
                         }
-                        if (w > 0 && h > 0) rects.Add((x, y, w, h, px, py));
+                        if (w > 0 && h > 0) rects.Add((x, y, w, h, px, py, page));
                     }
                 }
             }
@@ -808,25 +856,26 @@ public sealed partial class ContentPackManager
         {
             int cols = entry.Cols!.Value;
             int rows = entry.Rows!.Value;
-            int cellW = atlas.PixelWidth / cols;
-            int cellH = atlas.PixelHeight / rows;
+            int cellW = atlases[0].PixelWidth / cols;
+            int cellH = atlases[0].PixelHeight / rows;
             int count = entry.FrameCount is > 0 ? Math.Min(entry.FrameCount.Value, cols * rows) : cols * rows;
             for (int i = 0; i < count; i++)
-                rects.Add(((i % cols) * cellW, (i / cols) * cellH, cellW, cellH, entry.PivotX ?? 0.5, entry.PivotY ?? 0.1));
+                rects.Add(((i % cols) * cellW, (i / cols) * cellH, cellW, cellH, entry.PivotX ?? 0.5, entry.PivotY ?? 0.1, 0));
         }
 
         if (rects.Count == 0)
             throw new InvalidOperationException("图集数据中未解析到有效帧区域。");
 
-        return (atlas, rects);
+        return (atlases, rects);
     }
 
     private List<SpriteBitmapInput> ExtractAtlasFrameBitmaps(string packDir, ContentPatchEntry entry)
     {
-        var (atlas, rects) = LoadAtlasAndRects(packDir, entry);
+        var (atlases, rects) = LoadAtlasPagesAndRects(packDir, entry);
         var frames = new List<SpriteBitmapInput>(rects.Count);
         foreach (var r in rects)
         {
+            var atlas = r.Page >= 0 && r.Page < atlases.Count ? atlases[r.Page] : atlases[0];
             int cx = Math.Clamp(r.X, 0, Math.Max(0, atlas.PixelWidth - 1));
             int cy = Math.Clamp(r.Y, 0, Math.Max(0, atlas.PixelHeight - 1));
             int cw = Math.Min(r.W, atlas.PixelWidth - cx);
@@ -848,7 +897,7 @@ public sealed partial class ContentPackManager
     }
 
     private static (int CanvasW, int CanvasH, int MaxLeft, int MaxAbove) ComputeUnifiedCanvas(
-        List<(int X, int Y, int W, int H, double Px, double Py)> rects)
+        List<(int X, int Y, int W, int H, double Px, double Py, int Page)> rects)
     {
         int maxLeft = 0, maxRight = 0, maxAbove = 0, maxBelow = 0;
         foreach (var r in rects)
@@ -870,8 +919,8 @@ public sealed partial class ContentPackManager
     /// 若动作锚点接近边界导致画布过大，则回退到动作统一画布。
     /// </summary>
     private static (int CanvasW, int CanvasH, int AnchorLeft, int AnchorAbove) ComputePivotMatchedCanvas(
-        (int X, int Y, int W, int H, double Px, double Py) frame,
-        List<(int X, int Y, int W, int H, double Px, double Py)> allRects,
+        (int X, int Y, int W, int H, double Px, double Py, int Page) frame,
+        List<(int X, int Y, int W, int H, double Px, double Py, int Page)> allRects,
         double actionPx,
         double actionPy)
     {
@@ -898,7 +947,7 @@ public sealed partial class ContentPackManager
 
     private static BitmapSource? RenderAlignedFrame(
         BitmapSource atlas,
-        (int X, int Y, int W, int H, double Px, double Py) r,
+        (int X, int Y, int W, int H, double Px, double Py, int Page) r,
         int canvasW,
         int canvasH,
         int anchorLeft,

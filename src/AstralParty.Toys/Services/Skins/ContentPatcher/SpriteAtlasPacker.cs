@@ -17,16 +17,20 @@ public sealed record AtlasPackResult(
     int Height,
     int FrameCount,
     long PngBytes,
-    bool ExceedsMobileLimit);
+    bool ExceedsMobileLimit,
+    int PageCount = 1);
 
 /// <summary>
 /// 纯 WPF 位图雪碧图打包器：裁剪透明白边、Shelf 紧凑排布并精确换算裁边后的逐帧 Pivot，
 /// 产出 ContentPatcherMod 可直接读取的 PNG 与 TexturePacker Array JSON。
+/// 当单动作所有帧超出 4096x4096 上限时自动拆分为多页（foo.png + foo_p1.png...），
+/// 且每页宽高自动向上对齐到 4 的倍数以支持桌面端 DXT5 显存块压缩。
 /// </summary>
 public static class SpriteAtlasPacker
 {
     private const int PaddingPx = 2;
     private const int DefaultMaxWidth = 4096;
+    private const int DefaultMaxHeight = 4096;
     private const int StripBytes = 128 * 1024;
 
     private sealed record TrimmedFrame(
@@ -37,13 +41,16 @@ public static class SpriteAtlasPacker
         double PivotX,
         double PivotY);
 
-    private sealed record Placement(TrimmedFrame Frame, int X, int Y);
+    private sealed record Placement(TrimmedFrame Frame, int X, int Y, int Page);
+
+    private sealed record PackedPage(int PageIndex, int Width, int Height, List<Placement> Placements);
 
     public static AtlasPackResult PackFromFiles(
         IReadOnlyList<SpriteFrameInput> frames,
         string outputPngPath,
         string outputAtlasJsonPath,
-        int maxWidth = DefaultMaxWidth)
+        int maxWidth = DefaultMaxWidth,
+        int maxHeight = DefaultMaxHeight)
     {
         if (frames == null || frames.Count == 0)
             throw new InvalidOperationException("请至少提供一张动画帧图片。");
@@ -59,14 +66,15 @@ public static class SpriteAtlasPacker
                 trim: true, detachCrop: true));
         }
 
-        return PackPrepared(trimmed, outputPngPath, outputAtlasJsonPath, maxWidth);
+        return PackPrepared(trimmed, outputPngPath, outputAtlasJsonPath, maxWidth, maxHeight);
     }
 
     public static AtlasPackResult PackFromBitmaps(
         IReadOnlyList<SpriteBitmapInput> frames,
         string outputPngPath,
         string outputAtlasJsonPath,
-        int maxWidth = DefaultMaxWidth)
+        int maxWidth = DefaultMaxWidth,
+        int maxHeight = DefaultMaxHeight)
     {
         if (frames == null || frames.Count == 0)
             throw new InvalidOperationException("请至少提供一张动画帧图片。");
@@ -78,18 +86,83 @@ public static class SpriteAtlasPacker
             trimmed.Add(PrepareFrame(i, input.Image, input.PivotX, input.PivotY, input.Trim));
         }
 
-        return PackPrepared(trimmed, outputPngPath, outputAtlasJsonPath, maxWidth);
+        return PackPrepared(trimmed, outputPngPath, outputAtlasJsonPath, maxWidth, maxHeight);
     }
 
-    private static AtlasPackResult PackPrepared(List<TrimmedFrame> trimmed, string outputPngPath,
-        string outputAtlasJsonPath, int maxWidth)
+    public static string BuildPagePngPath(string primaryPngPath, int pageIndex)
     {
-        var (atlasW, atlasH, placements) = ArrangeShelf(trimmed, maxWidth);
-        RenderAtlasPng(atlasW, atlasH, placements, outputPngPath);
-        WriteAtlasJson(atlasW, atlasH, placements, Path.GetFileName(outputPngPath), outputAtlasJsonPath);
+        if (pageIndex <= 0) return primaryPngPath;
+        string dir = Path.GetDirectoryName(primaryPngPath) ?? "";
+        string stem = Path.GetFileNameWithoutExtension(primaryPngPath);
+        string ext = Path.GetExtension(primaryPngPath);
+        if (string.IsNullOrEmpty(ext)) ext = ".png";
+        return Path.Combine(dir, $"{stem}_p{pageIndex}{ext}");
+    }
 
-        long pngBytes = new FileInfo(outputPngPath).Length;
-        return new AtlasPackResult(atlasW, atlasH, trimmed.Count, pngBytes, atlasW > 4096 || atlasH > 4096);
+    private static AtlasPackResult PackPrepared(
+        List<TrimmedFrame> trimmed,
+        string outputPngPath,
+        string outputAtlasJsonPath,
+        int maxWidth,
+        int maxHeight)
+    {
+        int safeMaxW = Math.Max(4, maxWidth);
+        int safeMaxH = Math.Max(4, maxHeight);
+        var pages = ArrangePages(trimmed, safeMaxW, safeMaxH);
+
+        CleanupStalePageFiles(outputPngPath, pages.Count);
+
+        long totalPngBytes = 0;
+        int maxPageW = 0;
+        int maxPageH = 0;
+        var pageFiles = new List<(string FileName, int Width, int Height)>(pages.Count);
+        var allPlacements = new List<Placement>(trimmed.Count);
+
+        for (int i = 0; i < pages.Count; i++)
+        {
+            var page = pages[i];
+            string pagePath = BuildPagePngPath(outputPngPath, i);
+            RenderAtlasPng(page.Width, page.Height, page.Placements, pagePath);
+            totalPngBytes += new FileInfo(pagePath).Length;
+            if (page.Width > maxPageW) maxPageW = page.Width;
+            if (page.Height > maxPageH) maxPageH = page.Height;
+            pageFiles.Add((Path.GetFileName(pagePath), page.Width, page.Height));
+            allPlacements.AddRange(page.Placements);
+        }
+
+        WriteAtlasJson(maxPageW, maxPageH, pageFiles, allPlacements, outputAtlasJsonPath);
+
+        return new AtlasPackResult(
+            maxPageW,
+            maxPageH,
+            trimmed.Count,
+            totalPngBytes,
+            maxPageW > 4096 || maxPageH > 4096,
+            pages.Count);
+    }
+
+    private static void CleanupStalePageFiles(string primaryPngPath, int activePageCount)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(primaryPngPath);
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+            string stem = Path.GetFileNameWithoutExtension(primaryPngPath);
+            string ext = Path.GetExtension(primaryPngPath);
+            if (string.IsNullOrEmpty(ext)) ext = ".png";
+            string prefix = stem + "_p";
+            foreach (string file in Directory.GetFiles(dir, prefix + "*" + ext))
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                string suffix = name[prefix.Length..];
+                if (int.TryParse(suffix, out int idx) && idx >= activePageCount)
+                {
+                    try { File.Delete(file); } catch { }
+                }
+            }
+        }
+        catch { }
     }
 
     private static TrimmedFrame PrepareFrame(int index, BitmapSource src, double pivotX, double pivotY, bool trim,
@@ -202,40 +275,127 @@ public static class SpriteAtlasPacker
         return frame;
     }
 
-    private static (int Width, int Height, List<Placement> Placements) ArrangeShelf(List<TrimmedFrame> frames, int maxWidth)
+    private static int Align4(int value)
     {
-        var ordered = frames.OrderByDescending(f => f.Height).ThenByDescending(f => f.Width).ToList();
-        long area = ordered.Sum(f => (long)(f.Width + PaddingPx) * (f.Height + PaddingPx));
-        int maxFrameW = ordered.Max(f => f.Width);
-        int targetW = Math.Max(maxFrameW, Math.Min(maxWidth, (int)Math.Ceiling(Math.Sqrt(area * 1.12))));
-        targetW = ((targetW + 3) / 4) * 4;
-
-        var attempt = TryShelfPack(ordered, targetW);
-        if (attempt == null || (attempt.Value.Height > maxWidth && targetW < maxWidth))
-            attempt = TryShelfPack(ordered, Math.Max(maxWidth, maxFrameW));
-        attempt ??= TryShelfPack(ordered, maxFrameW);
-        return attempt!.Value;
+        if (value <= 4) return 4;
+        return ((value + 3) / 4) * 4;
     }
 
-    private static (int Width, int Height, List<Placement> Placements)? TryShelfPack(List<TrimmedFrame> ordered, int width)
+    private static List<PackedPage> ArrangePages(List<TrimmedFrame> frames, int maxWidth, int maxHeight)
+    {
+        var ordered = frames.OrderByDescending(f => f.Height).ThenByDescending(f => f.Width).ToList();
+
+        // 先尝试全量打进单页（尽量方正且不超过 maxWidth x maxHeight）
+        var single = TryPackSinglePage(ordered, maxWidth, maxHeight, pageIndex: 0);
+        if (single != null)
+            return [single];
+
+        // 超出单页上限时按行分页，确保每页均控制在 maxWidth x maxHeight 内（除非单帧自身超限）
+        var pages = new List<PackedPage>();
+        int remainingStart = 0;
+        while (remainingStart < ordered.Count)
+        {
+            int pageIndex = pages.Count;
+            var remaining = ordered.GetRange(remainingStart, ordered.Count - remainingStart);
+
+            // 若剩余全部帧能装进最后一页，尽量选紧凑方正宽度
+            var fitRest = TryPackSinglePage(remaining, maxWidth, maxHeight, pageIndex);
+            if (fitRest != null)
+            {
+                pages.Add(fitRest);
+                break;
+            }
+
+            // 否则以该页可用最大宽度按 Shelf 尽量塞满一页
+            int pageLimitW = Math.Max(maxWidth, remaining[0].Width);
+            int x = 0, y = 0, rowH = 0, usedW = 0;
+            var placements = new List<Placement>();
+            int taken = 0;
+
+            for (int i = 0; i < remaining.Count; i++)
+            {
+                var f = remaining[i];
+                int nextX = x;
+                int nextY = y;
+                int nextRowH = rowH;
+
+                if (nextX > 0 && nextX + f.Width > pageLimitW)
+                {
+                    nextX = 0;
+                    nextY += rowH + PaddingPx;
+                    nextRowH = 0;
+                }
+
+                int candidateH = nextY + Math.Max(nextRowH, f.Height);
+                if (placements.Count > 0 && candidateH > maxHeight)
+                    break;
+
+                placements.Add(new Placement(f, nextX, nextY, pageIndex));
+                if (nextX + f.Width > usedW) usedW = nextX + f.Width;
+                x = nextX + f.Width + PaddingPx;
+                y = nextY;
+                rowH = Math.Max(nextRowH, f.Height);
+                taken++;
+            }
+
+            if (taken == 0)
+            {
+                // 兜底：单帧超高时独占一页，保证不死循环
+                var giant = remaining[0];
+                placements.Add(new Placement(giant, 0, 0, pageIndex));
+                usedW = giant.Width;
+                y = 0;
+                rowH = giant.Height;
+                taken = 1;
+            }
+
+            pages.Add(new PackedPage(pageIndex, Align4(usedW), Align4(y + rowH), placements));
+            remainingStart += taken;
+        }
+
+        return pages;
+    }
+
+    private static PackedPage? TryPackSinglePage(List<TrimmedFrame> ordered, int maxWidth, int maxHeight, int pageIndex)
+    {
+        long area = ordered.Sum(f => (long)(f.Width + PaddingPx) * (f.Height + PaddingPx));
+        int maxFrameW = ordered.Max(f => f.Width);
+        int limitW = Math.Max(maxWidth, maxFrameW);
+        int targetW = Align4(Math.Max(maxFrameW, Math.Min(limitW, (int)Math.Ceiling(Math.Sqrt(area * 1.12)))));
+
+        var attempt = TryShelfPack(ordered, targetW, pageIndex);
+        if (attempt != null && attempt.Height <= maxHeight)
+            return attempt;
+
+        if (targetW < limitW)
+        {
+            var wide = TryShelfPack(ordered, limitW, pageIndex);
+            if (wide != null && wide.Height <= maxHeight)
+                return wide;
+        }
+
+        return null;
+    }
+
+    private static PackedPage? TryShelfPack(List<TrimmedFrame> ordered, int width, int pageIndex)
     {
         int x = 0, y = 0, rowH = 0, usedW = 0;
         var list = new List<Placement>(ordered.Count);
         foreach (var f in ordered)
         {
             if (f.Width > width) return null;
-            if (x + f.Width > width)
+            if (x > 0 && x + f.Width > width)
             {
                 x = 0;
                 y += rowH + PaddingPx;
                 rowH = 0;
             }
-            list.Add(new Placement(f, x, y));
+            list.Add(new Placement(f, x, y, pageIndex));
             if (x + f.Width > usedW) usedW = x + f.Width;
             x += f.Width + PaddingPx;
             if (f.Height > rowH) rowH = f.Height;
         }
-        return (Math.Max(4, usedW), Math.Max(4, y + rowH), list);
+        return new PackedPage(pageIndex, Align4(usedW), Align4(y + rowH), list);
     }
 
     private static void RenderAtlasPng(int width, int height, List<Placement> placements, string outputPngPath)
@@ -254,29 +414,58 @@ public static class SpriteAtlasPacker
     }
 
     private static void WriteAtlasJson(
-        int width,
-        int height,
+        int maxPageW,
+        int maxPageH,
+        List<(string FileName, int Width, int Height)> pageFiles,
         List<Placement> placements,
-        string imageFileName,
         string outputJsonPath)
     {
-        var byIndex = placements.OrderBy(p => p.Frame.Index).Select(p => new
-        {
-            filename = p.Frame.Index.ToString("D4"),
-            frame = new { x = p.X, y = p.Y, w = p.Frame.Width, h = p.Frame.Height },
-            pivot = new { x = Math.Round(p.Frame.PivotX, 6), y = Math.Round(p.Frame.PivotY, 6) }
-        }).ToList();
+        bool multiPage = pageFiles.Count > 1;
+        string primaryName = pageFiles.Count > 0 ? pageFiles[0].FileName : "";
 
-        var doc = new
+        object doc;
+        if (!multiPage)
         {
-            frames = byIndex,
-            meta = new
+            var byIndex = placements.OrderBy(p => p.Frame.Index).Select(p => new
             {
-                app = "AstralParty.Toys.SpriteAtlasPacker",
-                image = imageFileName,
-                size = new { w = width, h = height }
-            }
-        };
+                filename = p.Frame.Index.ToString("D4"),
+                frame = new { x = p.X, y = p.Y, w = p.Frame.Width, h = p.Frame.Height },
+                pivot = new { x = Math.Round(p.Frame.PivotX, 6), y = Math.Round(p.Frame.PivotY, 6) }
+            }).ToList();
+
+            doc = new
+            {
+                frames = byIndex,
+                meta = new
+                {
+                    app = "AstralParty.Toys.SpriteAtlasPacker",
+                    image = primaryName,
+                    size = new { w = maxPageW, h = maxPageH }
+                }
+            };
+        }
+        else
+        {
+            var byIndex = placements.OrderBy(p => p.Frame.Index).Select(p => new
+            {
+                filename = p.Frame.Index.ToString("D4"),
+                page = p.Page,
+                frame = new { x = p.X, y = p.Y, w = p.Frame.Width, h = p.Frame.Height },
+                pivot = new { x = Math.Round(p.Frame.PivotX, 6), y = Math.Round(p.Frame.PivotY, 6) }
+            }).ToList();
+
+            doc = new
+            {
+                frames = byIndex,
+                meta = new
+                {
+                    app = "AstralParty.Toys.SpriteAtlasPacker",
+                    image = primaryName,
+                    size = new { w = maxPageW, h = maxPageH },
+                    pages = pageFiles.Select(pf => new { image = pf.FileName, w = pf.Width, h = pf.Height }).ToList()
+                }
+            };
+        }
 
         Directory.CreateDirectory(Path.GetDirectoryName(outputJsonPath)!);
         var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true });

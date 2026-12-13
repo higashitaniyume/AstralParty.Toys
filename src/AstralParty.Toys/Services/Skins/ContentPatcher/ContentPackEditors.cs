@@ -491,7 +491,7 @@ public sealed partial class ContentPackManager
                     if (!string.IsNullOrWhiteSpace(entry.AtlasData))
                     {
                         item.AtlasDataUrl = PackFileUrl(manifest.Id, packDir, entry.AtlasData);
-                        TryReadAtlasSummary(ResolveSafePackFilePath(packDir, entry.AtlasData), item);
+                        TryReadAtlasSummary(ResolveSafePackFilePath(packDir, entry.AtlasData), item, manifest.Id, packDir, entry.AtlasFile);
                     }
                     else
                     {
@@ -591,9 +591,10 @@ public sealed partial class ContentPackManager
             ResolveSafePackFilePath(packDir, relJson));
 
         string target = FormatCharacterAnimTarget(heroId, skinItemId, actionName.Trim());
+        string pageSuffix = packRes.PageCount > 1 ? $", {packRes.PageCount}p" : "";
         UpsertRule(doc, new ContentPatchEntry
         {
-            LogName = $"Anim {actionName} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height})",
+            LogName = $"Anim {actionName} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height}{pageSuffix})",
             Action = "Load",
             Target = target,
             AtlasFile = relPng,
@@ -1266,7 +1267,12 @@ public sealed partial class ContentPackManager
         return heroId > 0 && action.Length > 0;
     }
 
-    private static void TryReadAtlasSummary(string atlasJsonPath, ContentPackHeroAnimEntry item)
+    private void TryReadAtlasSummary(
+        string atlasJsonPath,
+        ContentPackHeroAnimEntry item,
+        string packId = "",
+        string packDir = "",
+        string primaryAtlasRel = "")
     {
         try
         {
@@ -1278,10 +1284,36 @@ public sealed partial class ContentPackManager
                 if (frames.ValueKind == JsonValueKind.Array) item.FrameCount = frames.GetArrayLength();
                 else if (frames.ValueKind == JsonValueKind.Object) item.FrameCount = frames.EnumerateObject().Count();
             }
-            if (root.TryGetProperty("meta", out var meta) && meta.TryGetProperty("size", out var sz))
+            if (root.TryGetProperty("meta", out var meta))
             {
-                if (sz.TryGetProperty("w", out var w)) item.AtlasWidth = w.GetInt32();
-                if (sz.TryGetProperty("h", out var h)) item.AtlasHeight = h.GetInt32();
+                if (meta.TryGetProperty("size", out var sz))
+                {
+                    if (sz.TryGetProperty("w", out var w)) item.AtlasWidth = w.GetInt32();
+                    if (sz.TryGetProperty("h", out var h)) item.AtlasHeight = h.GetInt32();
+                }
+                if (!string.IsNullOrEmpty(packId)
+                    && !string.IsNullOrEmpty(packDir)
+                    && meta.TryGetProperty("pages", out var pages)
+                    && pages.ValueKind == JsonValueKind.Array)
+                {
+                    string relDir = "";
+                    string normPrimary = (primaryAtlasRel ?? "").Replace('\\', '/');
+                    int slash = normPrimary.LastIndexOf('/');
+                    if (slash >= 0) relDir = normPrimary[..(slash + 1)];
+
+                    item.AtlasPageUrls.Clear();
+                    foreach (var pEl in pages.EnumerateArray())
+                    {
+                        string? imgName = pEl.ValueKind == JsonValueKind.Object && pEl.TryGetProperty("image", out var imEl)
+                            ? imEl.GetString()
+                            : (pEl.ValueKind == JsonValueKind.String ? pEl.GetString() : null);
+                        if (string.IsNullOrWhiteSpace(imgName)) continue;
+                        string pageRel = imgName.Contains('/') || imgName.Contains('\\')
+                            ? imgName.Replace('\\', '/')
+                            : relDir + imgName;
+                        item.AtlasPageUrls.Add(PackFileUrl(packId, packDir, pageRel));
+                    }
+                }
             }
         }
         catch { }

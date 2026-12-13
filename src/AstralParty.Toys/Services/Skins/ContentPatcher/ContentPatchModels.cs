@@ -246,6 +246,7 @@ public sealed class ContentPackHeroAnimEntry
     public string AtlasData { get; set; } = "";
     public string AtlasPreviewUrl { get; set; } = "";
     public string AtlasDataUrl { get; set; } = "";
+    public List<string> AtlasPageUrls { get; set; } = [];
     public List<string> FrameUrls { get; set; } = [];
     public int FrameCount { get; set; }
     public int Cols { get; set; }

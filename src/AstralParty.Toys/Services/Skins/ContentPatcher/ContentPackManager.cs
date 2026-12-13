@@ -1016,15 +1016,16 @@ public sealed partial class ContentPackManager
                     string target = effectiveSkinId > 0
                         ? $"CharacterAnim:{cm.HeroId}:{effectiveSkinId}/{kv.Key}"
                         : $"CharacterAnim:{cm.HeroId}/{kv.Key}";
+                    string pageSuffix = packRes.PageCount > 1 ? $", {packRes.PageCount}p" : "";
                     UpsertRule(doc, new ContentPatchEntry
                     {
-                        LogName = $"Anim {kv.Key} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height})",
+                        LogName = $"Anim {kv.Key} ({packRes.FrameCount}f, {packRes.Width}x{packRes.Height}{pageSuffix})",
                         Action = "Load",
                         Target = target,
                         AtlasFile = relPng,
                         AtlasData = relJson,
                         Fps = anim.Fps > 0 ? anim.Fps : 30f,
-                        Loop = anim.Loop,
+                        Loop = anim.Loop || IsDefaultLoopingAction(kv.Key),
                         PixelsPerUnit = ppu,
                         Scale = defScale
                     });

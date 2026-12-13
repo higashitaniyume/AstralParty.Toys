@@ -354,4 +354,88 @@ public class ContentPackTests : IDisposable
         Assert.Equal("Cards.____.v1", nonAscii);
         ContentPackManager.ValidatePackId(nonAscii);
     }
+
+    [Fact]
+    public void SpriteAtlasPacker_SplitsIntoMultiPage4PxAlignedSheetsAndRoundTripsExport()
+    {
+        var inputs = new List<SpriteFrameInput>();
+        for (int i = 0; i < 6; i++)
+        {
+            string f = Path.Combine(_root, $"mp_{i}.png");
+            // 6 张 80x80 不透明帧，在 maxWidth=120, maxHeight=180 下每页最多放 2 张 -> 需拆成 3 页
+            CreateSolidPng(f, 80, 80, 0, 0, 80, 80);
+            inputs.Add(new SpriteFrameInput(f, 0.5, 0.1));
+        }
+
+        string outPng = Path.Combine(_root, "multi.png");
+        string outJson = Path.Combine(_root, "multi.atlas.json");
+        var res = SpriteAtlasPacker.PackFromFiles(inputs, outPng, outJson, maxWidth: 120, maxHeight: 180);
+
+        Assert.Equal(6, res.FrameCount);
+        Assert.Equal(3, res.PageCount);
+        Assert.False(res.ExceedsMobileLimit);
+        Assert.Equal(0, res.Width % 4);
+        Assert.Equal(0, res.Height % 4);
+        Assert.True(res.Width <= 120);
+        Assert.True(res.Height <= 180);
+
+        string p1 = SpriteAtlasPacker.BuildPagePngPath(outPng, 1);
+        string p2 = SpriteAtlasPacker.BuildPagePngPath(outPng, 2);
+        Assert.True(File.Exists(outPng));
+        Assert.True(File.Exists(p1));
+        Assert.True(File.Exists(p2));
+
+        using (var doc = JsonDocument.Parse(File.ReadAllText(outJson)))
+        {
+            var pages = doc.RootElement.GetProperty("meta").GetProperty("pages");
+            Assert.Equal(3, pages.GetArrayLength());
+            var frames = doc.RootElement.GetProperty("frames");
+            Assert.Equal(6, frames.GetArrayLength());
+            Assert.Contains(frames.EnumerateArray(), f => f.GetProperty("page").GetInt32() == 2);
+        }
+
+        // 重新打成更小的 1 页时，旧分页文件应自动清理
+        var smallRes = SpriteAtlasPacker.PackFromFiles(inputs.Take(2).ToList(), outPng, outJson, maxWidth: 256, maxHeight: 256);
+        Assert.Equal(1, smallRes.PageCount);
+        Assert.Equal(0, smallRes.Width % 4);
+        Assert.Equal(0, smallRes.Height % 4);
+        Assert.False(File.Exists(p1));
+        Assert.False(File.Exists(p2));
+
+        // 校验多页图集在 ContentPackManager 拆帧导出链路中可无损读回全部帧
+        string gameDir = Path.Combine(_root, "game_multipage_export");
+        var mgr = CreateManager();
+        mgr.CreatePack(gameDir, "Test.MultiPage", "MultiPage Pack", "Tester");
+        string packDir = Path.Combine(ContentPackManager.PacksRoot(gameDir), "Test.MultiPage");
+        string relPng = "assets/atlases/101_Fight-attack.png";
+        string relJson = "assets/atlases/101_Fight-attack.atlas.json";
+        SpriteAtlasPacker.PackFromFiles(
+            inputs,
+            Path.Combine(packDir, relPng.Replace('/', Path.DirectorySeparatorChar)),
+            Path.Combine(packDir, relJson.Replace('/', Path.DirectorySeparatorChar)),
+            maxWidth: 120,
+            maxHeight: 180);
+
+        string contentJsonPath = Path.Combine(packDir, "content.json");
+        File.WriteAllText(contentJsonPath, """
+        {
+          "Format": "1.0",
+          "Changes": [
+            {
+              "Action": "Load",
+              "Target": "CharacterAnim:101/Fight-attack",
+              "AtlasFile": "assets/atlases/101_Fight-attack.png",
+              "AtlasData": "assets/atlases/101_Fight-attack.atlas.json",
+              "Fps": 30,
+              "Loop": false
+            }
+          ]
+        }
+        """);
+
+        string unpackedDir = Path.Combine(_root, "unpacked_multipage");
+        int exported = mgr.ExportCharacterAnimationFrames(gameDir, "Test.MultiPage", 101, 0, "Fight-attack", unpackedDir);
+        Assert.Equal(6, exported);
+        Assert.Equal(6, Directory.GetFiles(unpackedDir, "*.png").Length);
+    }
 }

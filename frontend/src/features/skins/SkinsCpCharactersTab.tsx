@@ -28,6 +28,7 @@ interface ParsedAtlasRect {
   h: number;
   px?: number;
   py?: number;
+  page?: number;
 }
 
 function AtlasFrameThumb({
@@ -92,6 +93,7 @@ function SpriteAtlasPlayer({
   const [frameIdx, setFrameIdx] = useState(0);
   const [frames, setFrames] = useState<ParsedAtlasRect[]>([]);
   const [atlasImg, setAtlasImg] = useState<HTMLImageElement | null>(null);
+  const [atlasPages, setAtlasPages] = useState<HTMLImageElement[]>([]);
   const [looseImgs, setLooseImgs] = useState<HTMLImageElement[]>([]);
   const [loadErr, setLoadErr] = useState('');
 
@@ -107,39 +109,52 @@ function SpriteAtlasPlayer({
     setLoadErr('');
     setFrames([]);
     setAtlasImg(null);
+    setAtlasPages([]);
     setLooseImgs([]);
 
     if (!anim.isCustomized) return;
 
     if ((anim.mode === 'atlas' || anim.mode === 'grid') && anim.atlasPreviewUrl) {
-      const img = new Image();
-      img.onload = () => {
-        if (cancelled) return;
-        setAtlasImg(img);
-        if (anim.mode === 'grid' && !anim.atlasDataUrl) {
-          const cols = Math.max(1, anim.cols || 1);
-          const rows = Math.max(1, anim.rows || 1);
-          const cellW = Math.floor(img.naturalWidth / cols);
-          const cellH = Math.floor(img.naturalHeight / rows);
-          const count = anim.frameCount > 0 ? Math.min(anim.frameCount, cols * rows) : cols * rows;
-          const parsed: ParsedAtlasRect[] = [];
-          for (let i = 0; i < count; i++) {
-            if (cellW > 0 && cellH > 0) {
-              parsed.push({
-                x: (i % cols) * cellW,
-                y: Math.floor(i / cols) * cellH,
-                w: cellW,
-                h: cellH,
-              });
+      const pageUrls =
+        anim.atlasPageUrls && anim.atlasPageUrls.length > 0
+          ? anim.atlasPageUrls
+          : [anim.atlasPreviewUrl];
+      const loadedPages: HTMLImageElement[] = [];
+      pageUrls.forEach((url, idx) => {
+        const im = new Image();
+        im.onload = () => {
+          if (cancelled) return;
+          loadedPages[idx] = im;
+          setAtlasPages([...loadedPages]);
+          if (idx === 0) {
+            setAtlasImg(im);
+            if (anim.mode === 'grid' && !anim.atlasDataUrl) {
+              const cols = Math.max(1, anim.cols || 1);
+              const rows = Math.max(1, anim.rows || 1);
+              const cellW = Math.floor(im.naturalWidth / cols);
+              const cellH = Math.floor(im.naturalHeight / rows);
+              const count = anim.frameCount > 0 ? Math.min(anim.frameCount, cols * rows) : cols * rows;
+              const parsed: ParsedAtlasRect[] = [];
+              for (let i = 0; i < count; i++) {
+                if (cellW > 0 && cellH > 0) {
+                  parsed.push({
+                    x: (i % cols) * cellW,
+                    y: Math.floor(i / cols) * cellH,
+                    w: cellW,
+                    h: cellH,
+                    page: 0,
+                  });
+                }
+              }
+              setFrames(parsed);
             }
           }
-          setFrames(parsed);
-        }
-      };
-      img.onerror = () => {
-        if (!cancelled) setLoadErr('图集图片加载失败');
-      };
-      img.src = anim.atlasPreviewUrl;
+        };
+        im.onerror = () => {
+          if (!cancelled && idx === 0) setLoadErr('图集图片加载失败');
+        };
+        im.src = url;
+      });
 
       if (anim.atlasDataUrl) {
         fetch(anim.atlasDataUrl)
@@ -159,6 +174,7 @@ function SpriteAtlasPlayer({
                     h: Number(r.h),
                     px: typeof item?.pivot?.x === 'number' ? item.pivot.x : undefined,
                     py: typeof item?.pivot?.y === 'number' ? item.pivot.y : undefined,
+                    page: typeof item?.page === 'number' ? item.page : 0,
                   });
                 }
               }
@@ -175,6 +191,7 @@ function SpriteAtlasPlayer({
                     h: Number(r.h),
                     px: typeof item?.pivot?.x === 'number' ? item.pivot.x : undefined,
                     py: typeof item?.pivot?.y === 'number' ? item.pivot.y : undefined,
+                    page: typeof item?.page === 'number' ? item.page : 0,
                   });
                 }
               }
@@ -213,6 +230,7 @@ function SpriteAtlasPlayer({
     anim.mode,
     anim.atlasPreviewUrl,
     anim.atlasDataUrl,
+    anim.atlasPageUrls,
     anim.frameUrls,
     anim.cols,
     anim.rows,
@@ -301,13 +319,14 @@ function SpriteAtlasPlayer({
     if (atlasImg && frames.length > 0) {
       const f = frames[Math.min(safeFrameIdx, frames.length - 1)];
       if (f) {
+        const pageImg = atlasPages[f.page ?? 0] ?? atlasImg;
         const px = typeof f.px === 'number' ? f.px : fallbackPivotX;
         const py = typeof f.py === 'number' ? f.py : fallbackPivotY;
         const dw = f.w * constantScale;
         const dh = f.h * constantScale;
         const dx = anchorX - px * dw;
         const dy = anchorY - (1 - py) * dh;
-        ctx.drawImage(atlasImg, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
+        ctx.drawImage(pageImg, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
       }
     } else if (looseImgs.length > 0) {
       const im = looseImgs[Math.min(safeFrameIdx, looseImgs.length - 1)];
@@ -328,7 +347,7 @@ function SpriteAtlasPlayer({
     ctx.moveTo(anchorX, anchorY - 12);
     ctx.lineTo(anchorX, anchorY + 12);
     ctx.stroke();
-  }, [atlasImg, frames, looseImgs, safeFrameIdx, fallbackPivotX, fallbackPivotY, constantScale]);
+  }, [atlasImg, atlasPages, frames, looseImgs, safeFrameIdx, fallbackPivotX, fallbackPivotY, constantScale]);
 
   if (!anim.isCustomized) {
     return <div className="cp-anim-empty">未替换，使用原版动作</div>;
@@ -504,7 +523,7 @@ function SpriteAtlasPlayer({
                       }}
                     >
                       <div className="cp-frame-thumb-box">
-                        <AtlasFrameThumb atlasImg={atlasImg} rect={rect} />
+                        <AtlasFrameThumb atlasImg={atlasPages[rect.page ?? 0] ?? atlasImg} rect={rect} />
                       </div>
                       <span>#{idx + 1}</span>
                     </button>

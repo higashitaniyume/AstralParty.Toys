@@ -121,6 +121,7 @@ export interface CpHeroAnimEntry {
   atlasData: string;
   atlasPreviewUrl: string;
   atlasDataUrl: string;
+  atlasPageUrls?: string[];
   frameUrls: string[];
   frameCount: number;
   cols?: number;
