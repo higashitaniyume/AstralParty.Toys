@@ -1,9 +1,30 @@
 # 更新日志 / Changelog
 
 ## 感谢您使用 **AstralParty.Toys**！
-衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）或二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)），亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
+衷心感谢您的支持与陪伴！如果您在使用过程中遇到任何问题、Bug 或有功能建议，非常欢迎前往 [GitHub Issues](https://github.com/higashitaniyume/AstralParty.Toys/issues) 提交反馈，也欢迎加入企鹅一群 **1078464597**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa)）、二群 **1132381330**（[点击加群](https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX)）或 [QQ 频道](https://pd.qq.com/s/0jt9c30c1p)，亦可在 [Discord 频道](https://discord.gg/SZaYSwGX94) 和我们交流，我们会认真查看并尽力为您排查解决。
 
 您的问题我们会在工作时间内尽快回复与解决~
+
+## [v3.1.0] - 2026-12-13
+
+### 新增与改进
+
+- **按 UID 玩家战绩快查**：
+  - 在「我的账号」页新增「玩家查询」标签页，并在好友列表中提供一键查询入口。
+  - 支持输入 UID 免登录快速查看玩家资料与近期对局核心指标（地图、难度、胜负、角色、伤害与有效伤害、星币、筹码及同局玩家表现）；优先复用已连接会话或自动建立一次性只读短会话，在游戏运行中或无本地凭据时自动回退扫描本地回放库，支持取消查询与单局重试解析。
+- **模组管理交互优化**：
+  - 单个模组「···」菜单中的目录入口改为「打开模组目录」，直接定位并打开该模组自身文件夹（兼容已启用与 `disabled_mods` 中的已禁用模组；旧式平铺 DLL 自动高亮定位到对应文件）。
+  - 已禁用模组的列表状态标签文案由 `disabled_mods` 调整为「已禁用」，同步支持多语言显示。
+- **前后端性能与内存优化**：
+  - 后端引入游戏配表快照缓存、回放目录索引与溢写存储、Sprite 图集条带打包及消息分派拆分，降低大回放解析、素材导出与高频状态刷新的开销。
+  - 前端优化宿主消息去重、回放与模组列表索引、帧级 Timeline 查询渲染及技能演出预览清理，提升大列表检索与切页流畅度。
+- **新增 QQ 频道联系入口**：「设置 → 反馈」、「感谢」页、更新日志与项目文档新增 [QQ 频道](https://pd.qq.com/s/0jt9c30c1p) 交流入口。
+
+### 加载器
+
+- **内置 CesiumLoader 升级至 `4.3.1`**：
+  - `McpBridgeMod`（`2.0.0`）升级为游戏进程内直出本机 Streamable HTTP MCP 服务端（默认 `http://127.0.0.1:24810/mcp`），支持事件驱动长轮询与只读日志工具，同时保留旧版 stdio 桥接兼容开关。
+  - `CombatOddsMod`（`3.0.2`）对齐实机、回放与观战模式下的掉线状态 HUD 口径；`AutoThanksMod`（`1.4.0`）新增自动跳过结算前掉线玩家点赞；`LanguageUnlockMod`（`1.1.0`）完善多端语言适配。
 
 ## [v3.0.8] - 2026-12-12
 
