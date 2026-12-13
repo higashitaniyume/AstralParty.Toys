@@ -638,9 +638,16 @@ export function ModsPage() {
                       {ts('第三方')}
                     </span>
                   )}
-                  {m.disabledFolder ? (
-                    <span className="v2-tag" title={ts('模组文件夹在 disabled_mods 里，加载器不会扫描这个目录')}>
-                      disabled_mods
+                  {m.disabledFolder || off ? (
+                    <span
+                      className="v2-tag"
+                      title={
+                        m.disabledFolder
+                          ? ts('模组文件夹在 disabled_mods 里，加载器不会扫描这个目录')
+                          : ts('已禁用')
+                      }
+                    >
+                      {ts('已禁用')}
                     </span>
                   ) : null}
                   {(Number(m.permissions ?? 0) & 2) !== 0 ? (
@@ -682,9 +689,14 @@ export function ModsPage() {
                       onSelect: () => post({ type: 'modReadConfigFields', fileName: m.fileName }),
                     },
                     {
-                      label: ts('打开 mods 目录'),
+                      label: ts('打开模组目录'),
                       icon: <FolderIcon />,
-                      onSelect: () => post({ type: 'modOpenModsFolder' }),
+                      onSelect: () =>
+                        post({
+                          type: 'modOpenModFolder',
+                          fileName: m.fileName,
+                          disabledFolder: Boolean(m.disabledFolder),
+                        }),
                     },
                     { type: 'separator' },
                     {

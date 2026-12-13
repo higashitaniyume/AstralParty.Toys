@@ -50,6 +50,17 @@ public partial class HybridWindow
             case "modOpenModsFolder":
                 HandleModOpenFolder(ModManager.ModsFolderName);
                 break;
+            case "modOpenModFolder":
+                if (root.TryGetProperty("fileName", out var openModFileElement) &&
+                    openModFileElement.GetString() is { Length: > 0 } openModFileName)
+                {
+                    bool? openModDisabled = root.TryGetProperty("disabledFolder", out var openModDisabledElement) &&
+                                            openModDisabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? openModDisabledElement.GetBoolean()
+                        : null;
+                    HandleModOpenModFolder(openModFileName, openModDisabled);
+                }
+                break;
             case "modOpenSdkFolder":
                 HandleModOpenFolder(ModManager.SdkFolderName);
                 break;

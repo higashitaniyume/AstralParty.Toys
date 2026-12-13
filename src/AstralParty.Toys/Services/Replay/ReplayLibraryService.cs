@@ -587,6 +587,17 @@ public sealed partial class ReplayLibraryService : IDisposable
     public int IndexedMapId(string replayId) => ReplayCdn.IsValidReplayId(replayId, out _) &&
         TryReadSidecar(replayId, out var meta) && meta?.ReplayId == replayId ? Math.Max(0, meta.MapId) : 0;
 
+    /// <summary>直接探测本机回放库或游戏目录是否已有该局回放，不触发全库扫描。</summary>
+    public string? FindLocalReplayPath(string replayId)
+    {
+        if (!ReplayCdn.IsValidReplayId(replayId, out _)) return null;
+        var id = replayId.Trim();
+        var libPath = LibraryFile(id);
+        if (File.Exists(libPath)) return libPath;
+        var gamePath = GameFile(id);
+        return File.Exists(gamePath) ? gamePath : null;
+    }
+
     private static void WriteSidecar(ReplayMeta meta, string libraryRoot)
     {
         var file = Path.Combine(libraryRoot, IndexFolderName, meta.ReplayId + ".json");

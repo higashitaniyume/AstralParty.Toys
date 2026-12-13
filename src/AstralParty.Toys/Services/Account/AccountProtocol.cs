@@ -46,7 +46,24 @@ public sealed class AccountProtocol : IDisposable
     {
         var type = _schema.GetType("party.protocol." + name, true)!;
         var message = Activator.CreateInstance(type)!;
-        foreach (var (key, value) in values) type.GetProperty(key)!.SetValue(message, value);
+        foreach (var (key, value) in values)
+        {
+            var prop = type.GetProperty(key)!;
+            if (prop.CanWrite)
+            {
+                prop.SetValue(message, value);
+            }
+            else if (value is System.Collections.IEnumerable items && prop.GetValue(message) is { } collection)
+            {
+                var add = collection.GetType().GetMethod("Add", [typeof(long)])
+                          ?? collection.GetType().GetMethod("Add", [typeof(int)])
+                          ?? collection.GetType().GetMethod("Add", [typeof(string)]);
+                if (add != null)
+                {
+                    foreach (var item in items) add.Invoke(collection, [item]);
+                }
+            }
+        }
         return (byte[])_serialize.Invoke(null, [message])!;
     }
 

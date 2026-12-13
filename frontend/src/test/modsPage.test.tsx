@@ -56,6 +56,66 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
     );
   });
 
+  it('shows 已禁用 badge for disabled mods and opens each mod own folder', () => {
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        status: {
+          gameDirectory: 'D:/Game/AstralParty',
+          installed: true,
+          loaderPresent: true,
+          loaderManaged: true,
+          installedVersion: '4.3.0',
+          mods: [
+            {
+              id: 'EnabledMod',
+              name: 'EnabledMod',
+              displayName: '启用模组',
+              version: '1.0.0',
+              fileName: 'EnabledMod.dll',
+              directoryName: 'EnabledMod',
+              enabled: true,
+              disabledFolder: false,
+            },
+            {
+              id: 'DisabledMod',
+              name: 'DisabledMod',
+              displayName: '禁用模组',
+              version: '1.0.0',
+              fileName: 'DisabledMod.dll',
+              directoryName: 'DisabledMod',
+              enabled: false,
+              disabledFolder: true,
+            },
+          ],
+        },
+        builtInMods: [],
+      },
+    });
+    render(<App />);
+
+    const enabledRow = screen.getByText('启用模组').closest('.v2-mod') as HTMLElement;
+    const disabledRow = screen.getByText('禁用模组').closest('.v2-mod') as HTMLElement;
+    expect(within(disabledRow).getByText('已禁用')).toBeInTheDocument();
+    expect(within(disabledRow).queryByText('disabled_mods')).not.toBeInTheDocument();
+
+    fireEvent.click(within(enabledRow).getByRole('button', { name: '更多' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '打开模组目录' }));
+    expect(posted).toContainEqual({
+      type: 'modOpenModFolder',
+      fileName: 'EnabledMod.dll',
+      disabledFolder: false,
+    });
+
+    fireEvent.click(within(disabledRow).getByRole('button', { name: '更多' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '打开模组目录' }));
+    expect(posted).toContainEqual({
+      type: 'modOpenModFolder',
+      fileName: 'DisabledMod.dll',
+      disabledFolder: true,
+    });
+  });
+
   it('shows unmanaged extra mods notice in ModProfilesCard when extraCount > 0', () => {
     useAppStore.setState({
       currentPage: 'mods',

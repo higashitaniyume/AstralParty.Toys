@@ -424,6 +424,18 @@ public partial class HybridWindow
         ModManager.OpenInExplorer(folder);
     }
 
+    private void HandleModOpenModFolder(string fileName, bool? disabledFolder)
+    {
+        var directory = RequireModGameDirectory();
+        var target = ModManager.ResolveModExplorerTarget(directory, fileName, disabledFolder);
+        if (target is null)
+        {
+            Post(new { type = "toast", message = "未找到该模组的目录，可能已被移动或删除。" });
+            return;
+        }
+        ModManager.OpenInExplorer(target);
+    }
+
     private async Task HandleModLogExportPreviewAsync()
     {
         try

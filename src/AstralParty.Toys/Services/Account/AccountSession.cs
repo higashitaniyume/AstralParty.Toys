@@ -18,7 +18,14 @@ public sealed record AccountMatchPlayer(
     bool GaveUp, int HeadIcon, int PlayerLevel);
 public sealed record AccountMatchDetail(int Index, IReadOnlyList<AccountMatchPlayer> Players);
 public sealed record AccountFriend(string Uid, string Name, string Note, long Level, int HeadIcon, string Status, long OfflineTime);
-public sealed record AccountMatch(long Time, int Rank, int HeroId, int Index, int MapType, string ReplayId, string Version);
+public sealed record AccountMatch(long Time, int Rank, int HeroId, int Index, int MapType, string ReplayId, string Version, bool IsReplay = false);
+public sealed record AccountPlayerSimple(
+    string Uid, string Name, long Level, int HeadIcon, int Background, string Status,
+    long LoginTime, long OfflineTime, long RoomId, int PlayerCount, int SignalScore, long GuildId);
+public sealed record AccountGuildBrief(
+    long Id, string Name, int MemberCount, int LastWeekActiveCount, string Announcement, long CreateTime);
+public sealed record AccountPlayerLookupResult(
+    string Uid, AccountPlayerSimple? Simple, AccountShowcase? Showcase, AccountGuildBrief? Guild);
 
 public sealed class AccountSession : IAsyncDisposable
 {
@@ -29,6 +36,7 @@ public sealed class AccountSession : IAsyncDisposable
     private Task _heartbeat = Task.CompletedTask;
     public bool Connected => _transport.Connected;
     public string Uid { get; private set; } = "";
+    public string Region { get; private set; } = "";
 
     public AccountSession(string protocolDirectory, AccountCredentials credentials)
     {
@@ -57,6 +65,7 @@ public sealed class AccountSession : IAsyncDisposable
             throw new InvalidDataException("account_mismatch");
         _transport.SessionId = session;
         Uid = expectedUid;
+        Region = region;
         var result = ProjectPlayer(player!);
         _heartbeat = HeartbeatAsync();
         return result;
@@ -231,10 +240,166 @@ public sealed class AccountSession : IAsyncDisposable
         return new(index, players);
     }
 
-    private static IEnumerable<AccountMatch> RecordItems(object data) =>
-        Items(data, "Record").Select(record => new AccountMatch(
-            Number(record, "Time"), (int)Number(record, "Rank"), (int)Number(record, "HeroId"),
-            (int)Number(record, "Index"), (int)Number(record, "MapType"), Text(record, "ReplayId"), Text(record, "Version")));
+    public async Task<AccountPlayerLookupResult> LookupPlayerAsync(string targetUid, CancellationToken ct)
+    {
+        if (!AccountCredentials.ValidUid(targetUid) ||
+            !long.TryParse(targetUid, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var playerId) ||
+            playerId <= 0)
+            throw new AccountQueryException("invalid_uid");
+
+        await _operations.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            AccountPlayerSimple? simple = null;
+
+            // 5263 GetPlayerSimpleC2S: 服务端冷缓存时会返回 errId 12013，对齐游戏客户端逻辑重试最多 3 次。
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var response = await _transport.CallAsync(5263,
+                        _protocol.Create("GetPlayerSimpleC2S", ("PlayerId", playerId)), ct).ConfigureAwait(false);
+                    simple = ProjectPlayerSimple(_protocol.Parse("GetPlayerSimpleS2C", response.Payload));
+                    if (simple != null) break;
+                }
+                catch (AccountQueryException ex) when (ex.ServerError == 12013 && attempt < 3)
+                {
+                    await Task.Delay(150, ct).ConfigureAwait(false);
+                    continue;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { break; }
+            }
+
+            // 5185 SearchPlayerC2S 作为兜底（若 5263 未命中或失败）。
+            if (simple == null)
+            {
+                try
+                {
+                    var response = await _transport.CallAsync(5185,
+                        _protocol.Create("SearchPlayerC2S", ("PlayerId", playerId)), ct).ConfigureAwait(false);
+                    simple = ProjectSearchPlayer(_protocol.Parse("SearchPlayerS2C", response.Payload));
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { /* 继续尝试 5153 展示资料 */ }
+            }
+
+            // 5153 GetShowPlayerC2S：主页展示数据、生涯统计与公开战绩/回放列表。
+            AccountShowcase? showcase = null;
+            try
+            {
+                var response = await _transport.CallAsync(5153,
+                    _protocol.Create("GetShowPlayerC2S", ("PlayerId", playerId)), ct).ConfigureAwait(false);
+                showcase = ProjectShowcase(_protocol.Parse("GetShowPlayerS2C", response.Payload), targetUid);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { /* 若连简档都没有则在下面统一报 player_not_found */ }
+
+            if (simple == null && showcase == null)
+                throw new AccountQueryException("player_not_found", command: 5263);
+
+            // 9041 GetGuildsInfoC2S：若玩家加入公会则附带查公会摘要（失败不影响主结果）。
+            AccountGuildBrief? guild = null;
+            if (simple is { GuildId: > 0 })
+            {
+                try
+                {
+                    var response = await _transport.CallAsync(9041,
+                        _protocol.Create("GetGuildsInfoC2S", ("GuildIds", new[] { simple.GuildId })), ct).ConfigureAwait(false);
+                    guild = ProjectGuild(_protocol.Parse("GetGuildsInfoS2C", response.Payload), simple.GuildId);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { /* 公会信息属于可选附加数据 */ }
+            }
+
+            return new AccountPlayerLookupResult(targetUid, simple, showcase, guild);
+        }
+        finally { _operations.Release(); }
+    }
+
+    public static AccountPlayerSimple? ProjectPlayerSimple(object response)
+    {
+        var info = Get(response, "PlayerInfo");
+        if (info == null) return null;
+        long id = Number(info, "PlayerId");
+        if (id <= 0) return null;
+        return new AccountPlayerSimple(
+            id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Text(info, "Name"),
+            Number(info, "Lv"),
+            (int)Number(info, "HeadIcon"),
+            (int)Number(info, "Background"),
+            FriendStatus(Flag(info, "IsOnline"), Flag(info, "IsBusy"), Number(info, "RoomId"), Text(info, "State")),
+            Number(info, "LoginTime"),
+            Number(info, "OfflineTime"),
+            Number(info, "RoomId"),
+            (int)Number(info, "PlayerCount"),
+            (int)Number(info, "SignalScore"),
+            Number(info, "GuildId"));
+    }
+
+    public static AccountPlayerSimple? ProjectSearchPlayer(object response)
+    {
+        var info = Get(response, "Info");
+        if (info == null) return null;
+        long id = Number(info, "PlayerId");
+        if (id <= 0) return null;
+        return new AccountPlayerSimple(
+            id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Text(info, "Name"),
+            Number(info, "Lv"),
+            (int)Number(info, "HeadIcon"),
+            (int)Number(info, "Background"),
+            FriendStatus(Flag(info, "IsOnline"), Flag(info, "IsBusy"), 0, ""),
+            Number(info, "Time"),
+            Number(info, "OfflineTime"),
+            0,
+            0,
+            0,
+            Number(info, "GuildId"));
+    }
+
+    public static AccountGuildBrief? ProjectGuild(object response, long guildId)
+    {
+        if (Get(response, "Guilds") is not IEnumerable entries) return null;
+        foreach (var entry in entries)
+        {
+            long key = Number(entry, "Key");
+            var value = Get(entry, "Value");
+            if (value == null) continue;
+            long id = Number(value, "Id");
+            if (id <= 0) id = key;
+            if (id != guildId && key != guildId) continue;
+            return new AccountGuildBrief(
+                id,
+                Text(value, "Name"),
+                (int)Number(value, "MemberCount"),
+                (int)Number(value, "LastWeekActiveCount"),
+                Text(value, "ExAnnouncement"),
+                Number(value, "CreateTime"));
+        }
+        return null;
+    }
+
+    private static IEnumerable<AccountMatch> RecordItems(object data)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (field, isReplay) in new[] { ("Record", false), ("ReplayRecord", true) })
+        {
+            foreach (var record in Items(data, field))
+            {
+                var replayId = Text(record, "ReplayId");
+                var time = Number(record, "Time");
+                var index = (int)Number(record, "Index");
+                var key = !string.IsNullOrEmpty(replayId) ? "r:" + replayId : $"t:{time}:{index}";
+                if (!seen.Add(key)) continue;
+                yield return new AccountMatch(
+                    time, (int)Number(record, "Rank"), (int)Number(record, "HeroId"),
+                    index, (int)Number(record, "MapType"), replayId, Text(record, "Version"), isReplay);
+            }
+        }
+    }
 
     private static int[] Achievements(object? holder) =>
         Items(holder, "AchieveId").Select(value => Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture))

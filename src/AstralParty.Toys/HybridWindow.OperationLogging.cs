@@ -110,7 +110,7 @@ public partial class HybridWindow
                 or "hubInit" or "hubLoadSecurity" or "hubRefreshMe" or "hubRefreshLiveAccount"
                 or "hubViewProfile" or "hubViewProfileByUid" or "hubInspectProfile" or "hubListRooms"
                 or "openLogsFolder" or "openDataRoot" or "libraryOpenFolder"
-                or "modOpenModsFolder" or "modOpenSdkFolder" or "modOpenLogsFolder"
+                or "modOpenModsFolder" or "modOpenModFolder" or "modOpenSdkFolder" or "modOpenLogsFolder"
                 or "modOpenConfig" or "modOpenConfigRaw" or "speedhackOpenGameDir"
                 or "speedhackEditConfig" or "gameProfileOpen" or "accountProfileOpen"
                 or "characterSchemesOpen" or "characterSkinsOpen" or "audioSkinsOpenFolder"

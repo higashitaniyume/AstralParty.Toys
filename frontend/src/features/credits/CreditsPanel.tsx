@@ -50,6 +50,7 @@ const QQ_JOIN_URL =
   'https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa';
 const QQ_JOIN_URL_2 =
   'https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX';
+const QQ_CHANNEL_URL = 'https://pd.qq.com/s/0jt9c30c1p';
 const DISCORD_URL = 'https://discord.gg/SZaYSwGX94';
 
 const PEOPLE = {
@@ -186,6 +187,7 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
         links: [
           { label: '加入 QQ 一群（1078464597）', url: QQ_JOIN_URL },
           { label: '加入 QQ 二群（1132381330）', url: QQ_JOIN_URL_2 },
+          { label: '加入 QQ 频道', url: QQ_CHANNEL_URL },
           { label: '加入 Discord 频道', url: DISCORD_URL },
         ],
       },

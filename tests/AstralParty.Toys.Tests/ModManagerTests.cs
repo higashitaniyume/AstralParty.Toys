@@ -140,10 +140,11 @@ public sealed class ModManagerTests
         Assert.True(File.Exists(Path.Combine(game, "README.txt")), "README.txt 未安装");
         Assert.True(File.Exists(Path.Combine(game, "CHANGELOG.md")), "CHANGELOG.md 未安装");
 
-        // 包内 AstralParty_ModLoader\** → 加载器目录（bootstrap / 许可 / SDK 与 XML 文档都照装；正式包不含 .pdb）
+        // 包内 AstralParty_ModLoader\** → 加载器目录（许可 / SDK 与 XML 文档都照装；4.3.0+ 正式包不含 .pdb 与桌面端 bootstrap）
         Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.NoticeFileName)));
         Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.LicenseFileName)));
-        Assert.True(File.Exists(Path.Combine(loaderRoot, "bootstrap", "CesiumLoader.Bootstrap.dll")), "bootstrap 未安装");
+        Assert.False(File.Exists(Path.Combine(loaderRoot, "bootstrap", "CesiumLoader.Bootstrap.dll")), "4.3.0+ 正式发布包不再内置桌面端 bootstrap");
+        Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.SdkFolderName, "CesiumLoader.SDK.dll")), "SDK 未安装");
         Assert.False(File.Exists(Path.Combine(loaderRoot, ModManager.SdkFolderName, "CesiumLoader.SDK.pdb")));
         Assert.True(File.Exists(Path.Combine(loaderRoot, ModManager.SdkFolderName, "CesiumLoader.SDK.xml")));
 
@@ -2613,6 +2614,33 @@ public sealed class ModManagerTests
         // 验证：用户的 config.json 未被覆盖
         Assert.True(File.Exists(configPath));
         Assert.Equal("{\"userCustom\": 12345}", File.ReadAllText(configPath));
+    }
+
+    [Fact]
+    public void ResolveModExplorerTarget_FindsEnabledDisabledAndLegacyMods()
+    {
+        using var harness = new ModHarness("ap-mod-explorer-target");
+        var modsDir = ModManager.ModsRoot(harness.GameDirectory);
+        var disabledDir = ModManager.DisabledModsRoot(harness.GameDirectory);
+
+        var enabledModDir = Path.Combine(modsDir, "EnabledFolderMod");
+        Directory.CreateDirectory(enabledModDir);
+        File.WriteAllBytes(Path.Combine(enabledModDir, "EnabledFolderMod.dll"), new byte[] { 1, 2 });
+
+        var disabledModDir = Path.Combine(disabledDir, "DisabledFolderMod");
+        Directory.CreateDirectory(disabledModDir);
+        File.WriteAllBytes(Path.Combine(disabledModDir, "DisabledFolderMod.dll"), new byte[] { 3, 4 });
+
+        var flatDisabledDll = Path.Combine(disabledDir, "LegacyFlatMod.dll");
+        File.WriteAllBytes(flatDisabledDll, new byte[] { 5, 6 });
+
+        Assert.Equal(enabledModDir, ModManager.ResolveModExplorerTarget(harness.GameDirectory, "EnabledFolderMod.dll", false));
+        Assert.Equal(disabledModDir, ModManager.ResolveModExplorerTarget(harness.GameDirectory, "DisabledFolderMod.dll", true));
+        Assert.Equal(disabledModDir, ModManager.ResolveModExplorerTarget(harness.GameDirectory, "DisabledFolderMod.dll", null));
+        Assert.Equal(flatDisabledDll, ModManager.ResolveModExplorerTarget(harness.GameDirectory, "LegacyFlatMod.dll", true));
+        Assert.Null(ModManager.ResolveModExplorerTarget(harness.GameDirectory, "MissingMod.dll", false));
+        Assert.Null(ModManager.ResolveModExplorerTarget(harness.GameDirectory, "..\\..\\outside.dll", false));
+        Assert.Null(ModManager.ResolveModExplorerTarget(harness.GameDirectory, "sub/Nested.dll", false));
     }
 
     /// <summary>重建 zip 并把指定条目内容换成别的字节（清单哈希不变 → 校验必失败）。</summary>

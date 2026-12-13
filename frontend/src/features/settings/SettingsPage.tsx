@@ -70,6 +70,7 @@ const QQ_JOIN_URL =
   'https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa';
 const QQ_JOIN_URL_2 =
   'https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX';
+const QQ_CHANNEL_URL = 'https://pd.qq.com/s/0jt9c30c1p';
 const DISCORD_URL = 'https://discord.gg/SZaYSwGX94';
 
 function readStoredLangPref(): AppLanguage {
@@ -1202,6 +1203,24 @@ export function SettingsPage() {
                     }}
                   >
                     {ts('加入 QQ 二群')}
+                  </a>
+                </div>
+                <div className="v2-row">
+                  <span className="k">{ts('QQ 频道')}</span>
+                  <span className="v mono" style={{ fontSize: '13px', whiteSpace: 'normal' }}>
+                    {QQ_CHANNEL_URL}
+                  </span>
+                  <a
+                    className="v2-btn line"
+                    href={QQ_CHANNEL_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      post({ type: 'openBrowser', url: QQ_CHANNEL_URL });
+                    }}
+                  >
+                    {ts('加入 QQ 频道')}
                   </a>
                 </div>
                 <div className="v2-row">

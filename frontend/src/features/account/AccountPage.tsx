@@ -7,6 +7,7 @@ import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { CloseIcon, RefreshIcon, ShieldIcon } from '@/ui/icons';
+import { PlayerLookupPanel } from './PlayerLookupPanel';
 import './account.css';
 
 interface AccountEntry {
@@ -130,7 +131,7 @@ interface DeleteConfirmPayload {
   path?: string;
 }
 
-type AccountTabId = 'accountCharacters' | 'accountFriends' | 'accountRecent';
+type AccountTabId = 'accountCharacters' | 'accountFriends' | 'accountRecent' | 'accountLookup';
 
 const ACTIVE_STATUSES = new Set(['connected', 'refreshing', 'connecting']);
 const KNOWN_REASONS = new Set([
@@ -187,6 +188,14 @@ export function AccountPage() {
   const [details, setDetails] = useState<Record<string, { failed?: boolean; players?: AccountMatchDetailPlayer[] }>>({});
   const [detailLoading, setDetailLoading] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState<AccountTabId>('accountCharacters');
+  const [lookupUidTarget, setLookupUidTarget] = useState('');
+  const [lookupTriggerSeq, setLookupTriggerSeq] = useState(0);
+
+  const jumpToPlayerLookup = useCallback((uid: string) => {
+    setLookupUidTarget(uid);
+    setLookupTriggerSeq((n) => n + 1);
+    setActiveTab('accountLookup');
+  }, []);
 
   // Filter states
   const [characterSearch, setCharacterSearch] = useState('');
@@ -244,7 +253,7 @@ export function AccountPage() {
     post({ type: 'myAccountEnter', requestId: reqId });
 
     const unsub = subscribeHostMessage((msg: HostMessage) => {
-      if (!msg.type.startsWith('myAccount')) return;
+      if (!msg.type.startsWith('myAccount') || msg.type.startsWith('myAccountLookup')) return;
       const payload = (msg as { payload?: Record<string, unknown> }).payload ?? {};
       const payloadReqId = payload.requestId as number | undefined;
       const isCurrent = payloadReqId == null || payloadReqId === requestIdRef.current;
@@ -455,7 +464,7 @@ export function AccountPage() {
   };
 
   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    const order: AccountTabId[] = ['accountCharacters', 'accountFriends', 'accountRecent'];
+    const order: AccountTabId[] = ['accountCharacters', 'accountFriends', 'accountRecent', 'accountLookup'];
     let next = idx;
     if (e.key === 'ArrowRight') next = (idx + 1) % order.length;
     else if (e.key === 'ArrowLeft') next = (idx + order.length - 1) % order.length;
@@ -839,6 +848,7 @@ export function AccountPage() {
                 ['accountCharacters', t('account.characters')],
                 ['accountFriends', t('account.friends')],
                 ['accountRecent', t('account.recent')],
+                ['accountLookup', t('account.lookup')],
               ] as const
             ).map(([tabId, label], idx) => (
               <button
@@ -955,7 +965,16 @@ export function AccountPage() {
                           </small>
                         ) : null}
                       </div>
-                      <span className={`account-badge ${fStatus}`}>{t(`account.friend.${fStatus}`)}</span>
+                      <div className="account-friend-actions">
+                        <span className={`account-badge ${fStatus}`}>{t(`account.friend.${fStatus}`)}</span>
+                        <button
+                          type="button"
+                          className="v2-btn lookup-inline-btn"
+                          onClick={() => jumpToPlayerLookup(f.uid)}
+                        >
+                          {t('account.lookup')}
+                        </button>
+                      </div>
                     </article>
                   );
                 })
@@ -1143,8 +1162,26 @@ export function AccountPage() {
               )}
             </div>
           </div>
+
+          {/* Player Lookup TabPanel */}
+          <div role="tabpanel" aria-labelledby="accountLookupTab" hidden={activeTab !== 'accountLookup'}>
+            <PlayerLookupPanel
+              externalUid={lookupUidTarget}
+              externalSeq={lookupTriggerSeq}
+            />
+          </div>
         </section>
-      ) : null}
+      ) : (
+        <section className="account-panel">
+          <div className="account-panel-heading">
+            <h3>{t('account.lookup')}</h3>
+          </div>
+          <PlayerLookupPanel
+            externalUid={lookupUidTarget}
+            externalSeq={lookupTriggerSeq}
+          />
+        </section>
+      )}
 
       {/* Privacy Dialog */}
       <Dialog

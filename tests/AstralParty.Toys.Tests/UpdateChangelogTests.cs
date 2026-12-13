@@ -30,6 +30,7 @@ public sealed class UpdateChangelogTests
 
         Assert.DoesNotContain("在打 tag 时自动构建", normalized);
         Assert.Contains("1078464597", normalized);
+        Assert.Contains("https://pd.qq.com/s/0jt9c30c1p", normalized);
         Assert.Contains("https://discord.gg/SZaYSwGX94", normalized);
         Assert.Contains("https://github.com/higashitaniyume/AstralParty.Toys/issues", normalized);
         Assert.Contains("## [v2.4.6] - 2026-11-24", normalized);

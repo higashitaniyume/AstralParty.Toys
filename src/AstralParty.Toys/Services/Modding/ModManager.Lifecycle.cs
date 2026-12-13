@@ -296,6 +296,53 @@ public sealed partial class ModManager
         return (null, null, modsDir);
     }
 
+    /// <summary>
+    /// 解析单个模组在资源管理器中应打开的目标路径：
+    /// 新布局返回该模组自己的子目录（如 <c>mods\{ModId}</c> 或 <c>disabled_mods\{ModId}</c>），
+    /// 旧式平铺布局返回 DLL 文件路径（供 Explorer <c>/select</c> 高亮定位）。
+    /// </summary>
+    internal static string? ResolveModExplorerTarget(string gameDirectory, string fileName, bool? disabledFolder = null)
+    {
+        if (string.IsNullOrWhiteSpace(gameDirectory) || string.IsNullOrWhiteSpace(fileName))
+            return null;
+
+        var trimmed = fileName.Trim();
+        if (trimmed.Contains(Path.DirectorySeparatorChar)
+            || trimmed.Contains(Path.AltDirectorySeparatorChar)
+            || !string.Equals(Path.GetFileName(trimmed), trimmed, StringComparison.Ordinal))
+            return null;
+
+        var stem = Path.GetFileNameWithoutExtension(trimmed);
+        if (string.IsNullOrWhiteSpace(stem) || stem is "." or "..")
+            return null;
+
+        var modsDir = ModsRoot(gameDirectory);
+        var disabledDir = DisabledModsRoot(gameDirectory);
+        var roots = disabledFolder == true
+            ? new[] { disabledDir, modsDir }
+            : new[] { modsDir, disabledDir };
+
+        foreach (var root in roots)
+        {
+            var modDir = Path.Combine(root, stem);
+            if (File.Exists(Path.Combine(modDir, trimmed)))
+                return modDir;
+
+            var flat = Path.Combine(root, trimmed);
+            if (File.Exists(flat))
+                return flat;
+        }
+
+        foreach (var root in roots)
+        {
+            var modDir = Path.Combine(root, stem);
+            if (Directory.Exists(modDir))
+                return modDir;
+        }
+
+        return null;
+    }
+
     /// <summary>从游戏 mods / disabled_mods 目录删除一个 mod（含整个模组文件夹）。</summary>
     public ModEntryInfo? DeleteMod(string gameDirectory, string fileName)
     {

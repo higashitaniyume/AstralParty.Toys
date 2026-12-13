@@ -594,6 +594,7 @@ export type ClientMessage =
   | { type: 'modReadLoaderConfig' }
   | { type: 'modSaveLoaderConfig'; config: Record<string, unknown>; bootOverlay?: Record<string, unknown> }
   | { type: 'modOpenModsFolder' }
+  | { type: 'modOpenModFolder'; fileName: string; disabledFolder?: boolean }
   | { type: 'modOpenSdkFolder' }
   | { type: 'modOpenLogsFolder' }
   | { type: 'modLogExportPreview' }

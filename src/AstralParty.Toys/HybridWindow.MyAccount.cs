@@ -52,6 +52,7 @@ public partial class HybridWindow
         _myAccountRefreshAttempt = default;
         _myAccountMatchesRefreshing = false;
         _myAccountMatchesRefreshAttempt = default;
+        CancelMyAccountLookup();
         Post(new { type = "myAccountState", payload = new { requestId = _myAccountRequestId, status, stale = true, reason = diagnostic?.Reason, command = diagnostic?.Command, serverError = diagnostic?.ServerError } });
     }
 
@@ -142,6 +143,29 @@ public partial class HybridWindow
                         if (index >= 0 && replayId.Length <= 64 && replayId.All(char.IsAsciiDigit))
                             await SendMyAccountMatchDetailAsync(_myAccountSession, _myAccountGeneration, _myAccountLifetime.Token, index, replayId);
                     }
+                    break;
+                case "myAccountLookupPlayer":
+                    if (_myAccountPageVisible)
+                    {
+                        string targetUid = root.TryGetProperty("uid", out var targetUidEl) ? (targetUidEl.GetString() ?? "").Trim() : "";
+                        int lookupId = root.TryGetProperty("lookupId", out var lookupIdEl) && lookupIdEl.TryGetInt32(out var parsedLookup) ? parsedLookup : 0;
+                        ObserveTask(LookupPlayerByUidAsync(targetUid, lookupId),
+                            _accountLogger, "按 UID 查询玩家");
+                    }
+                    break;
+                case "myAccountLookupRetryMatch":
+                    if (_myAccountPageVisible)
+                    {
+                        string targetUid = root.TryGetProperty("uid", out var targetUidEl) ? (targetUidEl.GetString() ?? "").Trim() : "";
+                        string replayId = root.TryGetProperty("replayId", out var replayEl) ? (replayEl.GetString() ?? "").Trim() : "";
+                        int rank = root.TryGetProperty("rank", out var rankEl) && rankEl.TryGetInt32(out var parsedRank) ? parsedRank : 0;
+                        int lookupId = root.TryGetProperty("lookupId", out var lookupIdEl) && lookupIdEl.TryGetInt32(out var parsedLookup) ? parsedLookup : 0;
+                        ObserveTask(RetryLookupMatchAsync(targetUid, replayId, rank, lookupId),
+                            _accountLogger, "重试解析玩家回放");
+                    }
+                    break;
+                case "myAccountLookupCancel":
+                    CancelMyAccountLookup();
                     break;
             }
         }

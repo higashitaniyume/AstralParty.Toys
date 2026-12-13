@@ -671,6 +671,499 @@
   outline-offset: 3px;
 }
 
+.account-friend-actions {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lookup-inline-btn {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  height: auto !important;
+}
+
+/* ==================== Player Lookup Panel ==================== */
+
+.lookup-panel {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lookup-search-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.lookup-progress-text {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.lookup-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  background: rgba(244, 63, 94, 0.08);
+  color: #f43f5e;
+  font-size: 13px;
+}
+
+.lookup-source-note {
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--v2-border-strong);
+  background: var(--v2-panel-2);
+  color: var(--gp-text-sub);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.lookup-profile-card {
+  padding: 18px 20px;
+  border: 1px solid var(--v2-border);
+  border-radius: 12px;
+  background: var(--v2-panel-2);
+}
+
+.lookup-profile-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.lookup-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lookup-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--v2-border-strong);
+  background: var(--v2-panel);
+  flex-shrink: 0;
+}
+
+.lookup-profile-title-wrap {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lookup-profile-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 12.5px;
+  color: var(--gp-text-muted);
+}
+
+.lookup-guild-tag,
+.lookup-room-tag {
+  color: var(--gp-text-sub);
+  font-weight: 500;
+}
+
+.lookup-stat-grid {
+  margin-top: 14px;
+}
+
+.lookup-matches-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lookup-match-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 14px;
+}
+
+.lookup-match-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--v2-border);
+  border-radius: 12px;
+  background: var(--v2-panel-2);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.lookup-match-card.is-win {
+  border-color: color-mix(in srgb, #22c55e 40%, var(--v2-border));
+}
+
+.lookup-match-card.is-loss {
+  border-color: color-mix(in srgb, #f43f5e 36%, var(--v2-border));
+}
+
+.lookup-match-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lookup-match-map {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lookup-map-fallback {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border);
+  color: var(--gp-text-sub);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.lookup-match-map-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lookup-match-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lookup-match-title-row strong {
+  font-size: 15px;
+  color: var(--v2-text);
+}
+
+.lookup-match-map-info small {
+  font-size: 12px;
+  color: var(--gp-text-muted);
+}
+
+.lookup-diff-badge,
+.lookup-mode-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border-strong);
+  color: var(--gp-text-sub);
+  white-space: nowrap;
+}
+
+.lookup-diff-badge.is-crazy {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.lookup-diff-badge.is-extreme {
+  color: #f43f5e;
+  border-color: rgba(244, 63, 94, 0.5);
+  background: rgba(244, 63, 94, 0.14);
+}
+
+.lookup-outcome-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--v2-panel);
+  color: var(--gp-text-sub);
+}
+
+.lookup-outcome-badge.is-win {
+  color: #16a34a;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.lookup-outcome-badge.is-loss {
+  color: #e11d48;
+  background: rgba(244, 63, 94, 0.14);
+}
+
+.lookup-metrics-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-border);
+}
+
+.lookup-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lookup-metric-label {
+  font-size: 11.5px;
+  color: var(--gp-text-muted);
+}
+
+.lookup-metric-num {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--v2-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.lookup-metric-num.gold {
+  color: var(--gp-gold);
+}
+
+.lookup-metric-sub {
+  font-size: 11px;
+  color: var(--gp-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lookup-hero-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lookup-hero-cell strong {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lookup-hero-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--v2-border-strong);
+}
+
+.lookup-relics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lookup-relic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lookup-relic-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1.5px solid var(--v2-border-strong);
+  background: var(--v2-panel);
+  color: var(--v2-text-soft);
+  flex-shrink: 0;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.lookup-relic-badge:hover {
+  transform: scale(1.08);
+}
+
+.lookup-relic-badge.is-blue {
+  border-color: rgba(59, 130, 246, 0.5);
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.lookup-relic-badge.is-purple {
+  border-color: rgba(168, 85, 247, 0.55);
+  background: rgba(168, 85, 247, 0.14);
+}
+
+.lookup-relic-badge.is-orange {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--gp-gold);
+}
+
+.lookup-relic-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  object-fit: contain;
+  display: block;
+}
+
+.lookup-relic-fallback {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.lookup-others {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lookup-others-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lookup-other-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel);
+  color: var(--v2-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 100%;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.lookup-other-chip:hover {
+  border-color: var(--gp-pink);
+  background: var(--v2-hover);
+}
+
+.lookup-other-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.lookup-other-hero {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lookup-other-name {
+  color: var(--gp-text-muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 110px;
+}
+
+.lookup-match-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(244, 63, 94, 0.08);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+  color: #f43f5e;
+  font-size: 12px;
+}
+
+.lookup-match-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--v2-border);
+}
+
+/* Card-scoped parsing overlay with smooth ring spinner on native indeterminate <progress> */
+.lookup-card-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: color-mix(in srgb, var(--v2-panel) 80%, transparent);
+  backdrop-filter: blur(4px);
+  color: var(--v2-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lookup-spinner {
+  display: block;
+  width: 30px;
+  height: 30px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--v2-border-strong) 80%, transparent);
+  border-top-color: var(--gp-pink);
+  animation: lookup-spinner-spin 0.8s linear infinite;
+  will-change: transform;
+}
+
+@keyframes lookup-spinner-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (forced-colors: active) {
+  .lookup-spinner {
+    border-color: Canvas;
+    border-top-color: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lookup-spinner {
+    animation-duration: 4s;
+  }
+}
+
 @media (max-width: 760px) {
   .account-page {
     padding: 20px 16px;
@@ -678,6 +1171,14 @@
 
   .account-panel {
     padding: 16px;
+  }
+
+  .lookup-metrics-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .lookup-metric.hero {
+    grid-column: 1 / -1;
   }
 }
 
