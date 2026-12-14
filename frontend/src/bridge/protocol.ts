@@ -606,6 +606,11 @@ export type ClientMessage =
       includeCrashDumps?: boolean;
       crashDumpScope?: 'follow' | 'latest3' | 'all';
       includeToysLogs?: boolean;
+      includeSystemHardware?: boolean;
+      includeGameAndHotUpdate?: boolean;
+      includeModDetailsAndConfigs?: boolean;
+      includeWindowsCrashEvents?: boolean;
+      includeProcessModules?: boolean;
       destination?: 'desktop' | 'browse';
     }
   | { type: 'modRollbackList' }

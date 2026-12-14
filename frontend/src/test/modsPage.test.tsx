@@ -197,9 +197,17 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
 
     const heading = screen.getByRole('heading', { name: '导出日志' });
     const dialog = heading.closest('dialog')!;
+    expect(dialog).toHaveClass('v2-dialog', 'wide', 'log-export-dialog');
     expect(within(dialog).getByText(/2 次启动 · 5 个文件/)).toBeInTheDocument();
     expect(within(dialog).getByText(/LocalLow\\feimo\\吉星派对/)).toBeInTheDocument();
     expect(within(dialog).getByText(/1 个 · 640\.0 KB/)).toBeInTheDocument();
+
+    // Verify new descriptive checkboxes are rendered and toggling one updates payload
+    const hwCheckbox = within(dialog).getByRole('checkbox', { name: /系统与硬件环境/ });
+    expect(hwCheckbox).toBeChecked();
+    expect(within(dialog).getByText(/显卡型号\/驱动版本\/显存/)).toBeInTheDocument();
+    fireEvent.click(hwCheckbox);
+    expect(hwCheckbox).not.toBeChecked();
 
     fireEvent.click(within(dialog).getByRole('radio', { name: '最近 3 个' }));
     expect(within(dialog).getByText(/3 个 · 1\.88 MB/)).toBeInTheDocument();
@@ -213,6 +221,11 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       includeCrashDumps: true,
       crashDumpScope: 'latest3',
       includeToysLogs: false,
+      includeSystemHardware: false,
+      includeGameAndHotUpdate: true,
+      includeModDetailsAndConfigs: true,
+      includeWindowsCrashEvents: true,
+      includeProcessModules: true,
       destination: 'desktop',
     });
   });

@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using AstralParty.Toys.Services.Modding;
 using Xunit;
 
@@ -305,6 +307,247 @@ public sealed class ModLogExportServiceTests
         Assert.Contains("MatchedLayerEntries (other paths):", text);
         Assert.Contains(biliExtraPath, text);
         Assert.DoesNotContain("notepad.exe", text);
+    }
+
+    [Fact]
+    public void Export_GeneratesStructuredDiagnosticsJson_AgentsMd_FlightRecorderJsonl_AndWerReports()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "toys-log-export-struct-" + Guid.NewGuid().ToString("N"));
+        string gameDir = Path.Combine(root, "game");
+        string loaderDir = Path.Combine(gameDir, ModManager.LoaderFolderName);
+        string logsDir = Path.Combine(loaderDir, ModManager.LogsFolderName);
+        string crashDir = Path.Combine(loaderDir, "crash");
+        string werRoot = Path.Combine(root, "wer");
+        string outDir = Path.Combine(root, "out");
+        Directory.CreateDirectory(logsDir);
+        Directory.CreateDirectory(crashDir);
+        Directory.CreateDirectory(outDir);
+
+        try
+        {
+            var now = new DateTime(2026, 12, 14, 20, 30, 0);
+            WriteLog(logsDir, "cesium-loader-20261214-202500-9001.log", now.AddMinutes(-2));
+
+            // Structured .crash.json + binary flight recorder CSFL v1 file
+            File.WriteAllText(Path.Combine(crashDir, "20261214-202500-9001.crash.json"),
+                """{"schemaVersion":1,"kind":"crash","exceptionCode":"0xC00000FD","exceptionName":"EXCEPTION_STACK_OVERFLOW","dumpStatus":"ok"}""");
+            WriteSampleFlightBin(Path.Combine(crashDir, "flight-20261214-202500-9001.bin"), pid: 9001);
+
+            // Real managed DLL copied as a mod to verify PE / AssemblyReference inspection
+            string sampleModDir = Path.Combine(loaderDir, "mods", "SampleRealMod");
+            Directory.CreateDirectory(sampleModDir);
+            string realDll = typeof(ModLogExportService).Assembly.Location;
+            if (File.Exists(realDll))
+                File.Copy(realDll, Path.Combine(sampleModDir, "SampleRealMod.dll"));
+
+            // Synthetic WER ReportArchive entry matching AstralParty_CN.exe
+            string werCrashDir = Path.Combine(werRoot, "AppCrash_AstralParty_CN.exe_abc123");
+            Directory.CreateDirectory(werCrashDir);
+            File.WriteAllText(Path.Combine(werCrashDir, "Report.wer"),
+                "Version=1\r\nEventType=APPCRASH\r\nAppName=AstralParty_CN.exe\r\nReportIdentifier=11111111-2222-3333-4444-555555555555\r\nSig[0].Name=Application Name\r\nSig[0].Value=AstralParty_CN.exe\r\nSig[3].Name=Fault Module Name\r\nSig[3].Value=GameAssembly.dll\r\nSig[6].Name=Exception Code\r\nSig[6].Value=c00000fd\r\n");
+
+            string zipPath = Path.Combine(outDir, "structured.zip");
+            var exported = ModLogExportService.ExportToZip(
+                gameDirectory: gameDir,
+                outputZipPath: zipPath,
+                options: new ModLogExportOptions(
+                    Scope: ModLogExportScope.Today,
+                    RecentCount: 3,
+                    IncludePlayerLog: false,
+                    IncludeCrashDumps: false,
+                    IncludeToysLogs: false,
+                    IncludeSystemHardware: true,
+                    IncludeGameAndHotUpdate: true,
+                    IncludeModDetailsAndConfigs: true,
+                    IncludeWindowsCrashEvents: true,
+                    IncludeProcessModules: false),
+                localLowOverride: Path.Combine(root, "locallow"),
+                toysLogsDirectory: Path.Combine(root, "toyslogs"),
+                nowOverride: now,
+                werRootOverride: werRoot,
+                localCrashDumpsOverride: Path.Combine(root, "crashdumps"),
+                tempFeimoOverride: Path.Combine(root, "tempfeimo"),
+                queryLiveEventLog: false);
+
+            Assert.Equal(1, exported.CrashJsonFiles);
+            Assert.Equal(1, exported.FlightRecorderFiles);
+            Assert.Equal(1, exported.WindowsEventFiles);
+
+            using var archive = ZipFile.OpenRead(exported.ZipPath);
+            var entries = archive.Entries.Select(e => e.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            Assert.Contains("diagnostics.json", entries);
+            Assert.Contains("AGENTS.md", entries);
+            Assert.Contains("export-info.txt", entries);
+            Assert.Contains("crash-reports/20261214-202500-9001.crash.json", entries);
+            Assert.Contains("flight-recorder/flight-20261214-202500-9001.jsonl", entries);
+            Assert.Contains("windows-events/wer/AppCrash_AstralParty_CN.exe_abc123-Report.wer", entries);
+
+            // Validate diagnostics.json structure
+            using var diagDoc = JsonDocument.Parse(ReadEntryText(archive, "diagnostics.json"));
+            var diagRoot = diagDoc.RootElement;
+            Assert.Equal(ModLogExportService.DiagnosticsSchemaVersion, diagRoot.GetProperty("schemaVersion").GetInt32());
+            Assert.True(diagRoot.GetProperty("systemHardware").GetProperty("included").GetBoolean());
+            Assert.True(diagRoot.GetProperty("gameClient").GetProperty("included").GetBoolean());
+            Assert.True(diagRoot.GetProperty("mods").GetProperty("included").GetBoolean());
+            Assert.True(diagRoot.GetProperty("windowsCrashEvents").GetProperty("included").GetBoolean());
+            Assert.False(diagRoot.GetProperty("runningProcesses").GetProperty("included").GetBoolean());
+
+            var werArr = diagRoot.GetProperty("windowsCrashEvents").GetProperty("werReports");
+            Assert.Equal(1, werArr.GetArrayLength());
+            Assert.Equal("GameAssembly.dll", werArr[0].GetProperty("faultModule").GetString());
+            Assert.Equal("0xc00000fd", werArr[0].GetProperty("exceptionCode").GetString());
+
+            // Validate flight-recorder JSONL decoding
+            string jsonl = ReadEntryText(archive, "flight-recorder/flight-20261214-202500-9001.jsonl");
+            Assert.Contains("\"tag\":\"veh_fatal\"", jsonl);
+            Assert.Contains("\"category\":\"Crash\"", jsonl);
+            Assert.Contains("\"level\":\"Fatal\"", jsonl);
+            Assert.Contains("\"arg0\":\"0xC00000FD\"", jsonl);
+
+            // Validate root AGENTS.md is in Chinese and contains repository URLs and Forge API endpoints
+            string agents = ReadEntryText(archive, "AGENTS.md");
+            Assert.Contains("吉星派对（Astral Party）诊断日志包分析指南", agents);
+            Assert.Contains("https://github.com/higashitaniyume/CesiumLoader", agents);
+            Assert.Contains("https://github.com/higashitaniyume/AstralParty.Toys", agents);
+            Assert.Contains("https://forge.hiynet.com/api/mod-catalog", agents);
+            Assert.Contains("https://forge.hiynet.com/api/mods/<modId>/download?version=<version>", agents);
+            Assert.Contains("diagnostics.json", agents);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Export_RespectsUncheckedDiagnosticCategories_OmitsHardwareConfigsAndEvents()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "toys-log-export-optout-" + Guid.NewGuid().ToString("N"));
+        string gameDir = Path.Combine(root, "game");
+        string loaderDir = Path.Combine(gameDir, ModManager.LoaderFolderName);
+        string logsDir = Path.Combine(loaderDir, ModManager.LogsFolderName);
+        string outDir = Path.Combine(root, "out");
+        Directory.CreateDirectory(logsDir);
+        Directory.CreateDirectory(outDir);
+
+        try
+        {
+            var now = new DateTime(2026, 12, 14, 20, 40, 0);
+            WriteLog(logsDir, "cesium-loader-20261214-203500-9002.log", now.AddMinutes(-1));
+            File.WriteAllText(Path.Combine(loaderDir, "doorstop_config.json"), """{"enabled":true}""");
+
+            string zipPath = Path.Combine(outDir, "minimal.zip");
+            var exported = ModLogExportService.ExportToZip(
+                gameDirectory: gameDir,
+                outputZipPath: zipPath,
+                options: new ModLogExportOptions(
+                    Scope: ModLogExportScope.Today,
+                    RecentCount: 3,
+                    IncludePlayerLog: false,
+                    IncludeCrashDumps: false,
+                    IncludeToysLogs: false,
+                    IncludeSystemHardware: false,
+                    IncludeGameAndHotUpdate: false,
+                    IncludeModDetailsAndConfigs: false,
+                    IncludeWindowsCrashEvents: false,
+                    IncludeProcessModules: false),
+                localLowOverride: Path.Combine(root, "locallow"),
+                toysLogsDirectory: Path.Combine(root, "toyslogs"),
+                nowOverride: now,
+                queryLiveEventLog: false);
+
+            Assert.Equal(0, exported.ConfigFiles);
+            Assert.Equal(0, exported.WindowsEventFiles);
+
+            using var archive = ZipFile.OpenRead(exported.ZipPath);
+            var entries = archive.Entries.Select(e => e.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            Assert.DoesNotContain(entries, e => e.StartsWith("configs/", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(entries, e => e.StartsWith("windows-events/", StringComparison.OrdinalIgnoreCase));
+
+            using var diagDoc = JsonDocument.Parse(ReadEntryText(archive, "diagnostics.json"));
+            var r = diagDoc.RootElement;
+            Assert.False(r.GetProperty("systemHardware").GetProperty("included").GetBoolean());
+            Assert.False(r.GetProperty("gameClient").GetProperty("included").GetBoolean());
+            Assert.False(r.GetProperty("mods").GetProperty("included").GetBoolean());
+            Assert.False(r.GetProperty("windowsCrashEvents").GetProperty("included").GetBoolean());
+            Assert.False(r.GetProperty("runningProcesses").GetProperty("included").GetBoolean());
+
+            string manifest = ReadEntryText(archive, "export-info.txt");
+            Assert.DoesNotContain("[System & Hardware]", manifest);
+            Assert.DoesNotContain("[Game Client]", manifest);
+            Assert.DoesNotContain("[Mod Directory Integrity]", manifest);
+            Assert.DoesNotContain("[Windows Crash Events", manifest);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void ParseWindowsEventXml_ExtractsEvent1000Fields()
+    {
+        const string xml = """
+            <Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
+              <System>
+                <Provider Name="Application Error" />
+                <EventID>1000</EventID>
+                <Level>2</Level>
+                <TimeCreated SystemTime="2026-12-14T11:45:00.1234567Z" />
+                <EventRecordID>4242</EventRecordID>
+              </System>
+              <EventData>
+                <Data Name="AppName">AstralParty_CN.exe</Data>
+                <Data Name="AppVersion">2022.3.62.1234</Data>
+                <Data Name="AppTimeStamp">67001122</Data>
+                <Data Name="ModuleName">GameAssembly.dll</Data>
+                <Data Name="ModuleVersion">0.0.0.0</Data>
+                <Data Name="ModuleTimeStamp">67001123</Data>
+                <Data Name="ExceptionCode">c00000fd</Data>
+                <Data Name="Offset">0000000000123456</Data>
+                <Data Name="ProcessId">0x1a2b</Data>
+              </EventData>
+            </Event>
+            """;
+
+        var parsed = ModLogExportService.ParseWindowsEventXml(xml);
+        Assert.NotNull(parsed);
+        Assert.Equal(1000, parsed!.EventId);
+        Assert.Equal("AstralParty_CN.exe", parsed.ApplicationName);
+        Assert.Equal("GameAssembly.dll", parsed.FaultingModule);
+        Assert.Equal("0xc00000fd", parsed.ExceptionCode);
+        Assert.Equal("0x0000000000123456", parsed.FaultOffset);
+    }
+
+    private static void WriteSampleFlightBin(string path, uint pid)
+    {
+        using var fs = File.Create(path);
+        using var bw = new BinaryWriter(fs, Encoding.UTF8);
+        // 32-byte header
+        bw.Write(Encoding.ASCII.GetBytes("CSFL"));
+        bw.Write(1u);            // version
+        bw.Write(128u);          // record_size
+        bw.Write(1u);            // record_count
+        bw.Write(pid);           // pid
+        bw.Write(0u);            // reserved
+        bw.Write(1765715100000UL); // dumped_unix_ms
+
+        // 128-byte record
+        bw.Write(1UL);           // seq
+        bw.Write(1765715099000UL); // timestamp_unix_ms
+        bw.Write(1001u);         // tid
+        bw.Write((ushort)5);     // Crash
+        bw.Write((ushort)3);     // Fatal
+        bw.Write(0xC00000FDUL);  // arg0
+        bw.Write(0x7FF0001234UL); // arg1
+        var tag = new byte[24];
+        Encoding.UTF8.GetBytes("veh_fatal").CopyTo(tag, 0);
+        bw.Write(tag);
+        var msg = new byte[64];
+        Encoding.UTF8.GetBytes("EXCEPTION_STACK_OVERFLOW").CopyTo(msg, 0);
+        bw.Write(msg);
     }
 
     private static string ReadEntryText(ZipArchive archive, string entryName)

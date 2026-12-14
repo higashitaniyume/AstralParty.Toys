@@ -481,6 +481,16 @@ public partial class HybridWindow
             var crashDumpScope = ModLogExportService.ParseCrashDumpScope(crashDumpScopeRaw);
             var includeToysLogs = root.TryGetProperty("includeToysLogs", out var tlEl)
                 && tlEl.ValueKind == JsonValueKind.True;
+            var includeSystemHardware = !root.TryGetProperty("includeSystemHardware", out var shEl)
+                || shEl.ValueKind != JsonValueKind.False;
+            var includeGameAndHotUpdate = !root.TryGetProperty("includeGameAndHotUpdate", out var ghEl)
+                || ghEl.ValueKind != JsonValueKind.False;
+            var includeModDetailsAndConfigs = !root.TryGetProperty("includeModDetailsAndConfigs", out var mcEl)
+                || mcEl.ValueKind != JsonValueKind.False;
+            var includeWindowsCrashEvents = !root.TryGetProperty("includeWindowsCrashEvents", out var wcEl)
+                || wcEl.ValueKind != JsonValueKind.False;
+            var includeProcessModules = !root.TryGetProperty("includeProcessModules", out var pmEl)
+                || pmEl.ValueKind != JsonValueKind.False;
             var destination = root.TryGetProperty("destination", out var dstEl)
                 ? (dstEl.GetString() ?? "desktop").Trim().ToLowerInvariant()
                 : "desktop";
@@ -510,7 +520,18 @@ public partial class HybridWindow
                 outputZipPath = ModLogExportService.ResolveUniqueZipPath(defaultDir);
             }
 
-            var options = new ModLogExportOptions(scope, recentCount, includePlayerLog, includeCrashDumps, includeToysLogs, crashDumpScope);
+            var options = new ModLogExportOptions(
+                Scope: scope,
+                RecentCount: recentCount,
+                IncludePlayerLog: includePlayerLog,
+                IncludeCrashDumps: includeCrashDumps,
+                IncludeToysLogs: includeToysLogs,
+                CrashDumpScope: crashDumpScope,
+                IncludeSystemHardware: includeSystemHardware,
+                IncludeGameAndHotUpdate: includeGameAndHotUpdate,
+                IncludeModDetailsAndConfigs: includeModDetailsAndConfigs,
+                IncludeWindowsCrashEvents: includeWindowsCrashEvents,
+                IncludeProcessModules: includeProcessModules);
             var result = await Task.Run(() =>
             {
                 ModStatus? status = null;
@@ -552,6 +573,9 @@ public partial class HybridWindow
                     unityLogFiles = result.UnityLogFiles,
                     toysLogFiles = result.ToysLogFiles,
                     configFiles = result.ConfigFiles,
+                    windowsEventFiles = result.WindowsEventFiles,
+                    flightRecorderFiles = result.FlightRecorderFiles,
+                    crashJsonFiles = result.CrashJsonFiles,
                     zipBytes = result.ZipBytes,
                     notes = result.Notes
                 }

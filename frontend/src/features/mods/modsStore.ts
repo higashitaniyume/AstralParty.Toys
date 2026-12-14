@@ -78,6 +78,10 @@ export interface ModLogExportResult {
   crashDumpFiles?: number;
   unityLogFiles?: number;
   toysLogFiles?: number;
+  configFiles?: number;
+  windowsEventFiles?: number;
+  flightRecorderFiles?: number;
+  crashJsonFiles?: number;
   zipBytes?: number;
   notes?: string[];
 }

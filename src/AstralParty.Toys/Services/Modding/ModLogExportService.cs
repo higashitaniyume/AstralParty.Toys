@@ -59,7 +59,12 @@ public sealed record ModLogExportOptions(
     bool IncludePlayerLog = true,
     bool IncludeCrashDumps = true,
     bool IncludeToysLogs = false,
-    CrashDumpExportScope CrashDumpScope = CrashDumpExportScope.FollowLogs);
+    CrashDumpExportScope CrashDumpScope = CrashDumpExportScope.FollowLogs,
+    bool IncludeSystemHardware = true,
+    bool IncludeGameAndHotUpdate = true,
+    bool IncludeModDetailsAndConfigs = true,
+    bool IncludeWindowsCrashEvents = true,
+    bool IncludeProcessModules = true);
 
 public sealed record ModLogExportResult(
     string ZipPath,
@@ -72,7 +77,10 @@ public sealed record ModLogExportResult(
     long ZipBytes,
     string? UnityLogDirectory,
     string[] Notes,
-    int ConfigFiles = 0);
+    int ConfigFiles = 0,
+    int WindowsEventFiles = 0,
+    int FlightRecorderFiles = 0,
+    int CrashJsonFiles = 0);
 
 /// <summary>
 /// 模组与游戏日志打包导出服务：
@@ -192,7 +200,11 @@ public static partial class ModLogExportService
         string? activeAccountProfile = null,
         string? localLowOverride = null,
         string? toysLogsDirectory = null,
-        DateTime? nowOverride = null)
+        DateTime? nowOverride = null,
+        string? werRootOverride = null,
+        string? localCrashDumpsOverride = null,
+        string? tempFeimoOverride = null,
+        bool queryLiveEventLog = true)
     {
         var now = nowOverride ?? DateTime.Now;
         var recentCount = Math.Clamp(options.RecentCount, 1, 50);
@@ -205,9 +217,19 @@ public static partial class ModLogExportService
         var selectedCrashDumpFiles = options.IncludeCrashDumps
             ? SelectCrashDumpFiles(crashDir, options.Scope, options.CrashDumpScope, selectedSessionIds, now)
             : new List<string>();
+        var effectiveDumpScope = options.IncludeCrashDumps ? options.CrashDumpScope : CrashDumpExportScope.FollowLogs;
         var selectedCrashTextFiles = SelectCrashTextFilesWithDumpPairs(
-            crashDir, options.Scope, options.IncludeCrashDumps ? options.CrashDumpScope : CrashDumpExportScope.FollowLogs,
+            crashDir, options.Scope, effectiveDumpScope,
             selectedSessionIds, selectedCrashDumpFiles, now);
+        var selectedCrashJsonFiles = SelectCrashCompanionFiles(
+            crashDir, ".crash.json", options.Scope, effectiveDumpScope,
+            selectedSessionIds, selectedCrashDumpFiles, now);
+        var selectedFlightFiles = SelectCrashCompanionFiles(
+            crashDir, ".bin", options.Scope, effectiveDumpScope,
+            selectedSessionIds, selectedCrashDumpFiles, now)
+            .Where(f => Path.GetFileName(f).StartsWith("flight-", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
         var effectiveProfile = !string.IsNullOrWhiteSpace(activeAccountProfile)
             ? activeAccountProfile
             : loaderConfig?.Profile;
@@ -219,7 +241,21 @@ public static partial class ModLogExportService
             : new List<string>();
 
         var notes = new List<string>();
-        var selectedConfigEntries = CollectConfigEntries(gameDirectory, notes);
+        var selectedConfigEntries = options.IncludeModDetailsAndConfigs
+            ? CollectConfigEntries(gameDirectory, notes)
+            : new List<ConfigExportEntry>();
+        var modFingerprints = options.IncludeModDetailsAndConfigs
+            ? CollectModBinaryFingerprints(gameDirectory, loaderStatus)
+            : null;
+
+        var detectedExe = Directory.Exists(gameDirectory) ? GameLibraryService.DetectExe(gameDirectory) : null;
+        var windowsCrashEvents = options.IncludeWindowsCrashEvents
+            ? CollectWindowsCrashEvents(detectedExe, now, lookbackDays: 7, werRootOverride, localCrashDumpsOverride, tempFeimoOverride, queryLiveEventLog)
+            : null;
+        var runningProcesses = options.IncludeProcessModules
+            ? CollectRunningGameProcesses(gameDirectory)
+            : null;
+
         if (selectedLoaderFiles.Count == 0)
             notes.Add(options.Scope == ModLogExportScope.Today
                 ? "今天没有找到加载器日志（可改选「近几次启动」或「所有日志」）。"
@@ -231,9 +267,13 @@ public static partial class ModLogExportService
 
         var totalCandidates = selectedLoaderFiles.Count
             + selectedCrashTextFiles.Count
+            + selectedCrashJsonFiles.Count
             + selectedCrashDumpFiles.Count
+            + selectedFlightFiles.Count
             + unity.Files.Count
-            + selectedToysLogs.Count;
+            + selectedToysLogs.Count
+            + (windowsCrashEvents?.ApplicationEvents.Count ?? 0)
+            + (windowsCrashEvents?.FilesToBundle.Count ?? 0);
         if (totalCandidates == 0)
             throw new InvalidOperationException("所选范围内没有可导出的日志文件。请切换日志范围（如「近几次启动」或「所有日志」）后重试。");
 
@@ -244,9 +284,12 @@ public static partial class ModLogExportService
         var tempPath = outputZipPath + ".tmp";
         if (File.Exists(tempPath)) File.Delete(tempPath);
 
-        int writtenLoader = 0, writtenCrashTxt = 0, writtenCrashDmp = 0, writtenUnity = 0, writtenToys = 0, writtenConfigs = 0;
+        int writtenLoader = 0, writtenCrashTxt = 0, writtenCrashJson = 0, writtenCrashDmp = 0;
+        int writtenFlight = 0, writtenUnity = 0, writtenToys = 0, writtenConfigs = 0, writtenWinEvents = 0;
         var includedEntries = new List<(string EntryName, long Bytes)>();
         var includedConfigEntries = new List<(string EntryName, long Bytes)>();
+        var decodedFlights = new List<FlightRecorderDecodeResult>();
+
         try
         {
             using (var zipStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -272,6 +315,16 @@ public static partial class ModLogExportService
                     }
                 }
 
+                foreach (var file in selectedCrashJsonFiles)
+                {
+                    var entryName = "crash-reports/" + Path.GetFileName(file);
+                    if (TryAddFileShared(archive, file, entryName, notes, out var size))
+                    {
+                        writtenCrashJson++;
+                        includedEntries.Add((entryName, size));
+                    }
+                }
+
                 foreach (var file in selectedCrashDumpFiles)
                 {
                     var entryName = "crash-reports/" + Path.GetFileName(file);
@@ -279,6 +332,18 @@ public static partial class ModLogExportService
                     {
                         writtenCrashDmp++;
                         includedEntries.Add((entryName, size));
+                    }
+                }
+
+                foreach (var file in selectedFlightFiles)
+                {
+                    var decoded = TryDecodeFlightRecorderFile(file);
+                    if (decoded != null)
+                    {
+                        var bytes = WriteTextEntry(archive, decoded.OutputEntryName, decoded.JsonlContent);
+                        decodedFlights.Add(decoded);
+                        writtenFlight++;
+                        includedEntries.Add((decoded.OutputEntryName, bytes));
                     }
                 }
 
@@ -313,13 +378,48 @@ public static partial class ModLogExportService
                     }
                 }
 
-                // 附带完整的环境诊断清单（系统/硬件、Toys、游戏客户端、热更/网络、加载器配置、模组与崩溃文件清单）
+                if (windowsCrashEvents != null)
+                {
+                    if (windowsCrashEvents.ApplicationEvents.Count > 0)
+                    {
+                        var evJson = System.Text.Json.JsonSerializer.Serialize(
+                            windowsCrashEvents.ApplicationEvents, StructuredJsonOptions);
+                        var evBytes = WriteTextEntry(archive, "windows-events/application-events.json", evJson);
+                        writtenWinEvents++;
+                        includedEntries.Add(("windows-events/application-events.json", evBytes));
+                    }
+                    foreach (var (entryName, sourcePath) in windowsCrashEvents.FilesToBundle)
+                    {
+                        if (TryAddFileShared(archive, sourcePath, entryName, notes, out var size))
+                        {
+                            writtenWinEvents++;
+                            includedEntries.Add((entryName, size));
+                        }
+                    }
+                }
+
+                // 1) 结构化诊断主文件 diagnostics.json
+                var diagnosticsJson = BuildDiagnosticsJson(
+                    now, options, recentCount, gameDirectory, crashDir, loaderStatus, loaderConfig,
+                    effectiveProfile, unity, localLowOverride, modFingerprints, windowsCrashEvents,
+                    runningProcesses, decodedFlights, includedEntries, includedConfigEntries, notes);
+                var diagBytes = WriteTextEntry(archive, "diagnostics.json", diagnosticsJson);
+                includedEntries.Add(("diagnostics.json", diagBytes));
+
+                // 2) 根目录 AGENTS.md（含仓库/市场下载指引与排障指南，便于 AI 自主分析）
+                var agentsMd = BuildDiagnosticAgentsGuide(
+                    now, options, loaderStatus,
+                    writtenLoader, writtenCrashTxt, writtenCrashJson, writtenCrashDmp,
+                    writtenFlight, writtenUnity, writtenConfigs, writtenWinEvents, writtenToys);
+                var agentsBytes = WriteTextEntry(archive, "AGENTS.md", agentsMd);
+                includedEntries.Add(("AGENTS.md", agentsBytes));
+
+                // 3) 人类可读的纯文本摘要清单 export-info.txt
                 var manifestText = BuildExportManifest(
                     now, options, recentCount, gameDirectory, crashDir, loaderStatus, loaderConfig,
-                    effectiveProfile, unity, localLowOverride, includedEntries, includedConfigEntries, notes);
-                var manifestEntry = archive.CreateEntry("export-info.txt", CompressionLevel.Optimal);
-                using var writer = new StreamWriter(manifestEntry.Open(), new UTF8Encoding(false));
-                writer.Write(manifestText);
+                    effectiveProfile, unity, localLowOverride, windowsCrashEvents, runningProcesses,
+                    includedEntries, includedConfigEntries, notes);
+                WriteTextEntry(archive, "export-info.txt", manifestText);
             }
 
             File.Move(tempPath, outputZipPath, overwrite: true);
@@ -331,7 +431,8 @@ public static partial class ModLogExportService
         }
 
         long zipBytes = new FileInfo(outputZipPath).Length;
-        int totalFiles = writtenLoader + writtenCrashTxt + writtenCrashDmp + writtenUnity + writtenToys + writtenConfigs;
+        int totalFiles = writtenLoader + writtenCrashTxt + writtenCrashJson + writtenCrashDmp
+            + writtenFlight + writtenUnity + writtenToys + writtenConfigs + writtenWinEvents;
         return new ModLogExportResult(
             ZipPath: outputZipPath,
             LoaderLogFiles: writtenLoader,
@@ -343,7 +444,10 @@ public static partial class ModLogExportService
             ZipBytes: zipBytes,
             UnityLogDirectory: unity.Directory,
             Notes: notes.ToArray(),
-            ConfigFiles: writtenConfigs);
+            ConfigFiles: writtenConfigs,
+            WindowsEventFiles: writtenWinEvents,
+            FlightRecorderFiles: writtenFlight,
+            CrashJsonFiles: writtenCrashJson);
     }
 
     public static string BuildDefaultFileName(DateTime? nowOverride = null)
@@ -558,6 +662,41 @@ public static partial class ModLogExportService
         }
 
         return set.OrderByDescending(SafeGetLastWriteUtc).ToList();
+    }
+
+    private static List<string> SelectCrashCompanionFiles(
+        string crashDir,
+        string suffix,
+        ModLogExportScope logScope,
+        CrashDumpExportScope dumpScope,
+        HashSet<string> selectedSessionIds,
+        List<string> selectedDumps,
+        DateTime now)
+    {
+        if (dumpScope == CrashDumpExportScope.All)
+            return SelectCrashFiles(crashDir, suffix, ModLogExportScope.All, [], now);
+
+        var set = new HashSet<string>(
+            SelectCrashFiles(crashDir, suffix, logScope, selectedSessionIds, now),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var dmp in selectedDumps)
+        {
+            var baseWithoutExt = Path.Combine(Path.GetDirectoryName(dmp) ?? crashDir, Path.GetFileNameWithoutExtension(dmp));
+            var companion = baseWithoutExt + suffix;
+            if (File.Exists(companion)) set.Add(companion);
+        }
+
+        return set.OrderByDescending(SafeGetLastWriteUtc).ToList();
+    }
+
+    private static long WriteTextEntry(ZipArchive archive, string entryName, string content)
+    {
+        var bytes = new UTF8Encoding(false).GetBytes(content);
+        var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+        using var dst = entry.Open();
+        dst.Write(bytes, 0, bytes.Length);
+        return bytes.Length;
     }
 
     private static List<string> SelectCrashFiles(
@@ -779,6 +918,8 @@ public static partial class ModLogExportService
         string? activeAccountProfile,
         (string? Directory, string? ProductName, List<string> Files) unity,
         string? localLowOverride,
+        WindowsCrashEventsSnapshot? windowsCrashEvents,
+        List<RunningGameProcessSnapshot>? runningProcesses,
         List<(string EntryName, long Bytes)> includedEntries,
         List<(string EntryName, long Bytes)> includedConfigEntries,
         List<string> notes)
@@ -793,7 +934,8 @@ public static partial class ModLogExportService
         sb.AppendLine($"ExportedAtUtc: {now.ToUniversalTime():yyyy-MM-dd HH:mm:ss} UTC");
         sb.AppendLine($"TimeZone: {TimeZoneInfo.Local.Id} ({TimeZoneInfo.Local.DisplayName})");
         sb.AppendLine($"Scope: {options.Scope}" + (options.Scope == ModLogExportScope.Recent ? $" ({recentCount} launches)" : ""));
-        sb.AppendLine($"Options: PlayerLog={options.IncludePlayerLog}, CrashDumps={options.IncludeCrashDumps} ({options.CrashDumpScope}), ToysLogs={options.IncludeToysLogs}");
+        sb.AppendLine($"Options: PlayerLog={options.IncludePlayerLog}, CrashDumps={options.IncludeCrashDumps} ({options.CrashDumpScope}), ToysLogs={options.IncludeToysLogs}, SystemHardware={options.IncludeSystemHardware}, GameAndHotUpdate={options.IncludeGameAndHotUpdate}, ModDetailsAndConfigs={options.IncludeModDetailsAndConfigs}, WindowsCrashEvents={options.IncludeWindowsCrashEvents}, ProcessModules={options.IncludeProcessModules}");
+        sb.AppendLine("StructuredData: diagnostics.json | AI Guide: AGENTS.md");
 
         sb.AppendLine();
         sb.AppendLine("[Toys Application]");
@@ -805,62 +947,78 @@ public static partial class ModLogExportService
         sb.AppendLine($"DataRoot: {ToysPaths.Root}");
         sb.AppendLine($"EmbeddedLoader: {OrUnknown(appInfo.EmbeddedLoaderVersion)} / EmbeddedSDK: {OrUnknown(appInfo.EmbeddedSdkVersion)}");
 
-        sb.AppendLine();
-        sb.AppendLine("[System & Hardware]");
-        sb.AppendLine($"OSDescription: {RuntimeInformation.OSDescription}");
-        var winDetail = TryReadWindowsVersion();
-        if (!string.IsNullOrEmpty(winDetail))
-            sb.AppendLine($"WindowsRelease: {winDetail}");
-        sb.AppendLine($"OSArchitecture: {RuntimeInformation.OSArchitecture} | ProcessArchitecture: {RuntimeInformation.ProcessArchitecture}");
-        sb.AppendLine($"DotNetRuntime: {RuntimeInformation.FrameworkDescription}");
-        var cpuName = TryReadCpuName();
-        sb.AppendLine($"CPU: {(string.IsNullOrEmpty(cpuName) ? "(unknown)" : cpuName)} ({Environment.ProcessorCount} logical cores)");
-        try
-        {
-            var memInfo = GC.GetGCMemoryInfo();
-            if (memInfo.TotalAvailableMemoryBytes > 0)
-                sb.AppendLine($"TotalMemory: {FormatBytes(memInfo.TotalAvailableMemoryBytes)}");
-        }
-        catch { }
-        sb.AppendLine($"Locale: {CultureInfo.CurrentCulture.Name} / UI: {CultureInfo.CurrentUICulture.Name}");
-        var gameDrive = DescribeDriveSpace(gameDirectory);
-        if (!string.IsNullOrEmpty(gameDrive))
-            sb.AppendLine($"GameDriveSpace: {gameDrive}");
-        var sysDrive = DescribeDriveSpace(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
-        if (!string.IsNullOrEmpty(sysDrive) && !string.Equals(sysDrive, gameDrive, StringComparison.OrdinalIgnoreCase))
-            sb.AppendLine($"SystemDriveSpace: {sysDrive}");
-
-        sb.AppendLine();
-        sb.AppendLine("[Game Client]");
-        sb.AppendLine($"GameDirectory: {gameDirectory}");
         var detectedExe = Directory.Exists(gameDirectory) ? GameLibraryService.DetectExe(gameDirectory) : null;
-        var edition = GameLibraryService.DetectEdition(gameDirectory, detectedExe);
-        sb.AppendLine($"Edition: {edition} ({GameLibraryService.EditionLabel(edition)})");
-        sb.AppendLine($"GameExe: {OrUnknown(detectedExe)}");
-        if (!string.IsNullOrEmpty(detectedExe))
-        {
-            var exePath = Path.Combine(gameDirectory, detectedExe);
-            var exeVer = TryReadFileVersion(exePath);
-            if (!string.IsNullOrEmpty(exeVer))
-                sb.AppendLine($"GameExeVersion: {exeVer}");
-        }
-        var unityVer = TryReadFileVersion(Path.Combine(gameDirectory, "UnityPlayer.dll"));
-        if (!string.IsNullOrEmpty(unityVer))
-            sb.AppendLine($"UnityPlayerVersion: {unityVer}");
-        sb.AppendLine($"GameAssembly.dll: {DescribeBinaryFile(Path.Combine(gameDirectory, "GameAssembly.dll"))}");
-        if (AccountProfileService.TryReadAppInfo(gameDirectory, out var company, out var product))
-            sb.AppendLine($"AppInfo: {company} / {product}");
-        else
-            sb.AppendLine("AppInfo: (not found)");
-        sb.AppendLine($"ActiveAccountProfile: {(string.IsNullOrWhiteSpace(activeAccountProfile) ? "(default)" : activeAccountProfile)}");
-        sb.AppendLine($"UnityLogDirectory: {unity.Directory ?? "(not found)"}");
-        sb.AppendLine($"UnityLogFiles: {(unity.Files.Count > 0 ? string.Join(", ", unity.Files.Select(f => $"{Path.GetFileName(f)} ({FormatBytes(SafeGetFileLength(f))})")) : "(none)")}");
-        AppendGameClientExtras(sb, gameDirectory, unity.Directory, localLowOverride);
 
-        AppendAddressablesSection(sb, gameDirectory, unity.Directory);
-        AppendNetworkProxySection(sb);
-        AppendEnvironmentSecuritySection(sb, gameDirectory, unity.Directory);
-        AppendCompatibilityFlagsSection(sb, gameDirectory, detectedExe);
+        if (options.IncludeSystemHardware)
+        {
+            sb.AppendLine();
+            sb.AppendLine("[System & Hardware]");
+            sb.AppendLine($"OSDescription: {RuntimeInformation.OSDescription}");
+            var winDetail = TryReadWindowsVersion();
+            if (!string.IsNullOrEmpty(winDetail))
+                sb.AppendLine($"WindowsRelease: {winDetail}");
+            sb.AppendLine($"OSArchitecture: {RuntimeInformation.OSArchitecture} | ProcessArchitecture: {RuntimeInformation.ProcessArchitecture}");
+            sb.AppendLine($"DotNetRuntime: {RuntimeInformation.FrameworkDescription}");
+            var cpuName = TryReadCpuName();
+            sb.AppendLine($"CPU: {(string.IsNullOrEmpty(cpuName) ? "(unknown)" : cpuName)} ({Environment.ProcessorCount} logical cores)");
+            var memSnap = CollectMemorySnapshot();
+            if (memSnap != null)
+            {
+                sb.AppendLine($"PhysicalMemory: {FormatBytes(memSnap.AvailablePhysicalBytes)} avail / {FormatBytes(memSnap.TotalPhysicalBytes)} total ({memSnap.MemoryLoadPercent}% load)");
+                sb.AppendLine($"PageFileCommit: {FormatBytes(memSnap.AvailablePageFileBytes)} avail / {FormatBytes(memSnap.TotalPageFileBytes)} total");
+            }
+            var gpus = CollectGpuAdapters();
+            foreach (var gpu in gpus)
+            {
+                var vram = gpu.VramBytes.HasValue ? $", VRAM={FormatBytes(gpu.VramBytes.Value)}" : "";
+                sb.AppendLine($"GPU: {gpu.Name} (driver={OrUnknown(gpu.DriverVersion)}, date={OrUnknown(gpu.DriverDate)}{vram})");
+            }
+            var disp = CollectDisplaySnapshot();
+            if (disp != null)
+                sb.AppendLine($"Display: {disp.PrimaryWidth}x{disp.PrimaryHeight} (virtual {disp.VirtualWidth}x{disp.VirtualHeight}, monitors={disp.MonitorCount}, dpi={disp.SystemDpi})");
+            sb.AppendLine($"Locale: {CultureInfo.CurrentCulture.Name} / UI: {CultureInfo.CurrentUICulture.Name}");
+            var gameDrive = DescribeDriveSpace(gameDirectory);
+            if (!string.IsNullOrEmpty(gameDrive))
+                sb.AppendLine($"GameDriveSpace: {gameDrive}");
+            var sysDrive = DescribeDriveSpace(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+            if (!string.IsNullOrEmpty(sysDrive) && !string.Equals(sysDrive, gameDrive, StringComparison.OrdinalIgnoreCase))
+                sb.AppendLine($"SystemDriveSpace: {sysDrive}");
+
+            AppendNetworkProxySection(sb);
+            AppendCompatibilityFlagsSection(sb, gameDirectory, detectedExe);
+        }
+
+        if (options.IncludeGameAndHotUpdate)
+        {
+            sb.AppendLine();
+            sb.AppendLine("[Game Client]");
+            sb.AppendLine($"GameDirectory: {gameDirectory}");
+            var edition = GameLibraryService.DetectEdition(gameDirectory, detectedExe);
+            sb.AppendLine($"Edition: {edition} ({GameLibraryService.EditionLabel(edition)})");
+            sb.AppendLine($"GameExe: {OrUnknown(detectedExe)}");
+            if (!string.IsNullOrEmpty(detectedExe))
+            {
+                var exePath = Path.Combine(gameDirectory, detectedExe);
+                var exeVer = TryReadFileVersion(exePath);
+                if (!string.IsNullOrEmpty(exeVer))
+                    sb.AppendLine($"GameExeVersion: {exeVer}");
+            }
+            var unityVer = TryReadFileVersion(Path.Combine(gameDirectory, "UnityPlayer.dll"));
+            if (!string.IsNullOrEmpty(unityVer))
+                sb.AppendLine($"UnityPlayerVersion: {unityVer}");
+            sb.AppendLine($"GameAssembly.dll: {DescribeBinaryFile(Path.Combine(gameDirectory, "GameAssembly.dll"))}");
+            if (AccountProfileService.TryReadAppInfo(gameDirectory, out var company, out var product))
+                sb.AppendLine($"AppInfo: {company} / {product}");
+            else
+                sb.AppendLine("AppInfo: (not found)");
+            sb.AppendLine($"ActiveAccountProfile: {(string.IsNullOrWhiteSpace(activeAccountProfile) ? "(default)" : activeAccountProfile)}");
+            sb.AppendLine($"UnityLogDirectory: {unity.Directory ?? "(not found)"}");
+            sb.AppendLine($"UnityLogFiles: {(unity.Files.Count > 0 ? string.Join(", ", unity.Files.Select(f => $"{Path.GetFileName(f)} ({FormatBytes(SafeGetFileLength(f))})")) : "(none)")}");
+            AppendGameClientExtras(sb, gameDirectory, unity.Directory, localLowOverride);
+
+            AppendAddressablesSection(sb, gameDirectory, unity.Directory);
+            AppendEnvironmentSecuritySection(sb, gameDirectory, unity.Directory);
+        }
 
         sb.AppendLine();
         sb.AppendLine("[CesiumLoader]");
@@ -886,26 +1044,60 @@ public static partial class ModLogExportService
             sb.AppendLine($"  updateCheck={loaderConfig.UpdateCheckEnabled} (mirror={OrUnknown(loaderConfig.UpdateCheckMirror)}, timeout={loaderConfig.UpdateCheckTimeoutSec}s)");
         }
 
-        AppendSdkSection(sb, gameDirectory, loaderStatus);
-
-        if (loaderStatus?.Mods is { Count: > 0 })
+        if (options.IncludeModDetailsAndConfigs)
         {
-            var enabledCount = loaderStatus.Mods.Count(m => m.Enabled);
-            sb.AppendLine();
-            sb.AppendLine($"[Installed Mods ({loaderStatus.Mods.Count} total, {enabledCount} enabled, {loaderStatus.Mods.Count - enabledCount} disabled)]");
-            foreach (var m in loaderStatus.Mods.OrderByDescending(x => x.Enabled).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+            AppendSdkSection(sb, gameDirectory, loaderStatus);
+
+            if (loaderStatus?.Mods is { Count: > 0 })
             {
-                var state = m.Enabled ? "ON " : "OFF";
-                var author = string.IsNullOrWhiteSpace(m.Author) ? "" : $" by {m.Author}";
-                var folderTag = m.DisabledFolder ? " [disabled_mods]" : "";
-                var sizeTag = m.SizeBytes > 0 ? $" · {FormatBytes(m.SizeBytes)}" : "";
-                sb.AppendLine($"  [{state}] {m.Name} ({m.FileName}) v{OrUnknown(m.Version)}{author}{folderTag}{sizeTag}");
+                var enabledCount = loaderStatus.Mods.Count(m => m.Enabled);
+                sb.AppendLine();
+                sb.AppendLine($"[Installed Mods ({loaderStatus.Mods.Count} total, {enabledCount} enabled, {loaderStatus.Mods.Count - enabledCount} disabled)]");
+                foreach (var m in loaderStatus.Mods.OrderByDescending(x => x.Enabled).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    var state = m.Enabled ? "ON " : "OFF";
+                    var author = string.IsNullOrWhiteSpace(m.Author) ? "" : $" by {m.Author}";
+                    var folderTag = m.DisabledFolder ? " [disabled_mods]" : "";
+                    var sizeTag = m.SizeBytes > 0 ? $" · {FormatBytes(m.SizeBytes)}" : "";
+                    sb.AppendLine($"  [{state}] {m.Name} ({m.FileName}) v{OrUnknown(m.Version)}{author}{folderTag}{sizeTag}");
+                }
             }
+
+            AppendModDirectoryIntegritySection(sb, gameDirectory, loaderStatus);
+            AppendBundledConfigsSection(sb, includedConfigEntries);
         }
 
-        AppendModDirectoryIntegritySection(sb, gameDirectory, loaderStatus);
-        AppendContentPatcherAndSkinsSection(sb, gameDirectory);
-        AppendBundledConfigsSection(sb, includedConfigEntries);
+        if (options.IncludeGameAndHotUpdate)
+            AppendContentPatcherAndSkinsSection(sb, gameDirectory);
+
+        if (options.IncludeWindowsCrashEvents && windowsCrashEvents != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[Windows Crash Events & WER (last {windowsCrashEvents.LookbackDays}d)]");
+            if (!string.IsNullOrEmpty(windowsCrashEvents.ApplicationEventsError))
+                sb.AppendLine($"  EventLogNote: {windowsCrashEvents.ApplicationEventsError}");
+            sb.AppendLine($"  ApplicationEvents (1000/1001/1002): {windowsCrashEvents.ApplicationEvents.Count}");
+            foreach (var ev in windowsCrashEvents.ApplicationEvents.Take(10))
+                sb.AppendLine($"    - [{ev.TimeCreatedUtc}] EventID={ev.EventId} app={OrUnknown(ev.ApplicationName)} mod={OrUnknown(ev.FaultingModule)} code={OrUnknown(ev.ExceptionCode)} offset={OrUnknown(ev.FaultOffset)}");
+            sb.AppendLine($"  WER Reports: {windowsCrashEvents.WerReports.Count} | LocalCrashDumps: {windowsCrashEvents.LocalCrashDumps.Count} | UnityTempCrashes: {windowsCrashEvents.UnityTempCrashes.Count}");
+        }
+
+        if (options.IncludeProcessModules && runningProcesses != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[Running Game Processes ({runningProcesses.Count})]");
+            if (runningProcesses.Count == 0)
+            {
+                sb.AppendLine("  (game not running during export)");
+            }
+            else
+            {
+                foreach (var p in runningProcesses)
+                {
+                    sb.AppendLine($"  - PID {p.Pid} ({p.ProcessName}) · WS={FormatBytes(p.WorkingSetBytes)} · threads={p.ThreadCount} · totalModules={p.TotalModuleCount} · thirdPartyModules={p.ThirdPartyModules.Count}");
+                }
+            }
+        }
 
         var allCrashFiles = Directory.Exists(crashDir)
             ? SafeEnumerateTopFiles(crashDir).OrderByDescending(SafeGetLastWriteUtc).ToList()

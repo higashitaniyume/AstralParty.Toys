@@ -84,12 +84,18 @@ export function ModsModals() {
   const setLogExportPending = useModsStore((s) => s.setLogExportPending);
 
   const logExportTitleId = useId();
+  const descPrefix = useId();
   const [logScope, setLogScope] = useState<'today' | 'recent' | 'all'>('today');
   const [logRecentCount, setLogRecentCount] = useState<number>(3);
   const [includePlayerLog, setIncludePlayerLog] = useState<boolean>(true);
   const [includeCrashDumps, setIncludeCrashDumps] = useState<boolean>(true);
   const [crashDumpScope, setCrashDumpScope] = useState<'follow' | 'latest3' | 'all'>('follow');
   const [includeToysLogs, setIncludeToysLogs] = useState<boolean>(false);
+  const [includeSystemHardware, setIncludeSystemHardware] = useState<boolean>(true);
+  const [includeGameAndHotUpdate, setIncludeGameAndHotUpdate] = useState<boolean>(true);
+  const [includeModDetailsAndConfigs, setIncludeModDetailsAndConfigs] = useState<boolean>(true);
+  const [includeWindowsCrashEvents, setIncludeWindowsCrashEvents] = useState<boolean>(true);
+  const [includeProcessModules, setIncludeProcessModules] = useState<boolean>(true);
   const [logDestination, setLogDestination] = useState<'desktop' | 'browse'>('desktop');
 
   useEffect(() => {
@@ -100,6 +106,11 @@ export function ModsModals() {
     setIncludeCrashDumps(true);
     setCrashDumpScope('follow');
     setIncludeToysLogs(false);
+    setIncludeSystemHardware(true);
+    setIncludeGameAndHotUpdate(true);
+    setIncludeModDetailsAndConfigs(true);
+    setIncludeWindowsCrashEvents(true);
+    setIncludeProcessModules(true);
     setLogDestination('desktop');
   }, [logExportOpen]);
 
@@ -141,6 +152,11 @@ export function ModsModals() {
       includeCrashDumps,
       crashDumpScope,
       includeToysLogs,
+      includeSystemHardware,
+      includeGameAndHotUpdate,
+      includeModDetailsAndConfigs,
+      includeWindowsCrashEvents,
+      includeProcessModules,
       destination: logDestination,
     });
   };
@@ -947,7 +963,8 @@ export function ModsModals() {
         open={logExportOpen}
         onClose={closeLogExport}
         closedby={logExportPending ? 'none' : 'any'}
-        size="narrow"
+        size="wide"
+        className="log-export-dialog"
         labelledBy={logExportTitleId}
       >
         <div className="v2-modal-head">
@@ -965,217 +982,318 @@ export function ModsModals() {
           </button>
         </div>
         <form onSubmit={handleExportLogsSubmit}>
-          <div className="cfg-form">
-            <fieldset className="log-export-fieldset">
-              <legend>{ts('加载器日志范围')}</legend>
-              <label className={`log-export-option${logScope === 'today' ? ' on' : ''}`}>
-                <input
-                  type="radio"
-                  name="modLogScope"
-                  value="today"
-                  checked={logScope === 'today'}
-                  onChange={() => setLogScope('today')}
-                />
-                <span className="log-export-option-body">
-                  <strong>{ts('今天（默认）')}</strong>
-                  <small className="v2-muted">
-                    {logExportLoading
-                      ? ts('正在扫描日志目录…')
-                      : `${logExportPreview?.todaySessions ?? 0} 次启动 · ${logExportPreview?.todayLoaderFiles ?? 0} 个文件`}
-                  </small>
-                </span>
-              </label>
-
-              <label className={`log-export-option${logScope === 'recent' ? ' on' : ''}`}>
-                <input
-                  type="radio"
-                  name="modLogScope"
-                  value="recent"
-                  checked={logScope === 'recent'}
-                  onChange={() => setLogScope('recent')}
-                />
-                <span className="log-export-option-body">
-                  <span className="log-export-recent-row">
-                    <strong>{ts('近几次启动')}</strong>
-                    <select
-                      className="v2-select log-export-count-select"
-                      aria-label={ts('选择最近启动次数')}
-                      value={logRecentCount}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => {
-                        setLogScope('recent');
-                        setLogRecentCount(Number(e.target.value));
-                      }}
-                    >
-                      {[1, 3, 5, 10].map((n) => (
-                        <option key={n} value={n}>
-                          最近 {n} 次启动
-                        </option>
-                      ))}
-                    </select>
-                  </span>
-                  <small className="v2-muted">
-                    {logExportLoading
-                      ? ts('正在扫描日志目录…')
-                      : `共 ${logExportPreview?.recentFileCounts?.[String(logRecentCount)] ?? 0} 个加载器日志文件（成对包含 loader 与 mod 日志）`}
-                  </small>
-                </span>
-              </label>
-
-              <label className={`log-export-option${logScope === 'all' ? ' on' : ''}`}>
-                <input
-                  type="radio"
-                  name="modLogScope"
-                  value="all"
-                  checked={logScope === 'all'}
-                  onChange={() => setLogScope('all')}
-                />
-                <span className="log-export-option-body">
-                  <strong>{ts('所有日志')}</strong>
-                  <small className="v2-muted">
-                    {logExportLoading
-                      ? ts('正在扫描日志目录…')
-                      : `${logExportPreview?.totalSessions ?? 0} 次启动 · ${logExportPreview?.totalLoaderFiles ?? 0} 个文件`}
-                  </small>
-                </span>
-              </label>
-            </fieldset>
-
-            <fieldset className="log-export-fieldset">
-              <legend>{ts('附加日志')}</legend>
-              <label className="log-export-check">
-                <input
-                  type="checkbox"
-                  name="includePlayerLog"
-                  checked={includePlayerLog}
-                  onChange={(e) => setIncludePlayerLog(e.target.checked)}
-                />
-                <span className="log-export-option-body">
-                  <span>
-                    <strong>{ts('包含 LocalLow 游戏日志（Player.log）')}</strong>{' '}
-                    {!logExportLoading && logExportPreview ? (
-                      logExportPreview.hasPlayerLog || logExportPreview.hasPlayerPrevLog ? (
-                        <span className="v2-tag blue">
-                          已找到 {(logExportPreview.unityLogFiles ?? []).join('、')}
-                        </span>
-                      ) : (
-                        <span className="v2-tag">{ts('未找到')}</span>
-                      )
-                    ) : null}
-                  </span>
-                  <small className="v2-muted log-export-path">
-                    {logExportPreview?.unityLogDirectory
-                      ? logExportPreview.unityLogDirectory
-                      : ts('自动识别国服（AstralParty_CN）、渠道服（吉星派对）与国际服目录')}
-                  </small>
-                </span>
-              </label>
-
-              <div className="log-export-check-card">
-                <label className="log-export-check-head">
+          <div className="cfg-form log-export-form">
+            <div className="log-export-top-grid">
+              <fieldset className="log-export-fieldset">
+                <legend>{ts('加载器日志范围')}</legend>
+                <label className={`log-export-option${logScope === 'today' ? ' on' : ''}`}>
                   <input
-                    type="checkbox"
-                    name="includeCrashDumps"
-                    checked={includeCrashDumps}
-                    onChange={(e) => setIncludeCrashDumps(e.target.checked)}
+                    type="radio"
+                    name="modLogScope"
+                    value="today"
+                    checked={logScope === 'today'}
+                    onChange={() => setLogScope('today')}
                   />
                   <span className="log-export-option-body">
-                    <span>
-                      <strong>{ts('包含 crash 目录转储文件（.dmp）')}</strong>{' '}
-                      {!logExportLoading && logExportPreview ? (
-                        scopedCrashDumpCount > 0 ? (
-                          <span className={`v2-tag${scopedCrashDumpBytes > 100 * 1024 * 1024 ? ' pink' : ' blue'}`}>
-                            {scopedCrashDumpCount} 个 · {fmtSize(scopedCrashDumpBytes)}
-                          </span>
-                        ) : (
-                          <span className="v2-tag">{ts('0 个')}</span>
-                        )
-                      ) : null}
-                    </span>
+                    <strong>{ts('今天（默认）')}</strong>
                     <small className="v2-muted">
                       {logExportLoading
-                        ? ts('正在扫描 crash 目录…')
-                        : (logExportPreview?.totalCrashDumpCount ?? 0) > 0
-                          ? `crash 目录共 ${logExportPreview?.totalCrashDumpCount ?? 0} 个 .dmp（${fmtSize(logExportPreview?.totalCrashDumpBytes)}）${scopedCrashDumpBytes > 100 * 1024 * 1024 ? ' · 含大体积完整内存转储' : ''}`
-                          : ts('AstralParty_ModLoader\\crash 目录目前没有 .dmp 文件')}
+                        ? ts('正在扫描日志目录…')
+                        : `${logExportPreview?.todaySessions ?? 0} 次启动 · ${logExportPreview?.todayLoaderFiles ?? 0} 个文件`}
                     </small>
                   </span>
                 </label>
-                {includeCrashDumps ? (
-                  <div className="log-export-dump-scopes" role="radiogroup" aria-label={ts('转储文件筛选范围')}>
-                    {(
-                      [
-                        ['follow', ts('跟随日志范围')],
-                        ['latest3', ts('最近 3 个')],
-                        ['all', ts('全部')],
-                      ] as const
-                    ).map(([val, lbl]) => (
-                      <label key={val} className={`log-export-dump-pill${crashDumpScope === val ? ' on' : ''}`}>
-                        <input
-                          type="radio"
-                          name="crashDumpScope"
-                          value={val}
-                          checked={crashDumpScope === val}
-                          onChange={() => setCrashDumpScope(val)}
-                        />
-                        <span>{lbl}</span>
-                      </label>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
 
-              <label className="log-export-check">
-                <input
-                  type="checkbox"
-                  name="includeToysLogs"
-                  checked={includeToysLogs}
-                  onChange={(e) => setIncludeToysLogs(e.target.checked)}
-                />
-                <span className="log-export-option-body">
-                  <strong>{ts('同时包含 Toys 工具箱日志')}</strong>
+                <label className={`log-export-option${logScope === 'recent' ? ' on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="modLogScope"
+                    value="recent"
+                    checked={logScope === 'recent'}
+                    onChange={() => setLogScope('recent')}
+                  />
+                  <span className="log-export-option-body">
+                    <span className="log-export-recent-row">
+                      <strong>{ts('近几次启动')}</strong>
+                      <select
+                        name="modLogRecentCount"
+                        className="v2-select log-export-count-select"
+                        aria-label={ts('选择最近启动次数')}
+                        value={logRecentCount}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => {
+                          setLogScope('recent');
+                          setLogRecentCount(Number(e.target.value));
+                        }}
+                      >
+                        {[1, 3, 5, 10].map((n) => (
+                          <option key={n} value={n}>
+                            最近 {n} 次启动
+                          </option>
+                        ))}
+                      </select>
+                    </span>
+                    <small className="v2-muted">
+                      {logExportLoading
+                        ? ts('正在扫描日志目录…')
+                        : `共 ${logExportPreview?.recentFileCounts?.[String(logRecentCount)] ?? 0} 个加载器日志文件（成对包含 loader 与 mod 日志）`}
+                    </small>
+                  </span>
+                </label>
+
+                <label className={`log-export-option${logScope === 'all' ? ' on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="modLogScope"
+                    value="all"
+                    checked={logScope === 'all'}
+                    onChange={() => setLogScope('all')}
+                  />
+                  <span className="log-export-option-body">
+                    <strong>{ts('所有日志')}</strong>
+                    <small className="v2-muted">
+                      {logExportLoading
+                        ? ts('正在扫描日志目录…')
+                        : `${logExportPreview?.totalSessions ?? 0} 次启动 · ${logExportPreview?.totalLoaderFiles ?? 0} 个文件`}
+                    </small>
+                  </span>
+                </label>
+              </fieldset>
+
+              <fieldset className="log-export-fieldset">
+                <legend>{ts('ZIP 保存位置')}</legend>
+                <label className={`log-export-option${logDestination === 'desktop' ? ' on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="modLogDestination"
+                    value="desktop"
+                    checked={logDestination === 'desktop'}
+                    onChange={() => setLogDestination('desktop')}
+                  />
+                  <span className="log-export-option-body">
+                    <strong>{ts('保存到桌面（默认）')}</strong>
+                    <small className="v2-muted log-export-path">
+                      {logExportPreview?.desktopDirectory
+                        ? `${logExportPreview.desktopDirectory}\\${logExportPreview.defaultFileName ?? 'AstralParty-Logs.zip'}`
+                        : ts('桌面\\AstralParty-Logs-时间戳.zip')}
+                    </small>
+                  </span>
+                </label>
+
+                <label className={`log-export-option${logDestination === 'browse' ? ' on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="modLogDestination"
+                    value="browse"
+                    checked={logDestination === 'browse'}
+                    onChange={() => setLogDestination('browse')}
+                  />
+                  <span className="log-export-option-body">
+                    <strong>{ts('手动选择保存位置…')}</strong>
+                    <small className="v2-muted">{ts('导出时弹出系统保存框自定义文件夹与文件名')}</small>
+                  </span>
+                </label>
+
+                <div className="log-export-bundle-note">
+                  <strong>{ts('压缩包自动包含结构化数据与 AI 排障指引')}</strong>
                   <small className="v2-muted">
-                    {logExportLoading
-                      ? ts('检查中…')
-                      : `当前有 ${logExportPreview?.toysLogFileCount ?? 0} 个工具箱日志文件`}
+                    {ts('根目录会生成 diagnostics.json（仅写入下方勾选的类别）、export-info.txt 与 AGENTS.md（含仓库与市场下载入口，方便直接交给 AI 分析）。')}
                   </small>
-                </span>
-              </label>
-            </fieldset>
+                </div>
+              </fieldset>
+            </div>
 
             <fieldset className="log-export-fieldset">
-              <legend>{ts('ZIP 保存位置')}</legend>
-              <label className={`log-export-option${logDestination === 'desktop' ? ' on' : ''}`}>
-                <input
-                  type="radio"
-                  name="modLogDestination"
-                  value="desktop"
-                  checked={logDestination === 'desktop'}
-                  onChange={() => setLogDestination('desktop')}
-                />
-                <span className="log-export-option-body">
-                  <strong>{ts('保存到桌面（默认）')}</strong>
-                  <small className="v2-muted log-export-path">
-                    {logExportPreview?.desktopDirectory
-                      ? `${logExportPreview.desktopDirectory}\\${logExportPreview.defaultFileName ?? 'AstralParty-Logs.zip'}`
-                      : ts('桌面\\AstralParty-Logs-时间戳.zip')}
-                  </small>
-                </span>
-              </label>
+              <legend>{ts('诊断信息与附加日志（勾选即收集，取消勾选则完全不采集）')}</legend>
+              <div className="log-export-checks-grid">
+                <label className={`log-export-check${includeSystemHardware ? ' on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    name="includeSystemHardware"
+                    checked={includeSystemHardware}
+                    aria-describedby={`${descPrefix}-hw`}
+                    onChange={(e) => setIncludeSystemHardware(e.target.checked)}
+                  />
+                  <span className="log-export-option-body">
+                    <span>
+                      <strong>{ts('系统与硬件环境')}</strong>{' '}
+                      <span className="v2-tag blue">{ts('脱敏')}</span>
+                    </span>
+                    <small id={`${descPrefix}-hw`} className="v2-muted">
+                      {ts('收集 Windows 版本、CPU 型号与核心数、显卡型号/驱动版本/显存、物理与提交内存、分辨率/DPI、磁盘空间、系统代理地址（不含凭据）与兼容层标志。')}
+                    </small>
+                  </span>
+                </label>
 
-              <label className={`log-export-option${logDestination === 'browse' ? ' on' : ''}`}>
-                <input
-                  type="radio"
-                  name="modLogDestination"
-                  value="browse"
-                  checked={logDestination === 'browse'}
-                  onChange={() => setLogDestination('browse')}
-                />
-                <span className="log-export-option-body">
-                  <strong>{ts('手动选择保存位置…')}</strong>
-                  <small className="v2-muted">{ts('导出时弹出系统保存框自定义文件夹与文件名')}</small>
-                </span>
-              </label>
+                <label className={`log-export-check${includeGameAndHotUpdate ? ' on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    name="includeGameAndHotUpdate"
+                    checked={includeGameAndHotUpdate}
+                    aria-describedby={`${descPrefix}-game`}
+                    onChange={(e) => setIncludeGameAndHotUpdate(e.target.checked)}
+                  />
+                  <span className="log-export-option-body">
+                    <strong>{ts('游戏客户端与热更状态')}</strong>
+                    <small id={`${descPrefix}-game`} className="v2-muted">
+                      {ts('收集游戏目录与版本渠道、GameAssembly.dll 哈希、Addressables 热更 catalog 指纹、根目录可疑注入 DLL 检测及 ContentPatcher/皮肤清单。')}
+                    </small>
+                  </span>
+                </label>
+
+                <label className={`log-export-check${includeModDetailsAndConfigs ? ' on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    name="includeModDetailsAndConfigs"
+                    checked={includeModDetailsAndConfigs}
+                    aria-describedby={`${descPrefix}-mods`}
+                    onChange={(e) => setIncludeModDetailsAndConfigs(e.target.checked)}
+                  />
+                  <span className="log-export-option-body">
+                    <span>
+                      <strong>{ts('模组二进制指纹与脱敏配置')}</strong>{' '}
+                      <span className="v2-tag blue">{ts('脱敏')}</span>
+                    </span>
+                    <small id={`${descPrefix}-mods`} className="v2-muted">
+                      {ts('收集启用/停用模组的 DLL 哈希、PE 编译时间、引用的 AstralParty.Runtime / SDK 版本，以及自动脱敏的 config.json（绝不打包 account.json）。')}
+                    </small>
+                  </span>
+                </label>
+
+                <label className={`log-export-check${includeWindowsCrashEvents ? ' on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    name="includeWindowsCrashEvents"
+                    checked={includeWindowsCrashEvents}
+                    aria-describedby={`${descPrefix}-win`}
+                    onChange={(e) => setIncludeWindowsCrashEvents(e.target.checked)}
+                  />
+                  <span className="log-export-option-body">
+                    <strong>{ts('Windows 崩溃事件与 WER 报告')}</strong>
+                    <small id={`${descPrefix}-win`} className="v2-muted">
+                      {ts('免管理员收集近 7 天游戏相关的系统事件日志（1000/1001/1002）、Windows 错误报告 Report.wer 摘要、本地 CrashDumps 清单与 Unity 临时崩溃日志。')}
+                    </small>
+                  </span>
+                </label>
+
+                <label className={`log-export-check${includeProcessModules ? ' on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    name="includeProcessModules"
+                    checked={includeProcessModules}
+                    aria-describedby={`${descPrefix}-proc`}
+                    onChange={(e) => setIncludeProcessModules(e.target.checked)}
+                  />
+                  <span className="log-export-option-body">
+                    <strong>{ts('运行中游戏进程与第三方注入模块')}</strong>
+                    <small id={`${descPrefix}-proc`} className="v2-muted">
+                      {ts('若导出时游戏正在运行，枚举进程内非系统第三方 DLL（排查 RTSS/OBS/录屏/覆盖层/加速器/输入法冲突），并在开启 Debug Shell 时采集实时状态。')}
+                    </small>
+                  </span>
+                </label>
+
+                <label className={`log-export-check${includePlayerLog ? ' on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    name="includePlayerLog"
+                    checked={includePlayerLog}
+                    aria-describedby={`${descPrefix}-player`}
+                    onChange={(e) => setIncludePlayerLog(e.target.checked)}
+                  />
+                  <span className="log-export-option-body">
+                    <span>
+                      <strong>{ts('包含 LocalLow 游戏日志（Player.log）')}</strong>{' '}
+                      {!logExportLoading && logExportPreview ? (
+                        logExportPreview.hasPlayerLog || logExportPreview.hasPlayerPrevLog ? (
+                          <span className="v2-tag blue">
+                            已找到 {(logExportPreview.unityLogFiles ?? []).join('、')}
+                          </span>
+                        ) : (
+                          <span className="v2-tag">{ts('未找到')}</span>
+                        )
+                      ) : null}
+                    </span>
+                    <small id={`${descPrefix}-player`} className="v2-muted log-export-path">
+                      {logExportPreview?.unityLogDirectory
+                        ? logExportPreview.unityLogDirectory
+                        : ts('自动识别国服（AstralParty_CN）、渠道服（吉星派对）与国际服目录')}
+                    </small>
+                  </span>
+                </label>
+
+                <div className={`log-export-check-card${includeCrashDumps ? ' on' : ''}`}>
+                  <label className="log-export-check-head">
+                    <input
+                      type="checkbox"
+                      name="includeCrashDumps"
+                      checked={includeCrashDumps}
+                      aria-describedby={`${descPrefix}-dmp`}
+                      onChange={(e) => setIncludeCrashDumps(e.target.checked)}
+                    />
+                    <span className="log-export-option-body">
+                      <span>
+                        <strong>{ts('包含 crash 目录转储文件（.dmp）')}</strong>{' '}
+                        {!logExportLoading && logExportPreview ? (
+                          scopedCrashDumpCount > 0 ? (
+                            <span className={`v2-tag${scopedCrashDumpBytes > 100 * 1024 * 1024 ? ' pink' : ' blue'}`}>
+                              {scopedCrashDumpCount} 个 · {fmtSize(scopedCrashDumpBytes)}
+                            </span>
+                          ) : (
+                            <span className="v2-tag">{ts('0 个')}</span>
+                          )
+                        ) : null}
+                      </span>
+                      <small id={`${descPrefix}-dmp`} className="v2-muted">
+                        {logExportLoading
+                          ? ts('正在扫描 crash 目录…')
+                          : (logExportPreview?.totalCrashDumpCount ?? 0) > 0
+                            ? `crash 目录共 ${logExportPreview?.totalCrashDumpCount ?? 0} 个 .dmp（${fmtSize(logExportPreview?.totalCrashDumpBytes)}）${scopedCrashDumpBytes > 100 * 1024 * 1024 ? ' · 含大体积完整内存转储' : ''}；结构化 .crash.json 与飞行记录会自动附带`
+                            : ts('AstralParty_ModLoader\\crash 目录目前没有 .dmp 文件（若有 .txt / .crash.json / 飞行记录仍会自动附带）')}
+                      </small>
+                    </span>
+                  </label>
+                  {includeCrashDumps ? (
+                    <div className="log-export-dump-scopes" role="radiogroup" aria-label={ts('转储文件筛选范围')}>
+                      {(
+                        [
+                          ['follow', ts('跟随日志范围')],
+                          ['latest3', ts('最近 3 个')],
+                          ['all', ts('全部')],
+                        ] as const
+                      ).map(([val, lbl]) => (
+                        <label key={val} className={`log-export-dump-pill${crashDumpScope === val ? ' on' : ''}`}>
+                          <input
+                            type="radio"
+                            name="crashDumpScope"
+                            value={val}
+                            checked={crashDumpScope === val}
+                            onChange={() => setCrashDumpScope(val)}
+                          />
+                          <span>{lbl}</span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                <label className={`log-export-check${includeToysLogs ? ' on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    name="includeToysLogs"
+                    checked={includeToysLogs}
+                    aria-describedby={`${descPrefix}-toys`}
+                    onChange={(e) => setIncludeToysLogs(e.target.checked)}
+                  />
+                  <span className="log-export-option-body">
+                    <strong>{ts('同时包含 Toys 工具箱日志')}</strong>
+                    <small id={`${descPrefix}-toys`} className="v2-muted">
+                      {logExportLoading
+                        ? ts('检查中…')
+                        : `当前有 ${logExportPreview?.toysLogFileCount ?? 0} 个工具箱日志文件（排查 Toys 自身下载/安装/UI 异常时勾选）`}
+                    </small>
+                  </span>
+                </label>
+              </div>
             </fieldset>
 
             {logExportPreview?.error || logExportResult?.error ? (
@@ -1185,8 +1303,8 @@ export function ModsModals() {
             ) : (
               <div className="cfg-hint" role="status" aria-live="polite">
                 {logExportPending
-                  ? ts('正在压缩日志文件，请稍候…')
-                  : ts('会自动附带系统/硬件、热更与网络环境、加载器配置、全部启用与停用模组的 config.json 及模组清单（export-info.txt，自动脱敏敏感凭据），导出后定位该 ZIP。')}
+                  ? ts('正在采集诊断信息并压缩 ZIP，请稍候…')
+                  : ts('所有敏感凭据（token、sid、watchCode、password、apiKey、代理认证等）都会自动脱敏；导出完成后会自动在资源管理器中定位该 ZIP。')}
               </div>
             )}
           </div>
