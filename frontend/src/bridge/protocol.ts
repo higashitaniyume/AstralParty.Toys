@@ -376,6 +376,8 @@ export type HostMessage =
   | { type: 'modRollbackVersions'; payload: Record<string, unknown> }
   | { type: 'modLogExportPreview'; payload: Record<string, unknown> }
   | { type: 'modLogExportResult'; payload: Record<string, unknown> }
+  | { type: 'modBatchUpdateProgress'; payload: Record<string, unknown> }
+  | { type: 'modBatchUpdateResult'; payload: Record<string, unknown> }
   | { type: 'modProfiles'; payload: ModProfilesPayload }
   | { type: 'modProfilePlan'; payload: Record<string, unknown> }
   | { type: 'modProfileApplyResult'; payload: Record<string, unknown> }
@@ -672,10 +674,11 @@ export type ClientMessage =
   | { type: 'workshopList'; [key: string]: unknown }
   | { type: 'workshopDetail'; [key: string]: unknown }
   | { type: 'workshopInstall'; [key: string]: unknown }
+  | { type: 'workshopInstallBatch'; items: Array<{ id: string; version?: string; name?: string }> }
   | { type: 'workshopInstallConfirmAnswer'; accept: boolean }
   | { type: 'workshopCancelDownload'; [key: string]: unknown }
   | { type: 'workshopConsent'; [key: string]: unknown }
-  | { type: 'workshopModVersions' }
+  | { type: 'workshopModVersions'; refresh?: boolean; interactive?: boolean }
   | { type: 'workshopSetDownloadThreads'; [key: string]: unknown }
   | { type: 'workshopResourceList'; [key: string]: unknown }
   | { type: 'workshopResourceDetail'; [key: string]: unknown }

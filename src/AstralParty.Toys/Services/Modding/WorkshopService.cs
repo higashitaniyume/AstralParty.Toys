@@ -135,12 +135,15 @@ public sealed partial class WorkshopService
     }
 
     /// <summary>读取 Windows 模组的市场版本，不读取封面或逐个请求本地模组。</summary>
-    internal async Task<Dictionary<string, string>> GetWindowsModVersionsAsync(string baseUrl, string language)
+    internal async Task<Dictionary<string, string>> GetWindowsModVersionsAsync(
+        string baseUrl,
+        string language,
+        bool forceRefresh = false)
     {
         const int requestedPageSize = 60;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
 
-        var snapshot = await TryGetCatalogSnapshotAsync(baseUrl, forceRefresh: false, timeout.Token);
+        var snapshot = await TryGetCatalogSnapshotAsync(baseUrl, forceRefresh: forceRefresh, timeout.Token);
         if (snapshot is not null)
             return ExtractWindowsModVersions(snapshot);
 

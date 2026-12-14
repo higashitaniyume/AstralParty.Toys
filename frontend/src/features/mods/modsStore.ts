@@ -184,11 +184,39 @@ export interface ModHistoryRollbackResult {
   message?: string;
 }
 
+export interface ModBatchUpdateProgress {
+  active: boolean;
+  currentIndex: number;
+  total: number;
+  currentId?: string;
+  currentName?: string;
+  currentVersion?: string;
+  phase?: string;
+  percent?: number | null;
+  succeededCount?: number;
+  failedCount?: number;
+}
+
+export interface ModBatchUpdateResult {
+  ok: boolean;
+  cancelled?: boolean;
+  total: number;
+  succeeded?: Array<{ id: string; name: string; version: string }>;
+  failed?: Array<{ id: string; name: string; error: string }>;
+  message?: string;
+  error?: string;
+}
+
 interface ModsState {
   updateInfo: ModUpdateInfo;
   progress: ModLoaderProgress | null;
   workshopSource: string;
   workshopVersions: Record<string, { id: string; version: string }>;
+  workshopVersionsChecking: boolean;
+  workshopVersionsCheckedAt: number;
+  workshopVersionsError: string;
+  batchUpdate: ModBatchUpdateProgress | null;
+  batchUpdateResult: ModBatchUpdateResult | null;
   speedSync: {
     gameDirectory?: string;
     config?: { speedhackBaseSpeed?: number; [key: string]: unknown };
@@ -234,7 +262,17 @@ interface ModsState {
   setCheckingUpdate: () => void;
   setUpdateCheckResult: (payload: Record<string, unknown>) => void;
   setProgress: (payload: ModLoaderProgress | null) => void;
-  setWorkshopVersions: (payload: { source?: string; versions?: Record<string, string> }) => void;
+  startWorkshopVersionsCheck: () => void;
+  setWorkshopVersions: (payload: {
+    source?: string;
+    versions?: Record<string, string>;
+    manual?: boolean;
+    error?: string;
+    consentGranted?: boolean;
+  }) => void;
+  startBatchUpdate: (total: number) => void;
+  setBatchUpdateProgress: (payload: ModBatchUpdateProgress | null) => void;
+  setBatchUpdateResult: (payload: ModBatchUpdateResult | null) => void;
   setSpeedSync: (payload: ModsState['speedSync']) => void;
   setSpeedPending: (pending: boolean) => void;
   setBusy: (busy: boolean) => void;
@@ -277,6 +315,11 @@ export const useModsStore = create<ModsState>((set) => ({
   progress: null,
   workshopSource: '',
   workshopVersions: {},
+  workshopVersionsChecking: false,
+  workshopVersionsCheckedAt: 0,
+  workshopVersionsError: '',
+  batchUpdate: null,
+  batchUpdateResult: null,
   speedSync: null,
   speedPending: false,
   busy: false,
@@ -334,9 +377,30 @@ export const useModsStore = create<ModsState>((set) => ({
       };
     }),
   setProgress: (progress) => set({ progress }),
+  startWorkshopVersionsCheck: () =>
+    set({
+      workshopVersionsChecking: true,
+      workshopVersionsError: '',
+    }),
   setWorkshopVersions: (payload) =>
     set((s) => {
-      if (!payload?.source) return s;
+      if (payload?.error) {
+        return {
+          workshopVersionsChecking: false,
+          workshopVersionsError: String(payload.error),
+        };
+      }
+      if (!payload?.source) {
+        return { workshopVersionsChecking: false };
+      }
+      if (payload.consentGranted === false) {
+        return {
+          workshopSource: payload.source,
+          workshopVersions: {},
+          workshopVersionsChecking: false,
+          workshopVersionsError: '',
+        };
+      }
       const mapped: Record<string, { id: string; version: string }> = {};
       for (const [id, version] of Object.entries(payload.versions ?? {})) {
         mapped[id.toLowerCase()] = { id, version };
@@ -344,7 +408,32 @@ export const useModsStore = create<ModsState>((set) => ({
       return {
         workshopSource: payload.source,
         workshopVersions: mapped,
+        workshopVersionsChecking: false,
+        workshopVersionsError: '',
+        workshopVersionsCheckedAt: payload.manual ? Date.now() : s.workshopVersionsCheckedAt,
       };
+    }),
+  startBatchUpdate: (total) =>
+    set({
+      batchUpdate: {
+        active: true,
+        currentIndex: 0,
+        total,
+        phase: 'prepare',
+        percent: null,
+        succeededCount: 0,
+        failedCount: 0,
+      },
+      batchUpdateResult: null,
+    }),
+  setBatchUpdateProgress: (payload) =>
+    set({
+      batchUpdate: payload?.active ? payload : null,
+    }),
+  setBatchUpdateResult: (payload) =>
+    set({
+      batchUpdate: null,
+      batchUpdateResult: payload,
     }),
   setSpeedSync: (speedSync) => set({ speedSync, speedPending: false }),
   setSpeedPending: (speedPending) => set({ speedPending }),

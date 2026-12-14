@@ -24,6 +24,9 @@ public partial class HybridWindow
     private sealed record PendingWorkshopInstall(
         string Id, string Version, string TempPath, string GameDirectory);
 
+    private sealed record WorkshopBatchInstallItem(
+        string Id, string? Version, string? Name);
+
     private string WorkshopBaseUrl => WorkshopService.NormalizeBaseUrl(_libraryService.Settings.WorkshopUrl);
 
     private bool WorkshopConsentGranted => WorkshopConsent.IsGranted(_libraryService.Settings);
@@ -73,21 +76,27 @@ public partial class HybridWindow
 
     // ============================== 目录与详情 ==============================
 
-    private async Task PushWorkshopModVersionsAsync()
+    private async Task PushWorkshopModVersionsAsync(bool forceRefresh = false, bool interactive = false)
     {
-        // 模组页的被动检查只复用已有同意。点击市场入口时仍由市场流程处理同意提示。
+        // 模组页的被动检查只复用已有同意；主动点「检查 Mod 更新」时若尚未同意，弹出市场免责同意框。
         var source = WorkshopBaseUrl;
         if (!WorkshopConsentGranted)
         {
-            Post(new { type = "workshopModVersions", payload = new { source, consentGranted = false, versions = new Dictionary<string, string>() } });
+            Post(new
+            {
+                type = "workshopModVersions",
+                payload = new { source, consentGranted = false, manual = interactive, versions = new Dictionary<string, string>() }
+            });
+            if (interactive)
+                RequireWorkshopConsent();
             return;
         }
         var language = _libraryService.Settings.Language;
-        if (_workshopModVersions is not { } catalog || catalog.Source != source || catalog.Language != language ||
+        if (forceRefresh || _workshopModVersions is not { } catalog || catalog.Source != source || catalog.Language != language ||
             (catalog.Request.IsCompleted && catalog.Expires <= DateTimeOffset.UtcNow))
         {
             catalog = (source, language, DateTimeOffset.UtcNow.AddMinutes(2),
-                _workshopService.GetWindowsModVersionsAsync(source, language), false);
+                _workshopService.GetWindowsModVersionsAsync(source, language, forceRefresh), false);
             _workshopModVersions = catalog;
         }
 
@@ -95,12 +104,30 @@ public partial class HybridWindow
         {
             var versions = await catalog.Request;
             if (WorkshopConsentGranted && source == WorkshopBaseUrl && _workshopModVersions?.Request == catalog.Request)
-                Post(new { type = "workshopModVersions", payload = new { source, consentGranted = true, versions } });
+                Post(new
+                {
+                    type = "workshopModVersions",
+                    payload = new { source, consentGranted = true, manual = interactive, versions }
+                });
         }
         catch (Exception ex) when (ex is WorkshopException or JsonException or OperationCanceledException or IOException)
         {
             if (_workshopModVersions is { } current && current.Request == catalog.Request && !current.Failed)
                 _workshopModVersions = current with { Expires = DateTimeOffset.UtcNow.AddSeconds(15), Failed = true };
+            if (interactive)
+            {
+                Post(new
+                {
+                    type = "workshopModVersions",
+                    payload = new
+                    {
+                        source,
+                        consentGranted = true,
+                        manual = true,
+                        error = DescribeWorkshopError(ex)
+                    }
+                });
+            }
         }
     }
 
@@ -947,6 +974,238 @@ public partial class HybridWindow
             _workshopBusy = false;
             _workshopDownloadCts?.Dispose();
             _workshopDownloadCts = null;
+            _ = PushModStatusAsync();
+        }
+    }
+
+    private async Task HandleWorkshopInstallBatchAsync(IReadOnlyList<WorkshopBatchInstallItem> rawItems)
+    {
+        if (!RequireWorkshopConsent())
+        {
+            Post(new { type = "modBatchUpdateResult", payload = new { ok = false, cancelled = true, total = 0, succeeded = Array.Empty<object>(), failed = Array.Empty<object>(), message = "请先同意市场免责条款。" } });
+            return;
+        }
+
+        if (_workshopBusy)
+        {
+            Post(new { type = "toast", message = "正在安装或更新模组，请稍候。" });
+            Post(new { type = "modBatchUpdateResult", payload = new { ok = false, cancelled = false, total = 0, succeeded = Array.Empty<object>(), failed = Array.Empty<object>(), error = "已有模组安装任务正在运行。" } });
+            return;
+        }
+
+        if (ActiveMobileTarget() is not null)
+        {
+            const string msg = "一键批量更新仅支持本机游戏目录；移动设备请在市场页逐个更新。";
+            Post(new { type = "toast", message = msg });
+            Post(new { type = "modBatchUpdateResult", payload = new { ok = false, cancelled = false, total = 0, succeeded = Array.Empty<object>(), failed = Array.Empty<object>(), error = msg } });
+            return;
+        }
+
+        var items = rawItems
+            .Where(x => !string.IsNullOrWhiteSpace(x.Id) && !ModManager.BuiltInModIds.Contains(x.Id, StringComparer.OrdinalIgnoreCase))
+            .GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+
+        if (items.Count == 0)
+        {
+            Post(new { type = "toast", message = "没有需要更新的第三方模组。" });
+            Post(new { type = "modBatchUpdateResult", payload = new { ok = true, cancelled = false, total = 0, succeeded = Array.Empty<object>(), failed = Array.Empty<object>(), message = "没有需要更新的模组。" } });
+            return;
+        }
+
+        string gameDirectory;
+        try
+        {
+            gameDirectory = RequireModGameDirectory();
+        }
+        catch (Exception ex)
+        {
+            Post(new { type = "toast", message = ex.Message });
+            Post(new { type = "modBatchUpdateResult", payload = new { ok = false, cancelled = false, total = items.Count, succeeded = Array.Empty<object>(), failed = Array.Empty<object>(), error = ex.Message } });
+            return;
+        }
+
+        var baseUrl = WorkshopBaseUrl;
+        _workshopBusy = true;
+        _workshopDownloadCts = new CancellationTokenSource();
+        var token = _workshopDownloadCts.Token;
+
+        var succeeded = new List<object>();
+        var failed = new List<object>();
+        var cancelled = false;
+
+        _workshopLogger.LogInformation("开始一键批量更新 {Count} 个模组：gameDir={GameDir}", items.Count, gameDirectory);
+
+        try
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    break;
+                }
+
+                var item = items[i];
+                var displayName = string.IsNullOrWhiteSpace(item.Name) ? item.Id : item.Name!;
+                var temporary = Path.Combine(Path.GetTempPath(), $"astralparty-workshop-batch-{Guid.NewGuid():N}.zip");
+
+                void EmitProgress(string phase, int? percent, string? ver = null)
+                {
+                    Post(new
+                    {
+                        type = "modBatchUpdateProgress",
+                        payload = new
+                        {
+                            active = true,
+                            currentIndex = i + 1,
+                            total = items.Count,
+                            currentId = item.Id,
+                            currentName = displayName,
+                            currentVersion = ver ?? item.Version ?? "",
+                            phase,
+                            percent,
+                            succeededCount = succeeded.Count,
+                            failedCount = failed.Count
+                        }
+                    });
+                }
+
+                try
+                {
+                    EmitProgress("prepare", null);
+
+                    var detail = await _workshopService.GetDetailAsync(
+                        baseUrl, item.Id, _libraryService.Settings.Language, token);
+
+                    var targetVersion = string.IsNullOrWhiteSpace(item.Version)
+                        ? detail.LatestVersion
+                        : item.Version!.Trim();
+                    var selected = detail.Versions.FirstOrDefault(v =>
+                                       v.Version.Equals(targetVersion, StringComparison.OrdinalIgnoreCase))
+                                   ?? throw new WorkshopException($"市场里已经没有 v{targetVersion} 这个版本。");
+
+                    var url = WorkshopService.ResolveUrl(baseUrl, selected.DownloadUrl);
+                    var progress = new InlineProgress<WorkshopDownloadProgress>(value =>
+                        EmitProgress("download", value.Percent, selected.Version));
+
+                    var (sha256, _) = await _workshopService.DownloadPackageAsync(
+                        url,
+                        temporary,
+                        progress,
+                        token,
+                        WorkshopService.MaxPackageBytes,
+                        _libraryService.Settings.WorkshopDownloadThreads,
+                        selected.Sha256,
+                        mirrorType: _libraryService.Settings.GitHubMirrorType,
+                        customMirrorUrl: _libraryService.Settings.CustomGitHubMirrorUrl);
+
+                    if (!sha256.Equals(selected.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new WorkshopException("下载到的文件与市场登记的 SHA-256 不一致，已跳过。");
+
+                    EmitProgress("verify", null, selected.Version);
+
+                    var inspection = await Task.Run(() => _modManager.InspectModPackage(gameDirectory, temporary), token);
+                    if (inspection.Mods.Count != 1)
+                        throw new WorkshopException("压缩包里应当只有一个模组，已跳过。");
+
+                    var package = inspection.Mods[0];
+                    if (!package.ModId.Equals(detail.Id, StringComparison.OrdinalIgnoreCase))
+                        throw new WorkshopException($"包内模组 ID（{package.ModId}）与市场登记（{detail.Id}）不一致，已跳过。");
+                    if (!package.PackageVersion.Equals(selected.Version, StringComparison.OrdinalIgnoreCase))
+                        throw new WorkshopException($"包内版本（v{package.PackageVersion}）与登记版本（v{selected.Version}）不一致，已跳过。");
+
+                    if (ModManager.TryReadInstalledSdkVersion(gameDirectory, out var installedSdk) &&
+                        ModManager.IsSdkIncompatible(package.SdkVersion, installedSdk))
+                    {
+                        throw new WorkshopException(
+                            ModManager.DescribeSdkMismatch(package.Name, package.SdkVersion, installedSdk));
+                    }
+
+                    if (inspection.HasDowngrade)
+                        throw new WorkshopException($"包内版本 v{selected.Version} 低于已安装版本，批量更新已跳过降级。");
+
+                    EmitProgress("install", null, selected.Version);
+
+                    var result = await Task.Run(() => _modManager.ImportModPackage(gameDirectory, temporary, allowDowngrade: false), token);
+                    var change = result.Changes.FirstOrDefault();
+                    var finalName = change is { Name.Length: > 0 } ? change.Name : displayName;
+
+                    succeeded.Add(new { id = item.Id, name = finalName, version = selected.Version });
+                    _workshopLogger.LogInformation("批量更新模组成功：{ModId} v{Version}", item.Id, selected.Version);
+                    _ = PushModStatusAsync();
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    var errText = DescribeWorkshopError(ex);
+                    _workshopLogger.LogWarning(ex, "批量更新模组失败：{ModId} -> {Error}", item.Id, errText);
+                    failed.Add(new { id = item.Id, name = displayName, error = errText });
+                }
+                finally
+                {
+                    TryDeleteFile(temporary);
+                }
+            }
+        }
+        finally
+        {
+            _workshopBusy = false;
+            _workshopDownloadCts?.Dispose();
+            _workshopDownloadCts = null;
+
+            Post(new
+            {
+                type = "modBatchUpdateProgress",
+                payload = new
+                {
+                    active = false,
+                    currentIndex = items.Count,
+                    total = items.Count,
+                    succeededCount = succeeded.Count,
+                    failedCount = failed.Count
+                }
+            });
+
+            string summary;
+            if (cancelled)
+            {
+                summary = succeeded.Count > 0
+                    ? $"已取消剩余更新（已完成 {succeeded.Count} 个模组更新，重启游戏后生效）"
+                    : "已取消模组批量更新";
+            }
+            else if (failed.Count == 0)
+            {
+                summary = $"已一键更新 {succeeded.Count} 个模组，重启游戏后生效";
+            }
+            else if (succeeded.Count == 0)
+            {
+                summary = $"批量更新失败（{failed.Count} 个模组未能更新）";
+            }
+            else
+            {
+                summary = $"已更新 {succeeded.Count} 个模组，{failed.Count} 个失败（重启游戏后生效）";
+            }
+
+            Post(new
+            {
+                type = "modBatchUpdateResult",
+                payload = new
+                {
+                    ok = failed.Count == 0 && !cancelled,
+                    cancelled,
+                    total = items.Count,
+                    succeeded,
+                    failed,
+                    message = summary
+                }
+            });
+            Post(new { type = "toast", message = summary });
             _ = PushModStatusAsync();
         }
     }

@@ -9,8 +9,14 @@ public partial class HybridWindow
         switch (type)
         {
             case "workshopModVersions":
-                ObserveTask(PushWorkshopModVersionsAsync(), _workshopLogger, "刷新工坊版本");
+            {
+                var forceRefresh = root.TryGetProperty("refresh", out var refreshFlag)
+                    && refreshFlag.ValueKind == JsonValueKind.True;
+                var interactive = root.TryGetProperty("interactive", out var interactiveFlag)
+                    && interactiveFlag.ValueKind == JsonValueKind.True;
+                ObserveTask(PushWorkshopModVersionsAsync(forceRefresh, interactive), _workshopLogger, "刷新工坊版本");
                 break;
+            }
             case "workshopList":
                 await HandleWorkshopListAsync(root);
                 break;
@@ -33,6 +39,24 @@ public partial class HybridWindow
                     ObserveTask(HandleWorkshopInstallAsync(workshopInstallValue, workshopVersion), _workshopLogger, "安装工坊模组", notifyUser: true);
                 }
                 break;
+            case "workshopInstallBatch":
+            {
+                var batchItems = new List<WorkshopBatchInstallItem>();
+                if (root.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in itemsEl.EnumerateArray())
+                    {
+                        if (el.ValueKind != JsonValueKind.Object) continue;
+                        var itemId = el.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(itemId)) continue;
+                        var itemVer = el.TryGetProperty("version", out var verEl) ? verEl.GetString() : null;
+                        var itemName = el.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
+                        batchItems.Add(new WorkshopBatchInstallItem(itemId.Trim(), itemVer?.Trim(), itemName?.Trim()));
+                    }
+                }
+                ObserveTask(HandleWorkshopInstallBatchAsync(batchItems), _workshopLogger, "批量更新工坊模组", notifyUser: true);
+                break;
+            }
             case "workshopCancelDownload":
                 CancelWorkshopDownload();
                 break;

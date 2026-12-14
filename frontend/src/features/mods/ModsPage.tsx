@@ -109,6 +109,11 @@ export function ModsPage() {
   const progress = useModsStore((s) => s.progress);
   const workshopSource = useModsStore((s) => s.workshopSource);
   const workshopVersions = useModsStore((s) => s.workshopVersions);
+  const workshopVersionsChecking = useModsStore((s) => s.workshopVersionsChecking);
+  const workshopVersionsCheckedAt = useModsStore((s) => s.workshopVersionsCheckedAt);
+  const workshopVersionsError = useModsStore((s) => s.workshopVersionsError);
+  const batchUpdate = useModsStore((s) => s.batchUpdate);
+  const batchUpdateResult = useModsStore((s) => s.batchUpdateResult);
   const speedSync = useModsStore((s) => s.speedSync);
   const speedPending = useModsStore((s) => s.speedPending);
   const busy = useModsStore((s) => s.busy);
@@ -116,6 +121,9 @@ export function ModsPage() {
   const packageImportPending = useModsStore((s) => s.packageImportPending);
 
   const setCheckingUpdate = useModsStore((s) => s.setCheckingUpdate);
+  const startWorkshopVersionsCheck = useModsStore((s) => s.startWorkshopVersionsCheck);
+  const startBatchUpdate = useModsStore((s) => s.startBatchUpdate);
+  const setBatchUpdateResult = useModsStore((s) => s.setBatchUpdateResult);
   const setSpeedPending = useModsStore((s) => s.setSpeedPending);
   const setBusy = useModsStore((s) => s.setBusy);
   const setRecoveryBusy = useModsStore((s) => s.setRecoveryBusy);
@@ -155,7 +163,8 @@ export function ModsPage() {
     post({ type: 'workshopModVersions' });
   }, [currentWorkshopSource]);
 
-  const isAnyBusy = busy || recoveryBusy || packageImportPending;
+  const batchUpdateActive = Boolean(batchUpdate?.active);
+  const isAnyBusy = busy || recoveryBusy || packageImportPending || batchUpdateActive;
   const isChecking = updateInfo.state === 'checking';
   const latestVer = updateInfo.latest;
   const checkedAtLabel = useMemo(() => {
@@ -202,6 +211,16 @@ export function ModsPage() {
     () => indexMods(allMods, builtInIds, workshopVersions, workshopSource, currentWorkshopSource),
     [allMods, builtInIds, workshopVersions, workshopSource, currentWorkshopSource],
   );
+  const updatableRows = useMemo(() => rows.filter((row) => Boolean(row.update)), [rows]);
+  const updatableSummaryTitle = useMemo(() => {
+    if (!updatableRows.length) return '';
+    const preview = updatableRows
+      .slice(0, 8)
+      .map((r) => `${r.name} v${r.update!.installed} → v${r.update!.latest}`)
+      .join('、');
+    const suffix = updatableRows.length > 8 ? ` 等 ${updatableRows.length} 个` : '';
+    return `一键更新 ${updatableRows.length} 个模组：${preview}${suffix}`;
+  }, [updatableRows]);
   const sorted = useMemo(() => sortMods(rows, sort, collator), [rows, sort, collator]);
   const searching = Boolean(query.trim());
   const search = useMemo(
@@ -1302,8 +1321,8 @@ export function ModsPage() {
             <div className="v2-mods-list">
               {/* Installed Mods Card */}
               <div className="v2-card">
-                <div className="v2-card-title">
-            <span>
+                <div className="v2-card-title v2-mods-list-head">
+            <span className="v2-mods-list-title">
               {ts('已安装')}{' '}
               <span className="v2-muted" style={{ fontWeight: 400 }}>
                 {enabledCount} / {allMods.length} {ts('已启用')}
@@ -1317,6 +1336,69 @@ export function ModsPage() {
                 </>
               ) : null}
             </span>
+            <div className="v2-mod-update-bar">
+              <button
+                type="button"
+                className="v2-btn line v2-mod-head-btn"
+                disabled={isAnyBusy || workshopVersionsChecking}
+                title={ts('从市场刷新最新版本号，检查已安装第三方模组是否有更新')}
+                onClick={() => {
+                  startWorkshopVersionsCheck();
+                  post({ type: 'workshopModVersions', refresh: true, interactive: true });
+                }}
+              >
+                <RefreshIcon
+                  className={workshopVersionsChecking ? 'v2-mod-spin' : undefined}
+                  style={{ width: 14, height: 14 }}
+                />
+                {workshopVersionsChecking ? ts('检查中…') : ts('检查 Mod 更新')}
+              </button>
+              {batchUpdateActive && batchUpdate ? (
+                <>
+                  <span className="v2-mod-batch-status" role="status" aria-live="polite">
+                    {batchUpdate.currentName
+                      ? `更新中 ${batchUpdate.currentIndex}/${batchUpdate.total} · ${batchUpdate.currentName}${typeof batchUpdate.percent === 'number' ? ` (${batchUpdate.percent}%)` : ''}`
+                      : `正在更新模组 (${batchUpdate.currentIndex}/${batchUpdate.total})…`}
+                  </span>
+                  <button
+                    type="button"
+                    className="v2-btn ghost v2-mod-head-btn"
+                    onClick={() => post({ type: 'workshopCancelDownload' })}
+                  >
+                    {ts('取消')}
+                  </button>
+                </>
+              ) : updatableRows.length > 0 ? (
+                <button
+                  type="button"
+                  className="v2-btn primary v2-mod-head-btn"
+                  disabled={isAnyBusy || workshopVersionsChecking}
+                  title={updatableSummaryTitle}
+                  onClick={() => {
+                    startBatchUpdate(updatableRows.length);
+                    post({
+                      type: 'workshopInstallBatch',
+                      items: updatableRows.map((row) => ({
+                        id: row.update!.id,
+                        version: row.update!.latest,
+                        name: row.name,
+                      })),
+                    });
+                  }}
+                >
+                  <UpgradeIcon style={{ width: 14, height: 14 }} />
+                  {`一键更新 (${updatableRows.length})`}
+                </button>
+              ) : workshopVersionsError ? (
+                <span className="v2-mod-check-hint is-error" role="status" title={workshopVersionsError}>
+                  {ts('检查失败')}
+                </span>
+              ) : workshopVersionsCheckedAt > 0 && !workshopVersionsChecking ? (
+                <span className="v2-mod-check-hint is-ok" role="status">
+                  {ts('均已最新')}
+                </span>
+              ) : null}
+            </div>
             {allMods.length > 6 ? (
               <label className="v2-search" style={{ maxWidth: 240, height: 30 }}>
                 <SearchIcon />
@@ -1332,6 +1414,29 @@ export function ModsPage() {
               </label>
             ) : null}
           </div>
+
+          {batchUpdateResult?.failed && batchUpdateResult.failed.length > 0 ? (
+            <div className="v2-mod-batch-errors" role="status" aria-live="polite">
+              <div className="v2-mod-batch-errors-body">
+                <strong>
+                  {`部分模组更新失败（${batchUpdateResult.failed.length} 个）：`}
+                </strong>
+                <span>
+                  {batchUpdateResult.failed
+                    .map((item) => `${item.name || item.id}（${item.error}）`)
+                    .join('；')}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="v2-icon-btn"
+                aria-label={ts('关闭')}
+                onClick={() => setBatchUpdateResult(null)}
+              >
+                <CloseIcon style={{ width: 14, height: 14 }} />
+              </button>
+            </div>
+          ) : null}
 
           <div className="v2-mod-tools v2-mod-view">
             <label className="v2-mod-view-label" title={ts('列表排序方式')}>

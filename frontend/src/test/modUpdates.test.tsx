@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '@/App';
+import { dispatchHostMessage } from '@/bridge/host';
 import { countUpdatableMods, getModWorkshopUpdate } from '@/features/mods/modUpdateHelpers';
 import { useModsStore } from '@/features/mods/modsStore';
 import { useAppStore } from '@/stores/appStore';
@@ -230,5 +231,143 @@ describe('Mod workshop update indicators, pinning, and Home launch hint', () => 
 
     expect(screen.queryByRole('button', { name: /个模组可更新至最新版本/ })).not.toBeInTheDocument();
     expect(posted).not.toContainEqual({ type: 'workshopModVersions' });
+  });
+
+  it('supports checking mod updates and one-click batch updating from the installed mods header bar', () => {
+    useModsStore.setState({
+      workshopSource: 'https://forge.hiynet.com',
+      workshopVersions: {
+        outdateda: { id: 'OutdatedA', version: '2.1.0' },
+        outdatedb: { id: 'OutdatedB', version: '3.0.0' },
+        uptodate: { id: 'UpToDate', version: '1.0.0' },
+      },
+      workshopVersionsChecking: false,
+      workshopVersionsCheckedAt: 0,
+      workshopVersionsError: '',
+      batchUpdate: null,
+      batchUpdateResult: null,
+    });
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        builtInMods: ['BuiltInMod'],
+        status: {
+          gameDirectory: 'D:/Games/AstralParty',
+          installed: true,
+          loaderPresent: true,
+          loaderManaged: true,
+          installedVersion: '4.4.2',
+          embeddedVersion: '4.4.2',
+          mods: [
+            {
+              id: 'OutdatedA',
+              name: 'OutdatedA',
+              displayName: '模组甲',
+              fileName: 'OutdatedA.dll',
+              version: '1.0.0',
+              enabled: true,
+            },
+            {
+              id: 'OutdatedB',
+              name: 'OutdatedB',
+              displayName: '模组乙',
+              fileName: 'OutdatedB.dll',
+              version: '2.0.0',
+              enabled: true,
+            },
+            {
+              id: 'UpToDate',
+              name: 'UpToDate',
+              displayName: '模组丙',
+              fileName: 'UpToDate.dll',
+              version: '1.0.0',
+              enabled: true,
+            },
+            {
+              id: 'BuiltInMod',
+              name: 'BuiltInMod',
+              displayName: '内置模组',
+              fileName: 'BuiltInMod.dll',
+              version: '1.0.0',
+              enabled: true,
+            },
+          ],
+        },
+      },
+    });
+
+    render(<App />);
+
+    const header = document.querySelector('.v2-mods-list-head') as HTMLElement;
+    expect(header).toBeInTheDocument();
+
+    // 1. Clicking "检查 Mod 更新" forces a fresh interactive workshop version check
+    const checkBtn = within(header).getByRole('button', { name: '检查 Mod 更新' });
+    fireEvent.click(checkBtn);
+    expect(posted).toContainEqual({ type: 'workshopModVersions', refresh: true, interactive: true });
+    expect(within(header).getByRole('button', { name: '检查中…' })).toBeDisabled();
+
+    // 2. Host responds with updated catalog
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopModVersions',
+        payload: {
+          source: 'https://forge.hiynet.com',
+          consentGranted: true,
+          manual: true,
+          versions: {
+            OutdatedA: '2.1.0',
+            OutdatedB: '3.0.0',
+            UpToDate: '1.0.0',
+          },
+        },
+      });
+    });
+
+    // 3. One-click "一键更新 (2)" button appears in the header bar and posts workshopInstallBatch
+    const updateAllBtn = within(header).getByRole('button', { name: '一键更新 (2)' });
+    fireEvent.click(updateAllBtn);
+    expect(posted).toContainEqual({
+      type: 'workshopInstallBatch',
+      items: [
+        { id: 'OutdatedA', version: '2.1.0', name: '模组甲' },
+        { id: 'OutdatedB', version: '3.0.0', name: '模组乙' },
+      ],
+    });
+
+    // 4. Progress & cancel button render while batch update is active
+    act(() => {
+      dispatchHostMessage({
+        type: 'modBatchUpdateProgress',
+        payload: {
+          active: true,
+          currentIndex: 1,
+          total: 2,
+          currentId: 'OutdatedA',
+          currentName: '模组甲',
+          percent: 45,
+        },
+      });
+    });
+    expect(within(header).getByText(/更新中 1\/2 · 模组甲 \(45%\)/)).toBeInTheDocument();
+    fireEvent.click(within(header).getByRole('button', { name: '取消' }));
+    expect(posted).toContainEqual({ type: 'workshopCancelDownload' });
+
+    // 5. Partial failure displays inline failure banner
+    act(() => {
+      dispatchHostMessage({
+        type: 'modBatchUpdateResult',
+        payload: {
+          ok: false,
+          cancelled: false,
+          total: 2,
+          succeeded: [{ id: 'OutdatedA', name: '模组甲', version: '2.1.0' }],
+          failed: [{ id: 'OutdatedB', name: '模组乙', error: 'SDK 版本过低' }],
+          message: '已更新 1 个模组，1 个失败',
+        },
+      });
+    });
+    expect(screen.getByText(/部分模组更新失败（1 个）：/)).toBeInTheDocument();
+    expect(screen.getByText(/模组乙（SDK 版本过低）/)).toBeInTheDocument();
   });
 });

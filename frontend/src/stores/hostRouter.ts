@@ -481,14 +481,29 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'modLogExportResult':
         useModsStore.getState().setLogExportResult(msg.payload as never);
         break;
+      case 'modBatchUpdateProgress':
+        useModsStore.getState().setBatchUpdateProgress(msg.payload as never);
+        break;
+      case 'modBatchUpdateResult':
+        useModsStore.getState().setBatchUpdateResult(msg.payload as never);
+        break;
       case 'workshopModVersions': {
-        const wsPayload = msg.payload as { consentGranted?: boolean; source?: string; versions?: Record<string, string> };
+        const wsPayload = msg.payload as {
+          consentGranted?: boolean;
+          source?: string;
+          versions?: Record<string, string>;
+          manual?: boolean;
+          error?: string;
+        };
         if (typeof wsPayload.consentGranted === 'boolean') {
           const ws = useWorkshopStore.getState();
           if (wsPayload.consentGranted) ws.setConsent('granted');
           else if (ws.consent === 'unknown') ws.setConsent('required');
         }
         useModsStore.getState().setWorkshopVersions(wsPayload);
+        if (wsPayload.manual && wsPayload.error) {
+          store.showToast(`检查 Mod 更新失败：${wsPayload.error}`);
+        }
         break;
       }
       case 'workshopList': {
