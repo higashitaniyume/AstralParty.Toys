@@ -325,7 +325,7 @@ public sealed partial class ReplayLibraryService : IDisposable
         settings.WorkshopConsentVersion = Math.Max(0, settings.WorkshopConsentVersion);
         settings.WorkshopDownloadThreads = Math.Clamp(settings.WorkshopDownloadThreads <= 0 ? 8 : settings.WorkshopDownloadThreads, 1, 16);
         settings.GitHubMirrorType = (settings.GitHubMirrorType ?? "").Trim().ToLowerInvariant();
-        if (settings.GitHubMirrorType is not (GitHubMirrorHelper.TypeDirect or GitHubMirrorHelper.TypeGhProxy or GitHubMirrorHelper.TypeGhFast or GitHubMirrorHelper.TypeCustom))
+        if (settings.GitHubMirrorType is not (GitHubMirrorHelper.TypeCnb or GitHubMirrorHelper.TypeDirect or GitHubMirrorHelper.TypeGhProxy or GitHubMirrorHelper.TypeGhFast or GitHubMirrorHelper.TypeCustom))
         {
             settings.GitHubMirrorType = GitHubMirrorHelper.DefaultMirrorType;
         }

@@ -1,19 +1,61 @@
-﻿namespace AstralParty.Toys.Services.Common;
+﻿using System.Text.RegularExpressions;
+
+namespace AstralParty.Toys.Services.Common;
 
 /// <summary>
-/// GitHub 加速代理助手。
-/// 支持 gh-proxy.com、ghfast 等前缀加速，解决国内网络下载 Release 慢或超时的痛点。
+/// 下载加速镜像助手。
+/// 支持官方 CNB 镜像（cnb.cool/aspatoys）以及 gh-proxy.com、ghfast 等前缀加速，解决国内网络下载 Release 慢或超时的痛点。
 /// </summary>
-public static class GitHubMirrorHelper
+public static partial class GitHubMirrorHelper
 {
+    public const string TypeCnb = "cnb";
     public const string TypeDirect = "direct";
     public const string TypeGhProxy = "gh-proxy";
     public const string TypeGhFast = "ghfast";
     public const string TypeCustom = "custom";
 
-    public const string DefaultMirrorType = TypeGhProxy;
+    public const string DefaultMirrorType = TypeCnb;
+    public const string CnbOrg = "aspatoys";
     public const string GhProxyPrefix = "https://gh-proxy.com/";
     public const string GhFastPrefix = "https://ghfast.top/";
+
+    [GeneratedRegex(@"^https://github\.com/(?:higashitaniyume|aspatoys)/(AstralParty\.Toys|CesiumLoader|AstralParty\.Toys\.Android)/releases/(latest/download|download|tag)/(.+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex OfficialGitHubReleaseRegex();
+
+    [GeneratedRegex(@"^https://raw\.githubusercontent\.com/(?:higashitaniyume|aspatoys)/(AstralParty\.Toys|CesiumLoader|AstralParty\.Toys\.Android)/([^/]+)/(.+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex OfficialGitHubRawRegex();
+
+    /// <summary>
+    /// 将官方三仓库（AstralParty.Toys / CesiumLoader / AstralParty.Toys.Android）的 GitHub Release 或 Raw 链接映射为 CNB 镜像链接。
+    /// </summary>
+    public static bool TryMapToCnb(string url, out string cnbUrl)
+    {
+        cnbUrl = "";
+        if (string.IsNullOrWhiteSpace(url)) return false;
+
+        var trimmed = url.Trim();
+        if (trimmed.StartsWith($"https://cnb.cool/{CnbOrg}/", StringComparison.OrdinalIgnoreCase))
+        {
+            cnbUrl = trimmed;
+            return true;
+        }
+
+        var relMatch = OfficialGitHubReleaseRegex().Match(trimmed);
+        if (relMatch.Success)
+        {
+            cnbUrl = $"https://cnb.cool/{CnbOrg}/{relMatch.Groups[1].Value}/-/releases/{relMatch.Groups[2].Value}/{relMatch.Groups[3].Value}";
+            return true;
+        }
+
+        var rawMatch = OfficialGitHubRawRegex().Match(trimmed);
+        if (rawMatch.Success)
+        {
+            cnbUrl = $"https://cnb.cool/{CnbOrg}/{rawMatch.Groups[1].Value}/-/git/raw/{rawMatch.Groups[2].Value}/{rawMatch.Groups[3].Value}";
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// 标准化镜像前缀：未写协议头时自动补全 <c>https://</c>（保留显式填写的 <c>http://</c> / <c>https://</c>），并确保以 / 结尾；非法输入返回空串。
@@ -114,8 +156,19 @@ public static class GitHubMirrorHelper
     {
         if (string.IsNullOrWhiteSpace(originalUrl)) return originalUrl;
 
-        var canonicalUrl = UnwrapGitHubUrl(originalUrl);
-        var prefix = GetPrefix(mirrorType, customUrl);
+        var trimmedOriginal = originalUrl.Trim();
+        if (trimmedOriginal.StartsWith("https://cnb.cool/", StringComparison.OrdinalIgnoreCase))
+            return trimmedOriginal;
+
+        var canonicalUrl = UnwrapGitHubUrl(trimmedOriginal);
+        var normalizedType = (mirrorType ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(normalizedType))
+            normalizedType = DefaultMirrorType;
+
+        if (normalizedType == TypeCnb && TryMapToCnb(canonicalUrl, out var cnbUrl))
+            return cnbUrl;
+
+        var prefix = GetPrefix(normalizedType, customUrl);
         if (string.IsNullOrEmpty(prefix))
             return IsGitHubUrl(canonicalUrl) ? canonicalUrl : originalUrl;
 
@@ -124,8 +177,8 @@ public static class GitHubMirrorHelper
             return originalUrl;
 
         // 若链接已经包含该前缀，避免重复拼接
-        if (originalUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            return originalUrl;
+        if (trimmedOriginal.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return trimmedOriginal;
 
         return $"{prefix}{canonicalUrl}";
     }

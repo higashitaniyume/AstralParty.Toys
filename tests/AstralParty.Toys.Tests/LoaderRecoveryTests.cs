@@ -459,6 +459,7 @@ public sealed class LoaderRecoveryTests
     }
 
     [Theory]
+    [InlineData("cnb", null, "https://cnb.cool/aspatoys/CesiumLoader/-/releases/latest/download/cesium-loader.zip")]
     [InlineData("gh-proxy", null, "https://gh-proxy.com/https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/cesium-loader.zip")]
     [InlineData("ghfast", null, "https://ghfast.top/https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/cesium-loader.zip")]
     [InlineData("custom", "https://mirror.example.com", "https://mirror.example.com/https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/cesium-loader.zip")]

@@ -49,6 +49,36 @@ public sealed class AppUpdateTests
     // ============================== GitHub 加速镜像 ==============================
 
     [Fact]
+    public void GitHubMirrorHelper_AppliesCnbMirrorForOfficialRepos()
+    {
+        var toys = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v3.2.0/setup.exe";
+        Assert.Equal("https://cnb.cool/aspatoys/AstralParty.Toys/-/releases/download/v3.2.0/setup.exe",
+            GitHubMirrorHelper.ApplyMirror(toys, "cnb"));
+
+        var loader = "https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/version.json";
+        Assert.Equal("https://cnb.cool/aspatoys/CesiumLoader/-/releases/latest/download/version.json",
+            GitHubMirrorHelper.ApplyMirror(loader, "cnb"));
+
+        var android = "https://github.com/aspatoys/AstralParty.Toys.Android/releases/download/v2.1.1/aspatoys-2.1.1.apk";
+        Assert.Equal("https://cnb.cool/aspatoys/AstralParty.Toys.Android/-/releases/download/v2.1.1/aspatoys-2.1.1.apk",
+            GitHubMirrorHelper.ApplyMirror(android, "cnb"));
+
+        var rawChangelog = "https://raw.githubusercontent.com/higashitaniyume/AstralParty.Toys/master/CHANGELOG.md";
+        Assert.Equal("https://cnb.cool/aspatoys/AstralParty.Toys/-/git/raw/master/CHANGELOG.md",
+            GitHubMirrorHelper.ApplyMirror(rawChangelog, "cnb"));
+
+        // 非官方仓库回退到 gh-proxy
+        var thirdParty = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg.zip";
+        Assert.Equal("https://gh-proxy.com/" + thirdParty,
+            GitHubMirrorHelper.ApplyMirror(thirdParty, "cnb"));
+
+        // 已是 CNB 链接不重复拼接
+        var alreadyCnb = "https://cnb.cool/aspatoys/AstralParty.Toys/-/releases/download/v3.2.0/setup.exe";
+        Assert.Equal(alreadyCnb, GitHubMirrorHelper.ApplyMirror(alreadyCnb, "cnb"));
+        Assert.Equal(alreadyCnb, GitHubMirrorHelper.ApplyMirror(alreadyCnb, "gh-proxy"));
+    }
+
+    [Fact]
     public void GitHubMirrorHelper_AppliesGhProxyByDefault()
     {
         var raw = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe";

@@ -57,8 +57,8 @@ public sealed class ToysConfig
         Workshop.ConsentVersion = Math.Max(0, Workshop.ConsentVersion);
 
         Update.GitHubMirrorType = (Update.GitHubMirrorType ?? "").Trim().ToLowerInvariant();
-        if (Update.GitHubMirrorType is not (GitHubMirrorHelper.TypeDirect or GitHubMirrorHelper.TypeGhProxy
-            or GitHubMirrorHelper.TypeGhFast or GitHubMirrorHelper.TypeCustom))
+        if (Update.GitHubMirrorType is not (GitHubMirrorHelper.TypeCnb or GitHubMirrorHelper.TypeDirect
+            or GitHubMirrorHelper.TypeGhProxy or GitHubMirrorHelper.TypeGhFast or GitHubMirrorHelper.TypeCustom))
         {
             Update.GitHubMirrorType = GitHubMirrorHelper.DefaultMirrorType;
         }

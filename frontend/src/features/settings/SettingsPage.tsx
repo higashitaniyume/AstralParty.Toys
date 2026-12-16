@@ -59,6 +59,7 @@ const EDITIONS: ReadonlyArray<[string, string]> = [
 ];
 
 const MIRRORS: ReadonlyArray<[string, string]> = [
+  ['cnb', 'CNB 镜像（推荐）'],
   ['direct', '直连 GitHub'],
   ['gh-proxy', 'GH-Proxy 镜像'],
   ['ghfast', 'GHFast 镜像'],
@@ -753,7 +754,7 @@ export function SettingsPage() {
                 </span>
                 <select
                   className="v2-select"
-                  value={librarySettings?.githubMirrorType || 'gh-proxy'}
+                  value={librarySettings?.githubMirrorType || 'cnb'}
                   onChange={(e) => saveLibrary({ githubMirrorType: e.target.value })}
                 >
                   {MIRRORS.map(([k, label]) => (
