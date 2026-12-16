@@ -4,7 +4,9 @@ using static AstralParty.Toys.Services.Account.AccountProtocol;
 
 namespace AstralParty.Toys.Services.Account;
 
-public sealed record AccountCharacter(int Id, long? FightCount, int Level, int Exp, bool Breakthrough, long Adorn);
+public sealed record AccountCharacter(
+    int Id, long? FightCount, int Level, int Exp, bool Breakthrough, long Adorn,
+    long? WinCount = null, long? DoneCount = null);
 public sealed record AccountPlayer(
     string Uid, string Name, long Level, long Exp, long WinCount, long CreateTime, long LoginTime,
     int CreditScore, bool IsShowData, bool IsShowFight, long PraiseNum, int StandingPainting,
@@ -118,16 +120,52 @@ public sealed class AccountSession : IAsyncDisposable
         return text.PadRight(text.Length + (4 - text.Length % 4) % 4, '=');
     }
 
+    private const int ConditionTotalCharacterDone = 17;
+    private const int ConditionTotalCharacterWin = 18;
+
     public static AccountPlayer ProjectPlayer(object player)
     {
+        var doneByHero = new Dictionary<int, long>();
+        var winByHero = new Dictionary<int, long>();
+        foreach (var entry in Items(Get(player, "Task"), "Condition1"))
+        {
+            var data = Get(entry, "Value");
+            int condType = (int)Number(entry, "Key");
+            if (condType == 0) condType = (int)Number(data, "CondType");
+            var target = condType switch
+            {
+                ConditionTotalCharacterDone => doneByHero,
+                ConditionTotalCharacterWin => winByHero,
+                _ => null
+            };
+            if (target == null) continue;
+            foreach (var item in Items(data, "Params"))
+            {
+                int heroId = (int)Number(item, "Param1");
+                long count = Number(item, "Param");
+                if (heroId > 0 && count >= 0) target[heroId] = count;
+            }
+        }
+        bool hasCharacterTaskStats = doneByHero.Count > 0 || winByHero.Count > 0;
+
         var characters = Items(player, "RoleCard").Select(entry =>
         {
             var role = Get(entry, "Value");
             int id = (int)Number(role, "DefId");
             if (id == 0) id = (int)Number(entry, "Key");
-            return new AccountCharacter(id, Get(role, "FightCount") == null ? null : Number(role, "FightCount"),
-                (int)Number(role, "Lv"), (int)Number(role, "Exp"), Flag(role, "IsBreakThrough"), Number(role, "UseAdorn"));
-        }).Where(c => c.Id > 0).OrderByDescending(c => c.FightCount).ThenBy(c => c.Id).ToArray();
+            long? fightCount = Get(role, "FightCount") == null ? null : Number(role, "FightCount");
+            long? doneCount = doneByHero.TryGetValue(id, out var done) ? done : null;
+            long? winCount = winByHero.TryGetValue(id, out var wins)
+                ? wins
+                : (hasCharacterTaskStats && ((doneCount ?? 0) > 0 || (fightCount ?? 0) > 0) ? 0L : null);
+            return new AccountCharacter(id, fightCount,
+                (int)Number(role, "Lv"), (int)Number(role, "Exp"), Flag(role, "IsBreakThrough"), Number(role, "UseAdorn"),
+                winCount, doneCount);
+        }).Where(c => c.Id > 0)
+            .OrderByDescending(c => c.FightCount)
+            .ThenByDescending(c => c.DoneCount ?? 0)
+            .ThenBy(c => c.Id)
+            .ToArray();
         var show = Get(player, "ShowPlayer");
         int deduct = (int)Number(Get(player, "CreditInfo"), "DeductScore");
         var winMaps = IntMap(player, "WinMap").OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key)

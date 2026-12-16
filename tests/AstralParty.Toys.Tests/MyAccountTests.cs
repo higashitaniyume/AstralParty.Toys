@@ -544,6 +544,57 @@ public sealed class MyAccountTests : IDisposable
     }
 
     [Fact]
+    public void PlayerProjectionExtractsCharacterWinAndDoneCountsFromTaskCondition1()
+    {
+        var player = AccountSession.ProjectPlayer(new
+        {
+            Id = 1744079L, Nick = "player", Level = 23,
+            RoleCard = new Dictionary<int, object>
+            {
+                [102] = new { DefId = 102, FightCount = 353 },
+                [104] = new { DefId = 104, FightCount = 5 },
+                [105] = new { DefId = 105, FightCount = 0 },
+                [115] = new { DefId = 115, FightCount = 0 }
+            },
+            Task = new
+            {
+                Condition1 = new Dictionary<int, object>
+                {
+                    [17] = new
+                    {
+                        CondType = 17,
+                        Params = new[]
+                        {
+                            new { Param1 = 102, Param = 353 },
+                            new { Param1 = 104, Param = 5 },
+                            new { Param1 = 115, Param = 1 }
+                        }
+                    },
+                    [18] = new
+                    {
+                        CondType = 18,
+                        Params = new[]
+                        {
+                            new { Param1 = 102, Param = 339 },
+                            new { Param1 = 115, Param = 1 }
+                        }
+                    }
+                }
+            }
+        });
+
+        Assert.Equal(new[] { 102, 104, 115, 105 }, player.Characters.Select(c => c.Id));
+        Assert.Equal(339, player.Characters[0].WinCount);
+        Assert.Equal(353, player.Characters[0].DoneCount);
+        Assert.Equal(0, player.Characters[1].WinCount);
+        Assert.Equal(5, player.Characters[1].DoneCount);
+        Assert.Equal(1, player.Characters[2].WinCount);
+        Assert.Equal(1, player.Characters[2].DoneCount);
+        Assert.Null(player.Characters[3].WinCount);
+        Assert.Null(player.Characters[3].DoneCount);
+    }
+
+    [Fact]
     public void CredentialInstallationTargetsPublishedMarketDetail()
     {
         var marketId = typeof(HybridWindow).GetProperty("CredentialModMarketId",

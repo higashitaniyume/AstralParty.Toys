@@ -269,7 +269,7 @@ public partial class HybridWindow
             achievements = player.Achievements.Select(id => new { id, name = config.Achievement(id) }).ToArray(),
             characters = player.Characters.Select(c => new
             {
-                c.Id, c.FightCount, c.Level, c.Breakthrough, name = config.Character(c.Id),
+                c.Id, c.FightCount, c.WinCount, c.DoneCount, c.Level, c.Breakthrough, name = config.Character(c.Id),
                 image = AssetUrl(assets.Character(c.Id, config.CharacterAssets(c.Id)))
             }).ToArray(),
             winMaps = player.WinMaps.Select(pair => new

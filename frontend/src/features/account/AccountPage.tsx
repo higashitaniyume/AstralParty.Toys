@@ -42,6 +42,15 @@ interface AccountCharacter {
   level?: number;
   breakthrough?: boolean;
   fightCount?: number | null;
+  winCount?: number | null;
+  doneCount?: number | null;
+}
+
+function characterMatchCount(c: AccountCharacter): number | null {
+  const hasFight = c.fightCount != null;
+  const hasDone = c.doneCount != null;
+  if (!hasFight && !hasDone) return null;
+  return Math.max(c.fightCount ?? 0, c.doneCount ?? 0);
 }
 
 interface AccountWinMap {
@@ -491,7 +500,7 @@ export function AccountPage() {
     const q = characterSearch.trim().toLowerCase();
     return (player?.characters ?? []).filter(
       (c) =>
-        (!playedOnly || (c.fightCount ?? 0) > 0) &&
+        (!playedOnly || (characterMatchCount(c) ?? 0) > 0) &&
         `${c.name ?? ''} ${c.id ?? ''}`.toLowerCase().includes(q),
     );
   }, [characterSearch, playedOnly, player?.characters]);
@@ -525,7 +534,7 @@ export function AccountPage() {
   const expPercent = expNeed > 0 ? Math.max(0, Math.min(100, (expVal / expNeed) * 100)) : 0;
   const s = stats?.statistics ?? null;
   const topChar = [...(player?.characters ?? [])].sort(
-    (a, b) => (Number(b.fightCount) || 0) - (Number(a.fightCount) || 0),
+    (a, b) => (characterMatchCount(b) ?? 0) - (characterMatchCount(a) ?? 0),
   )[0];
   const totalFights = s?.fightCount ?? null;
   const totalWins = s?.winCount ?? player?.winCount ?? null;
@@ -887,21 +896,41 @@ export function AccountPage() {
             </div>
             <div className="account-character-grid">
               {filteredCharacters.length ? (
-                filteredCharacters.map((c, idx) => (
-                  <article key={`${c.id ?? c.name ?? idx}`} className="account-character">
-                    {isSafeImageUrl(c.image) ? (
-                      <img src={c.image} alt="" loading="lazy" />
-                    ) : (
-                      <div className="account-avatar" aria-hidden="true" />
-                    )}
-                    <div>
-                      <strong>{c.name || String(c.id ?? '')}</strong>
-                      <span>
-                        <b>{c.fightCount == null ? '—' : c.fightCount}</b> {t('account.count')}
-                      </span>
-                    </div>
-                  </article>
-                ))
+                filteredCharacters.map((c, idx) => {
+                  const matchCount = characterMatchCount(c);
+                  const winBase = c.doneCount != null && c.doneCount > 0 ? c.doneCount : (c.fightCount ?? 0);
+                  const winCount = c.winCount != null ? Math.max(0, Math.min(c.winCount, winBase)) : null;
+                  const charWinRate =
+                    winCount != null && winBase > 0 ? `${((winCount * 100) / winBase).toFixed(1)}%` : null;
+                  const winTooltip =
+                    charWinRate != null
+                      ? `${t('account.winRate')} ${charWinRate} (${winCount}/${winBase})`
+                      : undefined;
+                  return (
+                    <article key={`${c.id ?? c.name ?? idx}`} className="account-character">
+                      {isSafeImageUrl(c.image) ? (
+                        <img src={c.image} alt="" loading="lazy" />
+                      ) : (
+                        <div className="account-avatar" aria-hidden="true" />
+                      )}
+                      <div className="account-character-body">
+                        <strong>{c.name || String(c.id ?? '')}</strong>
+                        <div className="account-character-metrics">
+                          <span className="account-character-count" title={t('account.count')}>
+                            <b>{matchCount == null ? '—' : matchCount}</b>
+                            {t('account.countShort')}
+                          </span>
+                          {charWinRate != null ? (
+                            <span className="account-character-winrate" title={winTooltip}>
+                              <em>{charWinRate}</em>
+                              {t('account.winRateShort')}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })
               ) : (
                 <p className="account-empty">
                   {t(player ? 'account.empty' : 'account.noSelection')}
