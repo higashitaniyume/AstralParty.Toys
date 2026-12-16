@@ -97,6 +97,20 @@ public sealed class MobileTargetStore
         }
     }
 
+    public bool Remove(string targetId)
+    {
+        lock (_gate)
+        {
+            var current = Read<MobileTargetList>(TargetsPath)?.Targets ?? [];
+            var removed = current.RemoveAll(t =>
+                string.Equals(t.Id, targetId, StringComparison.OrdinalIgnoreCase));
+            if (removed == 0)
+                return false;
+            Write(TargetsPath, new MobileTargetList { Targets = current });
+            return true;
+        }
+    }
+
     private static T? Read<T>(string path) where T : class
     {
         if (!File.Exists(path))

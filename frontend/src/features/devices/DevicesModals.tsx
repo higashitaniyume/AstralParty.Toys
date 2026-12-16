@@ -1,14 +1,16 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, X } from 'lucide-react';
 import { toast as sonnerToast } from 'sonner';
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { Dialog } from '@/ui/Dialog';
+import { MarkdownView } from '@/ui/MarkdownView';
 import { ProgressBar } from '@/ui/ProgressBar';
 import { CORNER_HUD_TOASTER_ID } from '@/ui/ToastHost';
 import { CheckIcon, CloseIcon } from '@/ui/icons';
-import { AlertTriangleIcon } from './devicesIcons';
+import { AlertTriangleIcon, BookOpenIcon, FolderPlusIcon } from './devicesIcons';
 import { useDevicesStore, type MobileConfigFieldDto } from './devicesStore';
+import { buildOfflineAndroidGuideMarkdown } from './offlineGuideMarkdown';
 
 interface FieldDraft {
   key: string;
@@ -25,6 +27,20 @@ export function DevicesModals() {
 
   const experimentalOpen = useDevicesStore((s) => s.experimentalOpen);
   const closeExperimentalNotice = useDevicesStore((s) => s.closeExperimentalNotice);
+  const offlineGuideOpen = useDevicesStore((s) => s.offlineGuideOpen);
+  const closeOfflineGuide = useDevicesStore((s) => s.closeOfflineGuide);
+  const busy = useDevicesStore((s) => s.busy);
+  const targets = useDevicesStore((s) => s.targets);
+  const selectedId = useDevicesStore((s) => s.selectedId);
+  const defaultOfflineDir = useDevicesStore((s) => s.defaultOfflineDir);
+
+  const selectedOfflineTarget = targets.find(
+    (t) => t.id === selectedId && t.kind === 'android-offline',
+  );
+  const offlineGuideMarkdown = useMemo(
+    () => buildOfflineAndroidGuideMarkdown(selectedOfflineTarget?.appId, defaultOfflineDir),
+    [selectedOfflineTarget?.appId, defaultOfflineDir],
+  );
 
   const [drafts, setDrafts] = useState<Record<string, FieldDraft>>({});
   const [showRaw, setShowRaw] = useState(false);
@@ -32,6 +48,7 @@ export function DevicesModals() {
   const configTitleId = useId();
   const expTitleId = useId();
   const expDescId = useId();
+  const guideTitleId = useId();
 
   useEffect(() => {
     if (!configModal?.open) {
@@ -274,6 +291,65 @@ export function DevicesModals() {
               </button>
             </div>
           </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={offlineGuideOpen}
+        onClose={closeOfflineGuide}
+        closedby="any"
+        className="dv-guide-dialog"
+        labelledBy={guideTitleId}
+      >
+        <div className="v2-modal-head dv-guide-head">
+          <h2 id={guideTitleId} className="dv-guide-title">
+            <BookOpenIcon />
+            <span>{ts('华为鸿蒙 / 无 ADB 离线安装教程')}</span>
+          </h2>
+          <button
+            type="button"
+            className="v2-icon-btn"
+            aria-label={ts('关闭')}
+            onClick={closeOfflineGuide}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="dv-guide-scroll">
+          <MarkdownView markdown={offlineGuideMarkdown} />
+        </div>
+        <div className="v2-modal-foot dv-guide-foot">
+          <div className="dv-guide-foot-left">
+            <button
+              type="button"
+              className="v2-btn line"
+              disabled={busy.active}
+              onClick={() => {
+                closeOfflineGuide();
+                setBusyLabel(ts('准备默认离线目录'));
+                post({ type: 'deviceAddOfflineDir', mode: 'default', openIfEmpty: true });
+              }}
+            >
+              <FolderPlusIcon />
+              <span>{ts('使用默认离线目录')}</span>
+            </button>
+            <button
+              type="button"
+              className="v2-btn ghost"
+              disabled={busy.active}
+              onClick={() => {
+                closeOfflineGuide();
+                setBusyLabel(ts('选择自定义离线目录'));
+                post({ type: 'deviceAddOfflineDir', mode: 'browse' });
+              }}
+            >
+              <span>{ts('指定其他目录…')}</span>
+            </button>
+          </div>
+          <button type="button" className="v2-btn primary" onClick={closeOfflineGuide}>
+            <CheckIcon />
+            <span>{ts('我知道了')}</span>
+          </button>
         </div>
       </Dialog>
     </>

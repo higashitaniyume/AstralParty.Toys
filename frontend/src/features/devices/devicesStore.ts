@@ -6,7 +6,7 @@ export type DeviceTabId = 'overview' | 'packages' | 'mods' | 'skins' | 'files' |
 
 export interface MobileTargetDto {
   id: string;
-  kind: 'ios' | 'android' | string;
+  kind: 'ios' | 'android' | 'android-offline' | string;
   serial: string;
   label: string;
   model: string;
@@ -256,6 +256,7 @@ interface DevicesStoreState {
   payloadVersion: string;
   payloadSdkVersion: string;
   payloadFileCount: number;
+  defaultOfflineDir: string;
   pullState: {
     busy: boolean;
     ok?: boolean;
@@ -304,6 +305,7 @@ interface DevicesStoreState {
   } | null;
 
   experimentalOpen: boolean;
+  offlineGuideOpen: boolean;
   cornerToast: CornerToastState | null;
 
   setTab: (tab: DeviceTabId) => void;
@@ -314,6 +316,8 @@ interface DevicesStoreState {
   openExperimentalNotice: () => void;
   closeExperimentalNotice: (markSeen?: boolean) => void;
   maybeOpenFirstExperimentalNotice: () => void;
+  openOfflineGuide: () => void;
+  closeOfflineGuide: () => void;
 
   setFilesShowHidden: (show: boolean) => void;
   setFilesSort: (by: 'name' | 'size' | 'modified') => void;
@@ -327,6 +331,7 @@ interface DevicesStoreState {
   onHostError: () => void;
 
   receiveDevices: (payload: Record<string, unknown>) => void;
+  receiveOfflineAdded: (payload: { targetId?: string; note?: string }) => void;
   receiveDeviceActive: (payload: Record<string, unknown>) => void;
   receiveDetectProgress: (payload: Record<string, unknown>) => void;
   receiveDetectReport: (payload: MobileDetectReportDto) => void;
@@ -371,6 +376,7 @@ export const useDevicesStore = create<DevicesStoreState>((set, get) => ({
   payloadVersion: '',
   payloadSdkVersion: '',
   payloadFileCount: 0,
+  defaultOfflineDir: '',
   pullState: { busy: false },
   env: null,
   envExpanded: false,
@@ -403,6 +409,7 @@ export const useDevicesStore = create<DevicesStoreState>((set, get) => ({
 
   configModal: null,
   experimentalOpen: false,
+  offlineGuideOpen: false,
   cornerToast: null,
 
   setTab: (tab) => set({ tab }),
@@ -454,6 +461,9 @@ export const useDevicesStore = create<DevicesStoreState>((set, get) => ({
       // Ignore storage failure
     }
   },
+
+  openOfflineGuide: () => set({ offlineGuideOpen: true }),
+  closeOfflineGuide: () => set({ offlineGuideOpen: false }),
 
   setFilesShowHidden: (filesShowHidden) => set({ filesShowHidden }),
 
@@ -534,8 +544,26 @@ export const useDevicesStore = create<DevicesStoreState>((set, get) => ({
         payloadVersion: String(payload.payloadVersion ?? ''),
         payloadSdkVersion: String(payload.payloadSdkVersion ?? ''),
         payloadFileCount: Number(payload.payloadFileCount ?? 0),
+        defaultOfflineDir: String(payload.defaultOfflineDir ?? s.defaultOfflineDir),
       };
     }),
+
+  receiveOfflineAdded: (payload) => {
+    const targetId = String(payload.targetId ?? '');
+    if (targetId) {
+      set({
+        selectedId: targetId,
+        filesPath: '',
+        filesEntries: [],
+        filesError: null,
+        filesSelectedPath: '',
+        filesRenamingPath: null,
+      });
+    }
+    if (payload.note) {
+      get().showCornerToast(true, payload.note);
+    }
+  },
 
   receiveDeviceActive: (payload) =>
     set({ activeTargetId: String(payload.targetId ?? '') }),

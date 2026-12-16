@@ -2,9 +2,11 @@ import type { ComponentProps } from 'react';
 import {
   AlertTriangle,
   ArrowUp,
+  BookOpen,
   Bot,
   Eye,
   FileText,
+  FolderOpen,
   FolderPlus,
   Layers,
   Package,
@@ -23,6 +25,9 @@ export function DeviceKindIcon({
   strokeWidth = 1.8,
   ...props
 }: IconProps & { kind?: string }) {
+  if (kind === 'android-offline') {
+    return <FolderOpen size={size} strokeWidth={strokeWidth} className={className} aria-hidden="true" {...props} />;
+  }
   if (kind === 'android') {
     return <Bot size={size} strokeWidth={strokeWidth} className={className} aria-hidden="true" {...props} />;
   }
@@ -67,4 +72,8 @@ export function EyeIcon({ className = 'dv-ico', size = 16, strokeWidth = 1.8, ..
 
 export function ArrowUpIcon({ className = 'dv-ico', size = 16, strokeWidth = 1.8, ...props }: IconProps) {
   return <ArrowUp size={size} strokeWidth={strokeWidth} className={className} aria-hidden="true" {...props} />;
+}
+
+export function BookOpenIcon({ className = 'dv-ico', size = 16, strokeWidth = 1.8, ...props }: IconProps) {
+  return <BookOpen size={size} strokeWidth={strokeWidth} className={className} aria-hidden="true" {...props} />;
 }

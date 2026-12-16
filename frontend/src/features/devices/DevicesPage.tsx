@@ -21,7 +21,9 @@ import {
 } from '@/ui/icons';
 import {
   AlertTriangleIcon,
+  BookOpenIcon,
   DeviceKindIcon,
+  FolderPlusIcon,
   LayersIcon,
   PackageIcon,
   TerminalIcon,
@@ -68,6 +70,7 @@ export function DevicesPage() {
   const payloadVersion = useDevicesStore((s) => s.payloadVersion);
   const payloadSdkVersion = useDevicesStore((s) => s.payloadSdkVersion);
   const payloadFileCount = useDevicesStore((s) => s.payloadFileCount);
+  const defaultOfflineDir = useDevicesStore((s) => s.defaultOfflineDir);
   const pullState = useDevicesStore((s) => s.pullState);
   const env = useDevicesStore((s) => s.env);
   const envExpanded = useDevicesStore((s) => s.envExpanded);
@@ -89,6 +92,7 @@ export function DevicesPage() {
   const setManualPkgOpen = useDevicesStore((s) => s.setManualPkgOpen);
   const setBusyLabel = useDevicesStore((s) => s.setBusyLabel);
   const openExperimentalNotice = useDevicesStore((s) => s.openExperimentalNotice);
+  const openOfflineGuide = useDevicesStore((s) => s.openOfflineGuide);
   const maybeOpenFirstExperimentalNotice = useDevicesStore(
     (s) => s.maybeOpenFirstExperimentalNotice,
   );
@@ -139,6 +143,15 @@ export function DevicesPage() {
     : undefined;
 
   const isGlobalTarget = Boolean(selectedTarget && activeTargetId === selectedTarget.id);
+  const isOfflineDir = selectedTarget?.kind === 'android-offline';
+  const hasDefaultOfflineTarget = Boolean(
+    defaultOfflineDir &&
+      targets.some(
+        (t) =>
+          t.kind === 'android-offline' &&
+          t.serial.toLowerCase() === defaultOfflineDir.toLowerCase(),
+      ),
+  );
   const patchBadge = patchStateBadge(selectedDetect?.patchState, ts);
   const pct = Math.max(0, Math.min(100, Math.round(busy.percent)));
 
@@ -225,10 +238,42 @@ export function DevicesPage() {
           </button>
           <h1>{ts('移动设备管理')}</h1>
           <p className="dv-head-sub">
-            {ts('通过 USB 连接安卓 / iOS 设备，部署 CesiumLoader 移动端载荷、管理模组、内容包与皮肤、容器文件')}
+            {ts('通过 USB 连接安卓 / iOS 设备，或添加离线安卓目录（支持华为鸿蒙 / 无 ADB 机型），部署 CesiumLoader 载荷、管理模组、内容包与皮肤')}
           </p>
         </div>
         <div className="dv-head-actions">
+          <button
+            type="button"
+            className="v2-btn ghost"
+            onClick={openOfflineGuide}
+          >
+            <BookOpenIcon />
+            <span>{ts('鸿蒙 / 离线教程')}</span>
+          </button>
+          <button
+            type="button"
+            className="v2-btn line"
+            disabled={busy.active}
+            title={
+              hasDefaultOfflineTarget
+                ? ts('再指定一个自定义离线目录')
+                : defaultOfflineDir
+                  ? `${ts('默认使用数据目录')}：${defaultOfflineDir}`
+                  : ts('默认在数据文件夹中创建离线目录')
+            }
+            onClick={() => {
+              if (hasDefaultOfflineTarget) {
+                setBusyLabel(ts('选择自定义离线目录'));
+                post({ type: 'deviceAddOfflineDir', mode: 'browse' });
+              } else {
+                setBusyLabel(ts('准备默认离线目录'));
+                post({ type: 'deviceAddOfflineDir', mode: 'default', openIfEmpty: true });
+              }
+            }}
+          >
+            <FolderPlusIcon />
+            <span>{hasDefaultOfflineTarget ? ts('指定其他目录') : ts('添加离线目录')}</span>
+          </button>
           <button
             type="button"
             className="v2-btn line"
@@ -451,7 +496,7 @@ export function DevicesPage() {
                   >
                     <div className="dv-device-top">
                       <div className="dv-device-id">
-                        <div className={`dv-device-icon${dev.kind === 'android' ? ' is-android' : ''}`}>
+                        <div className={`dv-device-icon${dev.kind !== 'ios' ? ' is-android' : ''}`}>
                           <DeviceKindIcon kind={dev.kind} />
                         </div>
                         <div className="dv-device-titles">
@@ -462,7 +507,13 @@ export function DevicesPage() {
                         </div>
                       </div>
                       <span className={`dv-pill ${dev.online ? 'ok' : ''}`}>
-                        {dev.online ? ts('在线') : ts('离线')}
+                        {dev.kind === 'android-offline'
+                          ? dev.online
+                            ? ts('目录就绪')
+                            : ts('目录缺失')
+                          : dev.online
+                            ? ts('在线')
+                            : ts('离线')}
                       </span>
                     </div>
                     <div className="dv-device-meta">
@@ -489,7 +540,7 @@ export function DevicesPage() {
               <h2 className="dv-empty-title">{ts('未发现已连接的移动设备')}</h2>
               <p className="dv-empty-desc">
                 {ts(
-                  '请通过 USB 数据线连接手机并开启安卓「USB 调试」或 iOS「信任此电脑」，然后点击刷新。',
+                  '请通过 USB 数据线连接手机并开启安卓「USB 调试」或 iOS「信任此电脑」，然后点击刷新。华为鸿蒙 / 无 ADB 机型可直接点击「添加离线目录」导入手机中的 com.unity.addressables 文件夹。',
                 )}
               </p>
               <div className="dv-empty-actions">
@@ -505,6 +556,38 @@ export function DevicesPage() {
                   <RefreshIcon />
                   <span>{ts('立即扫描设备')}</span>
                 </button>
+                <button
+                  type="button"
+                  className="v2-btn line"
+                  disabled={busy.active}
+                  onClick={() => {
+                    setBusyLabel(ts('准备默认离线目录'));
+                    post({ type: 'deviceAddOfflineDir', mode: 'default', openIfEmpty: true });
+                  }}
+                >
+                  <FolderPlusIcon />
+                  <span>{ts('使用默认离线目录（鸿蒙 / 无 ADB）')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn ghost"
+                  disabled={busy.active}
+                  onClick={() => {
+                    setBusyLabel(ts('选择自定义离线目录'));
+                    post({ type: 'deviceAddOfflineDir', mode: 'browse' });
+                  }}
+                >
+                  <FolderIcon />
+                  <span>{ts('指定其他目录')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn ghost"
+                  onClick={openOfflineGuide}
+                >
+                  <BookOpenIcon />
+                  <span>{ts('查看新手教程')}</span>
+                </button>
               </div>
             </div>
           ) : (
@@ -514,7 +597,7 @@ export function DevicesPage() {
                 <div className="dv-hero-head">
                   <div className="dv-hero-left">
                     <div
-                      className={`dv-device-icon${selectedTarget.kind === 'android' ? ' is-android' : ''}`}
+                      className={`dv-device-icon${selectedTarget.kind !== 'ios' ? ' is-android' : ''}`}
                     >
                       <DeviceKindIcon kind={selectedTarget.kind} />
                     </div>
@@ -522,7 +605,13 @@ export function DevicesPage() {
                       <div className="dv-hero-title">
                         <span>{selectedTarget.label || selectedTarget.id}</span>
                         <span className={`dv-pill ${selectedTarget.online ? 'ok' : 'warn'}`}>
-                          {selectedTarget.online ? ts('在线') : ts('离线')}
+                          {isOfflineDir
+                            ? selectedTarget.online
+                              ? ts('目录就绪')
+                              : ts('目录缺失')
+                            : selectedTarget.online
+                              ? ts('在线')
+                              : ts('离线')}
                         </span>
                         <span className={`dv-pill ${patchBadge.cls}`}>{patchBadge.text}</span>
                         {isGlobalTarget ? (
@@ -530,7 +619,13 @@ export function DevicesPage() {
                         ) : null}
                       </div>
                       <div className="dv-hero-sub">
-                        <span>{selectedTarget.kind === 'ios' ? 'iOS' : 'Android'}</span>
+                        <span>
+                          {selectedTarget.kind === 'ios'
+                            ? 'iOS'
+                            : isOfflineDir
+                              ? ts('Android 离线目录')
+                              : 'Android'}
+                        </span>
                         {selectedTarget.model ? <span>· {selectedTarget.model}</span> : null}
                         {selectedTarget.osVersion ? <span>· {selectedTarget.osVersion}</span> : null}
                         <span>· App:</span>
@@ -539,10 +634,10 @@ export function DevicesPage() {
                           <button
                             type="button"
                             className="dv-serial-btn"
-                            title={ts('点击复制设备序列号')}
+                            title={isOfflineDir ? ts('点击复制离线目录路径') : ts('点击复制设备序列号')}
                             onClick={() => {
                               navigator.clipboard?.writeText(selectedTarget.serial);
-                              showToast(ts('已复制设备序列号'));
+                              showToast(isOfflineDir ? ts('已复制离线目录路径') : ts('已复制设备序列号'));
                             }}
                           >
                             <CopyIcon style={{ width: 11, height: 11 }} />
@@ -603,6 +698,44 @@ export function DevicesPage() {
                   ) : null}
                 </div>
 
+                {/* Offline directory workflow guide */}
+                {isOfflineDir ? (
+                  <div className="dv-offline-guide">
+                    <div className="dv-offline-guide-head">
+                      <div className="dv-offline-guide-title">
+                        {ts('离线安卓 / 鸿蒙使用步骤（无需 ADB）')}
+                      </div>
+                      <button
+                        type="button"
+                        className="v2-btn ghost sm"
+                        onClick={openOfflineGuide}
+                      >
+                        <BookOpenIcon />
+                        <span>{ts('查看完整教程')}</span>
+                      </button>
+                    </div>
+                    <ol className="dv-offline-guide-steps">
+                      <li>
+                        {ts('将手机中 ')}
+                        <code>
+                          Android/data/{selectedTarget.appId || 'com.feimo.astralparty'}/files/com.unity.addressables
+                        </code>
+                        {ts(' 复制到此离线目录内。')}
+                      </li>
+                      <li>
+                        {ts('点击下方「一键部署并注入」，并可继续安装/配置模组、内容包与皮肤。')}
+                      </li>
+                      <li>
+                        {ts('点击「导出手机覆盖包 (.zip)」传回手机，用系统自带文件管理解压出 ')}
+                        <code>files</code>
+                        {ts(' 覆盖到 ')}
+                        <code>Android/data/{selectedTarget.appId || 'com.feimo.astralparty'}/</code>
+                        {ts(' 即可生效。')}
+                      </li>
+                    </ol>
+                  </div>
+                ) : null}
+
                 {/* Primary Actions Bar */}
                 <div className="dv-actions-bar">
                   <button
@@ -617,6 +750,47 @@ export function DevicesPage() {
                     <CheckIcon />
                     <span>{ts('一键部署并注入')}</span>
                   </button>
+                  {isOfflineDir ? (
+                    <button
+                      type="button"
+                      className="v2-btn line dv-export-btn"
+                      disabled={!selectedTarget.online || busy.active}
+                      onClick={() => {
+                        setBusyLabel(ts('导出手机覆盖压缩包'));
+                        post({ type: 'deviceExportOfflineZip', targetId: selectedTarget.id });
+                      }}
+                    >
+                      <DownloadIcon />
+                      <span>{ts('导出手机覆盖包 (.zip)')}</span>
+                    </button>
+                  ) : null}
+                  {isOfflineDir ? (
+                    <button
+                      type="button"
+                      className="v2-btn ghost"
+                      disabled={!selectedTarget.online}
+                      onClick={() => {
+                        post({ type: 'deviceOpenOfflineDir', targetId: selectedTarget.id });
+                      }}
+                    >
+                      <FolderIcon />
+                      <span>{ts('打开目录')}</span>
+                    </button>
+                  ) : null}
+                  {isOfflineDir ? (
+                    <button
+                      type="button"
+                      className="v2-btn ghost"
+                      disabled={busy.active}
+                      onClick={() => {
+                        setBusyLabel(ts('选择自定义离线目录'));
+                        post({ type: 'deviceAddOfflineDir', mode: 'browse' });
+                      }}
+                    >
+                      <FolderPlusIcon />
+                      <span>{ts('指定其他目录')}</span>
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="v2-btn line"
@@ -684,6 +858,29 @@ export function DevicesPage() {
                       <TrashIcon />
                       <span>{ts('彻底卸载')}</span>
                     </button>
+                    {isOfflineDir ? (
+                      <button
+                        type="button"
+                        className="v2-btn ghost dv-danger-btn"
+                        disabled={busy.active}
+                        onClick={() => {
+                          openConfirmDelete({
+                            title: '移除离线目录记录',
+                            lines: [
+                              `确定从设备列表移除「${selectedTarget.label}」吗？`,
+                              '仅移除列表记录，不会删除你电脑上的实际文件夹。',
+                            ],
+                            okLabel: '确认移除',
+                            onConfirm: () => {
+                              post({ type: 'deviceRemoveTarget', targetId: selectedTarget.id });
+                            },
+                          });
+                        }}
+                      >
+                        <TrashIcon />
+                        <span>{ts('移除记录')}</span>
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 

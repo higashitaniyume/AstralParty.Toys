@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using AstralParty.Toys.Mobile.Channels;
 using AstralParty.Toys.Mobile.Logging;
@@ -54,6 +55,10 @@ public partial class HybridWindow
     private MobileInstallStore MobileInstallState =>
         _mobileInstallState ??= new MobileInstallStore(Path.Combine(ToysPaths.Root, "mobile"));
 
+    /// <summary>默认离线安卓工作目录（放在 Toys 数据文件夹内，除非用户显式指定其它路径）。</summary>
+    private static string DefaultOfflineDirectory =>
+        Path.Combine(ToysPaths.Root, "mobile", "offline-android");
+
     private MobileDeviceService MobileDevices
     {
         get
@@ -66,17 +71,29 @@ public partial class HybridWindow
                 if (_mobileDevices is null)
                 {
                     AndroidChannel.CustomAdbPath = AppConfigStore.Load().Mobile.AdbPath;
-                    _mobileDevices = new MobileDeviceService(ToysPaths.StateDirectory, [new IosChannel(), new AndroidChannel()],
-                        MobileLog, MobileInstallState);
+                    _mobileDevices = new MobileDeviceService(
+                        ToysPaths.StateDirectory,
+                        [
+                            new IosChannel(),
+                            new AndroidChannel(),
+                            new LocalDirectoryChannel(() => _mobileDevices!.Store.LoadTargets()),
+                        ],
+                        MobileLog,
+                        MobileInstallState);
                 }
                 return _mobileDevices;
             }
         }
     }
 
-    /// <summary>写操作按目标类型分派到 iOS / 安卓通道；只接一条会让安卓目标全走错通道。</summary>
+    /// <summary>写操作按目标类型分派到 iOS / 安卓 / 离线安卓目录通道；只接一条会让安卓目标全走错通道。</summary>
     private DeviceChannelMultiplexer MobileChannels =>
-        _mobileChannels ??= new DeviceChannelMultiplexer([new IosChannel(), new AndroidChannel()]);
+        _mobileChannels ??= new DeviceChannelMultiplexer(
+        [
+            new IosChannel(),
+            new AndroidChannel(),
+            new LocalDirectoryChannel(() => MobileDevices.Store.LoadTargets()),
+        ]);
 
     private MobileInstallService MobileInstall => _mobileInstall ??= new MobileInstallService(
         MobileChannels,
@@ -296,6 +313,114 @@ public partial class HybridWindow
                 _deviceBusy = true;
                 _ = ApplyCustomAdbPathAsync("");
                 return true;
+
+            case "deviceAddOfflineDir":
+            {
+                if (DeviceBusyGate()) return true;
+                var providedPath = (ReadDeviceString(root, "path") ?? "").Trim().Trim('"');
+                var mode = (ReadDeviceString(root, "mode") ?? "").Trim().ToLowerInvariant();
+                var openIfEmpty = ReadDeviceBool(root, "openIfEmpty");
+
+                if (!string.IsNullOrEmpty(providedPath))
+                {
+                    _deviceBusy = true;
+                    _ = AddOfflineDirectoryAsync(providedPath, customLabel: null, openIfEmpty: openIfEmpty);
+                    return true;
+                }
+
+                if (mode == "browse")
+                {
+                    RunWithDeviceDialog("选择自定义离线安卓目录失败", () =>
+                    {
+                        var initial = Directory.Exists(DefaultOfflineDirectory)
+                            ? DefaultOfflineDirectory
+                            : ToysPaths.Root;
+                        var folder = PickFolderWithFallback(
+                            "选择自定义安卓 / 鸿蒙离线工作目录（包含或用于放置 com.unity.addressables）", initial);
+                        if (string.IsNullOrWhiteSpace(folder))
+                            return false;
+
+                        _deviceBusy = true;
+                        _ = AddOfflineDirectoryAsync(folder, customLabel: null, openIfEmpty: openIfEmpty);
+                        return true;
+                    });
+                    return true;
+                }
+
+                // 默认模式：直接在 Toys 数据文件夹中创建并绑定 offline-android 目录，无需用户手动建目录
+                _deviceBusy = true;
+                _ = AddOfflineDirectoryAsync(
+                    DefaultOfflineDirectory,
+                    customLabel: "默认离线目录",
+                    ensureExists: true,
+                    openIfEmpty: openIfEmpty);
+                return true;
+            }
+
+            case "deviceRemoveTarget":
+            {
+                var target = ResolveDeviceTargetArg(root);
+                if (target is null || DeviceBusyGate()) return true;
+                RemoveDeviceTarget(target);
+                return true;
+            }
+
+            case "deviceOpenOfflineDir":
+            {
+                var target = ResolveDeviceTargetArg(root);
+                if (target is null) return true;
+                if (!string.Equals(target.Kind, LocalDirectoryChannel.ChannelKind, StringComparison.OrdinalIgnoreCase))
+                {
+                    Post(new { type = "error", message = "仅离线安卓目录支持直接打开本地文件夹" });
+                    return true;
+                }
+                if (string.IsNullOrWhiteSpace(target.Serial) || !Directory.Exists(target.Serial))
+                {
+                    Post(new { type = "error", message = $"离线目录不存在：{target.Serial}" });
+                    return true;
+                }
+                try
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{target.Serial}\"") { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Post(new { type = "error", message = $"打开文件夹失败：{ex.Message}" });
+                }
+                return true;
+            }
+
+            case "deviceExportOfflineZip":
+            {
+                var target = ResolveOnlineDeviceTarget(root, "导出手机覆盖包");
+                if (target is null || DeviceBusyGate()) return true;
+                if (!string.Equals(target.Kind, LocalDirectoryChannel.ChannelKind, StringComparison.OrdinalIgnoreCase))
+                {
+                    Post(new { type = "error", message = "仅离线安卓目录支持导出手机覆盖包" });
+                    return true;
+                }
+
+                RunWithDeviceDialog("选择覆盖包保存位置失败", () =>
+                {
+                    var safeName = SanitizeOfflineFileName(string.IsNullOrWhiteSpace(target.Label) ? "AstralParty_Android" : target.Label);
+                    var save = new Microsoft.Win32.SaveFileDialog
+                    {
+                        Title = "导出手机覆盖压缩包（解压后覆盖 Android/data/<包名>/）",
+                        FileName = $"{safeName}_files_patch.zip",
+                        Filter = "ZIP 压缩包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
+                        DefaultExt = ".zip",
+                        OverwritePrompt = true,
+                        RestoreDirectory = true,
+                    };
+                    if (!ShowOwnedDialog(save) || string.IsNullOrWhiteSpace(save.FileName))
+                        return false;
+
+                    _deviceBusy = true;
+                    _ = ExportOfflineZipAsync(target, save.FileName);
+                    return true;
+                });
+                return true;
+            }
 
             default:
                 return HandleDeviceContentMessage(type, root)
@@ -660,6 +785,7 @@ public partial class HybridWindow
                     payloadVersion = summary.Version,
                     payloadSdkVersion = summary.SdkVersion,
                     payloadFileCount = summary.FileCount,
+                    defaultOfflineDir = DefaultOfflineDirectory,
                 },
             });
         }
@@ -739,6 +865,113 @@ public partial class HybridWindow
     {
         AppConfigStore.Update(cfg => cfg.Mobile.AdbPath = path);
         AndroidChannel.CustomAdbPath = string.IsNullOrWhiteSpace(path) ? null : path;
+    }
+
+    private Task AddOfflineDirectoryAsync(
+        string folderPath,
+        string? customLabel = null,
+        bool ensureExists = false,
+        bool openIfEmpty = false) =>
+        RunBusyDeviceOpAsync("添加离线安卓目录失败", async () =>
+        {
+            DeviceFileProgress("正在准备离线安卓目录…", 20, true);
+            if (ensureExists)
+                Directory.CreateDirectory(folderPath);
+            var (target, layout) = await Task.Run(() => MobileDevices.AddOfflineDirectory(folderPath, customLabel));
+            await PushDevicesAsync(discover: false);
+            await PushGameProfilesAsync();
+            Post(new
+            {
+                type = "deviceOfflineAdded",
+                payload = new
+                {
+                    targetId = target.Id,
+                    label = target.Label,
+                    containerRoot = layout.ContainerRoot,
+                    appId = target.AppId,
+                    hasAddressables = layout.HasAddressables,
+                    note = layout.Note,
+                },
+            });
+
+            if (layout.HasAddressables)
+            {
+                await DetectCoreAsync(target.Id);
+                await PushDevicesAsync(discover: false);
+            }
+            else
+            {
+                if (openIfEmpty && Directory.Exists(layout.ContainerRoot))
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{layout.ContainerRoot}\"")
+                        {
+                            UseShellExecute = true,
+                        });
+                    }
+                    catch
+                    {
+                        // 打开资源管理器失败不阻断流程
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(layout.Note))
+                    Post(new { type = "toast", message = layout.Note });
+            }
+        });
+
+    private void RemoveDeviceTarget(MobileTarget target)
+    {
+        var wasActive = ActiveMobileTarget() is { } active &&
+                        string.Equals(active.Id, target.Id, StringComparison.OrdinalIgnoreCase);
+        MobileDevices.RemoveTarget(target.Id);
+        if (wasActive)
+            SetActiveTarget("local:");
+        else
+            _ = PushGameProfilesAsync();
+
+        _ = PushDevicesAsync(discover: false);
+        Post(new { type = "toast", message = $"已从列表移除「{target.Label}」（未删除本地文件）" });
+    }
+
+    private Task ExportOfflineZipAsync(MobileTarget target, string outputZipPath) =>
+        RunBusyDeviceOpAsync("导出手机覆盖包失败", async () =>
+        {
+            var result = await Task.Run(() => MobileOfflineExportService.ExportAsync(
+                target, outputZipPath, MobileLog, DeviceProgress));
+            Post(new
+            {
+                type = "deviceOperationResult",
+                payload = new MobileOperationResult
+                {
+                    Ok = result.Ok,
+                    Message = result.Message,
+                    Detail = result.Detail,
+                },
+                targetId = target.Id,
+            });
+            if (result.Ok && !string.IsNullOrWhiteSpace(result.OutputPath) && File.Exists(result.OutputPath))
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{result.OutputPath}\"")
+                    {
+                        UseShellExecute = true,
+                    });
+                }
+                catch
+                {
+                    // 打开资源管理器失败不影响导出结果
+                }
+            }
+        });
+
+    private static string SanitizeOfflineFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(name.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).Trim();
+        return string.IsNullOrEmpty(cleaned) ? "AstralParty_Android" : cleaned;
     }
 
     private Task DetectAsync(string targetId)

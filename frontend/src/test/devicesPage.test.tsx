@@ -194,4 +194,68 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
       }),
     );
   });
+
+  it('supports adding, guiding, opening, and exporting offline Android directories', () => {
+    useDevicesStore.setState({
+      initialized: true,
+      selectedId: 'android-offline:C:\\Huawei\\files',
+      defaultOfflineDir: 'C:\\Users\\Demo\\Documents\\AstralPartyReplays\\mobile\\offline-android',
+      tab: 'overview',
+      targets: [
+        {
+          id: 'android-offline:C:\\Huawei\\files',
+          kind: 'android-offline',
+          serial: 'C:\\Huawei\\files',
+          label: 'Huawei (离线)',
+          model: '离线目录（无 ADB / 鸿蒙）',
+          osVersion: 'Android / HarmonyOS',
+          state: 'offline-dir',
+          paired: true,
+          appId: 'com.feimo.astralparty',
+          online: true,
+          installed: true,
+        },
+      ],
+    });
+    useAppStore.setState({ currentPage: 'devices' });
+    render(<App />);
+
+    expect(screen.getAllByText('目录就绪').length).toBeGreaterThan(0);
+    expect(screen.getByText(/离线安卓 \/ 鸿蒙使用步骤/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /添加离线目录/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({ type: 'deviceAddOfflineDir', mode: 'default', openIfEmpty: true }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /指定其他目录/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({ type: 'deviceAddOfflineDir', mode: 'browse' }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /导出手机覆盖包/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'deviceExportOfflineZip',
+        targetId: 'android-offline:C:\\Huawei\\files',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /打开目录/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'deviceOpenOfflineDir',
+        targetId: 'android-offline:C:\\Huawei\\files',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /查看完整教程/ }));
+    expect(screen.getByText('华为鸿蒙 / 无 ADB 离线安装教程')).toBeInTheDocument();
+    expect(screen.getByText(/第 1 步：把热更目录弄到电脑上/)).toBeInTheDocument();
+    expect(screen.getByText(/AstralPartyReplays\\mobile\\offline-android/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /使用默认离线目录/ }));
+    expect(useDevicesStore.getState().offlineGuideOpen).toBe(false);
+    expect(posted.filter((m) => m.type === 'deviceAddOfflineDir' && m.mode === 'default').length).toBe(2);
+  });
 });

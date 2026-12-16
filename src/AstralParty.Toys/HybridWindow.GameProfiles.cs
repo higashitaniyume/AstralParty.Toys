@@ -95,7 +95,11 @@ public partial class HybridWindow
                     label = device.Label,
                     subtitle = $"{device.Kind} · {device.Serial}" +
                                (string.IsNullOrEmpty(device.AppId) ? "" : " · " + device.AppId),
-                    editionLabel = device.Kind == "ios" ? "iOS" : "Android",
+                    editionLabel = device.Kind == "ios"
+                        ? "iOS"
+                        : device.Kind == AstralParty.Toys.Mobile.Channels.LocalDirectoryChannel.ChannelKind
+                            ? "Android 离线"
+                            : "Android",
                     active = activeMobile is not null &&
                              string.Equals(activeMobile.TargetId, device.Id, StringComparison.OrdinalIgnoreCase),
                     online = device.Online,

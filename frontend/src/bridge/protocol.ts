@@ -472,6 +472,7 @@ export type HostMessage =
   | { type: 'gameDataCleanupDone'; payload: Record<string, unknown> }
   | { type: 'toysStorageStatus'; payload: Record<string, unknown> }
   | { type: 'devices'; payload: Record<string, unknown> }
+  | { type: 'deviceOfflineAdded'; payload: Record<string, unknown> }
   | { type: 'deviceActive'; payload: Record<string, unknown> }
   | { type: 'deviceEnvReport'; payload: Record<string, unknown> }
   | { type: 'deviceDetectProgress'; payload: Record<string, unknown> }
@@ -884,6 +885,10 @@ export type ClientMessage =
   | { type: 'deviceFileRename'; [key: string]: unknown }
   | { type: 'deviceFileDelete'; [key: string]: unknown }
   | { type: 'deviceFileOpen'; [key: string]: unknown }
+  | { type: 'deviceAddOfflineDir'; [key: string]: unknown }
+  | { type: 'deviceRemoveTarget'; [key: string]: unknown }
+  | { type: 'deviceOpenOfflineDir'; [key: string]: unknown }
+  | { type: 'deviceExportOfflineZip'; [key: string]: unknown }
   | { type: `hub${string}`; [key: string]: unknown }
   | { type: `myAccount${string}`; [key: string]: unknown }
   | { type: `cp${string}`; [key: string]: unknown }

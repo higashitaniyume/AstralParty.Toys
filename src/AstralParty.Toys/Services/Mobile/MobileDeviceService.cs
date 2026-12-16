@@ -108,6 +108,57 @@ public sealed class MobileDeviceService
 
     public void SetActiveMobile(string targetId) => _store.SetActiveMobile(targetId);
 
+    /// <summary>添加或更新一个本地离线安卓目录目标（不移动或修改目录内的任何现有文件）。</summary>
+    public (MobileTarget Target, LocalDirectoryLayout Layout) AddOfflineDirectory(
+        string selectedPath, string? customLabel = null, string? customAppId = null)
+    {
+        var created = LocalDirectoryChannel.CreateTarget(selectedPath, out var layout, customLabel, customAppId);
+        var existing = _store.LoadTargets().FirstOrDefault(t =>
+            string.Equals(t.Id, created.Id, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            created.Installed = existing.Installed;
+            created.BundleOuter = existing.BundleOuter;
+            created.InstalledInner = existing.InstalledInner;
+            created.InstalledPatchedSha256 = existing.InstalledPatchedSha256;
+            created.OriginalSha256 = existing.OriginalSha256;
+            if (string.IsNullOrWhiteSpace(customAppId) && !string.IsNullOrWhiteSpace(existing.AppId))
+                created.AppId = existing.AppId;
+            if (string.IsNullOrWhiteSpace(customLabel) && !string.IsNullOrWhiteSpace(existing.Label))
+                created.Label = existing.Label;
+        }
+        else if (_installStore is not null)
+        {
+            var record = _installStore.Get(MobileInstallService.Key(created));
+            if (record is not null)
+            {
+                created.BundleOuter = record.BundleOuter;
+                created.InstalledInner = record.Installed.Inner;
+                created.InstalledPatchedSha256 = record.Installed.PatchedSha256;
+                created.OriginalSha256 = record.Installed.OriginalSha256;
+                created.Installed = !string.IsNullOrEmpty(record.Installed.At);
+            }
+        }
+
+        _store.Upsert(created);
+        _log?.Info($"已添加离线安卓目录：{created.Label} -> {created.Serial}（包名 {created.AppId}，热更目录={(layout.HasAddressables ? "已找到" : "未找到")}）");
+        return (created, layout);
+    }
+
+    /// <summary>仅从设备列表移除一条目标记录，不删除磁盘上的离线目录。</summary>
+    public bool RemoveTarget(string targetId)
+    {
+        var removed = _store.Remove(targetId);
+        if (removed)
+        {
+            lock (_gate)
+                _lastReports.Remove(targetId);
+            _log?.Info($"已移除设备记录：{targetId}");
+        }
+
+        return removed;
+    }
+
     public MobileDetectReport? GetLastReport(string targetId)
     {
         lock (_gate)
@@ -246,7 +297,9 @@ public sealed class MobileDeviceService
 
         if (fileSystem is null || resolved is null)
         {
-            report.Issues.Add("在设备上找不到游戏容器（请确认游戏已安装并信任此电脑 / 已授权 USB 调试）");
+            report.Issues.Add(string.Equals(target.Kind, LocalDirectoryChannel.ChannelKind, StringComparison.OrdinalIgnoreCase)
+                ? "离线目录中找不到 com.unity.addressables（请先将手机 Android/data/<包名>/files/com.unity.addressables 拷入该目录后再检测）"
+                : "在设备上找不到游戏容器（请确认游戏已安装并信任此电脑 / 已授权 USB 调试）");
             Cache(target.Id, report);
             return report;
         }

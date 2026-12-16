@@ -74,7 +74,7 @@ export function DeviceFilesTab({
   const previewTitleId = useId();
 
   const shortcuts = useMemo(() => {
-    const isAndroid = target.kind === 'android';
+    const isAndroid = target.kind !== 'ios';
     const rootLabel = filesRootLabel || (isAndroid ? ts('应用数据根目录') : ts('Documents 根目录'));
     // AndroidChannel.BuildRoot 已经指向 /sdcard/Android/data/<pkg>/files/，不能再叠一层 files/
     const prefix = 'CesiumLoader';

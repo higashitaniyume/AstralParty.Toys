@@ -858,6 +858,11 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'devices':
         useDevicesStore.getState().receiveDevices(msg.payload);
         break;
+      case 'deviceOfflineAdded':
+        useDevicesStore.getState().receiveOfflineAdded(
+          msg.payload as unknown as { targetId?: string; note?: string },
+        );
+        break;
       case 'deviceActive':
         useDevicesStore.getState().receiveDeviceActive(msg.payload);
         break;

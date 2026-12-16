@@ -35,6 +35,29 @@ public sealed class MobileInstallService
         return MobilePayload.DeviceRelativePath(BootDll, android);
     }
 
+    /// <summary>
+    /// 解析注入进 &lt;Module&gt;.cctor 的安卓备用加载器根目录：
+    /// iOS 无需回退；ADB 安卓直接用容器根；离线安卓目录必须生成手机端的
+    /// <c>/sdcard/Android/data/&lt;AppId&gt;/files/CesiumLoader</c>，绝不能写入电脑路径或虚拟相对路径。
+    /// </summary>
+    public static string? ResolveFallbackLoaderRoot(MobileTarget target, string root, string? resolvedAppId = null)
+    {
+        if (string.Equals(target.Kind, "ios", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (string.Equals(target.Kind, LocalDirectoryChannel.ChannelKind, StringComparison.OrdinalIgnoreCase))
+        {
+            var appId = !string.IsNullOrWhiteSpace(target.AppId)
+                ? target.AppId.Trim()
+                : !string.IsNullOrWhiteSpace(resolvedAppId)
+                    ? resolvedAppId.Trim()
+                    : MobilePaths.AndroidCandidateIds[0];
+            return $"/sdcard/Android/data/{appId}/files/{MobilePaths.LoaderRelative}";
+        }
+
+        return root + MobilePaths.LoaderRelative;
+    }
+
     private readonly IDeviceChannel _channel;
     private readonly MobileInstallStore _store;
     private readonly MobileTargetStore _targets;
@@ -101,7 +124,7 @@ public sealed class MobileInstallService
         var resolved = await ResolveAsync(target, progress, cancellationToken);
         if (resolved is null)
             return FailWith("找不到游戏代码包（先做一次只读检测确认状态）");
-        var (fileSystem, root, bundleDir, inner, outer, buildHash) = resolved.Value;
+        var (fileSystem, root, bundleDir, inner, outer, buildHash, resolvedAppId) = resolved.Value;
 
         await using (fileSystem)
         {
@@ -142,9 +165,7 @@ public sealed class MobileInstallService
             var inputDll = Path.Combine(assetsDir, SafeFileName(RuntimeAsset));
             var patchedDll = Path.Combine(work, "patched.dll");
             var bootRelativePath = ResolveBootstrapPath(target.Kind);
-            var fallbackLoaderRoot = !string.Equals(target.Kind, "ios", StringComparison.OrdinalIgnoreCase)
-                ? root + MobilePaths.LoaderRelative
-                : null;
+            var fallbackLoaderRoot = ResolveFallbackLoaderRoot(target, root, resolvedAppId);
             Step("注入引导…", 45, progress);
             var patcherResult = await RunPatcherAsync(
                 inputDll, patchedDll, assetsDir, bootRelativePath, fallbackLoaderRoot, cancellationToken);
@@ -222,7 +243,7 @@ public sealed class MobileInstallService
         var resolved = await ResolveAsync(target, progress, cancellationToken);
         if (resolved is null)
             return FailWith("找不到游戏代码包");
-        var (fileSystem, root, bundleDir, inner, outer, _) = resolved.Value;
+        var (fileSystem, root, bundleDir, inner, outer, _, _) = resolved.Value;
 
         await using (fileSystem)
         {
@@ -901,13 +922,13 @@ public sealed class MobileInstallService
         MobileTarget target, CancellationToken cancellationToken) =>
         MobileDeviceAccess.TryOpenRootAsync(_channel, target, _log, cancellationToken);
 
-    private async Task<(IDeviceFileSystem FileSystem, string Root, string BundleDir, string Inner, string Outer, string BuildHash)?> ResolveAsync(
+    private async Task<(IDeviceFileSystem FileSystem, string Root, string BundleDir, string Inner, string Outer, string BuildHash, string AppId)?> ResolveAsync(
         MobileTarget target, Action<string, int>? progress, CancellationToken cancellationToken)
     {
         var opened = await MobileDeviceAccess.TryOpenRootAsync(_channel, target, _log, cancellationToken);
         if (opened is null)
             return null;
-        var (fileSystem, root, _) = opened.Value;
+        var (fileSystem, root, resolvedAppId) = opened.Value;
 
         Step("读取 catalog…", 10, progress);
         var catalogName = await MobileDeviceAccess.SelectLatestCatalogAsync(
@@ -942,7 +963,7 @@ public sealed class MobileInstallService
             return null;
         }
 
-        return (fileSystem, root, $"{bundlesRoot}/{outer}/{inner}", inner, outer, catalog.BuildResultHash);
+        return (fileSystem, root, $"{bundlesRoot}/{outer}/{inner}", inner, outer, catalog.BuildResultHash, resolvedAppId);
     }
 
     private static bool IsInjected(byte[] bundle)

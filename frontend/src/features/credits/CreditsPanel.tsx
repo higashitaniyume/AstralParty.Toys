@@ -208,7 +208,15 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     subtitle: '主要开发者',
     repoUrl: 'https://github.com/higashitaniyume/AstralParty.Toys',
     repoLabel: 'higashitaniyume/AstralParty.Toys',
-    members: [PEOPLE.fengmiao(), PEOPLE.aperfish(), PEOPLE.nullumeta(), PEOPLE.shinku()],
+    members: [
+      PEOPLE.fengmiao(),
+      PEOPLE.aperfish(),
+      PEOPLE.nullumeta(),
+      PEOPLE.shinku(),
+      PEOPLE.mengmengzi(
+        '提供了华为鸿蒙（HarmonyOS / 卓易通）无 ADB 离线安装方案与实机验证参考，帮鸿蒙玩家也用上了加载器与模组咪～',
+      ),
+    ],
   },
   {
     id: 'android',

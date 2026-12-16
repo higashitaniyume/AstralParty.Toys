@@ -1776,6 +1776,132 @@ html[data-theme="light"] .dv-experimental-points {
   line-height: 1.5;
 }
 
+/* ---------- Offline Android Directory Guide ---------- */
+.dv-offline-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--v2-text-soft);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+html[data-theme="light"] .dv-offline-guide {
+  background: rgba(14, 165, 233, 0.08);
+  border-color: rgba(2, 132, 199, 0.28);
+}
+
+.dv-offline-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dv-offline-guide-title {
+  font-weight: 600;
+  color: var(--v2-text);
+}
+
+.dv-guide-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(84dvh, 780px);
+  display: flex;
+  flex-direction: column;
+}
+
+.dv-guide-head {
+  flex: 0 0 auto;
+}
+
+.dv-guide-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.dv-guide-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 22px;
+}
+
+.dv-guide-scroll .markdown-body {
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.dv-guide-scroll .markdown-body h2 {
+  font-size: 15px;
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+
+.dv-guide-scroll .markdown-body pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.dv-guide-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dv-guide-foot-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dv-offline-guide-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dv-offline-guide-steps code {
+  font-family: var(--v2-mono);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(var(--v2-panel-rgb), 0.72);
+  border: 1px solid var(--v2-border);
+  word-break: break-all;
+}
+
+.dv-export-btn {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #34d399;
+}
+
+.dv-export-btn:hover:not(:disabled) {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.7);
+}
+
+html[data-theme="light"] .dv-export-btn {
+  border-color: rgba(5, 150, 105, 0.45);
+  color: #059669;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dv-device,
   .dv-busy-fill,
