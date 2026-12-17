@@ -1,0 +1,225 @@
+.sync_release: &sync_release
+  - runner:
+      cpus: 2
+    docker:
+      image: python:3.12-alpine
+    stages:
+      - name: sync-github-release-to-cnb
+        script: |
+          set -euo pipefail
+          apk add --no-cache aria2 curl ca-certificates >/dev/null
+          export GH_REPO="higashitaniyume/AstralParty.Toys"
+          export TARGET_TAG="${SYNC_TAG:-${CNB_BRANCH:-}}"
+          test -n "$TARGET_TAG"
+          python3 - <<'PY'
+          import concurrent.futures
+          import json
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import tempfile
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          t0 = time.monotonic()
+          CNB_API = "https://api.cnb.cool"
+          CNB_TOKEN = os.environ["CNB_TOKEN"]
+          CNB_REPO = os.environ["CNB_REPO_SLUG"]
+          GH_REPO = os.environ["GH_REPO"]
+          TAG = os.environ["TARGET_TAG"]
+          REPO_NAME = CNB_REPO.split("/")[-1]
+          GH_DL_RE = re.compile(rf"https://github\.com/[^/]+/{re.escape(REPO_NAME)}/releases/download/")
+          CNB_DL_PREFIX = f"https://cnb.cool/{CNB_REPO}/-/releases/download/"
+
+          def http_json(method, url, headers=None, payload=None):
+              hdrs = dict(headers or {})
+              data = None
+              if payload is not None:
+                  data = json.dumps(payload).encode("utf-8")
+                  hdrs["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as resp:
+                      raw = resp.read().decode("utf-8", errors="replace")
+                      return resp.status, (json.loads(raw) if raw.strip() else {})
+              except urllib.error.HTTPError as e:
+                  raw = e.read().decode("utf-8", errors="replace")
+                  try:
+                      return e.code, (json.loads(raw) if raw.strip() else {})
+                  except json.JSONDecodeError:
+                      return e.code, raw
+
+          def cnb_req(method, url, payload=None):
+              return http_json(
+                  method,
+                  url,
+                  headers={
+                      "Authorization": f"Bearer {CNB_TOKEN}",
+                      "Accept": "application/vnd.cnb.api+json",
+                  },
+                  payload=payload,
+              )
+
+          def fetch_gh_release():
+              enc_tag = urllib.parse.quote(TAG, safe="")
+              gh_url = f"https://api.github.com/repos/{GH_REPO}/releases/tags/{enc_tag}"
+              last_err = None
+              for attempt in range(1, 6):
+                  for candidate in (gh_url, f"https://gh-proxy.com/{gh_url}"):
+                      st, data = http_json(
+                          "GET",
+                          candidate,
+                          headers={
+                              "Accept": "application/vnd.github+json",
+                              "User-Agent": "aspatoys-cnb-sync",
+                          },
+                      )
+                      if st == 200 and isinstance(data, dict) and data.get("tag_name"):
+                          return data
+                      last_err = f"{candidate} -> HTTP {st}"
+                  time.sleep(min(5 * attempt, 15))
+              raise RuntimeError(f"Failed to fetch GitHub release {GH_REPO}@{TAG}: {last_err}")
+
+          rel = fetch_gh_release()
+          assets = rel.get("assets") or []
+          title = rel.get("name") or TAG
+          prerelease = bool(rel.get("prerelease", False))
+          body = GH_DL_RE.sub(CNB_DL_PREFIX, (rel.get("body") or "").lstrip("\ufeff"))
+          print(f"[CNB-SYNC] Found GitHub release {GH_REPO}@{TAG} with {len(assets)} assets", flush=True)
+
+          with tempfile.TemporaryDirectory() as tmp:
+              dl_dir = pathlib.Path(tmp) / "assets"
+              dl_dir.mkdir(parents=True, exist_ok=True)
+
+              # 1. Multi-connection parallel download via aria2c
+              t_dl = time.monotonic()
+              input_file = pathlib.Path(tmp) / "aria2.txt"
+              lines = []
+              for a in assets:
+                  lines.append(a["browser_download_url"])
+                  lines.append(f"  out={a['name']}")
+              input_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+              subprocess.run(
+                  [
+                      "aria2c",
+                      "--input-file", str(input_file),
+                      "--dir", str(dl_dir),
+                      "--max-concurrent-downloads=6",
+                      "--max-connection-per-server=16",
+                      "--split=16",
+                      "--min-split-size=1M",
+                      "--max-tries=5",
+                      "--retry-wait=2",
+                      "--connect-timeout=15",
+                      "--timeout=60",
+                      "--allow-overwrite=true",
+                      "--auto-file-renaming=false",
+                      "--summary-interval=0",
+                      "--console-log-level=warn",
+                  ],
+                  check=False,
+              )
+
+              # Verify every file exists with exact expected size; fallback to curl/gh-proxy if missing
+              for a in assets:
+                  fp = dl_dir / a["name"]
+                  expected = int(a["size"])
+                  if not fp.exists() or fp.stat().st_size != expected:
+                      print(f"[CNB-SYNC] Fallback download for {a['name']}...", flush=True)
+                      ok = False
+                      for dl_url in (a["browser_download_url"], f"https://gh-proxy.com/{a['browser_download_url']}"):
+                          res = subprocess.run(
+                              ["curl", "-fsSL", "--retry", "3", "--retry-delay", "2", "-o", str(fp), dl_url],
+                              check=False,
+                          )
+                          if res.returncode == 0 and fp.exists() and fp.stat().st_size == expected:
+                              ok = True
+                              break
+                      if not ok:
+                          raise RuntimeError(f"Download failed or size mismatch for {a['name']} (expected {expected})")
+
+              total_bytes = sum((dl_dir / a["name"]).stat().st_size for a in assets)
+              dl_sec = time.monotonic() - t_dl
+              print(f"[CNB-SYNC] Downloaded {len(assets)} assets ({total_bytes / 1048576:.1f} MiB) in {dl_sec:.1f}s ({total_bytes / 1048576 / max(dl_sec, 0.1):.1f} MiB/s)", flush=True)
+
+              # Rewrite version.json download URLs for CNB (no BOM)
+              ver_fp = dl_dir / "version.json"
+              if ver_fp.exists():
+                  txt = ver_fp.read_text(encoding="utf-8-sig")
+                  ver_fp.write_text(GH_DL_RE.sub(CNB_DL_PREFIX, txt), encoding="utf-8")
+
+              # 2. Create or update CNB Release
+              enc_tag = urllib.parse.quote(TAG, safe="")
+              st, data = cnb_req("GET", f"{CNB_API}/{CNB_REPO}/-/releases/tags/{enc_tag}")
+              meta = {
+                  "name": title,
+                  "body": body,
+                  "draft": False,
+                  "prerelease": prerelease,
+                  "make_latest": "false" if prerelease else "true",
+              }
+              if st == 200 and isinstance(data, dict) and data.get("id"):
+                  release_id = str(data["id"])
+                  pst, pdata = cnb_req("PATCH", f"{CNB_API}/{CNB_REPO}/-/releases/{release_id}", meta)
+                  if pst not in (200, 201):
+                      raise RuntimeError(f"PATCH CNB release failed: {pst} {pdata}")
+              else:
+                  meta["tag_name"] = TAG
+                  cst, cdata = cnb_req("POST", f"{CNB_API}/{CNB_REPO}/-/releases", meta)
+                  if cst not in (200, 201) or not isinstance(cdata, dict) or not cdata.get("id"):
+                      raise RuntimeError(f"POST CNB release failed: {cst} {cdata}")
+                  release_id = str(cdata["id"])
+
+              # 3. Parallel upload to CNB (largest first; version.json strictly last)
+              t_up = time.monotonic()
+              def upload_one(fp: pathlib.Path):
+                  size = fp.stat().st_size
+                  ust, udata = cnb_req(
+                      "POST",
+                      f"{CNB_API}/{CNB_REPO}/-/releases/{release_id}/asset-upload-url",
+                      {"asset_name": fp.name, "size": size, "overwrite": True},
+                  )
+                  if ust not in (200, 201) or not isinstance(udata, dict) or not udata.get("upload_url"):
+                      raise RuntimeError(f"Failed upload URL for {fp.name}: {ust} {udata}")
+                  subprocess.run(
+                      [
+                          "curl", "-fsSL", "--retry", "3", "--retry-delay", "2",
+                          "-X", "PUT", "-H", "Content-Type: application/octet-stream",
+                          "--upload-file", str(fp), udata["upload_url"],
+                      ],
+                      check=True,
+                  )
+                  verify_url = udata["verify_url"]
+                  if verify_url.startswith("/"):
+                      verify_url = CNB_API + verify_url
+                  vst, vdata = cnb_req("POST", verify_url, {})
+                  if vst not in (200, 201, 204):
+                      raise RuntimeError(f"Confirm failed for {fp.name}: {vst} {vdata}")
+                  print(f"[CNB-SYNC] Uploaded {fp.name} ({size:,} bytes)", flush=True)
+
+              non_manifest = sorted(
+                  (p for p in dl_dir.iterdir() if p.is_file() and p.name != "version.json"),
+                  key=lambda p: p.stat().st_size,
+                  reverse=True,
+              )
+              with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                  futs = [pool.submit(upload_one, fp) for fp in non_manifest]
+                  for f in concurrent.futures.as_completed(futs):
+                      f.result()
+              if ver_fp.exists():
+                  upload_one(ver_fp)
+
+              up_sec = time.monotonic() - t_up
+              total_sec = time.monotonic() - t0
+              print(f"[CNB-SYNC] Done! Upload={up_sec:.1f}s ({total_bytes / 1048576 / max(up_sec, 0.1):.1f} MiB/s), Total={total_sec:.1f}s", flush=True)
+          PY
+
+"v*":
+  tag_push: *sync_release
+
+$:
+  api_trigger_sync_release: *sync_release

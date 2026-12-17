@@ -523,7 +523,6 @@ jobs:
           CNB_REPO: aspatoys/AstralParty.Toys
           TAG: ${{ github.ref_name }}
           MAIN_BRANCH: master
-          IS_PRERELEASE: ${{ contains(github.ref_name, '-') }}
         run: |
           set -euo pipefail
           if [ -z "${CNB_TOKEN:-}" ]; then
@@ -531,11 +530,10 @@ jobs:
             exit 0
           fi
 
-          # 1. Sync git branch, tag, and sanitized cnb display branch
+          # Sync git branch, sanitized cnb display branch, and tag (tag push triggers CNB .cnb.yml to pull & upload assets over CNB internal network)
           AUTH_HEADER="Authorization: Basic $(printf 'cnb:%s' "$CNB_TOKEN" | base64 -w0)"
           CNB_GIT_URL="https://cnb.cool/${CNB_REPO}.git"
           git -c credential.helper= -c "http.extraheader=${AUTH_HEADER}" push "$CNB_GIT_URL" "HEAD:refs/heads/${MAIN_BRANCH}" || true
-          git -c credential.helper= -c "http.extraheader=${AUTH_HEADER}" push "$CNB_GIT_URL" "refs/tags/${TAG}:refs/tags/${TAG}" --force
 
           WT_DIR="$(mktemp -d)"
           trap 'git worktree remove --force "$WT_DIR" 2>/dev/null || rm -rf "$WT_DIR"' EXIT
@@ -559,93 +557,14 @@ jobs:
           fi
           git -C "$WT_DIR" -c credential.helper= -c "http.extraheader=${AUTH_HEADER}" push "$CNB_GIT_URL" HEAD:refs/heads/cnb --force
 
-          # 2. Create/update CNB release and upload assets (with CNB URLs in notes & version.json)
-          python3 - <<'PY'
-          import json, os, pathlib, re, shutil, subprocess, tempfile, urllib.error, urllib.parse, urllib.request
-
-          CNB_API = "https://api.cnb.cool"
-          CNB_TOKEN = os.environ["CNB_TOKEN"]
-          CNB_REPO = os.environ["CNB_REPO"]
-          TAG = os.environ["TAG"]
-          PRERELEASE = os.environ.get("IS_PRERELEASE", "false").lower() == "true"
-          REPO_NAME = CNB_REPO.split("/")[-1]
-          GH_DL_RE = re.compile(rf"https://github\.com/[^/]+/{re.escape(REPO_NAME)}/releases/download/")
-          CNB_DL_PREFIX = f"https://cnb.cool/{CNB_REPO}/-/releases/download/"
-
-          def req(method, url, payload=None):
-              headers = {
-                  "Authorization": f"Bearer {CNB_TOKEN}",
-                  "Accept": "application/vnd.cnb.api+json",
-              }
-              data = None
-              if payload is not None:
-                  data = json.dumps(payload).encode("utf-8")
-                  headers["Content-Type"] = "application/json"
-              r = urllib.request.Request(url, data=data, headers=headers, method=method)
-              try:
-                  with urllib.request.urlopen(r, timeout=60) as resp:
-                      raw = resp.read().decode("utf-8", errors="replace")
-                      return resp.status, (json.loads(raw) if raw.strip() else {})
-              except urllib.error.HTTPError as e:
-                  raw = e.read().decode("utf-8", errors="replace")
-                  try:
-                      return e.code, (json.loads(raw) if raw.strip() else {})
-                  except json.JSONDecodeError:
-                      return e.code, raw
-
-          body = pathlib.Path("release-notes.md").read_text(encoding="utf-8-sig") if pathlib.Path("release-notes.md").exists() else ""
-          body = GH_DL_RE.sub(CNB_DL_PREFIX, body)
-
-          enc_tag = urllib.parse.quote(TAG, safe="")
-          st, data = req("GET", f"{CNB_API}/{CNB_REPO}/-/releases/tags/{enc_tag}")
-          meta = {
-              "name": TAG,
-              "body": body,
-              "draft": False,
-              "prerelease": PRERELEASE,
-              "make_latest": "false" if PRERELEASE else "true",
-          }
-          if st == 200 and isinstance(data, dict) and data.get("id"):
-              release_id = str(data["id"])
-              pst, pdata = req("PATCH", f"{CNB_API}/{CNB_REPO}/-/releases/{release_id}", meta)
-              if pst not in (200, 201):
-                  raise RuntimeError(f"PATCH CNB release failed: {pst} {pdata}")
-          else:
-              meta["tag_name"] = TAG
-              cst, cdata = req("POST", f"{CNB_API}/{CNB_REPO}/-/releases", meta)
-              if cst not in (200, 201) or not isinstance(cdata, dict) or not cdata.get("id"):
-                  raise RuntimeError(f"POST CNB release failed: {cst} {cdata}")
-              release_id = str(cdata["id"])
-
-          with tempfile.TemporaryDirectory() as tmp:
-              tmp_dir = pathlib.Path(tmp)
-              for fp in sorted(p for p in pathlib.Path("artifacts").iterdir() if p.is_file()):
-                  upload_fp = fp
-                  if fp.name == "version.json":
-                      upload_fp = tmp_dir / "version.json"
-                      txt = fp.read_text(encoding="utf-8-sig")
-                      upload_fp.write_text(GH_DL_RE.sub(CNB_DL_PREFIX, txt), encoding="utf-8")
-                  size = upload_fp.stat().st_size
-                  ust, udata = req(
-                      "POST",
-                      f"{CNB_API}/{CNB_REPO}/-/releases/{release_id}/asset-upload-url",
-                      {"asset_name": fp.name, "size": size, "overwrite": True},
-                  )
-                  if ust not in (200, 201) or not isinstance(udata, dict) or not udata.get("upload_url"):
-                      raise RuntimeError(f"Failed upload URL for {fp.name}: {ust} {udata}")
-                  subprocess.run(
-                      [
-                          "curl", "-fsSL", "--retry", "3", "--retry-delay", "2",
-                          "-X", "PUT", "-H", "Content-Type: application/octet-stream",
-                          "--upload-file", str(upload_fp), udata["upload_url"],
-                      ],
-                      check=True,
-                  )
-                  verify_url = udata["verify_url"]
-                  if verify_url.startswith("/"):
-                      verify_url = CNB_API + verify_url
-                  vst, vdata = req("POST", verify_url, {})
-                  if vst not in (200, 201, 204):
-                      raise RuntimeError(f"Confirm failed for {fp.name}: {vst} {vdata}")
-                  print(f"[CNB] Uploaded {fp.name} ({size} bytes)", flush=True)
-          PY
+          # Push tag LAST (after GitHub Release is live) to trigger CNB tag_push pipeline.
+          # If tag was already up-to-date on CNB (workflow re-run), trigger api_trigger_sync_release explicitly.
+          PUSH_OUT="$(git -c credential.helper= -c "http.extraheader=${AUTH_HEADER}" push "$CNB_GIT_URL" "refs/tags/${TAG}:refs/tags/${TAG}" --force 2>&1)"
+          echo "$PUSH_OUT"
+          if echo "$PUSH_OUT" | grep -q "Everything up-to-date"; then
+            curl -fsSL -X POST "https://api.cnb.cool/${CNB_REPO}/-/build/start" \
+              -H "Authorization: Bearer ${CNB_TOKEN}" \
+              -H "Accept: application/vnd.cnb.api+json" \
+              -H "Content-Type: application/json" \
+              -d "{\"event\":\"api_trigger_sync_release\",\"branch\":\"${MAIN_BRANCH}\",\"env\":{\"SYNC_TAG\":\"${TAG}\"}}"
+          fi
