@@ -262,4 +262,53 @@ public sealed class ToysStorageServiceTests
         Assert.NotNull(cleanRes.Status?.ModLoader);
         Assert.Equal(120 + 280 + 200 + 500 + 600 + 150 + 80, cleanRes.Status!.ModLoader!.TotalBytes);
     }
+
+    [Fact]
+    public void Inspect_ModLoaderContentPacks_CountsPackSizesAndExcludesFromOther()
+    {
+        using var sb = new TestSandbox("toys-storage-content-packs");
+        var dataRoot = sb.EnsureDirectory("docs", "AstralParty.Toys");
+        var localRoot = sb.EnsureDirectory("local", "AstralParty.Toys");
+        var gameDir = sb.EnsureDirectory("game");
+
+        var manifestAlpha = System.Text.Encoding.UTF8.GetBytes("{\"id\":\"pack.alpha\",\"name\":\"星趴主题包\"}");
+        var manifestBeta = System.Text.Encoding.UTF8.GetBytes("{\"id\":\"pack.beta\",\"name\":\"角色立绘包\"}");
+        sb.WriteFile("game/AstralParty_ModLoader/content-packs/pack.alpha/manifest.json", manifestAlpha);
+        sb.WriteFile("game/AstralParty_ModLoader/content-packs/pack.alpha/assets/card.png", new byte[2048]);
+        sb.WriteFile("game/AstralParty_ModLoader/content-packs/pack.beta/manifest.json", manifestBeta);
+        sb.WriteFile("game/AstralParty_ModLoader/content-packs/pack.beta/assets/hero.usm", new byte[4096]);
+        sb.WriteFile("game/AstralParty_ModLoader/custom-note.txt", new byte[64]);
+
+        var expectedContentPackBytes = manifestAlpha.Length + 2048 + manifestBeta.Length + 4096;
+
+        var status = ToysStorageService.Inspect(
+            gameDirectory: gameDir,
+            dataRoot: dataRoot,
+            localDataRoot: localRoot,
+            legacyDocumentsRoot: sb.Combine("docs", "Old"),
+            legacyRoamingRoot: sb.Combine("roaming", "Old"),
+            tempRoot: sb.Combine("temp"),
+            currentBaseDir: sb.Combine("temp", "cur"),
+            isGameRunning: () => false);
+
+        var ml = Assert.IsType<ModLoaderStorageStatus>(status.ModLoader);
+        Assert.True(ml.Installed);
+        Assert.Equal(expectedContentPackBytes + 64, ml.TotalBytes);
+
+        var cp = Assert.Single(ml.Items, i => i.Id == ToysStorageService.ItemModLoaderContentPacks);
+        Assert.Equal(expectedContentPackBytes, cp.Bytes);
+        Assert.Equal(4, cp.FileCount);
+        Assert.False(cp.SafeToClean);
+        Assert.Equal("protected", cp.Risk);
+        Assert.NotNull(cp.Notice);
+        Assert.Contains("共 2 个内容包", cp.Notice);
+        Assert.Contains("角色立绘包", cp.Notice);
+        Assert.Contains("星趴主题包", cp.Notice);
+        // 体积大的包排在前面
+        Assert.True(cp.Notice!.IndexOf("角色立绘包", StringComparison.Ordinal) <
+                    cp.Notice!.IndexOf("星趴主题包", StringComparison.Ordinal));
+
+        var other = Assert.Single(ml.Items, i => i.Id == ToysStorageService.ItemModLoaderOther);
+        Assert.Equal(64, other.Bytes);
+    }
 }

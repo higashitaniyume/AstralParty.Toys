@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using System.Text.Json;
 using AstralParty.Toys.Services.Game;
 using Microsoft.Win32.SafeHandles;
 
@@ -88,6 +89,7 @@ public static class ToysStorageService
 
     public const string ItemModLoaderMods = "ml_mods";
     public const string ItemModLoaderDisabledMods = "ml_disabled_mods";
+    public const string ItemModLoaderContentPacks = "ml_content_packs";
     public const string ItemModLoaderSkins = "ml_skins";
     public const string ItemModLoaderCharacterSkins = "ml_character_skins";
     public const string ItemModLoaderAudioSchemes = "ml_audio_schemes";
@@ -131,6 +133,15 @@ public static class ToysStorageService
             DefaultSelected: false,
             Risk: "protected",
             BlockedReason: "请通过「模组」页面管理停用的模组。"),
+        new(
+            ItemModLoaderContentPacks,
+            "content-packs",
+            "Content Patcher 内容包 (content-packs)",
+            "统一内容包（卡面、角色立绘/动作图集/技能演出、音效/BGM 等自定义资源包）；请在「自定义 → Content Patcher」页面管理。",
+            SafeToClean: false,
+            DefaultSelected: false,
+            Risk: "protected",
+            BlockedReason: "Content Patcher 内容包属于用户资源，请在「自定义 → Content Patcher」页面启用、停用或删除。"),
         new(
             ItemModLoaderSkins,
             "skins",
@@ -910,6 +921,120 @@ public static class ToysStorageService
             DirectDeleteOnly: directDeleteOnly);
     }
 
+    private static ToysStorageItem BuildContentPacksItem(ModLoaderSubdirSpec spec, string packsDir)
+    {
+        var totalStats = new DirectoryScanStats();
+        var packs = new List<(string Name, long Bytes)>();
+
+        if (!GameDataMigrationService.IsDirectoryReparsePoint(packsDir))
+        {
+            string[] looseFiles;
+            try { looseFiles = Directory.GetFiles(packsDir); }
+            catch { looseFiles = Array.Empty<string>(); }
+
+            foreach (var file in looseFiles)
+            {
+                AccumulateFile(file, totalStats, countAllHardLinksAsShared: false);
+            }
+
+            string[] subDirs;
+            try { subDirs = Directory.GetDirectories(packsDir); }
+            catch { subDirs = Array.Empty<string>(); }
+
+            foreach (var sub in subDirs)
+            {
+                if (GameDataMigrationService.IsDirectoryReparsePoint(sub))
+                {
+                    totalStats.JunctionCount++;
+                    continue;
+                }
+
+                var beforeBytes = totalStats.UniqueBytes;
+                ScanDirectoryRecursive(sub, totalStats, countAllHardLinksAsShared: false);
+                var folderName = Path.GetFileName(sub);
+                if (!string.IsNullOrEmpty(folderName) && !folderName.StartsWith('.'))
+                {
+                    var packBytes = Math.Max(0, totalStats.UniqueBytes - beforeBytes);
+                    packs.Add((ReadContentPackDisplayName(sub, folderName), packBytes));
+                }
+            }
+        }
+        else
+        {
+            totalStats.JunctionCount++;
+        }
+
+        string? notice = spec.Notice;
+        if (packs.Count > 0)
+        {
+            const int maxShown = 5;
+            var ordered = packs
+                .OrderByDescending(p => p.Bytes)
+                .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var summary = string.Join(
+                "、",
+                ordered.Take(maxShown).Select(p => $"{p.Name}（{GameDataMigrationService.FormatBytes(p.Bytes)}）"));
+            notice = ordered.Count > maxShown
+                ? $"共 {ordered.Count} 个内容包，体积前 {maxShown}：{summary} 等"
+                : $"共 {ordered.Count} 个内容包：{summary}";
+        }
+
+        var hasContent = totalStats.UniqueBytes > 0 || totalStats.FileCount > 0;
+        return new ToysStorageItem(
+            Id: spec.Id,
+            Group: "modloader",
+            Title: spec.Title,
+            Description: spec.Description,
+            Path: packsDir,
+            Bytes: totalStats.UniqueBytes,
+            ApparentBytes: totalStats.ApparentBytes,
+            FileCount: totalStats.FileCount,
+            Exists: hasContent,
+            SafeToClean: spec.SafeToClean && hasContent,
+            DefaultSelected: spec.DefaultSelected && spec.SafeToClean && hasContent,
+            Risk: spec.Risk,
+            BlockedReason: spec.BlockedReason,
+            LatestWriteTime: FormatDate(totalStats.LatestUtc),
+            Notice: notice);
+    }
+
+    private static string ReadContentPackDisplayName(string packDir, string fallbackName)
+    {
+        var manifestPath = Path.Combine(packDir, "manifest.json");
+        try
+        {
+            if (!File.Exists(manifestPath)) return fallbackName;
+            var info = new FileInfo(manifestPath);
+            if (info.Length is <= 0 or > 256 * 1024) return fallbackName;
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return fallbackName;
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "name", StringComparison.OrdinalIgnoreCase) &&
+                    prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    var value = prop.Value.GetString()?.Trim();
+                    if (!string.IsNullOrEmpty(value)) return value;
+                }
+            }
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "id", StringComparison.OrdinalIgnoreCase) &&
+                    prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    var value = prop.Value.GetString()?.Trim();
+                    if (!string.IsNullOrEmpty(value)) return value;
+                }
+            }
+        }
+        catch
+        {
+            // manifest 读取失败时回退目录名
+        }
+        return fallbackName;
+    }
+
     private static ModLoaderStorageStatus InspectModLoader(string? gameDirectory)
     {
         if (string.IsNullOrWhiteSpace(gameDirectory) || !Directory.Exists(gameDirectory))
@@ -950,17 +1075,19 @@ public static class ToysStorageService
         {
             var dirPath = Path.Combine(loaderRoot, spec.FolderName);
             if (!Directory.Exists(dirPath)) continue;
-            var item = BuildStandardDirItem(
-                id: spec.Id,
-                group: "modloader",
-                title: spec.Title,
-                description: spec.Description,
-                path: dirPath,
-                safeToClean: spec.SafeToClean,
-                defaultSelected: spec.DefaultSelected,
-                risk: spec.Risk,
-                blockedReason: spec.BlockedReason,
-                notice: spec.Notice);
+            var item = spec.Id == ItemModLoaderContentPacks
+                ? BuildContentPacksItem(spec, dirPath)
+                : BuildStandardDirItem(
+                    id: spec.Id,
+                    group: "modloader",
+                    title: spec.Title,
+                    description: spec.Description,
+                    path: dirPath,
+                    safeToClean: spec.SafeToClean,
+                    defaultSelected: spec.DefaultSelected,
+                    risk: spec.Risk,
+                    blockedReason: spec.BlockedReason,
+                    notice: spec.Notice);
             if (item.Bytes > 0 || item.FileCount > 0)
             {
                 items.Add(item);
