@@ -20,7 +20,7 @@
 ![WebView2](https://img.shields.io/badge/WebView2-555?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)
 
-[下载最新版](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) · [更新记录](CHANGELOG.md) · [CesiumLoader](https://github.com/higashitaniyume/CesiumLoader) · [Android](https://github.com/aspatoys/AstralParty.Toys.Android) · [iOS](https://github.com/aspatoys/AstralParty.Toys.iOS) · [Linux](https://github.com/ParticleG/AstralParty.Toys.Linux)
+[下载最新版](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) · [更新记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [CesiumLoader](https://github.com/higashitaniyume/CesiumLoader) · [Android](https://github.com/aspatoys/AstralParty.Toys.Android) · [iOS](https://github.com/aspatoys/AstralParty.Toys.iOS) · [Linux](https://github.com/ParticleG/AstralParty.Toys.Linux)
 
 </div>
 
@@ -76,22 +76,23 @@ winget upgrade Hiynet.AstralParty.Toys
 | 回放库 | 扫描、归档、放回游戏、版本升级、搜索与整理；按回放 ID 从官方 CDN 下载，支持区服选择 |
 | 对局复盘 | 对局摘要、踩中刷怪地块并触发刷新的统计、玩家表现（曲线与逐回合数据）、按回合事件，以及筹码候选、刷新、选择、品质与来源<img width="1920" height="1152" alt="image" src="https://github.com/user-attachments/assets/cb66a36c-7bea-4852-a6f8-46138d3e1279" /> |
 | 专业分析 | protobuf 消息、原始帧、JSON 导出与 AI 摘要 |
-| 角色皮肤 | 多人物方案、贴图裁切、精灵动画、模板与 GIF 导出、旧式 Unity bundle 皮肤包导入 <img width="1920" height="1152" alt="image" src="https://github.com/user-attachments/assets/c810664d-f0cf-4cbc-ad7e-7b211bf0f483" /> |
-| 卡牌皮肤 | 自定义卡面与多方案管理；导入视频/GIF 制作动态卡面 |
+| 角色皮肤 | Content Patcher 统一工作台：多人物方案、立绘与多页 Sprite 动作图集打包、从本机游戏资源导出原皮模板、透明 `.usm` 技能演出生成与旧式皮肤包自动迁移 <img width="1920" height="1152" alt="image" src="https://github.com/user-attachments/assets/c810664d-f0cf-4cbc-ad7e-7b211bf0f483" /> |
+| 卡牌皮肤 | 基于 Content Patcher 内容包管理静态与动态卡面（普通/全图 `.usm` 动态卡面）、音效/BGM 与自定义 Key，支持多方案与跨端通用 ZIP 导入导出 |
 | 主页背景 | 用图片或视频替换游戏主页背景；内置 TenkinMori 的 HomeBackgroundMod，图片自动裁成 16:9，视频只接受 H.264 / VP8 编码，放不出来时自动改用图片背景 |
 | 战损立绘 | 使用市场版 SkinChanceMod（TenkinMori）按血量切换局内左下角立绘：按皮肤导入三档贴图，调整血量上限、缩放与偏移，改完游戏内热重载生效 |
-| 模组管理 | 安装、更新、卸载 CesiumLoader；支持启动门就绪即启动机制；导入模组包（ZIP）或单个 DLL、编辑多语言配置说明与绑定热键；升级保留配置与停用状态、旧版本残留移入回收站，降级需确认 |
+| 模组管理 | 安装、更新、卸载 CesiumLoader；支持启动门就绪即启动机制；支持检查已装第三方模组更新与一键批量更新；导入模组包（ZIP）或单个 DLL、编辑多语言配置说明与绑定热键；升级保留配置与停用状态、旧版本残留移入回收站，降级需确认 |
 | 模组方案 | 把当前启用状态、每个模组的配置与加载器设置保存成一套方案，随时一键切换；概览页选中即套用，方案全局共享；每次操作都能在「历史与回滚」里按原始内容还原 |
 | 资源模组 | 内置 `AstralParty.Toys.AssetEngine` 引擎（工作区位于 `AstralParty_ModLoader/prism`），兼容 RML 格式 ZIP 与 AstralPack 资源包，解析 `.bundle`、`mod.json`、`replace.txt`、图片与 Patch 并改写 Addressables catalog；支持进度显示、操作日志、启停、删除与一键还原官方资源 |
 | 市场 | 整合「模组市场」与「资源市场」：支持目录快照快速浏览、搜索、标签/类型/分级筛选、排序与页码跳转；独立详情页按「详情 / 版本 / README / 许可证」展示图文介绍与依赖检查；支持 1–16 线程并发分段下载、断点续传与哈希校验；支持 `aspatoys://` 协议从网页直接唤起安装 <img width="1920" height="1152" alt="image" src="https://github.com/user-attachments/assets/4acf080e-0807-4d00-a53e-4296d4e1a28f" /> |
-| 移动设备 | 支持通过 USB 连接对安卓（ADB）与 iOS（AFC / `house_arrest`）设备检测运行环境、投放移动端 CesiumLoader 载荷、补丁注入/还原游戏程序集，并管理设备端模组、配置文件、卡面皮肤与文件目录 |
+| 移动设备 | 支持通过 USB 连接对安卓（ADB）与 iOS（AFC / `house_arrest`）设备检测环境、投放移动端 CesiumLoader 载荷与管理模组/内容包；同时提供「离线安卓目录」通道（面向华为鸿蒙等无 ADB 机型），支持一键导出手机覆盖包 `.zip` |
+| 我的账号 | 查看本地账号角色参战与胜率、好友列表，以及按 UID 免登录快查玩家资料与近期对局表现 |
 | 组队大厅 | 支持国服/国际服分区浏览与创建车队房间、队内实时聊天、多开按区服与账号路由自动开房/进房、全局悬浮车队状态栏、个人公开名片与战绩统计，以及邮箱/Microsoft 登录与 TOTP 二次验证 |
 | 启动与变速 | 管理多个游戏版本，选择 Steam 或绕过 Steam 启动，设置基础倍率与游戏内变速热键，支持控制台 Debug Shell 开关 |
 | 游戏多开 | 管理多套账号档案（profile）：新建、改名、删除（进回收站）、打开目录，页面上方可直接选择当前使用的档案；切换后由加载器把账号 / 存档 / 回放目录重定向过去，可直接用选中的档案启动游戏 <img width="1920" height="1152" alt="image" src="https://github.com/user-attachments/assets/857a2d9b-c1da-4db0-b1fe-47091b6a5aaa" /> |
 | 存储与清理 | 可视化环形饼状图展示空间占用分布，全面覆盖游戏旧版本 Addressables 缓存/孤儿 bundle 及工具自身全部目录（WebView2 缓存、文档数据目录、多开外壳硬链接与目录联接等）；支持按风险勾选清理（过程可随时取消）以及整目录 NTFS 目录联接迁移与还原 |
-| 数据与日志 | 配置、缓存、日志与回放集中在可自定义的数据文件夹；支持简体中文、繁体中文、English、日本語多语言实时切换；运行日志支持按模块分级控制并一键打开日志文件夹 |
+| 数据与日志 | 配置、缓存、日志与回放集中在可自定义的数据文件夹；支持官方 CNB 国内下载镜像源与四语实时切换；支持结构化诊断日志导出（可自选采集类别并内置凭据脱敏） |
 
-CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热键、回合倒计时、战斗胜率助手、卡牌皮肤、音频替换、自动感谢、岔路标记、回合置前、隐藏 HUD、快捷短语、消息停留、主页底栏、帧率解锁、多语言支持、PVE 波次预告、星币商店一键购买、角色半透明、商店与筹码看板、选人地图预览、关键筹码置顶、PVE 面板、天使模式解锁、加载器更新提示、系统字体、工具箱玩家标识、组队大厅桥接、角色皮肤。功能与配置详见 [加载器文档](https://github.com/higashitaniyume/CesiumLoader#内置模组)。模组加载支持启动门机制，就绪后立刻启动；安装与模组配置变更通常需要重启游戏。
+CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热键、回合倒计时、战斗胜率助手、自动感谢、岔路标记、回合置前、隐藏 HUD、快捷短语、消息停留、主页底栏、帧率解锁、多语言支持、PVE 波次预告、星币商店一键购买、角色半透明、商店与筹码看板、选人地图预览、关键筹码置顶、PVE 面板、天使模式解锁、加载器更新提示、系统字体、工具箱玩家标识、组队大厅桥接、内容补丁引擎（ContentPatcherMod）、游戏卡死监测、玩家行为统计。功能与配置详见 [加载器文档](https://github.com/higashitaniyume/CesiumLoader#内置模组)。模组加载支持启动门机制，就绪后立刻启动；安装与模组配置变更通常需要重启游戏。
 
 变速范围为 **1–100 倍**，建议不超过 3 倍；倍率会影响动画、演出、回合与网络超时。默认 `Delete` 切换正常速度与上次倍率，`Alt` + `=` / `Alt` + `-` 调整倍率。
 
@@ -107,11 +108,11 @@ CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热
 
 所有方案操作（保存、更新、改名、删除、套用）、多开页切换当前档案、保存加载器设置与变速，都会写一条「历史与回滚」记录。套用方案与加载器配置按操作前的原始字节还原（含注释与 BOM），会把模组目录位置、模组配置和加载器配置恢复到那一刻；保存、更新、改名、删除、备注这类只撤销这一条，不会影响之后新建的其它方案。套用方案的回滚不会改动多开档案选择，切档案的回滚也只还原加载器配置。操作之后被外部改过的文件会先提示冲突，确认后才覆盖；记录保留最近 20 条 / 30 天。
 
-### 动态卡面
+### 动态卡面与技能演出
 
-导入视频/GIF 后，先裁切预览，再转换为 **404 × 400、15 fps** 的 PNG 序列帧；最长 20 秒，无音频。普通卡牌与异画分别绑定，动态卡面使用普通卡框。需要 CardSkinMod 1.2.0 或更新版本，应用方案后重启游戏生效。
+在 Content Patcher 工作台中，导入视频/GIF 后可裁切预览并直接封装为游戏原生的 **CRI `.usm`** 视频：卡面支持普通卡框（`404 × 400`）与全图模式（`404 × 612`），角色技能演出支持 `@SFV + @ALP` 双流透明 `.usm`。内容包由内置的 `ContentPatcherMod` 加载生效，桌面端与移动端内容包 ZIP 通用；旧版独立皮肤包可在导入或首次进入时自动迁移。
 
-转换使用 FFmpeg，可通过 `ASTRAL_FFMPEG_PATH` 或本机 PATH 指定；未找到时从 [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) 下载并缓存，素材在本机转换。
+转码依赖 FFmpeg / FFprobe，可在「设置 → 媒体工具」经镜像一键下载缓存，也可通过 `ASTRAL_FFMPEG_PATH` 或系统 `PATH` 指定，全部素材均在本机转换。
 
 ## 数据与配置
 
@@ -156,7 +157,7 @@ dotnet publish src/AstralParty.Toys/AstralParty.Toys.csproj -c Release -r win-x6
 
 ## 交流与许可
 
-企鹅：**1132381330** ／ QQ 频道：<https://pd.qq.com/s/0jt9c30c1p> ／ Discord：<https://discord.gg/SZaYSwGX94> ／ Telegram：<https://t.me/+w2DlSFq8qdg1NjRl>。反馈问题时可在程序「版本信息」中复制构建与环境信息。
+企鹅：**1132381330** ／ QQ 频道：<https://pd.qq.com/s/0jt9c30c1p> ／ Discord：<https://discord.gg/SZaYSwGX94> ／ Telegram：<https://t.me/+w2DlSFq8qdg1NjRl>。反馈问题时可在程序「版本信息」中复制构建与环境信息；如需私密报告安全漏洞，请参阅 [安全策略（SECURITY.md）](SECURITY.md)。
 
 原创代码以 [GNU AGPL-3.0](LICENSE) 发布。Copyright © 2026 Yume Higashitani。
 
