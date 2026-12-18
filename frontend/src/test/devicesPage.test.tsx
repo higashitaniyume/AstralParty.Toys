@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '@/App';
@@ -257,5 +259,80 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     fireEvent.click(screen.getByRole('button', { name: /使用默认离线目录/ }));
     expect(useDevicesStore.getState().offlineGuideOpen).toBe(false);
     expect(posted.filter((m) => m.type === 'deviceAddOfflineDir' && m.mode === 'default').length).toBe(2);
+  });
+
+  it('keeps offline guide dialog hidden when closed and lets scanned packages switch via deviceSetApp', () => {
+    // Setting display unconditionally on a <dialog> overrides UA `dialog:not([open]) { display: none }`
+    // and leaves an invisible clickable overlay covering the package picker underneath.
+    const devicesCss = readFileSync(
+      resolve(process.cwd(), 'src/features/devices/devices.css'),
+      'utf8',
+    );
+    const guideRules = [...devicesCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
+      ([, selector = '']) =>
+        /\.dv-guide-dialog\b/.test(selector) &&
+        !/\.dv-guide-dialog\s*>/.test(selector) &&
+        !/\[open\]/.test(selector),
+    );
+    expect(guideRules.length).toBeGreaterThan(0);
+    for (const [, , body = ''] of guideRules) {
+      expect(body).not.toMatch(/\bdisplay\s*:/i);
+    }
+
+    useDevicesStore.setState({
+      initialized: true,
+      selectedId: 'android:b348209b',
+      tab: 'packages',
+      offlineGuideOpen: false,
+      targets: [
+        {
+          id: 'android:b348209b',
+          kind: 'android',
+          serial: 'b348209b',
+          label: 'M2007J17C',
+          model: 'lineage_gauguin',
+          osVersion: '17',
+          state: 'online',
+          paired: true,
+          appId: 'com.feimo.astralparty',
+          online: true,
+          installed: true,
+        },
+      ],
+      packagesByTarget: {
+        'android:b348209b': [
+          {
+            appId: 'com.feimo.astralparty',
+            name: 'com.feimo.astralparty',
+            version: '3.3.0',
+            hasCache: true,
+            containerAccessible: true,
+            matchedBy: 'astralparty',
+          },
+          {
+            appId: 'com.jxpd.feimo.m4399',
+            name: 'com.jxpd.feimo.m4399',
+            version: '3.3.0',
+            hasCache: true,
+            containerAccessible: true,
+            matchedBy: 'feimo',
+          },
+        ],
+      },
+    });
+    useAppStore.setState({ currentPage: 'devices' });
+    render(<App />);
+
+    const guideDialog = document.querySelector('dialog.dv-guide-dialog');
+    expect(guideDialog).not.toBeNull();
+    expect(guideDialog).not.toHaveAttribute('open');
+
+    fireEvent.click(screen.getByRole('button', { name: '选用' }));
+    expect(posted).toContainEqual({
+      type: 'deviceSetApp',
+      targetId: 'android:b348209b',
+      appId: 'com.jxpd.feimo.m4399',
+    });
+    expect(posted.some((m) => m.type === 'deviceAddOfflineDir')).toBe(false);
   });
 });

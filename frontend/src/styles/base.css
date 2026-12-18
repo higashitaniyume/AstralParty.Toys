@@ -130,6 +130,10 @@ dialog::backdrop {
   transition-behavior: allow-discrete;
 }
 
+dialog:not([open]) {
+  pointer-events: none;
+}
+
 dialog {
   opacity: 0;
   transition-property: opacity, transform, translate, display, overlay;

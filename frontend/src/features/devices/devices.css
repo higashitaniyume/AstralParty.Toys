@@ -1808,11 +1808,13 @@ html[data-theme="light"] .dv-offline-guide {
   color: var(--v2-text);
 }
 
-.dv-guide-dialog {
+dialog.v2-dialog.dv-guide-dialog {
   width: min(760px, calc(100vw - 32px));
+  max-width: min(760px, calc(100vw - 32px));
+}
+
+dialog.v2-dialog.dv-guide-dialog > .v2-modal-box {
   max-height: min(84dvh, 780px);
-  display: flex;
-  flex-direction: column;
 }
 
 .dv-guide-head {
