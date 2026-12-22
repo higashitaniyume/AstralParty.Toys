@@ -8,14 +8,14 @@ public sealed record MobilePackageEntry(string RelativePath, byte[] Bytes);
 
 /// <summary>
 /// 本地模组包（ZIP）的解析与预检。口径对齐桌面版 <c>ModManager.ModImport</c>：
-/// 包 64 MB、条目 64 MB、解压总量 128 MB、条目数 8192；拒绝绝对路径 / <c>..</c> / 冒号 / 重复条目 / 非法文件名。
+/// 包 1024 MB、条目 1024 MB、解压总量 2048 MB、条目数 8192；拒绝绝对路径 / <c>..</c> / 冒号 / 重复条目 / 非法文件名。
 /// 结构要求：包内是一个 <c>&lt;ModId&gt;/</c> 目录（或平铺），里面要有 <c>&lt;ModId&gt;.dll</c> 与 <c>&lt;ModId&gt;.json</c> sidecar。
 /// </summary>
 public sealed class MobileModPackage
 {
-    public const long MaxPackageBytes = 64L * 1024 * 1024;
-    public const long MaxEntryBytes = 64L * 1024 * 1024;
-    public const long MaxTotalBytes = 128L * 1024 * 1024;
+    public const long MaxPackageBytes = 1024L * 1024 * 1024;
+    public const long MaxEntryBytes = 1024L * 1024 * 1024;
+    public const long MaxTotalBytes = 2048L * 1024 * 1024;
     public const int MaxEntries = 8192;
 
     private MobileModPackage(string modId, string name, string version, IReadOnlyList<string> platforms,
@@ -67,13 +67,22 @@ public sealed class MobileModPackage
             if (entry.Length > MaxEntryBytes)
                 throw new InvalidDataException($"条目超过 {MaxEntryBytes / 1024 / 1024} MB：{name}");
 
-            total += entry.Length;
-            if (total > MaxTotalBytes)
-                throw new InvalidDataException($"解压总量超过 {MaxTotalBytes / 1024 / 1024} MB");
-
             using var stream = entry.Open();
-            using var buffer = new MemoryStream((int)Math.Min(entry.Length, int.MaxValue));
-            stream.CopyTo(buffer);
+            var initialCapacity = (int)Math.Min(Math.Max(entry.Length, 0), 16L * 1024 * 1024);
+            using var buffer = new MemoryStream(initialCapacity);
+            var chunk = new byte[81920];
+            long entryBytes = 0;
+            int read;
+            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                entryBytes += read;
+                if (entryBytes > MaxEntryBytes)
+                    throw new InvalidDataException($"条目超过 {MaxEntryBytes / 1024 / 1024} MB：{name}");
+                total += read;
+                if (total > MaxTotalBytes)
+                    throw new InvalidDataException($"解压总量超过 {MaxTotalBytes / 1024 / 1024} MB");
+                buffer.Write(chunk, 0, read);
+            }
             files.Add((name, buffer.ToArray()));
         }
 

@@ -259,7 +259,7 @@ public sealed partial class ModManager
                 if (isModFile && scope.MaxModFileBytes is long maxModBytes && fileLength > maxModBytes)
                 {
                     ToysLog.Info("history",
-                        $"卸载前跳过备份超大模组文件：{relative}（{FormatBytes(fileLength)}，上限 {FormatBytes(maxModBytes)}）");
+                        $"跳过备份超大模组文件：{relative}（{FormatBytes(fileLength)}，上限 {FormatBytes(maxModBytes)}）");
                     continue;
                 }
 

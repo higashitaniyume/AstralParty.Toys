@@ -30,7 +30,7 @@ public sealed partial class WorkshopService
     public const int MaxStickerBytes = 2 * 1024 * 1024;
 
     /// <summary>单个模组包上限：与回放下载一样走本地临时文件，不占内存。</summary>
-    public const long MaxPackageBytes = 256L * 1024 * 1024;
+    public const long MaxPackageBytes = 1024L * 1024 * 1024;
 
     /// <summary>单个资源模组包上限：允许最大 2 GB 的音频/视频/皮肤合集包。</summary>
     public const long MaxResourcePackageBytes = 2L * 1024 * 1024 * 1024;

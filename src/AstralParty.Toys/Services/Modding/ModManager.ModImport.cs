@@ -32,13 +32,15 @@ namespace AstralParty.Toys.Services.Modding;
 public sealed partial class ModManager
 {
     /// <summary>mod 包文件（ZIP 本身）大小上限。</summary>
-    private const long MaxModPackageFileBytes = 64L * 1024 * 1024;
+    internal const long MaxModPackageFileBytes = 1024L * 1024 * 1024;
     /// <summary>mod 包内单个条目的解压上限。</summary>
-    private const long MaxModPackageEntryBytes = 64L * 1024 * 1024;
+    internal const long MaxModPackageEntryBytes = 1024L * 1024 * 1024;
     /// <summary>mod 包解压后的总大小上限。</summary>
-    private const long MaxModPackageTotalBytes = 128L * 1024 * 1024;
+    internal const long MaxModPackageTotalBytes = 2048L * 1024 * 1024;
+    /// <summary>安装历史备份单个模组文件的上限：跳过超大资源文件，避免备份目录暴涨。</summary>
+    private const long MaxRetainedModFileBytes = 64L * 1024 * 1024;
     /// <summary>mod 包内条目数量上限（带资源的模组可能有很多图片）。</summary>
-    private const int MaxModPackageEntries = 8192;
+    internal const int MaxModPackageEntries = 8192;
 
     /// <summary>解包工具留下的、与模组无关的文件名。</summary>
     internal static readonly HashSet<string> ModPackageJunkFileNames = new(StringComparer.OrdinalIgnoreCase)
@@ -89,8 +91,8 @@ public sealed partial class ModManager
     }
 
     /// <summary>
-    /// 把 mod 包（ZIP）导入游戏 <c>mods</c> 目录。整包先读入内存校验，通过后才落盘：
-    /// 路径不安全、条目重复、超出大小限制或找不到模组结构时，一个文件都不会写。
+    /// 把 mod 包（ZIP）导入游戏 <c>mods</c> 目录。先流式解压到同卷临时暂存目录完成校验，通过后才原子移入目标位置：
+    /// 路径不安全、条目重复、超出大小限制或找不到模组结构时，一个文件都不会写入目标模组目录。
     /// 包内版本比已装的旧时抛 <see cref="InvalidOperationException"/>，除非 <paramref name="allowDowngrade"/>。
     /// </summary>
     public ModImportResult ImportModPackage(string gameDirectory, string sourcePath, bool allowDowngrade = false)
@@ -122,37 +124,42 @@ public sealed partial class ModManager
                     "请先更新加载器，或安装支持当前 SDK 的旧版本。");
         }
 
-        // 先把要写的字节全部读出来：包内容有问题时不会留下半个模组。
-        var payloads = prepared.Plans
-            .Select(plan => (Plan: plan, Files: plan.Files
-                .Select(file => (Relative: plan.RelativePathOf(file), Bytes: ReadEntryBytes(file.Entry)))
-                .ToList()))
-            .ToList();
-
-        var modsDir = ModsRoot(gameDirectory);
-        Directory.CreateDirectory(modsDir);
-
-        var result = new ModImportResult();
-        var modScopeNames = prepared.Plans
-            .SelectMany(plan => new[] { plan.FolderName, plan.ModId + ".dll", plan.ModId + ".json" })
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        using (var retained = BeginRetainedOperation(gameDirectory, "import-mod-package",
-                   new RetentionScope { ModNames = modScopeNames },
-                   payloads.SelectMany(payload => payload.Files.Select(file => file.Bytes)).ToArray()))
+        // 先校验全部目标路径，再流式解压到同卷暂存目录：包内容有问题时不会留下半个模组，也不会把大包全读进内存。
+        foreach (var plan in prepared.Plans)
         {
-            foreach (var (plan, payloadFiles) in payloads)
+            var modFolder = Path.Combine(plan.ContainerRoot, plan.FolderName);
+            foreach (var file in plan.Files)
             {
-                // 停用的模组留在 disabled_mods 里升级，不因为一次导入被悄悄重新启用
-                var modFolder = Path.Combine(plan.ContainerRoot, plan.FolderName);
-                Directory.CreateDirectory(modFolder);
+                var relative = plan.RelativePathOf(file);
+                var target = Path.Combine(modFolder, relative.Replace('/', Path.DirectorySeparatorChar));
+                if (!IsInside(modFolder, target))
+                    throw new InvalidDataException($"mod 包包含不安全的路径：{relative}");
+            }
+        }
 
+        var loaderRoot = Path.Combine(gameDirectory, LoaderFolderName);
+        var loaderRootExisted = Directory.Exists(loaderRoot);
+        var stagingRoot = Path.Combine(loaderRoot, ".import-stage-" + Guid.NewGuid().ToString("N"));
+        var modsDir = ModsRoot(gameDirectory);
+        var result = new ModImportResult();
+
+        try
+        {
+            var stagedPlans = new List<(PackageModPlan Plan, List<(string Relative, string StagedPath)> Files)>();
+            long totalExtractedBytes = 0;
+            var buffer = new byte[81920];
+            var planIndex = 0;
+
+            foreach (var plan in prepared.Plans)
+            {
+                var stagedFiles = new List<(string Relative, string StagedPath)>();
+                var planStageRoot = Path.Combine(stagingRoot, planIndex.ToString());
                 var sidecarName = plan.ModId + ".json";
-                foreach (var (relative, bytes) in payloadFiles)
+                planIndex++;
+
+                foreach (var file in plan.Files)
                 {
-                    var target = Path.Combine(modFolder, relative.Replace('/', Path.DirectorySeparatorChar));
-                    if (!IsInside(modFolder, target))
-                        throw new InvalidDataException($"mod 包包含不安全的路径：{relative}");
+                    var relative = plan.RelativePathOf(file);
                     // 玩家改过的配置优先于包内默认配置（新版本加字段时由 mod 自己取默认值）
                     if (plan.ConfigExisted && relative.Equals(ModConfigFileName, StringComparison.OrdinalIgnoreCase))
                     {
@@ -160,38 +167,82 @@ public sealed partial class ModManager
                         continue;
                     }
 
-                    var content = bytes;
+                    var stagedPath = Path.Combine(planStageRoot, relative.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
+
                     if (plan.DisabledBefore && relative.Equals(sidecarName, StringComparison.OrdinalIgnoreCase))
-                        content = System.Text.Encoding.UTF8.GetBytes(
+                    {
+                        var bytes = ReadEntryBytesBounded(file.Entry, ref totalExtractedBytes);
+                        var updatedSidecar = System.Text.Encoding.UTF8.GetBytes(
                             SetJsonBool(System.Text.Encoding.UTF8.GetString(bytes), "enabled", false));
+                        File.WriteAllBytes(stagedPath, updatedSidecar);
+                    }
+                    else
+                    {
+                        ExtractEntryToFileBounded(file.Entry, stagedPath, buffer, ref totalExtractedBytes);
+                    }
 
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    WriteAllBytesProtected(target, content);
+                    stagedFiles.Add((relative, stagedPath));
                 }
-                if (plan.DisabledBefore) result.PreservedDisabled.Add(plan.ModId);
 
-                // 旧版本残留放在写完之后清：万一上面写失败，不会被清成半个空模组
-                RemoveStaleModFiles(modFolder, plan, result);
-
-                var modDll = Path.Combine(modFolder, plan.ModId + ".dll");
-                if (!File.Exists(modDll))
-                    throw new InvalidDataException($"mod 包里的 {plan.ModId}.dll 没有成功写入，已停止导入。");
-                result.Mods.Add(ScanModEntry(modDll, plan.FolderName));
-                result.Changes.Add(new ModPackageChange
-                {
-                    ModId = plan.ModId,
-                    Name = plan.DisplayName,
-                    FromVersion = plan.InstalledVersion,
-                    ToVersion = plan.PackageVersion,
-                    WasInstalled = plan.Installed,
-                    IsDowngrade = plan.IsDowngrade,
-                    IsUpgrade = plan.IsUpgrade
-                });
-
-                SaveModPackageManifest(gameDirectory, plan.ModId, plan.Files.Select(plan.RelativePathOf));
+                stagedPlans.Add((plan, stagedFiles));
             }
 
-            retained.Complete();
+            Directory.CreateDirectory(modsDir);
+
+            var modScopeNames = prepared.Plans
+                .SelectMany(plan => new[] { plan.FolderName, plan.ModId + ".dll", plan.ModId + ".json" })
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            using (var retained = BeginRetainedOperation(gameDirectory, "import-mod-package",
+                       new RetentionScope { ModNames = modScopeNames, MaxModFileBytes = MaxRetainedModFileBytes }))
+            {
+                foreach (var (plan, stagedFiles) in stagedPlans)
+                {
+                    // 停用的模组留在 disabled_mods 里升级，不因为一次导入被悄悄重新启用
+                    var modFolder = Path.Combine(plan.ContainerRoot, plan.FolderName);
+                    Directory.CreateDirectory(modFolder);
+
+                    foreach (var (relative, stagedPath) in stagedFiles)
+                    {
+                        var target = Path.Combine(modFolder, relative.Replace('/', Path.DirectorySeparatorChar));
+                        if (!IsInside(modFolder, target))
+                            throw new InvalidDataException($"mod 包包含不安全的路径：{relative}");
+
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        MoveFileProtected(stagedPath, target);
+                    }
+                    if (plan.DisabledBefore) result.PreservedDisabled.Add(plan.ModId);
+
+                    // 旧版本残留放在写完之后清：万一上面写失败，不会被清成半个空模组
+                    RemoveStaleModFiles(modFolder, plan, result);
+
+                    var modDll = Path.Combine(modFolder, plan.ModId + ".dll");
+                    if (!File.Exists(modDll))
+                        throw new InvalidDataException($"mod 包里的 {plan.ModId}.dll 没有成功写入，已停止导入。");
+                    result.Mods.Add(ScanModEntry(modDll, plan.FolderName));
+                    result.Changes.Add(new ModPackageChange
+                    {
+                        ModId = plan.ModId,
+                        Name = plan.DisplayName,
+                        FromVersion = plan.InstalledVersion,
+                        ToVersion = plan.PackageVersion,
+                        WasInstalled = plan.Installed,
+                        IsDowngrade = plan.IsDowngrade,
+                        IsUpgrade = plan.IsUpgrade
+                    });
+
+                    SaveModPackageManifest(gameDirectory, plan.ModId, plan.Files.Select(plan.RelativePathOf));
+                }
+
+                retained.Complete();
+            }
+        }
+        finally
+        {
+            TryDeleteDirectory(stagingRoot);
+            if (!loaderRootExisted && Directory.Exists(loaderRoot) && !Directory.EnumerateFileSystemEntries(loaderRoot).Any())
+                TryDeleteDirectory(loaderRoot);
         }
 
         result.Skipped.AddRange(prepared.Skipped);
@@ -200,6 +251,58 @@ public sealed partial class ModManager
             : "没有需要安装的模组";
         ToysLog.Info("mods", $"导入 mod 包 {Path.GetFileName(sourcePath)} 完成：{summary}");
         return result;
+    }
+
+    private static void ExtractEntryToFileBounded(ZipArchiveEntry entry, string targetPath, byte[] buffer, ref long totalExtractedBytes)
+    {
+        using var input = entry.Open();
+        using var output = new FileStream(targetPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, buffer.Length, FileOptions.SequentialScan);
+        long entryBytes = 0;
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            entryBytes += read;
+            totalExtractedBytes += read;
+            if (entryBytes > MaxModPackageEntryBytes || totalExtractedBytes > MaxModPackageTotalBytes)
+                throw new InvalidDataException("mod 包解压后超过大小限制。");
+            output.Write(buffer, 0, read);
+        }
+    }
+
+    private static byte[] ReadEntryBytesBounded(ZipArchiveEntry entry, ref long totalExtractedBytes)
+    {
+        using var input = entry.Open();
+        using var memory = new MemoryStream();
+        var buffer = new byte[81920];
+        long entryBytes = 0;
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            entryBytes += read;
+            totalExtractedBytes += read;
+            if (entryBytes > MaxModPackageEntryBytes || totalExtractedBytes > MaxModPackageTotalBytes)
+                throw new InvalidDataException("mod 包解压后超过大小限制。");
+            memory.Write(buffer, 0, read);
+        }
+        return memory.ToArray();
+    }
+
+    private static void MoveFileProtected(string sourcePath, string targetPath)
+    {
+        if (File.Exists(targetPath)) File.SetAttributes(targetPath, FileAttributes.Normal);
+        File.Move(sourcePath, targetPath, overwrite: true);
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            // 暂存目录清理失败不覆盖主流程结果或异常
+        }
     }
 
     /// <summary>预检与导入共用的准备结果：待安装模组计划（含版本/清理信息）+ 被忽略的条目。
@@ -231,7 +334,7 @@ public sealed partial class ModManager
         if (!Path.GetExtension(sourcePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("mod 包必须是 .zip 文件。");
         if (new FileInfo(sourcePath).Length > MaxModPackageFileBytes)
-            throw new InvalidOperationException("mod 包不能超过 64 MB。");
+            throw new InvalidOperationException("mod 包不能超过 1024 MB。");
 
         var prepared = new PreparedModPackage(ZipFile.OpenRead(sourcePath));
         try

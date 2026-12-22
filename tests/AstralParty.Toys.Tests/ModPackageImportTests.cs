@@ -550,6 +550,53 @@ public sealed class ModPackageImportTests
         Assert.Single(result.Mods);
     }
 
+    [Fact]
+    public void ModPackageLimits_Support1024MbPackages()
+    {
+        Assert.Equal(1024L * 1024 * 1024, ModManager.MaxModPackageFileBytes);
+        Assert.Equal(1024L * 1024 * 1024, ModManager.MaxModPackageEntryBytes);
+        Assert.Equal(2048L * 1024 * 1024, ModManager.MaxModPackageTotalBytes);
+        Assert.Equal(1024L * 1024 * 1024, WorkshopService.MaxPackageBytes);
+        Assert.Equal(1024L * 1024 * 1024, AstralParty.Toys.Mobile.Payload.MobileModPackage.MaxPackageBytes);
+        Assert.Equal(1024L * 1024 * 1024, AstralParty.Toys.Mobile.Payload.MobileModPackage.MaxEntryBytes);
+        Assert.Equal(2048L * 1024 * 1024, AstralParty.Toys.Mobile.Payload.MobileModPackage.MaxTotalBytes);
+    }
+
+    [Fact]
+    public void ImportModPackage_StreamsLargeAssetAboveLegacy128MbUncompressedLimit()
+    {
+        using var harness = new ImportHarness("ap-pkg-large");
+        var zip = harness.Sandbox.Combine("LargeAssetMod.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            void WriteBytes(string name, byte[] bytes)
+            {
+                var entry = archive.CreateEntry(name, CompressionLevel.Fastest);
+                using var stream = entry.Open();
+                stream.Write(bytes, 0, bytes.Length);
+            }
+
+            WriteBytes("LargeAssetMod/LargeAssetMod.dll", FakeDll);
+            WriteBytes("LargeAssetMod/LargeAssetMod.json", Text("{\"id\":\"LargeAssetMod\",\"name\":\"大资源模组\",\"version\":\"1.0.0\"}"));
+
+            // 150 MiB zero-filled asset compresses to ~150 KB while exceeding the old 64 MB entry / 128 MB total limits.
+            var asset = archive.CreateEntry("LargeAssetMod/Builtin/song.wav", CompressionLevel.Fastest);
+            using var stream = asset.Open();
+            var chunk = new byte[1024 * 1024];
+            for (var i = 0; i < 150; i++) stream.Write(chunk, 0, chunk.Length);
+        }
+
+        var result = harness.Manager.ImportModPackage(harness.GameDirectory, zip);
+
+        Assert.Single(result.Mods);
+        var installedAsset = Path.Combine(harness.ModsDirectory, "LargeAssetMod", "Builtin", "song.wav");
+        Assert.True(File.Exists(installedAsset));
+        Assert.Equal(150L * 1024 * 1024, new FileInfo(installedAsset).Length);
+        var loaderRoot = Path.Combine(harness.GameDirectory, "AstralParty_ModLoader");
+        Assert.DoesNotContain(Directory.EnumerateDirectories(loaderRoot),
+            dir => Path.GetFileName(dir).StartsWith(".import-stage-", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Theory]
     [InlineData("3.2.0", "3.1.4", true)]
     [InlineData("3.2.0", "3.2.0", false)]
