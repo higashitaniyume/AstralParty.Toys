@@ -13,6 +13,7 @@
           test -n "$TARGET_TAG"
           python3 - <<'PY'
           import concurrent.futures
+          import http.client
           import json
           import os
           import pathlib
@@ -51,17 +52,28 @@
                       return e.code, (json.loads(raw) if raw.strip() else {})
                   except json.JSONDecodeError:
                       return e.code, raw
+              except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as e:
+                  return 0, str(e)
 
-          def cnb_req(method, url, payload=None):
-              return http_json(
-                  method,
-                  url,
-                  headers={
-                      "Authorization": f"Bearer {CNB_TOKEN}",
-                      "Accept": "application/vnd.cnb.api+json",
-                  },
-                  payload=payload,
-              )
+          def cnb_req(method, url, payload=None, retry_statuses=(408, 429, 500, 502, 503, 504), max_attempts=5):
+              st, data = 0, {}
+              path = urllib.parse.urlsplit(url).path
+              for attempt in range(1, max_attempts + 1):
+                  st, data = http_json(
+                      method,
+                      url,
+                      headers={
+                          "Authorization": f"Bearer {CNB_TOKEN}",
+                          "Accept": "application/vnd.cnb.api+json",
+                      },
+                      payload=payload,
+                  )
+                  if st not in (0, *retry_statuses) or attempt == max_attempts:
+                      return st, data
+                  delay = min(2 ** (attempt - 1), 10)
+                  print(f"[CNB-SYNC] CNB {method} {path} -> HTTP {st}, retrying in {delay}s ({attempt}/{max_attempts})...", flush=True)
+                  time.sleep(delay)
+              return st, data
 
           def fetch_gh_release():
               enc_tag = urllib.parse.quote(TAG, safe="")
@@ -169,37 +181,68 @@
                       raise RuntimeError(f"PATCH CNB release failed: {pst} {pdata}")
               else:
                   meta["tag_name"] = TAG
-                  cst, cdata = cnb_req("POST", f"{CNB_API}/{CNB_REPO}/-/releases", meta)
+                  cst, cdata = cnb_req("POST", f"{CNB_API}/{CNB_REPO}/-/releases", meta, max_attempts=3)
                   if cst not in (200, 201) or not isinstance(cdata, dict) or not cdata.get("id"):
-                      raise RuntimeError(f"POST CNB release failed: {cst} {cdata}")
-                  release_id = str(cdata["id"])
+                      st2, data2 = cnb_req("GET", f"{CNB_API}/{CNB_REPO}/-/releases/tags/{enc_tag}")
+                      if st2 == 200 and isinstance(data2, dict) and data2.get("id"):
+                          release_id = str(data2["id"])
+                      else:
+                          raise RuntimeError(f"POST CNB release failed: {cst} {cdata}")
+                  else:
+                      release_id = str(cdata["id"])
+                      for poll in range(1, 6):
+                          rst, rdata = cnb_req("GET", f"{CNB_API}/{CNB_REPO}/-/releases/tags/{enc_tag}", retry_statuses=(), max_attempts=1)
+                          if rst == 200 and isinstance(rdata, dict) and str(rdata.get("id", "")) == release_id:
+                              break
+                          time.sleep(min(poll, 3))
 
               # 3. Parallel upload to CNB (largest first; version.json strictly last)
               t_up = time.monotonic()
+              UPLOAD_RETRY_STATUSES = (404, 408, 429, 500, 502, 503, 504)
               def upload_one(fp: pathlib.Path):
                   size = fp.stat().st_size
-                  ust, udata = cnb_req(
-                      "POST",
-                      f"{CNB_API}/{CNB_REPO}/-/releases/{release_id}/asset-upload-url",
-                      {"asset_name": fp.name, "size": size, "overwrite": True},
-                  )
-                  if ust not in (200, 201) or not isinstance(udata, dict) or not udata.get("upload_url"):
-                      raise RuntimeError(f"Failed upload URL for {fp.name}: {ust} {udata}")
-                  subprocess.run(
-                      [
-                          "curl", "-fsSL", "--retry", "3", "--retry-delay", "2",
-                          "-X", "PUT", "-H", "Content-Type: application/octet-stream",
-                          "--upload-file", str(fp), udata["upload_url"],
-                      ],
-                      check=True,
-                  )
-                  verify_url = udata["verify_url"]
-                  if verify_url.startswith("/"):
-                      verify_url = CNB_API + verify_url
-                  vst, vdata = cnb_req("POST", verify_url, {})
-                  if vst not in (200, 201, 204):
-                      raise RuntimeError(f"Confirm failed for {fp.name}: {vst} {vdata}")
-                  print(f"[CNB-SYNC] Uploaded {fp.name} ({size:,} bytes)", flush=True)
+                  last_err = None
+                  for attempt in range(1, 5):
+                      ust, udata = cnb_req(
+                          "POST",
+                          f"{CNB_API}/{CNB_REPO}/-/releases/{release_id}/asset-upload-url",
+                          {"asset_name": fp.name, "size": size, "overwrite": True},
+                          retry_statuses=UPLOAD_RETRY_STATUSES,
+                          max_attempts=6,
+                      )
+                      if ust not in (200, 201) or not isinstance(udata, dict) or not udata.get("upload_url"):
+                          last_err = f"Failed upload URL for {fp.name}: {ust} {udata}"
+                      else:
+                          put_res = subprocess.run(
+                              [
+                                  "curl", "-fsSL", "--retry", "3", "--retry-delay", "2",
+                                  "-X", "PUT", "-H", "Content-Type: application/octet-stream",
+                                  "--upload-file", str(fp), udata["upload_url"],
+                              ],
+                              check=False,
+                          )
+                          if put_res.returncode != 0:
+                              last_err = f"PUT failed for {fp.name}: curl exit {put_res.returncode}"
+                          else:
+                              verify_url = udata["verify_url"]
+                              if verify_url.startswith("/"):
+                                  verify_url = CNB_API + verify_url
+                              vst, vdata = cnb_req(
+                                  "POST",
+                                  verify_url,
+                                  {},
+                                  retry_statuses=UPLOAD_RETRY_STATUSES,
+                                  max_attempts=6,
+                              )
+                              if vst in (200, 201, 204):
+                                  print(f"[CNB-SYNC] Uploaded {fp.name} ({size:,} bytes)", flush=True)
+                                  return
+                              last_err = f"Confirm failed for {fp.name}: {vst} {vdata}"
+                      if attempt < 4:
+                          delay = min(2 ** attempt, 10)
+                          print(f"[CNB-SYNC] Upload retry {attempt}/3 for {fp.name} in {delay}s ({last_err})", flush=True)
+                          time.sleep(delay)
+                  raise RuntimeError(last_err)
 
               non_manifest = sorted(
                   (p for p in dl_dir.iterdir() if p.is_file() and p.name != "version.json"),
