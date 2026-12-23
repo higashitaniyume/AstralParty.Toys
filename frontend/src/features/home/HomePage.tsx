@@ -161,15 +161,8 @@ export function HomePage() {
     post({ type: 'modInstall', overwriteDll: false, allowDowngrade: false });
   };
 
-  const handleGuideInstall = () => {
-    if (guideInstalling || !activeGame) return;
-    if (modStatus?.gameRunning) {
-      useModsStore.getState().setGameRunningWarning({
-        actionLabel: ts('安装加载器'),
-        onRetry: startGuideInstall,
-      });
-      return;
-    }
+  const proceedGuideInstall = () => {
+    if (!activeGame) return;
     const exeName = typeof activeGame.exeName === 'string' ? activeGame.exeName : '';
     if (!exeName || isAstralExe(exeName)) {
       startGuideInstall();
@@ -185,6 +178,18 @@ export function HomePage() {
       okLabel: '仍然安装',
       onConfirm: startGuideInstall,
     });
+  };
+
+  const handleGuideInstall = () => {
+    if (guideInstalling || !activeGame) return;
+    if (modStatus?.gameRunning) {
+      useModsStore.getState().setGameRunningWarning({
+        actionLabel: ts('安装加载器'),
+        onRetry: proceedGuideInstall,
+      });
+      return;
+    }
+    proceedGuideInstall();
   };
 
   const handleLaunch = () => {

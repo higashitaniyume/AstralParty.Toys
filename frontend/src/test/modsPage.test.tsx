@@ -386,4 +386,47 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       allowDowngrade: false,
     });
   });
+
+  it('translates LoaderGameRunningDialog and mismatch banner when language is English', () => {
+    localStorage.setItem('appLanguage', 'en');
+    try {
+      useModsStore.setState({ busy: false, recoveryBusy: false, gameRunningWarning: null });
+      useAppStore.setState({
+        currentPage: 'mods',
+        modStatus: {
+          status: {
+            gameDirectory: 'C:/Games/AstralParty',
+            installed: true,
+            loaderPresent: true,
+            loaderManaged: false,
+            corePresent: true,
+            coreMissing: true,
+            canRestoreLoader: false,
+            gameRunning: true,
+            installedVersion: '4.6.0',
+            embeddedVersion: '4.5.1',
+            mods: [],
+          },
+          builtInMods: [],
+        },
+      });
+      render(<App />);
+
+      act(() => {
+        dispatchHostMessage({
+          type: 'modUpdateCheck',
+          payload: { latest: '4.6.4' },
+        });
+      });
+
+      expect(screen.getByText('File version mismatch')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Overwrite-update to v4.6.4' }));
+      expect(screen.getByText('Game is running — please exit first')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: "I've exited — continue (Overwrite-update loader)" }),
+      ).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem('appLanguage');
+    }
+  });
 });

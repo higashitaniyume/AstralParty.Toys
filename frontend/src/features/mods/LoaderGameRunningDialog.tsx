@@ -28,7 +28,7 @@ export function LoaderGameRunningDialog() {
     }
   };
 
-  const actionLabel = warning?.actionLabel || ts('更新加载器');
+  const actionLabel = ts(warning?.actionLabel || '更新加载器');
 
   return (
     <Dialog
@@ -61,7 +61,7 @@ export function LoaderGameRunningDialog() {
         <p className="cfg-hint" style={{ margin: 0, color: 'var(--text-primary, inherit)', fontWeight: 500 }}>
           {warning?.message
             ? ts(warning.message)
-            : `检测到游戏进程仍在运行，无法直接${actionLabel}。`}
+            : ts(`检测到游戏进程仍在运行，无法直接${actionLabel}。`)}
         </p>
         <ul className="v2-confirm-lines" style={{ margin: 0 }}>
           <li>{ts('游戏运行期间会占用 version.dll 与 CesiumLoader.dll，直接覆盖会被系统拒绝。')}</li>
@@ -75,7 +75,7 @@ export function LoaderGameRunningDialog() {
         </button>
         {warning?.onRetry || warning?.retryCommand ? (
           <button type="button" className="v2-btn primary" onClick={handleRetry}>
-            {`我已退出，继续${actionLabel}`}
+            {ts(`我已退出，继续${actionLabel}`)}
           </button>
         ) : null}
       </div>

@@ -756,4 +756,23 @@ public sealed class LoaderRecoveryTests
         Assert.False(status.CanRestoreLoader, "version.dll 未受管时 RestoreLoaderAsync 必拒，不可误标为可一键恢复");
         Assert.Contains("版本不一致", status.Message);
     }
+
+    [Fact]
+    public void InstallPackage_WhenNonNativeDocHasSharedReader_StillSucceeds()
+    {
+        using var h = new Harness();
+        h.Manager.InstallPackage(h.Game, ReleaseOrderedPackage("9.1.0", "9.1.0"), overwriteDll: false);
+
+        // 模拟杀毒/资源管理器以允许写入的共享方式读取文档，不应误拦更新
+        var configPath = Path.Combine(h.Game, ModManager.LoaderFolderName, ModManager.ConfigFileName);
+        using (var sharedReader = new FileStream(configPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var result = h.Manager.InstallPackage(h.Game, ReleaseOrderedPackage("9.2.0", "9.2.0"), overwriteDll: false);
+            Assert.Equal("9.2.0", result.Version);
+        }
+
+        var status = h.Manager.GetStatus();
+        Assert.Equal("9.2.0", status.InstalledVersion);
+        Assert.Equal("9.2.0", status.InstalledSdkVersion);
+    }
 }

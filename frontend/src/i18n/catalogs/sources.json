@@ -1988,7 +1988,19 @@
     "重置": "重設",
     "隐藏主题背景动画": "隱藏主題背景動畫",
     "默认外观": "預設外觀",
-    "（可选）": "（選填）"
+    "（可选）": "（選填）",
+    "游戏正在运行，请先退出游戏": "遊戲正在執行，請先退出遊戲",
+    "游戏运行期间会占用 version.dll 与 CesiumLoader.dll，直接覆盖会被系统拒绝。": "遊戲執行期間會佔用 version.dll 與 CesiumLoader.dll，直接覆蓋會被系統拒絕。",
+    "请先完全退出游戏（确认后台无游戏进程），再点击下方按钮继续。": "請先完全退出遊戲（確認背景無遊戲處理程序），再點擊下方按鈕繼續。",
+    "文件版本不一致": "檔案版本不一致",
+    "加载器文件版本不一致，请退出游戏后重新更新": "載入器檔案版本不一致，請退出遊戲後重新更新",
+    "检测到加载器文件版本不一致（可能是游戏运行中更新被中断），部分模组可能无法加载。请先完全退出游戏，再覆盖更新或覆盖安装内置版本": "偵測到載入器檔案版本不一致（可能是遊戲執行中更新被中斷），部分模組可能無法載入。請先完全退出遊戲，再覆蓋更新或覆蓋安裝內建版本",
+    "检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新或覆盖安装内置版本即可修复": "偵測到載入器檔案版本不一致（可能是更新未完成），部分模組可能無法載入。點擊下方按鈕覆蓋更新或覆蓋安裝內建版本即可修復",
+    "更新加载器": "更新載入器",
+    "恢复加载器": "恢復載入器",
+    "覆盖更新加载器": "覆蓋更新載入器",
+    "覆盖安装加载器": "覆蓋安裝載入器",
+    "重新安装加载器": "重新安裝載入器"
   },
   "en": {
     "—— 点「检查更新」看看 GitHub 上有没有新版。": "— Click Check for Updates to see if a new version is on GitHub.",
@@ -3979,7 +3991,19 @@
     "重置": "Reset",
     "隐藏主题背景动画": "Hide Theme Background Animation",
     "默认外观": "Default Look",
-    "（可选）": " (Optional)"
+    "（可选）": " (Optional)",
+    "游戏正在运行，请先退出游戏": "Game is running — please exit first",
+    "游戏运行期间会占用 version.dll 与 CesiumLoader.dll，直接覆盖会被系统拒绝。": "version.dll and CesiumLoader.dll are locked while the game is running, so overwriting them will be rejected by Windows.",
+    "请先完全退出游戏（确认后台无游戏进程），再点击下方按钮继续。": "Fully exit the game (make sure no game process remains in the background), then click the button below to continue.",
+    "文件版本不一致": "File version mismatch",
+    "加载器文件版本不一致，请退出游戏后重新更新": "Loader file versions are inconsistent — exit the game and update again",
+    "检测到加载器文件版本不一致（可能是游戏运行中更新被中断），部分模组可能无法加载。请先完全退出游戏，再覆盖更新或覆盖安装内置版本": "Inconsistent loader file versions detected (likely an update interrupted while the game was running); some mods may not load. Exit the game completely, then overwrite-update or overwrite-install the bundled version.",
+    "检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新或覆盖安装内置版本即可修复": "Inconsistent loader file versions detected (likely an incomplete update); some mods may not load. Click below to overwrite-update or overwrite-install the bundled version to repair.",
+    "更新加载器": "Update loader",
+    "恢复加载器": "Restore loader",
+    "覆盖更新加载器": "Overwrite-update loader",
+    "覆盖安装加载器": "Overwrite-install loader",
+    "重新安装加载器": "Reinstall loader"
   },
   "ja": {
     "—— 点「检查更新」看看 GitHub 上有没有新版。": "—— 「更新を確認」を押して、GitHub に新しいバージョンがないか見てみましょう。",
@@ -5970,6 +5994,18 @@
     "重置": "リセット",
     "隐藏主题背景动画": "テーマの動的背景を隠す",
     "默认外观": "既定の外観",
-    "（可选）": "（任意）"
+    "（可选）": "（任意）",
+    "游戏正在运行，请先退出游戏": "ゲームが実行中です。先に終了してください",
+    "游戏运行期间会占用 version.dll 与 CesiumLoader.dll，直接覆盖会被系统拒绝。": "ゲーム実行中は version.dll と CesiumLoader.dll が占有されるため、直接の上書きはシステムに拒否されます。",
+    "请先完全退出游戏（确认后台无游戏进程），再点击下方按钮继续。": "ゲームを完全に終了し（バックグラウンドにプロセスが残っていないことを確認してから）、下のボタンで続行してください。",
+    "文件版本不一致": "ファイルバージョン不一致",
+    "加载器文件版本不一致，请退出游戏后重新更新": "ローダーのファイルバージョンが一致しません。ゲーム終了後に再更新してください",
+    "检测到加载器文件版本不一致（可能是游戏运行中更新被中断），部分模组可能无法加载。请先完全退出游戏，再覆盖更新或覆盖安装内置版本": "ローダーのファイルバージョン不一致を検出しました（ゲーム実行中の更新中断が原因の可能性があります）。一部 Mod が読み込まれない場合があります。ゲームを完全に終了してから上書き更新または内蔵版を上書きインストールしてください。",
+    "检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新或覆盖安装内置版本即可修复": "ローダーのファイルバージョン不一致を検出しました（更新が未完了の可能性があります）。一部 Mod が読み込まれない場合があります。下のボタンから上書き更新または内蔵版の上書きインストールで修復できます。",
+    "更新加载器": "ローダーを更新",
+    "恢复加载器": "ローダーを復元",
+    "覆盖更新加载器": "ローダーを上書き更新",
+    "覆盖安装加载器": "ローダーを上書きインストール",
+    "重新安装加载器": "ローダーを再インストール"
   }
 }

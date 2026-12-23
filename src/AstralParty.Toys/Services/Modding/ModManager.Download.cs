@@ -728,7 +728,9 @@ public sealed partial class ModManager
         }
         try
         {
-            using var _ = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            // 与 File.WriteAllBytes 保持一致的写入共享位（FileAccess.Write + FileShare.Read）：
+            // 仍能拦截运行中游戏映射占用的 version.dll / CesiumLoader.dll，同时避免对仅持只读共享句柄的扫描器/资源管理器误报。
+            using var _ = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read);
         }
         finally
         {

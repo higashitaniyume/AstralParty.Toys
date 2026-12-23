@@ -292,7 +292,9 @@ export function ModsPage() {
               '检测到加载器文件版本不一致（可能是游戏运行中更新被中断），部分模组可能无法加载。请先完全退出游戏，再覆盖更新或覆盖安装内置版本',
             )
           : newer
-            ? `检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新到 v${newer} 即可修复`
+            ? ts(
+                `检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新到 v${newer} 即可修复`,
+              )
             : ts(
                 '检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新或覆盖安装内置版本即可修复',
               ),
@@ -990,7 +992,7 @@ export function ModsPage() {
                         onClick={() => startDownloadUpdate(true, ts('覆盖更新加载器'))}
                       >
                         <DownloadIcon style={{ width: 15, height: 15 }} />
-                        {loaderInfo.newer ? `覆盖更新到 v${loaderInfo.newer}` : ts('覆盖更新加载器')}
+                        {loaderInfo.newer ? ts(`覆盖更新到 v${loaderInfo.newer}`) : ts('覆盖更新加载器')}
                       </button>
                     ) : loaderInfo.act === 'update' || loaderInfo.act === 'updateForeign' ? (
                       <button

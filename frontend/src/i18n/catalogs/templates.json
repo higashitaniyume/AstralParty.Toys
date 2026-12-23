@@ -2687,6 +2687,34 @@
     {
       "s": "请填写「{0}」",
       "t": "請填寫「{0}」"
+    },
+    {
+      "s": "检测到游戏进程仍在运行，无法直接{0}。",
+      "t": "偵測到遊戲處理程序仍在執行，無法直接{0}。"
+    },
+    {
+      "s": "我已退出，继续{0}",
+      "t": "我已退出，繼續{0}"
+    },
+    {
+      "s": "检测到游戏正在运行，version.dll 与 CesiumLoader.dll 正被占用，无法覆盖写入。请先完全退出游戏后再回滚到 v{0}。",
+      "t": "偵測到遊戲正在執行，version.dll 與 CesiumLoader.dll 正被佔用，無法覆蓋寫入。請先完全退出遊戲後再回滾到 v{0}。"
+    },
+    {
+      "s": "检测到游戏正在运行，version.dll 与 CesiumLoader.dll 正被占用，无法覆盖写入。请先完全退出游戏后再{0}。",
+      "t": "偵測到遊戲正在執行，version.dll 與 CesiumLoader.dll 正被佔用，無法覆蓋寫入。請先完全退出遊戲後再{0}。"
+    },
+    {
+      "s": "检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新到 v{0} 即可修复",
+      "t": "偵測到載入器檔案版本不一致（可能是更新未完成），部分模組可能無法載入。點擊下方按鈕覆蓋更新到 v{0} 即可修復"
+    },
+    {
+      "s": "覆盖更新到 v{0}",
+      "t": "覆蓋更新到 v{0}"
+    },
+    {
+      "s": "回滚到 v{0}",
+      "t": "回滾到 v{0}"
     }
   ],
   "en": [
@@ -5377,6 +5405,34 @@
     {
       "s": "请填写「{0}」",
       "t": "Please fill in “{0}”"
+    },
+    {
+      "s": "检测到游戏进程仍在运行，无法直接{0}。",
+      "t": "The game process is still running; cannot {0} directly."
+    },
+    {
+      "s": "我已退出，继续{0}",
+      "t": "I've exited — continue ({0})"
+    },
+    {
+      "s": "检测到游戏正在运行，version.dll 与 CesiumLoader.dll 正被占用，无法覆盖写入。请先完全退出游戏后再回滚到 v{0}。",
+      "t": "Game is running; version.dll and CesiumLoader.dll are locked and cannot be overwritten. Fully exit the game before rolling back to v{0}."
+    },
+    {
+      "s": "检测到游戏正在运行，version.dll 与 CesiumLoader.dll 正被占用，无法覆盖写入。请先完全退出游戏后再{0}。",
+      "t": "Game is running; version.dll and CesiumLoader.dll are locked and cannot be overwritten. Fully exit the game before continuing ({0})."
+    },
+    {
+      "s": "检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新到 v{0} 即可修复",
+      "t": "Inconsistent loader file versions detected (likely an incomplete update); some mods may not load. Click below to overwrite-update to v{0} to repair."
+    },
+    {
+      "s": "覆盖更新到 v{0}",
+      "t": "Overwrite-update to v{0}"
+    },
+    {
+      "s": "回滚到 v{0}",
+      "t": "Rollback to v{0}"
     }
   ],
   "ja": [
@@ -8067,6 +8123,34 @@
     {
       "s": "请填写「{0}」",
       "t": "「{0}」を入力してください"
+    },
+    {
+      "s": "检测到游戏进程仍在运行，无法直接{0}。",
+      "t": "ゲームプロセスが実行中のため、そのまま「{0}」を実行できません。"
+    },
+    {
+      "s": "我已退出，继续{0}",
+      "t": "終了済み・{0}を続行"
+    },
+    {
+      "s": "检测到游戏正在运行，version.dll 与 CesiumLoader.dll 正被占用，无法覆盖写入。请先完全退出游戏后再回滚到 v{0}。",
+      "t": "ゲームが実行中のため version.dll と CesiumLoader.dll が占有されており、上書きできません。ゲームを完全に終了してから v{0} にロールバックしてください。"
+    },
+    {
+      "s": "检测到游戏正在运行，version.dll 与 CesiumLoader.dll 正被占用，无法覆盖写入。请先完全退出游戏后再{0}。",
+      "t": "ゲームが実行中のため version.dll と CesiumLoader.dll が占有されており、上書きできません。ゲームを完全に終了してから「{0}」を実行してください。"
+    },
+    {
+      "s": "检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新到 v{0} 即可修复",
+      "t": "ローダーのファイルバージョン不一致を検出しました（更新が未完了の可能性があります）。一部 Mod が読み込まれない場合があります。下のボタンから v{0} へ上書き更新すると修復できます。"
+    },
+    {
+      "s": "覆盖更新到 v{0}",
+      "t": "v{0} に上書き更新"
+    },
+    {
+      "s": "回滚到 v{0}",
+      "t": "v{0} にロールバック"
     }
   ]
 }
