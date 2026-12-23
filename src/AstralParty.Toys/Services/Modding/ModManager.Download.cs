@@ -552,6 +552,7 @@ public sealed partial class ModManager
             }
 
         var skipped = new List<string>();
+        var writtenNativeBackups = new List<(string Path, byte[]? PreviousBytes)>();
         try
         {
             progress?.Invoke("install", 30, "正在解压发布包…");
@@ -559,18 +560,26 @@ public sealed partial class ModManager
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
 
             var loaderRoot = Path.Combine(gameDirectory, LoaderFolderName);
+            var configPath = Path.Combine(loaderRoot, ConfigFileName);
+            var isNewConfig = !File.Exists(configPath);
+
+            // 预检目标文件可写性（尤其游戏运行中会锁住 version.dll / CesiumLoader.dll）：
+            // 在改动游戏目录里任何文件之前先发现占用或路径冲突，杜绝"mod/SDK/清单已改写、原生 DLL 与配置卡在旧版"的半途撕裂。
+            PreflightPackageWriteTargets(archive, gameDirectory, loaderRoot, remainDisabled, previousInstallation);
+
             Directory.CreateDirectory(loaderRoot);
             Directory.CreateDirectory(Path.Combine(loaderRoot, ModsFolderName));
             Directory.CreateDirectory(Path.Combine(loaderRoot, DisabledModsFolderName));
             Directory.CreateDirectory(Path.Combine(loaderRoot, SdkFolderName));
             Directory.CreateDirectory(Path.Combine(loaderRoot, LogsFolderName));
 
-            var configPath = Path.Combine(loaderRoot, ConfigFileName);
-            var isNewConfig = !File.Exists(configPath);
-
-            // 包内每个文件条目按布局落地；doorstop 已存在就不覆盖，mods 走「保留用户设置」的规则
-            ExtractPackageEntries(archive, gameDirectory, loaderRoot, remainDisabled,
-                CaptureInstalledModsEnabled(loaderRoot), previousInstallation, skipped);
+            // 分阶段落地（不依赖 ZIP 条目顺序）：
+            //   1) 先写原生代理/核心 DLL（最容易被运行中的游戏占用，失败时还没动过 mods/sdk/清单）；
+            //   2) 再写 mods / sdk / 其余文件（doorstop 已存在不覆盖，mods 保留用户配置与开关）；
+            //   3) 同步 doorstop_config.json（抬高 sdkVersion、补齐新键）；
+            //   4) 最后提交 cesium-loader.json（作为安装完成的原子提交点）。
+            var manifestBytes = ExtractPackageEntries(archive, gameDirectory, loaderRoot, remainDisabled,
+                CaptureInstalledModsEnabled(loaderRoot), previousInstallation, skipped, writtenNativeBackups);
 
             // 老配置可能停在旧 SDK 号（不覆盖用户配置）：抬到随包版本，否则新版内置 mod 会被拒绝加载
             var packageConfigEntry = archive.GetEntry(PackageConfigEntry);
@@ -585,17 +594,20 @@ public sealed partial class ModManager
             if (isNewConfig && !SetSteamBypassProfile(gameDirectory, enabled: false))
                 throw new InvalidDataException("无法设置首次安装的 Steam 启动方式，加载器配置不完整。");
 
-            // 安装清单由包内那份直接落盘（见 ExtractPackageEntries）；这里只确认它确实写进去了
+            // 安装清单最后落盘：只有原生 DLL、SDK、内置 mod 与配置全部到位后，才把版本清单切换到新版本。
             progress?.Invoke("install", 85, "正在写入安装清单…");
-            if (!File.Exists(Path.Combine(loaderRoot, InstalledManifestFileName)))
+            if (manifestBytes is null)
                 throw new InvalidDataException($"发布包缺少清单文件：{InstalledManifestFileName}");
+            var manifestPath = Path.Combine(loaderRoot, InstalledManifestFileName);
+            WriteAllBytesProtected(manifestPath, manifestBytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            RestoreNativeBackupsBestEffort(writtenNativeBackups);
             ToysLog.Error("modloader", "安装发布包时写入游戏目录失败", ex);
             throw new IOException(
                 $"写入游戏目录失败：{ex.Message}。" +
-                (SpeedhackManager.IsGameRunning() ? "游戏正在运行时 version.dll 会被占用，无法覆盖——请完全退出游戏后再更新。" : ""), ex);
+                (SpeedhackManager.IsGameRunning() ? "游戏正在运行时 version.dll 或 CesiumLoader.dll 会被占用，无法覆盖——请完全退出游戏后再更新。" : ""), ex);
         }
 
         SaveStoredGameDirectory(gameDirectory);
@@ -609,25 +621,171 @@ public sealed partial class ModManager
         return new LoaderInstallResult(manifest.Version, skipped);
     }
 
-    /// <summary>
-    /// 把发布包里的每个文件条目按包内布局落地（zip 布局 = 游戏目录布局）。
-    /// <list type="bullet">
-    ///   <item>根级 <c>version.dll</c> / <c>version.pdb</c> / <c>CesiumLoader.dll</c> / <c>CesiumLoader.pdb</c>
-    ///         / NOTICE / LICENSE / README.txt / CHANGELOG.md → 游戏 exe 目录；
-    ///         加载器处于「停用」状态时 <c>version.dll</c> 不写回；通用名文件遇到陌生同名文件时跳过并记入
-    ///         <paramref name="skipped"/>，绝不覆盖玩家自己的文件；</item>
-    ///   <item><c>cesium-loader.json</c> → 加载器目录根（安装清单，版本来源）；</item>
-    ///   <item><c>AstralParty_ModLoader\**</c> → 加载器目录下同相对路径。其中
-    ///         <c>doorstop_config.json</c> 已存在则不覆盖（保留用户配置），<c>mods\**</c> 走模组落地规则
-    ///         （不覆盖已有 <c>config.json</c>、保留 <c>enabled</c>、停用的模组留在 <c>disabled_mods</c>）。</item>
-    /// </list>
-    /// </summary>
-    private static void ExtractPackageEntries(ZipArchive archive, string gameDirectory, string loaderRoot,
-        bool remainDisabled, IReadOnlyDictionary<string, bool> preservedModEnabled,
-        InstallationRecord? previousInstallation, List<string> skipped)
+    /// <summary>是否是落在游戏根目录的原生二进制（代理/核心 DLL 及同名 PDB）。
+    /// 这些文件在游戏运行期间会被系统映射锁定，必须在安装阶段最先预检与写入。</summary>
+    private static bool IsRootNativeBinary(string entryPath)
+        => entryPath.Equals(LoaderDllName, StringComparison.OrdinalIgnoreCase)
+           || entryPath.Equals(CoreDllName, StringComparison.OrdinalIgnoreCase)
+           || entryPath.Equals(Path.ChangeExtension(LoaderDllName, ".pdb"), StringComparison.OrdinalIgnoreCase)
+           || entryPath.Equals(Path.ChangeExtension(CoreDllName, ".pdb"), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>在不改动磁盘内容的前提下，预检所有将被本次安装覆盖的目标文件是否可独占写入（且未被同名目录占用）。
+    /// 只要任意文件被运行中的游戏锁住（如 version.dll / CesiumLoader.dll），立即抛 IOException 中止，
+    /// 确保 mods/、sdk/、doorstop_config.json 与 cesium-loader.json 全部保持安装前的完整一致状态。</summary>
+    private static void PreflightPackageWriteTargets(
+        ZipArchive archive,
+        string gameDirectory,
+        string loaderRoot,
+        bool remainDisabled,
+        InstallationRecord? previousInstallation)
     {
         var installedBefore = new HashSet<string>(
             previousInstallation?.Files.Keys ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var targets = new List<(string EntryPath, string TargetPath)>();
+
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name)) continue;
+            var path = entry.FullName.Replace('\\', '/');
+            if (path.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(path))
+                throw new InvalidDataException($"发布包含有非法路径：{entry.FullName}");
+
+            if (path.Equals(InstalledManifestFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                targets.Add((path, Path.Combine(loaderRoot, InstalledManifestFileName)));
+                continue;
+            }
+
+            if (!path.Contains('/'))
+            {
+                if (path.Equals(LoaderDllName, StringComparison.OrdinalIgnoreCase) && remainDisabled)
+                    continue;
+                var target = Path.Combine(gameDirectory, path);
+                if (IsGenericRootFileName(path) && File.Exists(target) && !installedBefore.Contains(path))
+                    continue;   // 非本工具落过的通用名文件安装时会跳过，不强求可写
+                targets.Add((path, target));
+                continue;
+            }
+
+            if (!path.StartsWith(PackageLoaderPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var otherRelative = path.Replace('/', Path.DirectorySeparatorChar);
+                if (!IsSafeRelativePath(otherRelative))
+                    throw new InvalidDataException($"发布包含有非法路径：{entry.FullName}");
+                targets.Add((path, Path.Combine(loaderRoot, otherRelative)));
+                continue;
+            }
+
+            var relative = path.Substring(PackageLoaderPrefix.Length).Replace('/', Path.DirectorySeparatorChar);
+            if (!IsSafeRelativePath(relative))
+                throw new InvalidDataException($"发布包含有非法路径：{entry.FullName}");
+
+            if (relative.Equals(ConfigFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                // 已存在时后续仍可能同步 sdkVersion/补键；预检目录冲突与独占写权限。
+                targets.Add((path, Path.Combine(loaderRoot, ConfigFileName)));
+                continue;
+            }
+
+            if (relative.StartsWith(ModsFolderName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                var segments = relative.Split(Path.DirectorySeparatorChar);
+                var targetRoot = segments.Length > 2
+                                 && Directory.Exists(Path.Combine(loaderRoot, DisabledModsFolderName, segments[1]))
+                    ? DisabledModsFolderName
+                    : ModsFolderName;
+                var modRelative = segments.Length > 2
+                    ? Path.Combine(new[] { targetRoot, segments[1] }.Concat(segments.Skip(2)).ToArray())
+                    : relative;
+                var target = Path.Combine(loaderRoot, modRelative);
+                if (Path.GetFileName(target).Equals(ModConfigFileName, StringComparison.OrdinalIgnoreCase) && File.Exists(target))
+                    continue;   // 已有 mod 配置不会被覆盖
+                targets.Add((path, target));
+                continue;
+            }
+
+            targets.Add((path, Path.Combine(loaderRoot, relative)));
+        }
+
+        // 先测原生代理/核心 DLL：游戏运行中直接报告它们被占用，比报其它文件更直观。
+        foreach (var (entryPath, targetPath) in targets.OrderBy(t => IsRootNativeBinary(t.EntryPath) ? 0 : 1))
+        {
+            if (Directory.Exists(targetPath))
+                throw new IOException($"目标路径被目录占用，无法写入：{entryPath}");
+            if (!File.Exists(targetPath)) continue;
+            ProbeFileWritable(targetPath);
+        }
+    }
+
+    private static void ProbeFileWritable(string path)
+    {
+        var originalAttributes = File.GetAttributes(path);
+        var clearedReadOnly = false;
+        if ((originalAttributes & FileAttributes.ReadOnly) != 0)
+        {
+            File.SetAttributes(path, originalAttributes & ~FileAttributes.ReadOnly);
+            clearedReadOnly = true;
+        }
+        try
+        {
+            using var _ = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            if (clearedReadOnly)
+            {
+                try { File.SetAttributes(path, originalAttributes); }
+                catch { /* 尽量恢复属性；若已失权不影响主错误传播 */ }
+            }
+        }
+    }
+
+    private static void RestoreNativeBackupsBestEffort(List<(string Path, byte[]? PreviousBytes)> backups)
+    {
+        for (var i = backups.Count - 1; i >= 0; i--)
+        {
+            var (path, previous) = backups[i];
+            try
+            {
+                if (previous is null)
+                {
+                    if (File.Exists(path)) File.Delete(path);
+                }
+                else
+                {
+                    WriteAllBytesProtected(path, previous);
+                }
+            }
+            catch
+            {
+                // 尽力回滚原生 DLL；不掩盖原始安装异常
+            }
+        }
+    }
+
+    /// <summary>
+    /// 把发布包里的每个文件条目按包内布局落地（zip 布局 = 游戏目录布局），并返回包内
+    /// <c>cesium-loader.json</c> 清单字节供调用方在全部配置同步完成后最后落盘。
+    /// <list type="bullet">
+    ///   <item>第一阶段先写根级原生二进制（<c>version.dll</c> / <c>CesiumLoader.dll</c> 及同名 <c>.pdb</c>），
+    ///         并在覆盖前记录内存备份供异常回滚；加载器处于「停用」状态时 <c>version.dll</c> 不写回；</item>
+    ///   <item>第二阶段写其余根级文件（NOTICE / LICENSE / README.txt / CHANGELOG.md，通用名文件遇到陌生同名文件时
+    ///         跳过并记入 <paramref name="skipped"/>）及 <c>AstralParty_ModLoader\**</c>（sdk / bootstrap / mods / …；
+    ///         <c>doorstop_config.json</c> 已存在不覆盖，<c>mods\**</c> 保留已有 <c>config.json</c> 与启停状态）；</item>
+    ///   <item><c>cesium-loader.json</c> 不在此处落盘，由调用方在最后作为提交点写入。</item>
+    /// </list>
+    /// </summary>
+    private static byte[]? ExtractPackageEntries(ZipArchive archive, string gameDirectory, string loaderRoot,
+        bool remainDisabled, IReadOnlyDictionary<string, bool> preservedModEnabled,
+        InstallationRecord? previousInstallation, List<string> skipped,
+        List<(string Path, byte[]? PreviousBytes)> writtenNativeBackups)
+    {
+        var installedBefore = new HashSet<string>(
+            previousInstallation?.Files.Keys ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+
+        byte[]? manifestBytes = null;
+        var nativeEntries = new List<(string Path, ZipArchiveEntry Entry)>();
+        var payloadEntries = new List<(string Path, ZipArchiveEntry Entry)>();
 
         foreach (var entry in archive.Entries)
         {
@@ -636,19 +794,36 @@ public sealed partial class ModManager
             if (path.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(path))
                 throw new InvalidDataException($"发布包含有非法路径：{entry.FullName}");
 
-            // ── 安装清单（包内根级文件）→ 加载器目录根，而不是游戏 exe 目录 ────────
             if (path.Equals(InstalledManifestFileName, StringComparison.OrdinalIgnoreCase))
             {
-                WriteAllBytesProtected(Path.Combine(loaderRoot, InstalledManifestFileName), ReadEntryBytes(entry));
+                manifestBytes = ReadEntryBytes(entry);
                 continue;
             }
 
+            if (!path.Contains('/') && IsRootNativeBinary(path))
+                nativeEntries.Add((path, entry));
+            else
+                payloadEntries.Add((path, entry));
+        }
+
+        // 阶段 1：原生代理 / 核心 DLL 与同名 PDB（最先落盘，失败时尚未触动 mods/sdk/清单）
+        foreach (var (path, entry) in nativeEntries)
+        {
+            if (path.Equals(LoaderDllName, StringComparison.OrdinalIgnoreCase) && remainDisabled)
+                continue;   // 加载器停用中：不把 version.dll 写回去
+            var target = Path.Combine(gameDirectory, path);
+            var previous = File.Exists(target) ? File.ReadAllBytes(target) : null;
+            WriteAllBytesProtected(target, ReadEntryBytes(entry));
+            writtenNativeBackups.Add((target, previous));
+        }
+
+        // 阶段 2：其余根级文档 + AstralParty_ModLoader\**
+        foreach (var (path, entry) in payloadEntries)
+        {
             // ── 其余根级文件：落在游戏 exe 目录 ─────────────────────────────────
             if (!path.Contains('/'))
             {
                 var target = Path.Combine(gameDirectory, path);
-                if (path.Equals(LoaderDllName, StringComparison.OrdinalIgnoreCase) && remainDisabled)
-                    continue;   // 加载器停用中：不把 version.dll 写回去
                 // 通用名文件只覆盖本工具落过的那一份：玩家自己放的 README.txt / CHANGELOG.md 一律不动
                 if (IsGenericRootFileName(path) && File.Exists(target) && !installedBefore.Contains(path))
                 {
@@ -732,6 +907,8 @@ public sealed partial class ModManager
             Directory.CreateDirectory(Path.GetDirectoryName(fileTarget)!);
             WriteAllBytesProtected(fileTarget, ReadEntryBytes(entry));
         }
+
+        return manifestBytes;
     }
 
     /// <summary>收集两个 mod 目录下所有已装 mod 的用户启用状态（显式设置了 enabled 的）。

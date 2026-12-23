@@ -422,6 +422,21 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         useModsStore.getState().setRecoveryBusy(false);
         useModsStore.getState().setBusy(false);
         break;
+      case 'modLoaderGameRunningWarning': {
+        const mods = useModsStore.getState();
+        mods.setBusy(false);
+        mods.setRecoveryBusy(false);
+        mods.setPackageImportPending(false);
+        mods.setGameRunningWarning({
+          actionLabel: String(msg.payload?.actionLabel || '更新加载器'),
+          message: msg.payload?.message ? String(msg.payload.message) : undefined,
+          retryCommand:
+            msg.payload?.retry && typeof msg.payload.retry === 'object'
+              ? msg.payload.retry
+              : undefined,
+        });
+        break;
+      }
       case 'modLoaderProgress': {
         const p = msg.payload as ModLoaderProgress;
         useModsStore.getState().setProgress(p);

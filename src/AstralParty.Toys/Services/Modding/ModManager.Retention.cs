@@ -362,9 +362,10 @@ public sealed partial class ModManager
             status.CanRestoreLoader = status.InstalledVersion.Length > 0 || record?.LoaderHash.Length > 0;
             status.LoaderMissing = true;
         }
-        // 代理在、核心缺：这也是一种"可恢复"状态（恢复会同时补回核心）。
-        // 不动 LoaderMissing —— 那是"代理不存在"的语义，界面靠它区分停用/缺失。
-        if (status.CoreMissing)
+        // 代理在且属于本工具、但核心缺失/损坏：可一键恢复（只补核心，不动代理）。
+        // 若 version.dll 与安装清单不一致（例如半途更新被中断导致 LoaderManaged=false），
+        // RestoreLoaderAsync 会直接拒绝，不应置 CanRestoreLoader=true 误导界面。
+        if (status.CoreMissing && status.LoaderManaged)
         {
             status.CanRestoreLoader = status.InstalledVersion.Length > 0
                 || record?.LoaderHash is { Length: > 0 }

@@ -163,6 +163,13 @@ export function HomePage() {
 
   const handleGuideInstall = () => {
     if (guideInstalling || !activeGame) return;
+    if (modStatus?.gameRunning) {
+      useModsStore.getState().setGameRunningWarning({
+        actionLabel: ts('安装加载器'),
+        onRetry: startGuideInstall,
+      });
+      return;
+    }
     const exeName = typeof activeGame.exeName === 'string' ? activeGame.exeName : '';
     if (!exeName || isAstralExe(exeName)) {
       startGuideInstall();
@@ -414,6 +421,9 @@ export function HomePage() {
     if (modStatus.bundleLoaderPresent === false) return ts('加载器：缺少内置文件');
     if (modStatus.loaderMissing) {
       return ts(modStatus.loaderDisabled ? '加载器已停用' : '加载器 DLL 缺失');
+    }
+    if (modStatus.coreMissing && !modStatus.loaderManaged) {
+      return ts('加载器文件版本不一致，请退出游戏后重新更新');
     }
     if (modStatus.coreMissing) return ts('加载器核心缺失，模组不会加载');
     if (!modStatus.installed) return ts('加载器未安装');

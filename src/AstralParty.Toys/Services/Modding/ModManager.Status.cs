@@ -119,6 +119,8 @@ public sealed partial class ModManager
         var mods = status.Mods.Count(m => m.Enabled) is var enabledCount && enabledCount == status.Mods.Count
             ? $"已加载 {enabledCount} 个模组"
             : $"已加载 {enabledCount} 个模组（另有 {status.Mods.Count - enabledCount} 个停用）";
+        if (!status.LoaderManaged && status.CoreMissing)
+            return "检测到加载器文件版本不一致（可能是游戏运行中更新被中断），部分模组可能无法加载。请先完全退出游戏，再重新更新或覆盖安装加载器。";
         if (!status.LoaderManaged)
             return $"游戏目录里的 version.dll 不是本工具装的（来源不明）——可能是旧版独立变速器或第三方文件，安装或卸载前请先确认。";
         if (status.CoreMissing)

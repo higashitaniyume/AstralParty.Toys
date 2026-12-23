@@ -129,6 +129,7 @@ export function ModsPage() {
   const setRecoveryBusy = useModsStore((s) => s.setRecoveryBusy);
   const openPackageImport = useModsStore((s) => s.openPackageImport);
   const openLogExport = useModsStore((s) => s.openLogExport);
+  const setGameRunningWarning = useModsStore((s) => s.setGameRunningWarning);
 
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortMode>(() => readPref(PREF_SORT_KEY, 'installed'));
@@ -282,6 +283,23 @@ export function ModsPage() {
         newer,
       };
     }
+    if (s.coreMissing && !s.loaderManaged) {
+      return {
+        badge: ts('文件版本不一致'),
+        cls: 'warn',
+        text: s.gameRunning
+          ? ts(
+              '检测到加载器文件版本不一致（可能是游戏运行中更新被中断），部分模组可能无法加载。请先完全退出游戏，再覆盖更新或覆盖安装内置版本',
+            )
+          : newer
+            ? `检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新到 v${newer} 即可修复`
+            : ts(
+                '检测到加载器文件版本不一致（可能是更新未完成），部分模组可能无法加载。点击下方按钮覆盖更新或覆盖安装内置版本即可修复',
+              ),
+        act: 'repairMismatch',
+        newer,
+      };
+    }
     if (s.coreMissing) {
       return {
         badge: ts('核心缺失'),
@@ -358,18 +376,43 @@ export function ModsPage() {
     };
   }, [installedFlag, latestVer, s, ts]);
 
+  const guardGameRunning = (actionLabel: string, run: () => void) => {
+    if (s?.gameRunning) {
+      setGameRunningWarning({
+        actionLabel,
+        onRetry: run,
+      });
+      return;
+    }
+    run();
+  };
+
+  const startDownloadUpdate = (overwriteDll: boolean, actionLabel = ts('更新加载器')) => {
+    guardGameRunning(actionLabel, () => {
+      setBusy(true);
+      post({ type: 'modDownloadUpdate', overwriteDll, allowDowngrade: false });
+    });
+  };
+
   const startRecovery = (restore: boolean) => {
     if (isAnyBusy) {
       showToast(ts('请等待当前操作完成。'));
       return;
     }
-    setRecoveryBusy(true);
-    setBusy(true);
-    post({
-      type: restore ? 'modRestoreLoader' : 'modDisableLoader',
-      mirrorType: mirrorType ?? 'auto',
-      customMirrorUrl: customMirrorUrl ?? '',
-    });
+    const exec = () => {
+      setRecoveryBusy(true);
+      setBusy(true);
+      post({
+        type: restore ? 'modRestoreLoader' : 'modDisableLoader',
+        mirrorType: mirrorType ?? 'auto',
+        customMirrorUrl: customMirrorUrl ?? '',
+      });
+    };
+    if (restore) {
+      guardGameRunning(ts('恢复加载器'), exec);
+      return;
+    }
+    exec();
   };
 
   const openReinstallConfirm = () => {
@@ -378,6 +421,15 @@ export function ModsPage() {
     const downgrade =
       Boolean(s.installedVersion && s.embeddedVersion) &&
       cmpVer(s.installedVersion!, s.embeddedVersion!) > 0;
+    const runInstall = () =>
+      post({ type: 'modInstall', overwriteDll: foreign, allowDowngrade: downgrade });
+    if (s.gameRunning) {
+      setGameRunningWarning({
+        actionLabel: foreign ? ts('覆盖安装加载器') : ts('重新安装加载器'),
+        onRetry: runInstall,
+      });
+      return;
+    }
     openConfirmDelete({
       title: `安装程序内置的 v${s.embeddedVersion || '?'}？`,
       lines: [
@@ -387,8 +439,7 @@ export function ModsPage() {
         ts('重启游戏后生效'),
       ].filter(Boolean),
       okLabel: downgrade ? ts('降级安装') : foreign ? ts('覆盖安装') : ts('安装'),
-      onConfirm: () =>
-        post({ type: 'modInstall', overwriteDll: foreign, allowDowngrade: downgrade }),
+      onConfirm: runInstall,
     });
   };
 
@@ -554,8 +605,7 @@ export function ModsPage() {
           disabled={!canOpen || isAnyBusy}
           onClick={() => {
             const foreign = Boolean(installedFlag && !s?.loaderManaged);
-            setBusy(true);
-            post({ type: 'modDownloadUpdate', overwriteDll: foreign, allowDowngrade: false });
+            startDownloadUpdate(foreign, ts('更新加载器'));
           }}
         >
           <DownloadIcon style={{ width: 15, height: 15 }} />
@@ -914,7 +964,11 @@ export function ModsPage() {
                         type="button"
                         className="v2-btn primary"
                         disabled={isAnyBusy}
-                        onClick={() => post({ type: 'modInstall', overwriteDll: false, allowDowngrade: false })}
+                        onClick={() =>
+                          guardGameRunning(ts('安装加载器'), () =>
+                            post({ type: 'modInstall', overwriteDll: false, allowDowngrade: false }),
+                          )
+                        }
                       >
                         <DownloadIcon style={{ width: 15, height: 15 }} />
                         {ts('安装加载器')}
@@ -928,6 +982,16 @@ export function ModsPage() {
                       >
                         {ts('恢复加载器')}
                       </button>
+                    ) : loaderInfo.act === 'repairMismatch' ? (
+                      <button
+                        type="button"
+                        className="v2-btn primary"
+                        disabled={isAnyBusy}
+                        onClick={() => startDownloadUpdate(true, ts('覆盖更新加载器'))}
+                      >
+                        <DownloadIcon style={{ width: 15, height: 15 }} />
+                        {loaderInfo.newer ? `覆盖更新到 v${loaderInfo.newer}` : ts('覆盖更新加载器')}
+                      </button>
                     ) : loaderInfo.act === 'update' || loaderInfo.act === 'updateForeign' ? (
                       <button
                         type="button"
@@ -935,8 +999,7 @@ export function ModsPage() {
                         disabled={isAnyBusy}
                         onClick={() => {
                           const foreign = installedFlag && !s.loaderManaged;
-                          setBusy(true);
-                          post({ type: 'modDownloadUpdate', overwriteDll: foreign, allowDowngrade: false });
+                          startDownloadUpdate(foreign, ts('更新加载器'));
                         }}
                       >
                         <DownloadIcon style={{ width: 15, height: 15 }} />
@@ -970,7 +1033,7 @@ export function ModsPage() {
                       </button>
                     ) : null}
 
-                    {loaderInfo.act === 'foreign' ? (
+                    {loaderInfo.act === 'foreign' || loaderInfo.act === 'repairMismatch' ? (
                       <button
                         type="button"
                         className="v2-btn line"

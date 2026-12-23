@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
+import { useModsStore } from '@/features/mods/modsStore';
 import { useAppStore } from '@/stores/appStore';
 import { useWebViewTestHarness } from './testHostHarness';
 
@@ -227,6 +228,162 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       includeWindowsCrashEvents: true,
       includeProcessModules: true,
       destination: 'desktop',
+    });
+  });
+
+  it('guides user to overwrite update instead of doomed restore when coreMissing and loaderManaged=false', () => {
+    useModsStore.setState({ busy: false, recoveryBusy: false });
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        status: {
+          gameDirectory: 'C:/Games/AstralParty',
+          installed: true,
+          loaderPresent: true,
+          loaderManaged: false,
+          corePresent: true,
+          coreMissing: true,
+          canRestoreLoader: false,
+          gameRunning: false,
+          installedVersion: '4.6.0',
+          embeddedVersion: '4.5.1',
+          mods: [],
+        },
+        builtInMods: [],
+      },
+    });
+    render(<App />);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'modUpdateCheck',
+        payload: { latest: '4.6.3' },
+      });
+    });
+
+    expect(screen.getByText('文件版本不一致')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '恢复加载器' })).not.toBeInTheDocument();
+
+    const repairBtn = screen.getByRole('button', { name: '覆盖更新到 v4.6.3' });
+    fireEvent.click(repairBtn);
+    expect(posted).toContainEqual({
+      type: 'modDownloadUpdate',
+      overwriteDll: true,
+      allowDowngrade: false,
+    });
+    expect(screen.getByRole('button', { name: '覆盖安装内置版本' })).toBeInTheDocument();
+  });
+
+  it('keeps restore button when coreMissing and loaderManaged=true', () => {
+    useModsStore.setState({ busy: false, recoveryBusy: false, gameRunningWarning: null });
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        status: {
+          gameDirectory: 'C:/Games/AstralParty',
+          installed: true,
+          loaderPresent: true,
+          loaderManaged: true,
+          corePresent: false,
+          coreMissing: true,
+          canRestoreLoader: true,
+          installedVersion: '4.6.0',
+          embeddedVersion: '4.5.1',
+          mods: [],
+        },
+        builtInMods: [],
+      },
+    });
+    render(<App />);
+
+    expect(screen.getByText('核心缺失')).toBeInTheDocument();
+    const restoreBtn = screen.getByRole('button', { name: '恢复加载器' });
+    expect(restoreBtn).not.toBeDisabled();
+    fireEvent.click(restoreBtn);
+    expect(posted).toContainEqual(
+      expect.objectContaining({ type: 'modRestoreLoader' }),
+    );
+  });
+
+  it('shows warning dialog and blocks modDownloadUpdate when gameRunning is true', () => {
+    useModsStore.setState({ busy: false, recoveryBusy: false, gameRunningWarning: null });
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        status: {
+          gameDirectory: 'C:/Games/AstralParty',
+          installed: true,
+          loaderPresent: true,
+          loaderManaged: true,
+          corePresent: true,
+          coreMissing: false,
+          gameRunning: true,
+          installedVersion: '4.6.0',
+          embeddedVersion: '4.5.1',
+          mods: [],
+        },
+        builtInMods: [],
+      },
+    });
+    render(<App />);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'modUpdateCheck',
+        payload: { latest: '4.6.3' },
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '更新到 v4.6.3' }));
+    expect(posted).not.toContainEqual(expect.objectContaining({ type: 'modDownloadUpdate' }));
+    expect(screen.getByText('游戏正在运行，请先退出游戏')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '我已退出，继续更新加载器' }));
+    expect(posted).toContainEqual({
+      type: 'modDownloadUpdate',
+      overwriteDll: false,
+      allowDowngrade: false,
+    });
+  });
+
+  it('opens warning dialog when host intercepts update with modLoaderGameRunningWarning', () => {
+    useModsStore.setState({ busy: true, recoveryBusy: false, gameRunningWarning: null });
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        status: {
+          gameDirectory: 'C:/Games/AstralParty',
+          installed: true,
+          loaderPresent: true,
+          loaderManaged: true,
+          gameRunning: false,
+          installedVersion: '4.6.0',
+          mods: [],
+        },
+        builtInMods: [],
+      },
+    });
+    render(<App />);
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'modLoaderGameRunningWarning',
+        payload: {
+          actionLabel: '更新加载器',
+          message: '检测到游戏正在运行，version.dll 与 CesiumLoader.dll 正被占用，无法覆盖写入。请先完全退出游戏后再更新加载器。',
+          retry: { type: 'modDownloadUpdate', overwriteDll: false, allowDowngrade: false },
+        },
+      });
+    });
+
+    expect(useModsStore.getState().busy).toBe(false);
+    expect(screen.getByText('游戏正在运行，请先退出游戏')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '我已退出，继续更新加载器' }));
+    expect(posted).toContainEqual({
+      type: 'modDownloadUpdate',
+      overwriteDll: false,
+      allowDowngrade: false,
     });
   });
 });

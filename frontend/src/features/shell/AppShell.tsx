@@ -10,6 +10,7 @@ import { ContextMenu } from '@/ui/ContextMenu';
 import { ToastHost } from '@/ui/ToastHost';
 import { TooltipProvider } from '@/ui/Tooltip';
 import { ChangelogModal } from './ChangelogModal';
+import { LoaderGameRunningDialog } from '@/features/mods/LoaderGameRunningDialog';
 import { DevicesCornerHud } from '@/features/devices/DevicesModals';
 import { HubGlobalModals } from '@/features/hub/HubDialogs';
 import { HubGlobalRoomBar } from '@/features/hub/HubGlobalRoomBar';
@@ -80,6 +81,7 @@ export function AppShell({
       <ToastHost />
       <ContextMenu />
       <ConfirmDeleteDialog />
+      <LoaderGameRunningDialog />
       <ChangelogModal />
       <ReplayGlobalModals />
       <WorkshopGlobalModals />

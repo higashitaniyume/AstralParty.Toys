@@ -243,6 +243,12 @@ interface ModsState {
   packagePickedPath: string;
   packageImportResult: { message?: string; success?: boolean } | null;
   downgradeConfirmPackages: ModImportDowngradePackage[] | null;
+  gameRunningWarning: {
+    actionLabel: string;
+    message?: string;
+    retryCommand?: Record<string, unknown>;
+    onRetry?: () => void;
+  } | null;
 
   logExportOpen: boolean;
   logExportLoading: boolean;
@@ -286,6 +292,7 @@ interface ModsState {
   setPackagePickedPath: (path: string) => void;
   setPackageImportResult: (res: ModsState['packageImportResult']) => void;
   setDowngradeConfirmPackages: (pkgs: ModImportDowngradePackage[] | null) => void;
+  setGameRunningWarning: (warning: ModsState['gameRunningWarning']) => void;
 
   openLogExport: () => void;
   closeLogExport: () => void;
@@ -333,6 +340,7 @@ export const useModsStore = create<ModsState>((set) => ({
   packagePickedPath: '',
   packageImportResult: null,
   downgradeConfirmPackages: null,
+  gameRunningWarning: null,
 
   logExportOpen: false,
   logExportLoading: false,
@@ -451,6 +459,7 @@ export const useModsStore = create<ModsState>((set) => ({
   setPackageImportResult: (packageImportResult) =>
     set({ packageImportPending: false, packageImportResult }),
   setDowngradeConfirmPackages: (downgradeConfirmPackages) => set({ downgradeConfirmPackages }),
+  setGameRunningWarning: (gameRunningWarning) => set({ gameRunningWarning }),
 
   openLogExport: () =>
     set({

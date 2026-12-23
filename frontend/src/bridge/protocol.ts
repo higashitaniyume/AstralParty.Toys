@@ -365,6 +365,14 @@ export type HostMessage =
   | { type: 'targetChanged'; payload: TargetChangedPayload }
   | { type: 'modStatus'; payload: ModStatusPayload }
   | { type: 'modRecoveryDone' }
+  | {
+      type: 'modLoaderGameRunningWarning';
+      payload: {
+        actionLabel?: string;
+        message?: string;
+        retry?: Record<string, unknown>;
+      };
+    }
   | { type: 'modLoaderProgress'; payload: Record<string, unknown> }
   | { type: 'modLoaderConfig'; payload: { config: Record<string, unknown>; bootOverlay?: Record<string, unknown>; bootOverlayPath?: string } }
   | { type: 'modSpeedhackSync'; payload: { config?: Record<string, unknown>; [key: string]: unknown } }

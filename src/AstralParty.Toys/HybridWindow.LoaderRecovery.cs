@@ -6,6 +6,12 @@ public partial class HybridWindow
     private async Task HandleLoaderRecoveryAsync(bool restore, string? mirrorType = null, string? customMirrorUrl = null)
     {
         if (_loaderRecoveryBusy) return;
+        if (restore && SpeedhackManager.IsGameRunning())
+        {
+            Post(new { type = "modRecoveryDone" });
+            NotifyGameRunningBeforeLoaderUpdate("恢复加载器", new { type = "modRestoreLoader", mirrorType, customMirrorUrl });
+            return;
+        }
         _loaderRecoveryBusy = true;
         try
         {

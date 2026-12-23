@@ -269,9 +269,31 @@ public partial class HybridWindow
 
     private bool _modInstallRunning;
 
+    private void NotifyGameRunningBeforeLoaderUpdate(string actionLabel, object? retryCommand)
+    {
+        ToysLog.Warn("modloader", $"尝试{actionLabel}时检测到游戏正在运行，已拦截并弹窗警告用户先退出游戏。");
+        Post(new
+        {
+            type = "modLoaderGameRunningWarning",
+            payload = new
+            {
+                actionLabel,
+                message = $"检测到游戏正在运行，version.dll 与 CesiumLoader.dll 正被占用，无法覆盖写入。请先完全退出游戏后再{actionLabel}。",
+                retry = retryCommand
+            }
+        });
+        ObserveTask(PushModStatusAsync(), _modLogger, "刷新模组状态");
+    }
+
     /// <summary>安装内置加载器：解压内嵌的发布包放到后台线程，进度经 <see cref="LoaderProgressReporter"/> 实时回给界面。</summary>
     private async Task InstallModLoaderAsync(bool overwriteDll, bool allowDowngrade)
     {
+        if (SpeedhackManager.IsGameRunning())
+        {
+            _modInstallRunning = false;
+            NotifyGameRunningBeforeLoaderUpdate("安装加载器", new { type = "modInstall", overwriteDll, allowDowngrade });
+            return;
+        }
         try
         {
             var directory = RequireModGameDirectory();
@@ -330,6 +352,12 @@ public partial class HybridWindow
 
     private async Task RollbackModLoaderAsync(string version)
     {
+        if (SpeedhackManager.IsGameRunning())
+        {
+            _modRollbackRunning = false;
+            NotifyGameRunningBeforeLoaderUpdate($"回滚到 v{version}", new { type = "modRollbackApply", version });
+            return;
+        }
         var reporter = LoaderProgressReporter();
         try
         {
@@ -811,6 +839,11 @@ public partial class HybridWindow
             Post(new { type = "modPackageImportResult", payload = new { success = false, message = "已有发布包正在导入，请稍候。" } });
             return;
         }
+        if (SpeedhackManager.IsGameRunning())
+        {
+            NotifyGameRunningBeforeLoaderUpdate("导入发布包", new { type = "modImportPackage", path, overwriteDll, allowDowngrade });
+            return;
+        }
         _modPackageImportRunning = true;
         try
         {
@@ -1065,6 +1098,18 @@ public partial class HybridWindow
         if (_modUpdateRunning || _loaderRecoveryBusy || _modPackageImportRunning)
         {
             Post(new { type = "error", message = "加载器操作正在进行，请稍候。" });
+            return;
+        }
+        if (SpeedhackManager.IsGameRunning())
+        {
+            NotifyGameRunningBeforeLoaderUpdate("更新加载器", new
+            {
+                type = "modDownloadUpdate",
+                overwriteDll,
+                allowDowngrade,
+                mirrorType,
+                customMirrorUrl
+            });
             return;
         }
         _modUpdateRunning = true;

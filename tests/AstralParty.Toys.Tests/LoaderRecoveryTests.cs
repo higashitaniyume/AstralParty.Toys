@@ -658,4 +658,102 @@ public sealed class LoaderRecoveryTests
         Assert.Contains(modRelative, ex.Message);
         Assert.Contains("B", ex.Message);
     }
+
+    /// <summary>按真实发布包顺序构造 ZIP：mods/*、sdk/*、cesium-loader.json 排在 CesiumLoader.dll 与 version.dll 之前。</summary>
+    private static byte[] ReleaseOrderedPackage(string version, string sdkVersion)
+    {
+        var entries = new List<(string Path, byte[] Bytes)>
+        {
+            ("AstralParty_ModLoader/doorstop_config.json", Encoding.UTF8.GetBytes($"{{\"sdkVersion\":\"{sdkVersion}\"}}")),
+            ("AstralParty_ModLoader/mods/ActivityLogMod/ActivityLogMod.dll", Encoding.UTF8.GetBytes("mod " + version)),
+            ("AstralParty_ModLoader/mods/ActivityLogMod/ActivityLogMod.json", Encoding.UTF8.GetBytes($"{{\"id\":\"ActivityLogMod\",\"version\":\"{version}\",\"sdkVersion\":\"{sdkVersion}\"}}")),
+            ("AstralParty_ModLoader/sdk/CesiumLoader.SDK.dll", Encoding.UTF8.GetBytes("sdk " + version)),
+            ("CesiumLoader.dll", Encoding.UTF8.GetBytes("core " + version)),
+            ("version.dll", Encoding.UTF8.GetBytes("CesiumLoaderAbiVersion proxy " + version))
+        };
+        var hashes = entries.ToDictionary(e => e.Path, e => Hash(e.Bytes));
+        var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new { version, files = hashes });
+        // 真实发布包里 cesium-loader.json 排在 CesiumLoader.dll / version.dll 之前
+        entries.Insert(4, ("cesium-loader.json", manifestBytes));
+
+        using var output = new MemoryStream();
+        using (var archive = new ZipArchive(output, ZipArchiveMode.Create, true))
+        {
+            foreach (var (path, bytes) in entries)
+            {
+                using var stream = archive.CreateEntry(path).Open();
+                stream.Write(bytes);
+            }
+        }
+        return output.ToArray();
+    }
+
+    [Fact]
+    public void InstallPackage_WhenCoreDllLocked_LeavesModsSdkConfigAndManifestIntact()
+    {
+        using var h = new Harness();
+        h.Manager.InstallPackage(h.Game, ReleaseOrderedPackage("9.1.0", "9.1.0"), overwriteDll: false);
+        var snapshotBefore = Snapshot(h.Game);
+
+        // 模拟游戏运行中映射占用 CesiumLoader.dll（允许读，拒绝写）
+        var corePath = Path.Combine(h.Game, ModManager.CoreDllName);
+        using (var lockStream = new FileStream(corePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Throws<IOException>(() =>
+                h.Manager.InstallPackage(h.Game, ReleaseOrderedPackage("9.2.0", "9.2.0"), overwriteDll: false));
+        }
+
+        // 游戏目录里任何文件都不能被半途改写（杜绝 mod/SDK/清单变新版而 DLL 与 doorstop_config 卡旧版）
+        Assert.Equal(snapshotBefore, Snapshot(h.Game));
+        var status = h.Manager.GetStatus();
+        Assert.True(status.LoaderManaged);
+        Assert.False(status.CoreMissing);
+        Assert.Equal("9.1.0", status.InstalledVersion);
+        Assert.Equal("9.1.0", status.InstalledSdkVersion);
+    }
+
+    [Fact]
+    public void InstallPackage_WhenProxyDllLocked_LeavesCoreModsSdkConfigAndManifestIntact()
+    {
+        using var h = new Harness();
+        h.Manager.InstallPackage(h.Game, ReleaseOrderedPackage("9.1.0", "9.1.0"), overwriteDll: false);
+        var snapshotBefore = Snapshot(h.Game);
+
+        using (var lockStream = new FileStream(h.Dll, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Throws<IOException>(() =>
+                h.Manager.InstallPackage(h.Game, ReleaseOrderedPackage("9.2.0", "9.2.0"), overwriteDll: false));
+        }
+
+        Assert.Equal(snapshotBefore, Snapshot(h.Game));
+        var status = h.Manager.GetStatus();
+        Assert.True(status.LoaderManaged);
+        Assert.False(status.CoreMissing);
+        Assert.Equal("9.1.0", status.InstalledVersion);
+        Assert.Equal("9.1.0", status.InstalledSdkVersion);
+    }
+
+    [Fact]
+    public void TornInstallMismatch_UnmanagedProxyWithMismatchedCore_DoesNotReportCanRestoreLoader()
+    {
+        using var h = new Harness();
+        h.Manager.InstallPackage(h.Game, ReleaseOrderedPackage("9.1.0", "9.1.0"), overwriteDll: false);
+
+        // 构造历史半途撕裂现场：清单已变成 9.2.0，而盘上 version.dll / CesiumLoader.dll 仍是 9.1.0
+        using (var pkgStream = new MemoryStream(ReleaseOrderedPackage("9.2.0", "9.2.0")))
+        using (var archive = new ZipArchive(pkgStream, ZipArchiveMode.Read))
+        {
+            using var ms = new MemoryStream();
+            archive.GetEntry("cesium-loader.json")!.Open().CopyTo(ms);
+            File.WriteAllBytes(Path.Combine(h.Game, ModManager.LoaderFolderName, ModManager.InstalledManifestFileName), ms.ToArray());
+        }
+
+        var status = h.Manager.GetStatus();
+        Assert.True(status.Installed);
+        Assert.False(status.LoaderManaged);
+        Assert.True(status.CorePresent);
+        Assert.True(status.CoreMissing);
+        Assert.False(status.CanRestoreLoader, "version.dll 未受管时 RestoreLoaderAsync 必拒，不可误标为可一键恢复");
+        Assert.Contains("版本不一致", status.Message);
+    }
 }

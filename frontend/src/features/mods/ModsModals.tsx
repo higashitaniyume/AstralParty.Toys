@@ -80,6 +80,7 @@ export function ModsModals() {
   const closePackageImport = useModsStore((s) => s.closePackageImport);
   const setPackageImportPending = useModsStore((s) => s.setPackageImportPending);
   const setDowngradeConfirmPackages = useModsStore((s) => s.setDowngradeConfirmPackages);
+  const setGameRunningWarning = useModsStore((s) => s.setGameRunningWarning);
   const closeLogExport = useModsStore((s) => s.closeLogExport);
   const setLogExportPending = useModsStore((s) => s.setLogExportPending);
 
@@ -756,17 +757,23 @@ export function ModsModals() {
                       }
                       onClick={() => {
                         setRollbackVersionsModal(null);
+                        const runRollback = () => post({ type: 'modRollbackApply', version: v.version });
+                        if (modStatus?.status?.gameRunning) {
+                          setGameRunningWarning({
+                            actionLabel: `回滚到 v${v.version}`,
+                            onRetry: runRollback,
+                          });
+                          return;
+                        }
                         openConfirmDelete({
                           title: `回滚到 v${v.version}？`,
                           lines: [
                             ts('用安装历史里的发布包重新安装加载器、SDK 与内置模组'),
                             ts('你的模组配置和停用状态会保留'),
-                            modStatus?.status?.gameRunning
-                              ? ts('游戏正在运行：写入后要重启游戏才生效')
-                              : ts('重启游戏后生效'),
+                            ts('重启游戏后生效'),
                           ],
                           okLabel: ts('回滚'),
-                          onConfirm: () => post({ type: 'modRollbackApply', version: v.version }),
+                          onConfirm: runRollback,
                         });
                       }}
                     >
@@ -883,14 +890,24 @@ export function ModsModals() {
                 setPkgValidation(ts('请选择发布包或粘贴完整路径。'));
                 return;
               }
-              setPkgValidation(ts('正在校验并安装发布包…'));
-              setPackageImportPending(true);
-              post({
-                type: 'modImportPackage',
-                path: clean,
-                overwriteDll: pkgOverwrite,
-                allowDowngrade: pkgDowngrade,
-              });
+              const runImport = () => {
+                setPkgValidation(ts('正在校验并安装发布包…'));
+                setPackageImportPending(true);
+                post({
+                  type: 'modImportPackage',
+                  path: clean,
+                  overwriteDll: pkgOverwrite,
+                  allowDowngrade: pkgDowngrade,
+                });
+              };
+              if (modStatus?.status?.gameRunning) {
+                setGameRunningWarning({
+                  actionLabel: ts('导入发布包'),
+                  onRetry: runImport,
+                });
+                return;
+              }
+              runImport();
             }}
           >
             {packageImportPending
