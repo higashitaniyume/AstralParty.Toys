@@ -1,0 +1,48 @@
+name: 功能建议 / Feature Request
+description: 为 AstralParty.Toys（Windows 桌面端）提出新功能想法或体验改进建议
+title: "[Feature] "
+labels:
+  - enhancement
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块
+      options:
+        - 回放库与对局复盘
+        - 模组管理与模组方案
+        - 市场浏览与下载
+        - 自定义（Content Patcher / 卡面 / 角色 / 音效 / 动态 .usm / 字体）
+        - 资源模组（Prism）
+        - 启动、变速与游戏多开
+        - 移动设备连接
+        - 我的账号与组队大厅
+        - 存储清理、设置与界面体验
+        - 其它
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与痛点
+      description: 描述你现在遇到了什么不方便的地方，或者什么场景下需要这项能力。
+      placeholder: 当我想要 ... 时，目前只能 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望的实现方案
+      description: 简要描述你希望工具箱如何交互或表现。
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充参考或截图（选填）
+      description: 如有参考软件、设计草图或相关链接，可在此补充。
+    validations:
+      required: false

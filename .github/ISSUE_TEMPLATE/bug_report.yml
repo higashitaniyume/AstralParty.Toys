@@ -1,0 +1,127 @@
+name: 问题反馈 / Bug Report
+description: 反馈 AstralParty.Toys（Windows 桌面端）的异常、报错或功能故障
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先确认以下信息，并提供**工具箱导出的诊断日志 ZIP**，这能极大缩短定位时间。
+
+        > **分流提示**：
+        > - 如果是**游戏本体闪退、局内卡死、加载器未加载或内置模组异常**，请移步 [CesiumLoader 仓库](https://github.com/higashitaniyume/CesiumLoader/issues/new/choose)；
+        > - 如果是**第三方市场模组自身问题**，请优先联系对应模组作者；
+        > - **安全漏洞**请勿公开提交，请走 [私密漏洞上报通道](https://github.com/higashitaniyume/AstralParty.Toys/security/advisories/new)。
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已更新到最新正式版 AstralParty.Toys，并确认问题依然可复现
+          required: true
+        - label: 我已搜索现有 Issue，确认未重复提交相同问题
+          required: true
+        - label: 我知晓 Issue 为公开页面，已确认不上传账号凭据、房间密码或个人隐私信息
+          required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 受影响的功能模块
+      description: 选择最贴近本次问题的页面或功能
+      options:
+        - 安装、启动与软件自更新
+        - 回放库与对局复盘 / 专业分析
+        - 模组管理、加载器安装与模组方案
+        - 市场浏览与下载（含 aspatoys:// 协议）
+        - 自定义（Content Patcher / 卡面 / 角色 / 音效 / 动态 .usm / 主页背景 / 字体）
+        - 资源模组（Prism / AssetEngine）
+        - 启动与变速 / 游戏多开档案
+        - 移动设备连接（Android ADB / iOS / 离线包导出）
+        - 我的账号与组队大厅
+        - 存储清理与目录迁移
+        - 界面显示、多语言或其它
+    validations:
+      required: true
+
+  - type: dropdown
+    id: distribution
+    attributes:
+      label: 分发形态与运行环境
+      options:
+        - 自包含安装包（self-contained-installer）
+        - 框架依赖安装包（framework-dependent-installer）
+        - 便携版（portable.zip）
+        - 单文件版（single-file.exe）
+        - WinGet（Hiynet.AstralParty.Toys）
+        - Linux / Proton（实验性）
+        - 自行源码编译
+    validations:
+      required: true
+
+  - type: textarea
+    id: version_info
+    attributes:
+      label: 版本与环境信息
+      description: 推荐在工具箱左下角「系统设置 → 版本信息」弹窗中点击「复制版本信息」后直接粘贴到下方。
+      placeholder: |
+        AstralParty.Toys 版本：v3.x.x
+        Windows 版本：Windows 11 24H2 (x64)
+        WebView2 运行时版本：
+        游戏渠道与版本（如 国服 Steam / 国际服 Steam，3.3.0-2.0.0）：
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤
+      description: 请尽量写清触发前的操作步骤、预期结果和实际发生的现象（如有具体报错弹窗原文请一并贴出）。
+      placeholder: |
+        ### 复现步骤
+        1. 打开 ...
+        2. 点击 ...
+        3. 出现 ...
+
+        ### 预期行为
+        ...
+
+        ### 实际行为
+        ...
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ### 📎 如何导出并上传诊断日志（强烈推荐）
+
+        **方式 A：使用工具箱一键「导出日志」（首选）**
+        1. 打开 **AstralParty.Toys**，进入左侧「**模组**」页，点击顶部「**导出日志**」按钮；
+        2. 选择覆盖故障发生时的日志范围（默认「今天」或「近几次启动」）；
+        3. **排查工具箱自身问题时，请务必勾选「同时包含 Toys 工具箱日志」**（若涉及游戏崩溃/卡死，请同时勾选 `Player.log` 与 `crash/*.dmp`）；
+        4. 点击「**导出 ZIP**」，默认生成在 `桌面\AstralParty-Logs-<时间戳>.zip`，直接把该 ZIP 拖入下方输入框即可上传。
+
+        **方式 B：尚未配置游戏目录或无法打开「模组」页**
+        - 进入左侧「**系统设置**」→「**日志**」标签页，点击「**复制当前日志**」粘贴到下方，或点击「**打开日志文件夹**」（默认 `%USERPROFILE%\Documents\AstralParty.Toys\logs\`）将当天的日志文件打包上传。
+
+        > **隐私与体积说明**：一键「导出日志」内置自动脱敏，不会打包 `account.json`、登录令牌、代理凭据或房间 `watchCode`。如果包含 `.dmp` 导致 ZIP 超过 GitHub 单附件上限（25 MB），请取消勾选「包含 crash 目录转储文件（.dmp）」重新导出并上传（系统仍会自动保留 `.txt` / `.crash.json` 与全部日志），切勿公开上传手动开启 `crashDumpFullMemory` 生成的完整内存转储。
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 诊断日志压缩包 / 截图 / 报错文本
+      description: 将导出的 AstralParty-Logs-*.zip、截图或日志文本直接拖拽/粘贴到此处。若工具完全无法启动导致无日志，请说明情况并附 Windows 事件查看器报错。
+      placeholder: 在此处拖入 AstralParty-Logs-*.zip 或粘贴日志与截图...
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明（选填）
+      description: 其它有助于定位的线索，例如是否开启代理/杀软拦截、是否自定义了数据目录或环境变量等。
+    validations:
+      required: false
