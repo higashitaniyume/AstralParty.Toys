@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
@@ -8,6 +8,19 @@ import { useWebViewTestHarness } from './testHostHarness';
 
 describe('WorkshopPage, detail, author, stickers, media cache and install HUD', () => {
   const posted = useWebViewTestHarness();
+
+  beforeEach(() => {
+    useWorkshopStore.setState({
+      query: '',
+      tag: '',
+      statusFilter: 'all',
+      resourceType: '',
+      rating: '',
+      consentModalOpen: false,
+      listError: '',
+      detailError: '',
+    });
+  });
 
   it('switches Workshop consent and renders workshop catalog items', () => {
     useWorkshopStore.setState({
@@ -106,7 +119,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     expect(screen.getByText('Permission is hereby granted.')).toBeInTheDocument();
   });
 
-  it('closes workshop consent modal when host replies with granted=true and resets button state', () => {
+  it('closes workshop consent modal when host replies with granted=true, opens legal links, and supports review mode', () => {
     useAppStore.setState({ currentPage: 'workshop' });
     useWorkshopStore.setState({
       consent: 'unknown',
@@ -117,27 +130,130 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     render(<App />);
 
     act(() => {
-      dispatchHostMessage({ type: 'workshopConsentRequired', payload: { version: 2 } });
+      dispatchHostMessage({ type: 'workshopConsentRequired', payload: { version: 3 } });
     });
     expect(useWorkshopStore.getState().consentModalOpen).toBe(true);
     expect(useWorkshopStore.getState().loading).toBe(false);
 
-    const agreeBtn = screen.getByRole('button', { name: '我已知晓并自愿承担风险' });
+    const dialog = screen.getByRole('dialog', { name: '市场服务协议与免责声明' });
+    const termsLink = within(dialog).getByRole('link', { name: '《用户协议》' });
+    const privacyLink = within(dialog).getByRole('link', { name: '《隐私协议》' });
+    expect(termsLink).toHaveAttribute('href', 'https://forge.hiynet.com/terms');
+    expect(privacyLink).toHaveAttribute('href', 'https://forge.hiynet.com/privacy');
+
+    fireEvent.click(termsLink);
+    fireEvent.click(privacyLink);
+    expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://forge.hiynet.com/terms' });
+    expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://forge.hiynet.com/privacy' });
+
+    const agreeBtn = within(dialog).getByRole('button', { name: '我已阅读并同意以上协议' });
     fireEvent.click(agreeBtn);
     expect(posted.some((m) => m.type === 'workshopConsent' && m.accept === true)).toBe(true);
-    expect(screen.getByRole('button', { name: '正在启用…' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: '正在启用…' })).toBeDisabled();
 
     act(() => {
-      dispatchHostMessage({ type: 'workshopConsent', payload: { granted: true, version: 2 } });
+      dispatchHostMessage({ type: 'workshopConsent', payload: { granted: true, version: 3 } });
     });
     expect(useWorkshopStore.getState().consent).toBe('granted');
     expect(useWorkshopStore.getState().consentModalOpen).toBe(false);
     expect(posted.some((m) => m.type === 'workshopList')).toBe(true);
 
+    // Opening the disclaimer after consent enters review mode ("我知道了")
+    fireEvent.click(screen.getByRole('button', { name: '服务协议与免责声明' }));
+    expect(screen.getByRole('button', { name: '我知道了' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '我知道了' }));
+    expect(useWorkshopStore.getState().consentModalOpen).toBe(false);
+
     act(() => {
-      dispatchHostMessage({ type: 'workshopConsentRequired', payload: { version: 3 } });
+      dispatchHostMessage({ type: 'workshopConsentRequired', payload: { version: 4 } });
     });
-    expect(screen.getByRole('button', { name: '我已知晓并自愿承担风险' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '我已阅读并同意以上协议' })).toBeEnabled();
+  });
+
+  it('renders Scheme B sidebar filters and header Forge legal links on WorkshopPage', () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      catalog: 'mods',
+      baseUrl: 'https://forge.hiynet.com',
+      tags: ['工具', '筹码'],
+      items: [
+        {
+          id: 'mod-a',
+          name: 'Installed Utility',
+          latestVersion: '1.0.0',
+          installedVersion: '1.0.0',
+          downloads: 10,
+          tags: ['工具'],
+        },
+        {
+          id: 'mod-b',
+          name: 'Uninstalled Helper',
+          latestVersion: '2.0.0',
+          downloads: 20,
+          tags: ['筹码'],
+        },
+      ],
+      total: 2,
+    });
+    useAppStore.setState({ currentPage: 'workshop' });
+    render(<App />);
+
+    // Header legal links open in browser
+    fireEvent.click(screen.getByRole('link', { name: '用户协议' }));
+    fireEvent.click(screen.getByRole('link', { name: '隐私协议' }));
+    expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://forge.hiynet.com/terms' });
+    expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://forge.hiynet.com/privacy' });
+
+    // Sidebar status filter narrows items locally
+    const statusGroup = screen.getByRole('group', { name: '安装状态' });
+    fireEvent.click(within(statusGroup).getByRole('button', { name: '已安装' }));
+    expect(screen.getByText('Installed Utility')).toBeInTheDocument();
+    expect(screen.queryByText('Uninstalled Helper')).not.toBeInTheDocument();
+
+    // Sidebar tag pill triggers workshopList with selected tag
+    const tagGroup = screen.getByRole('group', { name: '标签筛选' });
+    fireEvent.click(within(tagGroup).getByRole('button', { name: '筹码' }));
+    expect(posted.some((m) => m.type === 'workshopList' && m.tag === '筹码')).toBe(true);
+
+    // Reset button restores filters
+    fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
+    expect(useWorkshopStore.getState().statusFilter).toBe('all');
+    expect(useWorkshopStore.getState().tag).toBe('');
+  });
+
+  it('renders Forge Terms and Privacy links in Settings About and Network tabs', () => {
+    useAppStore.setState({ currentPage: 'settings', settingsTab: 'about' });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('link', { name: '用户协议' }));
+    fireEvent.click(screen.getByRole('link', { name: '隐私协议' }));
+    expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://forge.hiynet.com/terms' });
+    expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://forge.hiynet.com/privacy' });
+
+    act(() => {
+      useAppStore.getState().setSettingsTab('net');
+    });
+    expect(screen.getByRole('link', { name: '用户协议' })).toHaveAttribute(
+      'href',
+      'https://forge.hiynet.com/terms',
+    );
+    expect(screen.getByRole('link', { name: '隐私协议' })).toHaveAttribute(
+      'href',
+      'https://forge.hiynet.com/privacy',
+    );
+
+    act(() => {
+      useAppStore.getState().setSettingsTab('credits');
+    });
+    const sponsorLink = screen.getByRole('link', { name: '前往赞赏支持' });
+    expect(sponsorLink).toHaveAttribute('href', 'https://cnb.cool/users/hyumerin/appreciate');
+    fireEvent.click(sponsorLink);
+    expect(posted).toContainEqual({
+      type: 'openBrowser',
+      url: 'https://cnb.cool/users/hyumerin/appreciate',
+    });
   });
 
   it('portals Workshop StickerBar picker to document.body, blocks row click propagation, and closes on Escape', () => {

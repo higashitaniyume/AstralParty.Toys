@@ -21,7 +21,12 @@ public sealed class WorkshopServiceTests
     [Fact]
     public void Consent_IsGrantedOnlyForTheCurrentNoticeVersion()
     {
+        Assert.Equal(3, WorkshopConsent.CurrentVersion);
         Assert.False(WorkshopConsent.IsGranted(new ReplayLibrarySettings()));
+        Assert.False(WorkshopConsent.IsGranted(new ReplayLibrarySettings
+        {
+            WorkshopConsentVersion = 2
+        }));
         Assert.False(WorkshopConsent.IsGranted(new ReplayLibrarySettings
         {
             WorkshopConsentVersion = WorkshopConsent.CurrentVersion - 1

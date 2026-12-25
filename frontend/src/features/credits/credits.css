@@ -42,6 +42,27 @@
   text-decoration: none;
 }
 
+.v2-credit-sponsor-btn {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  text-decoration: none;
+  border-color: rgba(244, 63, 126, 0.45);
+  background: var(--v2-pink-soft);
+  color: var(--gp-pink);
+}
+
+.v2-credit-sponsor-btn:hover {
+  border-color: var(--gp-pink);
+  background: var(--gp-pink);
+  color: #fff;
+}
+
+.v2-credit-sponsor-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
 .v2-credits-grid {
   display: grid;
   grid-template-columns: 1fr;

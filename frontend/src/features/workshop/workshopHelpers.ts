@@ -1,5 +1,9 @@
 import type { WorkshopAuthorRef, WorkshopItem, WorkshopProgress } from './workshopStore';
 
+export const FORGE_HOME_URL = 'https://forge.hiynet.com';
+export const FORGE_TERMS_URL = 'https://forge.hiynet.com/terms';
+export const FORGE_PRIVACY_URL = 'https://forge.hiynet.com/privacy';
+
 const VOTER_KEY = 'forge.voter';
 
 export function ensureVoterId(): string {

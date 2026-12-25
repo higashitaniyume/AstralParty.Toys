@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Download,
+  ExternalLink,
   Loader2,
   PackageCheck,
   ShieldCheck,
@@ -18,7 +19,12 @@ import { Dialog } from '@/ui/Dialog';
 import { ProgressBar } from '@/ui/ProgressBar';
 import { CORNER_HUD_TOASTER_ID } from '@/ui/ToastHost';
 import { CloseIcon } from '@/ui/icons';
-import { formatProgressDetail } from './workshopHelpers';
+import {
+  FORGE_HOME_URL,
+  FORGE_PRIVACY_URL,
+  FORGE_TERMS_URL,
+  formatProgressDetail,
+} from './workshopHelpers';
 import { useWorkshopStore } from './workshopStore';
 
 const WORKSHOP_HUD_ID = 'workshop-install-hud';
@@ -177,6 +183,7 @@ export function WorkshopGlobalModals() {
   const { t, ts } = useI18n();
   const librarySettings = useAppStore((s) => s.librarySettings);
 
+  const consent = useWorkshopStore((s) => s.consent);
   const consentModalOpen = useWorkshopStore((s) => s.consentModalOpen);
   const closeConsentModal = useWorkshopStore((s) => s.closeConsentModal);
   const baseUrl = useWorkshopStore((s) => s.baseUrl);
@@ -225,7 +232,12 @@ export function WorkshopGlobalModals() {
     }
   }, [consentModalOpen]);
 
-  const effectiveBase = baseUrl || librarySettings?.workshopUrl || 'https://forge.hiynet.com';
+  const effectiveBase = baseUrl || librarySettings?.workshopUrl || FORGE_HOME_URL;
+  const alreadyConsented = consent === 'granted';
+
+  const openExternal = (url: string) => {
+    post({ type: 'openBrowser', url });
+  };
 
   const answerDowngrade = (accept: boolean) => {
     setDowngradeConfirmPackages(null);
@@ -270,37 +282,78 @@ export function WorkshopGlobalModals() {
             <li>{t('workshop.consent_point_third_party')}</li>
             <li>{t('workshop.consent_point_risk')}</li>
             <li>{t('workshop.consent_point_network')}</li>
+            <li>{t('workshop.consent_point_source')}</li>
           </ul>
           <p className="workshop-consent-url">
             {t('workshop.consent_current_url', { url: effectiveBase })}
           </p>
-          <p className="workshop-consent-url-note">
-            {t('workshop.consent_default_url_note')}
+          <p className="workshop-consent-legal">
+            {t('workshop.consent_legal_prefix')}
+            <a
+              className="workshop-consent-link"
+              href={FORGE_TERMS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.preventDefault();
+                openExternal(FORGE_TERMS_URL);
+              }}
+            >
+              {t('workshop.terms_link')}
+              <ExternalLink size={12} strokeWidth={2.2} aria-hidden="true" />
+            </a>
+            {t('workshop.consent_legal_conj')}
+            <a
+              className="workshop-consent-link"
+              href={FORGE_PRIVACY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.preventDefault();
+                openExternal(FORGE_PRIVACY_URL);
+              }}
+            >
+              {t('workshop.privacy_link')}
+              <ExternalLink size={12} strokeWidth={2.2} aria-hidden="true" />
+            </a>
+            {t('workshop.consent_legal_suffix')}
           </p>
         </div>
         <div className="v2-modal-foot">
           <span className="v2-top-spacer" />
-          <button
-            type="button"
-            className="v2-btn ghost"
-            onClick={() => {
-              setAgreeing(false);
-              closeConsentModal(true);
-            }}
-          >
-            {t('workshop.consent_skip')}
-          </button>
-          <button
-            type="button"
-            className="v2-btn primary"
-            disabled={agreeing}
-            onClick={() => {
-              setAgreeing(true);
-              post({ type: 'workshopConsent', accept: true });
-            }}
-          >
-            {agreeing ? t('workshop.consent_agreeing') : t('workshop.consent_agree')}
-          </button>
+          {alreadyConsented ? (
+            <button
+              type="button"
+              className="v2-btn primary"
+              onClick={() => closeConsentModal(false)}
+            >
+              {t('workshop.consent_close_review')}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="v2-btn ghost"
+                onClick={() => {
+                  setAgreeing(false);
+                  closeConsentModal(true);
+                }}
+              >
+                {t('workshop.consent_skip')}
+              </button>
+              <button
+                type="button"
+                className="v2-btn primary"
+                disabled={agreeing}
+                onClick={() => {
+                  setAgreeing(true);
+                  post({ type: 'workshopConsent', accept: true });
+                }}
+              >
+                {agreeing ? t('workshop.consent_agreeing') : t('workshop.consent_agree')}
+              </button>
+            </>
+          )}
         </div>
       </Dialog>
 

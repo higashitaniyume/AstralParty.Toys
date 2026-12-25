@@ -1462,24 +1462,24 @@ dialog.v2-dialog.changelog-wide {
   padding: 18px 22px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .workshop-consent-warn {
   margin: 0;
   text-align: center;
   color: var(--gp-gold);
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1.5;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.55;
 }
 
 .workshop-consent-lead {
   margin: 0;
   text-align: center;
-  color: var(--gp-gold);
-  font-size: 14px;
-  font-weight: 700;
+  color: var(--v2-text);
+  font-size: 13.5px;
+  font-weight: 500;
   line-height: 1.65;
 }
 
@@ -1488,11 +1488,11 @@ dialog.v2-dialog.changelog-wide {
   padding: 14px 18px 14px 34px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  border: 1px solid var(--v2-border-strong);
+  gap: 9px;
+  border: 1px solid rgba(250, 204, 21, 0.25);
   border-radius: var(--gp-radius-md);
   background: rgba(250, 204, 21, 0.06);
-  color: var(--gp-gold);
+  color: var(--v2-text-soft);
   font-size: 13px;
   line-height: 1.65;
 }
@@ -1504,9 +1504,10 @@ dialog.v2-dialog.changelog-wide {
 .workshop-consent-url {
   margin: 0;
   text-align: center;
-  color: var(--gp-gold);
-  font-size: 13px;
-  font-weight: 700;
+  color: var(--gp-text-muted);
+  font-family: var(--v2-mono);
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1.5;
   word-break: break-all;
 }
@@ -1518,6 +1519,38 @@ dialog.v2-dialog.changelog-wide {
   font-size: 12px;
   font-weight: 500;
   line-height: 1.6;
+}
+
+.workshop-consent-legal {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--gp-radius-md);
+  border: 1px solid var(--v2-border);
+  background: var(--v2-panel-2);
+  text-align: center;
+  color: var(--gp-text-sub);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.workshop-consent-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--gp-pink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--ui-motion-fast) ease, opacity var(--ui-motion-fast) ease;
+}
+
+.workshop-consent-link:hover {
+  color: var(--gp-pink-hover);
+}
+
+.workshop-consent-link svg {
+  flex: none;
+  opacity: 0.85;
 }
 
 .workshop-consent-actions {

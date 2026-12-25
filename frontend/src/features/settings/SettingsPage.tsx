@@ -2,6 +2,8 @@ import { useId, useState, type ReactNode } from 'react';
 import { post } from '@/bridge/host';
 import type { AppLanguage, GameProfileView } from '@/bridge/protocol';
 import { CreditsPanel } from '@/features/credits/CreditsPanel';
+import { FORGE_PRIVACY_URL, FORGE_TERMS_URL } from '@/features/workshop/workshopHelpers';
+import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { readReduceMotionSetting, setReduceMotionSetting } from '@/hooks/useMotion';
 import { useTargetGuard } from '@/hooks/useTargetGuard';
 import { useI18n } from '@/i18n/context';
@@ -11,6 +13,7 @@ import { Dialog } from '@/ui/Dialog';
 import {
   CloseIcon,
   CopyIcon,
+  ExternalLinkIcon,
   FilmIcon,
   FolderIcon,
   HeartIcon,
@@ -812,6 +815,48 @@ export function SettingsPage() {
                   ))}
                 </select>
               </div>
+
+              <div className="v2-row">
+                <span className="k">{t('workshop.legal_section')}</span>
+                <span className="v v2-muted" style={{ whiteSpace: 'normal' }}>
+                  forge.hiynet.com
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <a
+                    className="v2-btn line sm"
+                    href={FORGE_TERMS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      post({ type: 'openBrowser', url: FORGE_TERMS_URL });
+                    }}
+                  >
+                    <ExternalLinkIcon style={{ width: 13, height: 13 }} />
+                    {t('workshop.terms_short')}
+                  </a>
+                  <a
+                    className="v2-btn line sm"
+                    href={FORGE_PRIVACY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      post({ type: 'openBrowser', url: FORGE_PRIVACY_URL });
+                    }}
+                  >
+                    <ExternalLinkIcon style={{ width: 13, height: 13 }} />
+                    {t('workshop.privacy_short')}
+                  </a>
+                  <button
+                    type="button"
+                    className="v2-btn ghost sm"
+                    onClick={() => useWorkshopStore.getState().openConsentModal()}
+                  >
+                    {t('workshop.disclaimer_short')}
+                  </button>
+                </div>
+              </div>
             </div>
           ) : null}
 
@@ -1088,6 +1133,40 @@ export function SettingsPage() {
                     <CopyIcon />
                     {ts('复制')}
                   </button>
+                </div>
+                <div className="v2-row">
+                  <span className="k">{t('workshop.legal_section')}</span>
+                  <span className="v v2-muted mono" style={{ fontSize: '12.5px', whiteSpace: 'normal' }}>
+                    https://forge.hiynet.com
+                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <a
+                      className="v2-btn line sm"
+                      href={FORGE_TERMS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        post({ type: 'openBrowser', url: FORGE_TERMS_URL });
+                      }}
+                    >
+                      <ExternalLinkIcon style={{ width: 13, height: 13 }} />
+                      {t('workshop.terms_short')}
+                    </a>
+                    <a
+                      className="v2-btn line sm"
+                      href={FORGE_PRIVACY_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        post({ type: 'openBrowser', url: FORGE_PRIVACY_URL });
+                      }}
+                    >
+                      <ExternalLinkIcon style={{ width: 13, height: 13 }} />
+                      {t('workshop.privacy_short')}
+                    </a>
+                  </div>
                 </div>
               </div>
 

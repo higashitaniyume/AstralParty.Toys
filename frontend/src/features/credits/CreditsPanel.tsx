@@ -1,7 +1,7 @@
 import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
-import { CopyIcon, ExternalLinkIcon } from '@/ui/icons';
+import { CopyIcon, ExternalLinkIcon, HeartIcon } from '@/ui/icons';
 import './credits.css';
 
 interface CreditLink {
@@ -24,6 +24,9 @@ interface CreditSection {
   subtitle?: string;
   repoUrl?: string;
   repoLabel?: string;
+  actionUrl?: string;
+  actionLabel?: string;
+  actionCopyLabel?: string;
   members: CreditPerson[];
 }
 
@@ -52,6 +55,7 @@ const QQ_JOIN_URL_2 =
   'https://qm.qq.com/cgi-bin/qm/qr?k=hdNymhlWG6hpneJRaz_KQBWwhDUoDsTN&jump_from=webapi&authKey=Z0K81bVlJ0c0wN4pO2EKOmudeBnc+AC3aR1UiYY3UXObTHdfvrnJIxfE+KxDyfZX';
 const QQ_CHANNEL_URL = 'https://pd.qq.com/s/0jt9c30c1p';
 const DISCORD_URL = 'https://discord.gg/SZaYSwGX94';
+const SPONSOR_URL = 'https://cnb.cool/users/hyumerin/appreciate';
 
 const PEOPLE = {
   aperfish: (
@@ -197,6 +201,9 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     id: 'sponsors',
     title: '捐款与赞助',
     subtitle: '感谢慷慨支持项目与市场持续维护的赞助者',
+    actionUrl: SPONSOR_URL,
+    actionLabel: '前往赞赏支持',
+    actionCopyLabel: '复制赞赏链接',
     members: [
       PEOPLE.fengmiao('感谢枫喵对项目的慷慨捐款与大力支持咪～爱你咪~'),
       PEOPLE.mengmengzi('感谢梦梦梓对项目的慷慨捐款与大力支持咪～爱你咪~'),
@@ -304,7 +311,34 @@ export function CreditsPanel() {
               {ts(sec.title)}{' '}
               {sec.subtitle ? <span className="v2-muted v2-credit-sub">{ts(sec.subtitle)}</span> : null}
             </span>
-            {sec.repoUrl ? (
+            {sec.actionUrl ? (
+              <span className="v2-credit-repo-actions">
+                <a
+                  className="v2-btn line v2-credit-sponsor-btn"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={sec.actionUrl}
+                  title={sec.actionUrl}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    post({ type: 'openBrowser', url: sec.actionUrl! });
+                  }}
+                >
+                  <HeartIcon />
+                  {ts(sec.actionLabel || '前往赞赏支持')}
+                  <ExternalLinkIcon />
+                </a>
+                <button
+                  type="button"
+                  className="v2-icon-btn"
+                  title={ts(sec.actionCopyLabel || '复制链接')}
+                  aria-label={ts(sec.actionCopyLabel || '复制链接')}
+                  onClick={() => copyUrl(sec.actionUrl!)}
+                >
+                  <CopyIcon />
+                </button>
+              </span>
+            ) : sec.repoUrl ? (
               <span className="v2-credit-repo-actions">
                 <a
                   className="v2-btn ghost v2-credit-repo-btn"
