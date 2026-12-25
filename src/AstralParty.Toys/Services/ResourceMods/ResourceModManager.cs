@@ -53,6 +53,56 @@ public sealed partial class ResourceModManager
         return layout.Inner.Prism.Root;
     }
 
+    /// <summary>定位已安装 Bundle 资源包的实际磁盘目录及基础状态（供 Content Patcher 解析导入使用）。</summary>
+    public bool TryResolvePackageDirectory(
+        string gameDirectory,
+        string modId,
+        out string packageDirectory,
+        out ResourceModPackageStatus? packageInfo)
+    {
+        packageDirectory = "";
+        packageInfo = null;
+        if (string.IsNullOrWhiteSpace(gameDirectory) || string.IsNullOrWhiteSpace(modId))
+            return false;
+
+        lock (_gate)
+        {
+            var layout = ResourceModCatalog.TryResolve(gameDirectory);
+            if (layout is null) return false;
+            MigrateLegacyStoreIfNeeded(layout.Inner);
+
+            var store = layout.Inner.Prism.Root;
+            var manifest = LoadManifest(store);
+            var mod = manifest.Mods.FirstOrDefault(m => string.Equals(m.Id, modId, StringComparison.OrdinalIgnoreCase));
+            if (mod is null) return false;
+
+            var dir = PackageDirectory(store, mod);
+            if (!Directory.Exists(dir)) return false;
+
+            var (fileCount, size) = MeasureDirectory(dir);
+            var meta = ReadPackageMetadataSummary(dir, mod);
+            packageDirectory = dir;
+            packageInfo = new ResourceModPackageStatus
+            {
+                Id = mod.Id,
+                Name = mod.Name,
+                SourceFile = mod.SourceFile,
+                Enabled = mod.Enabled,
+                BundleCount = fileCount,
+                MatchedBundles = fileCount,
+                Size = size,
+                ImportedAt = mod.ImportedAt,
+                HasResourceJson = File.Exists(Path.Combine(dir, "resource.json")),
+                License = meta.License,
+                HasLicenseText = !string.IsNullOrWhiteSpace(meta.LicenseText),
+                Author = meta.Author,
+                Version = meta.Version,
+                Summary = meta.Summary
+            };
+            return true;
+        }
+    }
+
     public ResourceModStatus GetStatus(string? gameDirectory)
     {
         var status = new ResourceModStatus { GameDirectory = gameDirectory ?? "" };

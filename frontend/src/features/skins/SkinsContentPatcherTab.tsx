@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   FilmIcon,
   FolderIcon,
+  FolderZipIcon,
   GraphicEqIcon,
   MoreHorizontalIcon,
   NavAccountIcon,
@@ -186,6 +187,7 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
   const subTab = useSkinsStore((s) => s.cpSubTab);
   const openCpPack = useSkinsStore((s) => s.openCpPack);
   const setCpSubTab = useSkinsStore((s) => s.setCpSubTab);
+  const openCpBundleModal = useSkinsStore((s) => s.openCpBundleModal);
 
   const [createOpen, setCreateOpen] = useState(false);
   const openSentRef = useRef(false);
@@ -362,6 +364,14 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
         onManageGames={onManageGames}
         action={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="v2-btn line"
+              disabled={migrating}
+              onClick={openCpBundleModal}
+            >
+              <FolderZipIcon /> 从 Bundle 导入
+            </button>
             <button
               type="button"
               className="v2-btn line"

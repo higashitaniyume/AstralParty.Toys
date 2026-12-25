@@ -10,6 +10,7 @@ import {
   DownloadIcon,
   InfoIcon,
   MoreHorizontalIcon,
+  PlayingCardsIcon,
   ShieldIcon,
   SlidersIcon,
   TrashIcon,
@@ -43,6 +44,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
   const dismissResourceLog = useSkinsStore((s) => s.dismissResourceLog);
   const setRmlNoticeOpen = useSkinsStore((s) => s.setRmlNoticeOpen);
   const openExportMetaModal = useSkinsStore((s) => s.openExportMetaModal);
+  const startCpBundleScanResourceMod = useSkinsStore((s) => s.startCpBundleScanResourceMod);
 
   const logElRef = useRef<HTMLTextAreaElement>(null);
   const resultsElRef = useRef<HTMLDetailsElement>(null);
@@ -345,6 +347,12 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
                       disabled: busy,
                       onSelect: () =>
                         openExportMetaModal('rml_bundle', m.id, `导出 Bundle 资源包「${m.name}」`),
+                    },
+                    {
+                      label: '转为 Content Patcher 内容包…',
+                      icon: <PlayingCardsIcon />,
+                      disabled: busy,
+                      onSelect: () => startCpBundleScanResourceMod(m.id, m.name),
                     },
                     { type: 'separator' },
                     {

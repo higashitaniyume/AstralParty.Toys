@@ -559,4 +559,297 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
       vi.unstubAllGlobals();
     }
   });
+
+  it('supports two-step Bundle import preview, anim target assignment, multi-language audio, and done summary', async () => {
+    useSkinsStore.setState({
+      tab: 'contentPatcher',
+      cpLoaded: true,
+      cpEditingPackId: null,
+      cpPacks: [
+        {
+          folderName: 'Existing.Pack',
+          id: 'Existing.Pack',
+          name: '已有内容包',
+          author: 'Tester',
+          version: '1.0.0',
+          description: '',
+          enabled: true,
+          totalRules: 2,
+          textureRules: 2,
+          characterAnimRules: 0,
+          audioRules: 0,
+          otherRules: 0,
+          totalBytes: 2048,
+          lastModified: '2026-12-25 15:00',
+          configSchema: {},
+          selectedOptions: {},
+        },
+      ],
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    // 1. 点击「从 Bundle 导入」打开来源弹窗
+    fireEvent.click(screen.getByRole('button', { name: /从 Bundle 导入/ }));
+    expect(posted).toContainEqual({ type: 'cpBundleListResourceMods' });
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'cpBundleResourceMods',
+        payload: {
+          mods: [
+            {
+              id: 'rm-demo',
+              name: '示例已装 Bundle 包',
+              enabled: true,
+              size: 4096,
+              bundleCount: 3,
+              author: 'AuthorX',
+              version: '1.0.0',
+              summary: '测试包',
+              license: 'MIT',
+            },
+          ],
+        },
+      });
+    });
+
+    expect(screen.getByText('示例已装 Bundle 包')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '扫描解析' }));
+    expect(posted).toContainEqual({ type: 'cpBundleScanResourceMod', modId: 'rm-demo' });
+
+    // 2. 宿主推送扫描结果进入预览步
+    act(() => {
+      dispatchHostMessage({
+        type: 'cpBundleScanned',
+        payload: {
+          ok: true,
+          preview: {
+            token: 'tok-bundle-1',
+            sourceKind: 'resource_mod',
+            sourceLabel: '示例已装 Bundle 包',
+            sourceModId: 'rm-demo',
+            sourceModName: '示例已装 Bundle 包',
+            sourceModEnabled: true,
+            bundleFileCount: 3,
+            vanillaCompareAvailable: true,
+            metadata: {
+              suggestedId: 'Bundle.Demo',
+              name: '示例已装 Bundle 包',
+              author: 'AuthorX',
+              version: '1.0.0',
+              description: '从 Bundle 解析',
+              license: 'MIT',
+              licenseText: 'MIT text',
+              tags: [],
+              contentRating: 'general',
+              repositoryUrl: '',
+            },
+            textures: [
+              {
+                assetKey: 'UT_HandCard_10001',
+                width: 404,
+                height: 400,
+                isCard: true,
+                isLooseImage: false,
+                sourceFile: 'cards.bundle',
+                isUnchanged: false,
+                vanillaStatus: 'modified',
+              },
+              {
+                assetKey: 'UT_HandCard_10002',
+                width: 404,
+                height: 400,
+                isCard: true,
+                isLooseImage: false,
+                sourceFile: 'cards.bundle',
+                isUnchanged: true,
+                vanillaStatus: 'unchanged',
+              },
+            ],
+            animationGroups: [
+              {
+                groupId: 'anim_001',
+                sourceLabel: 'hero_anim.bundle',
+                inferredHeroId: 0,
+                inferredSkinItemId: 0,
+                inferredHeroName: '',
+                inferredSkinName: '',
+                matchStatus: 'unmatched',
+                candidates: [],
+                clips: [
+                  {
+                    actionName: 'Idle',
+                    frameCount: 12,
+                    fps: 30,
+                    loop: true,
+                    isUnchanged: false,
+                    vanillaStatus: 'modified',
+                  },
+                ],
+                totalFrames: 12,
+                unchangedClips: 0,
+                allClipsUnchanged: false,
+              },
+            ],
+            videos: [],
+            audioItems: [
+              {
+                itemId: 'aud_0',
+                bankName: 'Hero_101',
+                language: 'Simplified Chinese',
+                eventName: 'Voice_101_Win',
+                configId: 10101,
+                label: '胜利语音',
+                category: 'Voice',
+                channel: 'Voice',
+                wemId: 1,
+                sizeBytes: 1024,
+                sourceFile: 'voice.bundle',
+                isPatchBnk: false,
+                isUnchanged: false,
+                vanillaStatus: 'modified',
+              },
+              {
+                itemId: 'aud_1',
+                bankName: 'Hero_101',
+                language: 'Japanese',
+                eventName: 'Voice_101_Win',
+                configId: 10101,
+                label: '胜利语音',
+                category: 'Voice',
+                channel: 'Voice',
+                wemId: 2,
+                sizeBytes: 1024,
+                sourceFile: 'voice.bundle',
+                isPatchBnk: false,
+                isUnchanged: false,
+                vanillaStatus: 'modified',
+              },
+            ],
+            audioLanguages: ['Simplified Chinese', 'Japanese'],
+            multiLanguageConflictCount: 1,
+            skipped: [
+              {
+                category: '着色器 (Shader)',
+                count: 2,
+                reason: 'Content Patcher 不支持替换着色器。',
+                examples: ['cards.bundle (#10)'],
+              },
+            ],
+            notices: [],
+            heroCatalog: [
+              {
+                heroId: 101,
+                heroName: '帕露南',
+                skins: [
+                  { skinItemId: 0, skinName: '全部皮肤通用' },
+                  { skinItemId: 100101001, skinName: '原皮' },
+                ],
+              },
+            ],
+          },
+        },
+      });
+    });
+
+    // 验证未改动过滤开关、未匹配动作组目标指派与多语言音频选择
+    expect(screen.getByText(/包含未改动原版资产 \(\+1\)/)).toBeInTheDocument();
+    const heroSelect = screen.getByLabelText('选择 hero_anim.bundle 对应的角色');
+    fireEvent.change(heroSelect, { target: { value: '101' } });
+    const skinSelect = screen.getByLabelText('选择 hero_anim.bundle 对应的皮肤');
+    fireEvent.change(skinSelect, { target: { value: '100101001' } });
+
+    const langSelect = screen.getByDisplayValue('自动优选单语言（优先简体中文）');
+    fireEvent.change(langSelect, { target: { value: 'config_schema' } });
+
+    // 提交创建并导入
+    fireEvent.click(screen.getByRole('button', { name: /创建并导入/ }));
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'cpBundleExecuteImport',
+        request: expect.objectContaining({
+          token: 'tok-bundle-1',
+          targetMode: 'new',
+          packId: 'Bundle.Demo',
+          includeUnchanged: false,
+          audioLanguageMode: 'config_schema',
+          animationTargets: {
+            anim_001: { enabled: true, heroId: 101, skinItemId: 100101001 },
+          },
+        }),
+      }),
+    );
+
+    // 3. 宿主返回导入结果，检查原包启用提醒与打开编辑跳转
+    act(() => {
+      dispatchHostMessage({
+        type: 'cpBundleImported',
+        payload: {
+          ok: true,
+          result: {
+            packId: 'Bundle.Demo',
+            packName: '示例已装 Bundle 包',
+            isMerged: false,
+            createdRules: 4,
+            textureRules: 1,
+            animationRules: 1,
+            videoRules: 0,
+            audioRules: 2,
+            skippedUnchanged: 1,
+            skippedExistingRules: 0,
+            skippedUnassignedAnimGroups: 0,
+            generatedVoiceLanguageOption: true,
+            skippedUnsupported: [
+              { category: '着色器 (Shader)', count: 2, reason: 'Content Patcher 不支持替换着色器。', examples: [] },
+            ],
+            warnings: [],
+            sourceModId: 'rm-demo',
+            sourceModName: '示例已装 Bundle 包',
+            sourceModEnabled: true,
+          },
+        },
+      });
+    });
+
+    expect(screen.getByText(/共写入 4 条规则/)).toBeInTheDocument();
+    expect(screen.getByText(/仍处于启用状态/)).toBeInTheDocument();
+    expect(screen.getByText(/已生成 VoiceLanguage 切换选项/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开内容包编辑' }));
+    expect(useSkinsStore.getState().cpEditingPackId).toBe('Bundle.Demo');
+    expect(useSkinsStore.getState().cpBundleModal.open).toBe(false);
+  });
+
+  it('triggers Bundle-to-Content-Patcher scan from SkinsResourceTab context menu', () => {
+    useSkinsStore.setState({
+      tab: 'resource',
+      resourceStatus: {
+        catalogAvailable: true,
+        catalogVersion: '2.0.0',
+        mods: [
+          {
+            id: 'rm-installed-1',
+            name: '某角色 Bundle 皮肤',
+            enabled: true,
+            size: 8192,
+            bundleCount: 2,
+            matchedBundles: 2,
+          },
+        ],
+      },
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: '某角色 Bundle 皮肤 更多操作' }));
+    fireEvent.click(screen.getByText('转为 Content Patcher 内容包…'));
+
+    expect(posted).toContainEqual({
+      type: 'cpBundleScanResourceMod',
+      modId: 'rm-installed-1',
+    });
+    expect(useSkinsStore.getState().cpBundleModal.open).toBe(true);
+    expect(useSkinsStore.getState().cpBundleModal.step).toBe('scanning');
+  });
 });

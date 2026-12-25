@@ -5,6 +5,7 @@ import { Dialog } from '@/ui/Dialog';
 import { NumberInput } from '@/ui/NumberInput';
 import { CloseIcon } from '@/ui/icons';
 import { ResourcePackageMetaModal } from './ResourcePackageMetaModal';
+import { SkinsCpBundleImportModal } from './SkinsCpBundleImportModal';
 import { UsmVideoModals } from './UsmVideoImportModal';
 import { useSkinsStore, type CharacterCropOpenPayload, type SkinCropSourcePayload } from './skinsStore';
 
@@ -1174,6 +1175,7 @@ export function SkinsGlobalModals() {
 
       <FloatingCharacterExportPanel />
       <ResourcePackageMetaModal />
+      <SkinsCpBundleImportModal />
       <UsmVideoModals />
     </>
   );

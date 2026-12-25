@@ -294,6 +294,18 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       case 'cpCustomRulesData':
         useSkinsStore.getState().receiveCpCustomRules(msg.payload);
         break;
+      case 'cpBundleResourceMods':
+        useSkinsStore.getState().receiveCpBundleResourceMods(msg.payload);
+        break;
+      case 'cpBundleProgress':
+        useSkinsStore.getState().receiveCpBundleProgress(msg.payload);
+        break;
+      case 'cpBundleScanned':
+        useSkinsStore.getState().receiveCpBundleScanned(msg.payload);
+        break;
+      case 'cpBundleImported':
+        useSkinsStore.getState().receiveCpBundleImported(msg.payload);
+        break;
       case 'usmPrepareProgress':
         useSkinsStore.getState().receiveUsmPrepareProgress(msg.payload);
         break;

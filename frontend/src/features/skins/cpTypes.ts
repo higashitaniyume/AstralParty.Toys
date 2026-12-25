@@ -281,3 +281,203 @@ export interface UsmConvertProgress {
   speedText: string;
   message: string;
 }
+
+export interface CpBundleResourceModChoice {
+  id: string;
+  name: string;
+  enabled: boolean;
+  size: number;
+  bundleCount: number;
+  author: string;
+  version: string;
+  summary: string;
+  license: string;
+}
+
+export interface CpBundleScannedTexture {
+  assetKey: string;
+  width: number;
+  height: number;
+  isCard: boolean;
+  isLooseImage: boolean;
+  sourceFile: string;
+  isUnchanged: boolean;
+  vanillaStatus: 'modified' | 'unchanged' | 'unavailable' | string;
+}
+
+export interface CpBundleScannedAnimClip {
+  actionName: string;
+  frameCount: number;
+  fps: number;
+  loop: boolean;
+  isUnchanged: boolean;
+  vanillaStatus: 'modified' | 'unchanged' | 'unavailable' | string;
+}
+
+export interface CpBundleHeroSkinCandidate {
+  heroId: number;
+  heroName: string;
+  skinItemId: number;
+  skinName: string;
+}
+
+export interface CpBundleScannedAnimGroup {
+  groupId: string;
+  sourceLabel: string;
+  inferredHeroId: number;
+  inferredSkinItemId: number;
+  inferredHeroName: string;
+  inferredSkinName: string;
+  matchStatus: 'matched' | 'ambiguous' | 'unmatched' | string;
+  candidates: CpBundleHeroSkinCandidate[];
+  clips: CpBundleScannedAnimClip[];
+  totalFrames: number;
+  unchangedClips: number;
+  allClipsUnchanged: boolean;
+}
+
+export interface CpBundleScannedVideo {
+  videoKey: string;
+  sizeBytes: number;
+  sourceFile: string;
+  isUnchanged: boolean;
+  vanillaStatus: 'modified' | 'unchanged' | 'unavailable' | string;
+}
+
+export interface CpBundleScannedAudio {
+  itemId: string;
+  bankName: string;
+  language: string;
+  eventName: string;
+  configId: number;
+  label: string;
+  category: string;
+  channel: string;
+  wemId: number;
+  sizeBytes: number;
+  sourceFile: string;
+  isPatchBnk: boolean;
+  isUnchanged: boolean;
+  vanillaStatus: 'modified' | 'unchanged' | 'unavailable' | string;
+}
+
+export interface CpBundleSkippedSummary {
+  category: string;
+  count: number;
+  reason: string;
+  examples: string[];
+}
+
+export interface CpBundleSkinCatalogOption {
+  skinItemId: number;
+  skinName: string;
+}
+
+export interface CpBundleHeroCatalogOption {
+  heroId: number;
+  heroName: string;
+  skins: CpBundleSkinCatalogOption[];
+}
+
+export interface CpBundleInheritedMetadata {
+  suggestedId: string;
+  name: string;
+  author: string;
+  version: string;
+  description: string;
+  license: string;
+  licenseText: string;
+  tags: string[];
+  contentRating: string;
+  repositoryUrl: string;
+}
+
+export interface CpBundleScanPreview {
+  token: string;
+  sourceKind: 'files' | 'zip' | 'resource_mod' | string;
+  sourceLabel: string;
+  sourceModId: string;
+  sourceModName: string;
+  sourceModEnabled: boolean;
+  bundleFileCount: number;
+  vanillaCompareAvailable: boolean;
+  metadata: CpBundleInheritedMetadata;
+  textures: CpBundleScannedTexture[];
+  animationGroups: CpBundleScannedAnimGroup[];
+  videos: CpBundleScannedVideo[];
+  audioItems: CpBundleScannedAudio[];
+  audioLanguages: string[];
+  multiLanguageConflictCount: number;
+  skipped: CpBundleSkippedSummary[];
+  notices: string[];
+  heroCatalog: CpBundleHeroCatalogOption[];
+}
+
+export interface CpBundleProgressPayload {
+  token: string;
+  phase: 'scanning' | 'importing' | string;
+  percent: number;
+  current: number;
+  total: number;
+  stage: string;
+  sourceLabel?: string;
+  sourceKind?: string;
+}
+
+export interface CpBundleAnimTargetAssignment {
+  enabled: boolean;
+  heroId: number;
+  skinItemId: number;
+}
+
+export interface CpBundleImportRequest {
+  token: string;
+  targetMode: 'new' | 'merge';
+  targetPackId: string;
+  packId: string;
+  name: string;
+  author: string;
+  version: string;
+  description: string;
+  license: string;
+  licenseText: string;
+  overwriteExisting: boolean;
+  includeUnchanged: boolean;
+  includeTextures: boolean;
+  includeAnimations: boolean;
+  includeVideos: boolean;
+  includeAudio: boolean;
+  audioLanguageMode: string;
+  animationTargets: Record<string, CpBundleAnimTargetAssignment>;
+}
+
+export interface CpBundleImportResult {
+  packId: string;
+  packName: string;
+  isMerged: boolean;
+  createdRules: number;
+  textureRules: number;
+  animationRules: number;
+  videoRules: number;
+  audioRules: number;
+  skippedUnchanged: number;
+  skippedExistingRules: number;
+  skippedUnassignedAnimGroups: number;
+  generatedVoiceLanguageOption: boolean;
+  skippedUnsupported: CpBundleSkippedSummary[];
+  warnings: string[];
+  sourceModId: string;
+  sourceModName: string;
+  sourceModEnabled: boolean;
+}
+
+export interface CpBundleImportModalState {
+  open: boolean;
+  step: 'source' | 'scanning' | 'preview' | 'importing' | 'done' | 'error';
+  resourceMods: CpBundleResourceModChoice[];
+  resourceModsLoading: boolean;
+  progress: CpBundleProgressPayload | null;
+  preview: CpBundleScanPreview | null;
+  result: CpBundleImportResult | null;
+  error: string;
+}

@@ -61,6 +61,12 @@ public sealed partial class ContentPackManager
     public static string PacksRoot(string gameDirectory) =>
         Path.Combine(ModConfigLocator.LoaderDirectory(gameDirectory), PacksFolderName);
 
+    public ContentPackBundleScanner CreateBundleScanner() =>
+        new(_gameDataDir, _protocol, _legacyAudioManager);
+
+    public ContentPackBundleImporter CreateBundleImporter() =>
+        new(this);
+
     public static string PackDirectory(string gameDirectory, string packFolderOrId) =>
         Path.Combine(PacksRoot(gameDirectory), SanitizeFolderName(packFolderOrId));
 

@@ -34,6 +34,11 @@ public partial class HybridWindow
 
         try
         {
+            if (type.StartsWith("cpBundle", StringComparison.Ordinal))
+            {
+                return await HandleContentPatcherBundleMessageAsync(type, root);
+            }
+
             switch (type)
             {
                 case "cpGetOverview":
@@ -151,11 +156,28 @@ public partial class HybridWindow
                     bool overwrite = root.TryGetProperty("overwrite", out var ovEl) && ovEl.GetBoolean();
                     var dialog = new OpenFileDialog
                     {
-                        Title = "导入 Content Patcher 内容包 (.zip)",
-                        Filter = "内容包压缩包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
+                        Title = "导入 Content Patcher 内容包或 Bundle 压缩包 (.zip)",
+                        Filter = "内容包 / Bundle 压缩包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
                         CheckFileExists = true
                     };
                     if (dialog.ShowDialog(this) != true) return true;
+
+                    // 若选中的不是标准内容包 ZIP，而是含 .bundle / RML 结构的压缩包，自动转入 Bundle 解析预览流程
+                    SkinArchiveInspectionResult? inspected = null;
+                    try { inspected = await Task.Run(() => SkinArchiveInspector.Inspect(dialog.FileName)); }
+                    catch { }
+                    if (inspected != null && string.Equals(inspected.DetectedType, "rml_bundle", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await StartCpBundleScanAsync(game, new BundleScanSource
+                        {
+                            Kind = "zip",
+                            FilePaths = [dialog.FileName],
+                            DisplayLabel = string.IsNullOrWhiteSpace(inspected.Name)
+                                ? Path.GetFileNameWithoutExtension(dialog.FileName)
+                                : inspected.Name
+                        });
+                        return true;
+                    }
 
                     var imported = await Task.Run(() => _contentPacks.ImportZip(game, dialog.FileName, overwrite));
                     PushCpOverview(game);

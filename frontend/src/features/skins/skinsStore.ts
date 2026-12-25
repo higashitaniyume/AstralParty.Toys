@@ -2,6 +2,11 @@ import { create } from 'zustand';
 import { post, postWithFiles } from '@/bridge/host';
 import type {
   CpAudioItem,
+  CpBundleImportModalState,
+  CpBundleImportResult,
+  CpBundleProgressPayload,
+  CpBundleResourceModChoice,
+  CpBundleScanPreview,
   CpCardItem,
   CpCharacterExportDonePayload,
   CpCharacterWorkspace,
@@ -819,6 +824,15 @@ export interface SkinsStoreState {
   usmFfmpegMissingMsg: string | null;
   cutinTarget: CutinTargetContext | null;
   cpCharacterExportResult: CpCharacterExportDonePayload | null;
+  cpBundleModal: CpBundleImportModalState;
+  openCpBundleModal: () => void;
+  startCpBundleScanResourceMod: (modId: string, modName?: string) => void;
+  backToCpBundleSource: () => void;
+  closeCpBundleModal: () => void;
+  receiveCpBundleResourceMods: (payload: Record<string, unknown>) => void;
+  receiveCpBundleProgress: (payload: Record<string, unknown>) => void;
+  receiveCpBundleScanned: (payload: Record<string, unknown>) => void;
+  receiveCpBundleImported: (payload: Record<string, unknown>) => void;
   setCpSelectedPackId: (packId: string) => void;
   openCpPack: (packId: string | null, subTab?: CpSubTabId) => void;
   setCpSubTab: (subTab: CpSubTabId) => void;
@@ -1985,6 +1999,210 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
   usmFfmpegMissingMsg: null,
   cutinTarget: null,
   cpCharacterExportResult: null,
+  cpBundleModal: {
+    open: false,
+    step: 'source',
+    resourceMods: [],
+    resourceModsLoading: false,
+    progress: null,
+    preview: null,
+    result: null,
+    error: '',
+  },
+
+  openCpBundleModal: () => {
+    set((s) => ({
+      cpBundleModal: {
+        ...s.cpBundleModal,
+        open: true,
+        step: 'source',
+        resourceModsLoading: true,
+        progress: null,
+        preview: null,
+        result: null,
+        error: '',
+      },
+    }));
+    post({ type: 'cpBundleListResourceMods' });
+    if (!get().cpLoaded) {
+      post({ type: 'cpGetOverview' });
+    }
+  },
+
+  startCpBundleScanResourceMod: (modId, modName) => {
+    set((s) => ({
+      cpBundleModal: {
+        ...s.cpBundleModal,
+        open: true,
+        step: 'scanning',
+        progress: {
+          token: '',
+          phase: 'scanning',
+          percent: 2,
+          current: 0,
+          total: 1,
+          stage: `正在准备扫描「${modName || modId}」…`,
+          sourceLabel: modName || modId,
+          sourceKind: 'resource_mod',
+        },
+        preview: null,
+        result: null,
+        error: '',
+      },
+    }));
+    if (!get().cpLoaded) {
+      post({ type: 'cpGetOverview' });
+    }
+    post({ type: 'cpBundleScanResourceMod', modId });
+  },
+
+  backToCpBundleSource: () => {
+    post({ type: 'cpBundleCancel', keepSession: false });
+    set((s) => ({
+      cpBundleModal: {
+        ...s.cpBundleModal,
+        open: true,
+        step: 'source',
+        resourceModsLoading: true,
+        progress: null,
+        preview: null,
+        result: null,
+        error: '',
+      },
+    }));
+    post({ type: 'cpBundleListResourceMods' });
+  },
+
+  closeCpBundleModal: () => {
+    const cur = get().cpBundleModal;
+    if (cur.step === 'scanning' || cur.step === 'importing') return;
+    if (cur.preview) {
+      post({ type: 'cpBundleCancel', keepSession: false });
+    }
+    set((s) => ({
+      cpBundleModal: {
+        ...s.cpBundleModal,
+        open: false,
+        step: 'source',
+        progress: null,
+        preview: null,
+        result: null,
+        error: '',
+      },
+    }));
+  },
+
+  receiveCpBundleResourceMods: (payload) => {
+    const raw = (payload?.mods as CpBundleResourceModChoice[]) || [];
+    set((s) => ({
+      cpBundleModal: {
+        ...s.cpBundleModal,
+        resourceMods: Array.isArray(raw) ? raw : [],
+        resourceModsLoading: false,
+      },
+    }));
+  },
+
+  receiveCpBundleProgress: (payload) => {
+    const phase = String(payload?.phase || 'scanning');
+    const nextProgress: CpBundleProgressPayload = {
+      token: String(payload?.token || ''),
+      phase,
+      percent: Number(payload?.percent || 0),
+      current: Number(payload?.current || 0),
+      total: Number(payload?.total || 1),
+      stage: String(payload?.stage || ''),
+      sourceLabel: payload?.sourceLabel ? String(payload.sourceLabel) : undefined,
+      sourceKind: payload?.sourceKind ? String(payload.sourceKind) : undefined,
+    };
+    set((s) => ({
+      cpBundleModal: {
+        ...s.cpBundleModal,
+        open: true,
+        step: phase === 'importing' ? 'importing' : 'scanning',
+        progress: nextProgress,
+        error: '',
+      },
+    }));
+  },
+
+  receiveCpBundleScanned: (payload) => {
+    if (payload?.ok && payload?.preview) {
+      const normalized = normalizeKeysLower(payload.preview) as CpBundleScanPreview;
+      set((s) => ({
+        cpBundleModal: {
+          ...s.cpBundleModal,
+          open: true,
+          step: 'preview',
+          progress: null,
+          preview: normalized,
+          result: null,
+          error: '',
+        },
+      }));
+      return;
+    }
+    if (payload?.cancelled) {
+      set((s) => ({
+        cpBundleModal: {
+          ...s.cpBundleModal,
+          step: 'source',
+          progress: null,
+          preview: null,
+          error: '',
+        },
+      }));
+      return;
+    }
+    set((s) => ({
+      cpBundleModal: {
+        ...s.cpBundleModal,
+        open: true,
+        step: 'error',
+        progress: null,
+        preview: null,
+        error: String(payload?.error || '扫描 Bundle 包失败。'),
+      },
+    }));
+  },
+
+  receiveCpBundleImported: (payload) => {
+    if (payload?.ok && payload?.result) {
+      const normalized = normalizeKeysLower(payload.result) as CpBundleImportResult;
+      set((s) => ({
+        cpBundleModal: {
+          ...s.cpBundleModal,
+          open: true,
+          step: 'done',
+          progress: null,
+          preview: null,
+          result: normalized,
+          error: '',
+        },
+      }));
+      return;
+    }
+    if (payload?.cancelled) {
+      set((s) => ({
+        cpBundleModal: {
+          ...s.cpBundleModal,
+          step: s.cpBundleModal.preview ? 'preview' : 'source',
+          progress: null,
+          error: '',
+        },
+      }));
+      return;
+    }
+    set((s) => ({
+      cpBundleModal: {
+        ...s.cpBundleModal,
+        open: true,
+        step: s.cpBundleModal.preview ? 'preview' : 'error',
+        progress: null,
+        error: String(payload?.error || '转换内容包失败。'),
+      },
+    }));
+  },
 
   setCpSelectedPackId: (packId) => {
     set((s) => ({
@@ -2235,6 +2453,14 @@ export const useSkinsStore = create<SkinsStoreState>((set, get) => ({
       exportMetaModal: s.exportMetaModal
         ? { ...s.exportMetaModal, loading: false, saving: false }
         : null,
+      cpBundleModal:
+        s.cpBundleModal.step === 'scanning' || s.cpBundleModal.step === 'importing'
+          ? {
+              ...s.cpBundleModal,
+              step: s.cpBundleModal.preview ? 'preview' : 'error',
+              progress: null,
+            }
+          : s.cpBundleModal,
     }));
   },
 
