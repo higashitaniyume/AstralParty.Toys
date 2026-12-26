@@ -1178,6 +1178,39 @@ export function SettingsPage() {
                   {t('settings.feedback_thanks')}
                 </p>
                 <div className="v2-row">
+                  <span className="k">{ts('QQ 三群（主群）')}</span>
+                  <span
+                    className="v"
+                    style={{
+                      whiteSpace: 'normal',
+                      overflow: 'visible',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span className="mono" style={{ fontSize: '13px', userSelect: 'text' }}>
+                      1071939984
+                    </span>
+                    <button
+                      type="button"
+                      className="v2-btn ghost sm"
+                      onClick={() => copyText('1071939984', '已复制群号')}
+                    >
+                      <CopyIcon />
+                      {ts('复制')}
+                    </button>
+                  </span>
+                  <button
+                    type="button"
+                    className="v2-btn line"
+                    onClick={() => copyText('1071939984', '已复制群号')}
+                  >
+                    {ts('复制三群群号')}
+                  </button>
+                </div>
+                <div className="v2-row">
                   <span className="k">{ts('QQ 一群')}</span>
                   <span
                     className="v"

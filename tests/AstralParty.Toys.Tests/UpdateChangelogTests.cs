@@ -29,6 +29,7 @@ public sealed class UpdateChangelogTests
         var normalized = UpdateChangelogService.NormalizeHeader(legacy, isLoader: false);
 
         Assert.DoesNotContain("在打 tag 时自动构建", normalized);
+        Assert.Contains("1071939984", normalized);
         Assert.Contains("1078464597", normalized);
         Assert.Contains("https://pd.qq.com/s/0jt9c30c1p", normalized);
         Assert.Contains("https://discord.gg/SZaYSwGX94", normalized);
@@ -179,6 +180,7 @@ public sealed class UpdateChangelogTests
         var text = reader.ReadToEnd();
 
         Assert.DoesNotContain("在打 tag 时自动构建", text);
+        Assert.Contains("1071939984", text);
         Assert.Contains("1078464597", text);
         Assert.Contains("## [v2.4.6]", text);
         Assert.Contains("## [v0.2.0]", text);
