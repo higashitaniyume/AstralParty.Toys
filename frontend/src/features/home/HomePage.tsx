@@ -22,7 +22,7 @@ import {
   SlidersIcon,
   UpgradeIcon,
 } from '@/ui/icons';
-import './home.css';
+import styles from './HomePage.module.css';
 
 const GUIDE_SKIP_KEY = 'v2GuideSkipLoader';
 
@@ -234,21 +234,21 @@ export function HomePage() {
         <div className="v2-head">
           <h1>{ts('开始使用')}</h1>
         </div>
-        <div className="v2-card v2-guide">
-          <div className="v2-guide-steps">
-            <span className="v2-guide-step on">
+        <div className={`v2-card ${styles.v2Guide}`}>
+          <div className={styles.v2GuideSteps}>
+            <span className={`${styles.v2GuideStep} on`}>
               <i>1</i>
               {ts('找到游戏')}
             </span>
-            <span className="v2-guide-sep" />
-            <span className="v2-guide-step">
+            <span className={styles.v2GuideSep} />
+            <span className={styles.v2GuideStep}>
               <i>2</i>
               {ts('安装模组')}
             </span>
           </div>
 
           {!gameScan || gameScan.running ? (
-            <div className="v2-guide-body">
+            <div className={styles.v2GuideBody}>
               <b>{ts(gameScan?.mode === 'deep' ? '正在深度扫描' : '正在查找吉星派对')}…</b>
               <p className="v2-muted">
                 {ts(gameScan?.message || '正在读取游戏目录…')}
@@ -259,11 +259,11 @@ export function HomePage() {
                   </>
                 ) : null}
               </p>
-              <div className="v2-guide-progress">
+              <div className={styles.v2GuideProgress}>
                 <i />
               </div>
               {gameScan?.mode === 'deep' ? (
-                <div className="v2-guide-actions">
+                <div className={styles.v2GuideActions}>
                   <button
                     type="button"
                     className="v2-btn ghost"
@@ -276,7 +276,7 @@ export function HomePage() {
             </div>
           ) : mainCandidates.length > 0 ? (
             <>
-              <div className="v2-guide-body">
+              <div className={styles.v2GuideBody}>
                 <b>
                   {mainCandidates.length === 1
                     ? ts('找到了吉星派对，确认一下目录对不对')
@@ -291,7 +291,7 @@ export function HomePage() {
                   <span className="k">
                     <span className="v2-tag">{c.editionLabel || ''}</span>
                   </span>
-                  <span className="v v2-guide-cand">
+                  <span className={`v ${styles.v2GuideCand}`}>
                     {c.exeName || ''}{' '}
                     {!c.valid ? (
                       <span className="v2-badge warn" title={ts('没检测到标准 Unity 结构')}>
@@ -314,14 +314,14 @@ export function HomePage() {
                 </div>
               ))}
               {otherCandidates.length > 0 ? (
-                <details className="v2-mini v2-guide-others">
+                <details className={`v2-mini ${styles.v2GuideOthers}`}>
                   <summary>{ts(`还找到 ${otherCandidates.length} 个别的游戏（多半不是吉星派对）`)}</summary>
                   {otherCandidates.map((c) => (
                     <div key={c.directory} className="v2-row">
                       <span className="k">
                         <span className="v2-tag">{c.editionLabel || ''}</span>
                       </span>
-                      <span className="v v2-guide-cand">
+                      <span className={`v ${styles.v2GuideCand}`}>
                         {c.exeName || ''}
                         <br />
                         <span className="v2-muted mono">{c.directory}</span>
@@ -339,7 +339,7 @@ export function HomePage() {
                   ))}
                 </details>
               ) : null}
-              <div className="v2-row v2-guide-foot">
+              <div className={`v2-row ${styles.v2GuideFoot}`}>
                 <span className="v v2-muted">{ts('都不对？')}</span>
                 <button
                   type="button"
@@ -360,7 +360,7 @@ export function HomePage() {
               </div>
             </>
           ) : (
-            <div className="v2-guide-body">
+            <div className={styles.v2GuideBody}>
               <b>
                 {gameScan.message
                   ? ts(gameScan.message)
@@ -369,7 +369,7 @@ export function HomePage() {
               <p className="v2-muted">
                 {ts('请先确认游戏已经安装。然后可以直接选择游戏文件夹，或者对某个盘做深度扫描（会慢一些）。')}
               </p>
-              <div className="v2-guide-actions">
+              <div className={styles.v2GuideActions}>
                 <select
                   className="v2-select"
                   style={{ minWidth: '90px' }}
@@ -412,7 +412,7 @@ export function HomePage() {
             </div>
           )}
         </div>
-        <p className="v2-guide-hint">
+        <p className={styles.v2GuideHint}>
           {ts('要找的是')} <span className="mono">AstralParty</span> {ts('开头的 exe 所在的文件夹。Steam 版通常在')}{' '}
           <span className="mono">steamapps\common\Astral Party</span> {ts('下面的子文件夹里。')}
         </p>
@@ -489,30 +489,30 @@ export function HomePage() {
       <TargetGuardNotice />
 
       {showGuideCard ? (
-        <div className="v2-card v2-guide">
-          <div className="v2-guide-steps">
-            <span className={`v2-guide-step ${justInstalled ? 'done' : 'done'}`}>
+        <div className={`v2-card ${styles.v2Guide}`}>
+          <div className={styles.v2GuideSteps}>
+            <span className={`${styles.v2GuideStep} ${justInstalled ? 'done' : 'done'}`}>
               <i>
                 <CheckIcon />
               </i>
               {ts('找到游戏')}
             </span>
-            <span className="v2-guide-sep" />
-            <span className={`v2-guide-step ${justInstalled ? 'done' : 'on'}`}>
+            <span className={styles.v2GuideSep} />
+            <span className={`${styles.v2GuideStep} ${justInstalled ? 'done' : 'on'}`}>
               <i>{justInstalled ? <CheckIcon /> : 2}</i>
               {ts('安装模组')}
             </span>
           </div>
 
           {justInstalled ? (
-            <div className="v2-guide-body">
+            <div className={styles.v2GuideBody}>
               <b>{ts('模组装好了')}</b>
               <p className="v2-muted">
                 {enabledModsCount} / {modsList.length} {ts('个模组已启用')}，
                 {ts(modStatus?.gameRunning ? '游戏正在运行，重启游戏后生效' : '启动游戏后生效')}。
                 {ts('想开关或配置模组，去「模组」页。')}
               </p>
-              <div className="v2-guide-actions">
+              <div className={styles.v2GuideActions}>
                 <span className="v2-top-spacer" />
                 <button type="button" className="v2-btn ghost" onClick={() => navigate('mods')}>
                   {ts('去模组页')}
@@ -523,12 +523,12 @@ export function HomePage() {
               </div>
             </div>
           ) : loaderGuideState === 'foreign' ? (
-            <div className="v2-guide-body">
+            <div className={styles.v2GuideBody}>
               <b>{ts('游戏目录里已经有别的 version.dll')}</b>
               <p className="v2-muted">
                 {ts('它不是本工具装的（可能是旧版变速器或第三方文件），所以不能直接安装。去模组页看处理办法。')}
               </p>
-              <div className="v2-guide-actions">
+              <div className={styles.v2GuideActions}>
                 <span className="v2-top-spacer" />
                 <button
                   type="button"
@@ -551,12 +551,12 @@ export function HomePage() {
               </div>
             </div>
           ) : loaderGuideState === 'bundle' ? (
-            <div className="v2-guide-body">
+            <div className={styles.v2GuideBody}>
               <b>{ts('现在没法安装模组')}</b>
               <p className="v2-muted">{ts('这个程序缺少内置的加载器文件，请换用完整发布包。')}</p>
             </div>
           ) : (
-            <div className="v2-guide-body">
+            <div className={styles.v2GuideBody}>
               <b>{ts('安装模组')}</b>
               <p className="v2-muted">
                 {ts('模组要靠加载器 CesiumLoader 才能运行。点一下，就会把加载器')}
@@ -572,14 +572,14 @@ export function HomePage() {
                 </div>
               ) : null}
               {activeGame?.directory ? (
-                <div className="v2-guide-target">
+                <div className={styles.v2GuideTarget}>
                   <span className="v2-muted">{ts('装到')}</span>
                   <span className="mono" title={activeGame.directory}>
                     {activeGame.directory}
                   </span>
                 </div>
               ) : null}
-              <div className="v2-guide-actions">
+              <div className={styles.v2GuideActions}>
                 <span className="v2-top-spacer" />
                 <button
                   type="button"
@@ -614,7 +614,7 @@ export function HomePage() {
       <div className="v2-card">
         <div className="v2-hero">
           <div className="v2-hero-art game-icon">
-            <img src="images/astralparty-game-icon.png" alt={ts('吉星派对')} />
+            <img src="images/astralparty-game-icon.webp" alt={ts('吉星派对')} decoding="async" />
           </div>
           <div className="v2-hero-text">
             <div className="v2-hero-title">
@@ -636,14 +636,14 @@ export function HomePage() {
             {updatableModsCount > 0 ? (
               <button
                 type="button"
-                className="v2-btn v2-home-mod-updates"
+                className={`v2-btn ${styles.v2HomeModUpdates}`}
                 onClick={() => navigate('mods')}
               >
                 <UpgradeIcon />
                 <span>{t('home.mods_updatable_hint', { count: updatableModsCount })}</span>
               </button>
             ) : null}
-            <div className="v2-split">
+            <div className={styles.v2Split}>
               <button
                 type="button"
                 className={`v2-btn ${launchBtnStyle} big`}
@@ -739,7 +739,7 @@ export function HomePage() {
           </span>
         </div>
 
-        <div className="v2-launch-mode-grid" role="radiogroup" aria-label={ts('启动方式')}>
+        <div className={styles.v2LaunchModeGrid} role="radiogroup" aria-label={ts('启动方式')}>
           {LAUNCH_MODES.map(([mode, label, desc]) => {
             const selected = launchMode === mode;
             return (
@@ -749,18 +749,18 @@ export function HomePage() {
                 role="radio"
                 aria-checked={selected}
                 disabled={modeLocked || launchDisabledByTarget}
-                className={`v2-launch-mode${selected ? ' on' : ''}`}
+                className={`${styles.v2LaunchMode}${selected ? ' on' : ''}`}
                 title={ts(desc)}
                 onClick={() => selectLaunchMode(mode)}
               >
-                <span className="v2-launch-mode-name">{ts(label)}</span>
-                <span className="v2-launch-mode-desc">{ts(desc)}</span>
+                <span className={styles.v2LaunchModeName}>{ts(label)}</span>
+                <span className={styles.v2LaunchModeDesc}>{ts(desc)}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="v2-notice v2-launch-notice">
+        <div className={`v2-notice ${styles.v2LaunchNotice}`}>
           <InfoIcon />
           <span>{ts('声明：非 Steam 和 TapTap 渠道不得使用 Toys 启动，请自行从对应平台启动。')}</span>
         </div>

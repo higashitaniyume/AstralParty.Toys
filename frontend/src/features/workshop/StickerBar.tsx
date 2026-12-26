@@ -5,6 +5,7 @@ import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { ensureVoterId } from './workshopHelpers';
 import { type StickerCatalogItem, type StickerCountItem, useWorkshopStore } from './workshopStore';
+import styles from './StickerBar.module.css';
 
 const RECENT_KEY = 'forge.sticker.recent.v1';
 const FAVORITES_KEY = 'forge.sticker.favorites.v1';
@@ -209,21 +210,21 @@ export function StickerBar({
   const pickerNode = pickerOpen ? (
     <div
       ref={pickerRef}
-      className="forge-sticker-picker"
+      className={styles.forgeStickerPicker}
       role="dialog"
       aria-label={t('workshop.sticker_picker_label')}
       aria-modal="false"
       style={{ left: coords.left, top: coords.top }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="forge-sticker-searchrow">
-        <div className="forge-sticker-searchbox">
-          <span className="forge-sticker-search-ico" aria-hidden="true">
+      <div className={styles.forgeStickerSearchrow}>
+        <div className={styles.forgeStickerSearchbox}>
+          <span className={styles.forgeStickerSearchIco} aria-hidden="true">
             <Search size={15} strokeWidth={2} />
           </span>
           <input
             type="search"
-            className="forge-sticker-search"
+            className={styles.forgeStickerSearch}
             autoFocus
             placeholder={t('workshop.sticker_search_placeholder')}
             aria-label={t('workshop.sticker_search_label')}
@@ -235,7 +236,7 @@ export function StickerBar({
           {search ? (
             <button
               type="button"
-              className="forge-sticker-x"
+              className={styles.forgeStickerX}
               onClick={() => setSearch('')}
               aria-label={t('workshop.sticker_clear_search')}
             >
@@ -245,7 +246,7 @@ export function StickerBar({
         </div>
         <button
           type="button"
-          className="forge-sticker-x"
+          className={styles.forgeStickerX}
           onClick={() => setPickerOpen(false)}
           aria-label={t('workshop.sticker_close')}
         >
@@ -254,8 +255,8 @@ export function StickerBar({
       </div>
 
       {isLoadingCatalog ? (
-        <div className="forge-sticker-progress">
-          <div className="forge-sticker-progress-text">
+        <div className={styles.forgeStickerProgress}>
+          <div className={styles.forgeStickerProgressText}>
             {t('workshop.sticker_downloading', {
               downloaded: catalogProgress.downloaded,
               total: catalogProgress.total,
@@ -263,14 +264,14 @@ export function StickerBar({
             })}
           </div>
           <div
-            className={`forge-sticker-progress-bar${indeterminate ? ' is-indeterminate' : ''}`}
+            className={`${styles.forgeStickerProgressBar}${indeterminate ? ' is-indeterminate' : ''}`}
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={catalogProgress.percent}
           >
             <span
-              className="forge-sticker-progress-fill"
+              className={styles.forgeStickerProgressFill}
               style={{ width: indeterminate ? '40%' : `${Math.max(0, Math.min(100, catalogProgress.percent))}%` }}
             />
           </div>
@@ -278,7 +279,7 @@ export function StickerBar({
       ) : null}
 
       <div
-        className="forge-sticker-nav"
+        className={styles.forgeStickerNav}
         role="tablist"
         aria-label={t('workshop.sticker_categories')}
         onWheel={(e) => {
@@ -292,7 +293,7 @@ export function StickerBar({
           type="button"
           role="tab"
           aria-selected={activePack === 'recent'}
-          className={`forge-sticker-tab${activePack === 'recent' ? ' is-active' : ''}`}
+          className={`${styles.forgeStickerTab}${activePack === 'recent' ? ' is-active' : ''}`}
           title={t('workshop.sticker_recent')}
           onClick={() => setActivePack('recent')}
         >
@@ -302,7 +303,7 @@ export function StickerBar({
           type="button"
           role="tab"
           aria-selected={activePack === 'favorites'}
-          className={`forge-sticker-tab${activePack === 'favorites' ? ' is-active' : ''}`}
+          className={`${styles.forgeStickerTab}${activePack === 'favorites' ? ' is-active' : ''}`}
           title={t('workshop.sticker_favorites')}
           onClick={() => setActivePack('favorites')}
         >
@@ -312,56 +313,56 @@ export function StickerBar({
           type="button"
           role="tab"
           aria-selected={activePack === 'all'}
-          className={`forge-sticker-tab${activePack === 'all' ? ' is-active' : ''}`}
+          className={`${styles.forgeStickerTab}${activePack === 'all' ? ' is-active' : ''}`}
           title={ts('全部')}
           onClick={() => setActivePack('all')}
         >
           <Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />
         </button>
-        {groups.length ? <span className="forge-sticker-divider" aria-hidden="true" /> : null}
+        {groups.length ? <span className={styles.forgeStickerDivider} aria-hidden="true" /> : null}
         {groups.map((g) => (
           <button
             key={g.id}
             type="button"
             role="tab"
             aria-selected={activePack === g.id}
-            className={`forge-sticker-tab${activePack === g.id ? ' is-active' : ''}`}
+            className={`${styles.forgeStickerTab}${activePack === g.id ? ' is-active' : ''}`}
             title={g.name}
             onClick={() => setActivePack(g.id)}
           >
             {g.thumb ? (
-              <img className="forge-sticker-tab-img" src={g.thumb} alt="" draggable={false} />
+              <img className={styles.forgeStickerTabImg} src={g.thumb} alt="" draggable={false} />
             ) : (
-              <span className="forge-sticker-tab-char">{g.name.slice(0, 2)}</span>
+              <span className={styles.forgeStickerTabChar}>{g.name.slice(0, 2)}</span>
             )}
           </button>
         ))}
       </div>
 
-      <div className="forge-sticker-section">
+      <div className={styles.forgeStickerSection}>
         <span>{sectionTitle}</span>
         {isSearching ? (
-          <button type="button" className="forge-sticker-clearlink" onClick={() => setSearch('')}>
+          <button type="button" className={styles.forgeStickerClearlink} onClick={() => setSearch('')}>
             {t('workshop.sticker_clear_search')}
           </button>
         ) : null}
       </div>
 
-      <div className="forge-sticker-grid">
+      <div className={styles.forgeStickerGrid}>
         {isLoadingCatalog && !catalogItems.length ? (
-          <div className="forge-sticker-loading">
+          <div className={styles.forgeStickerLoading}>
             <span>{ts('正在加载贴纸目录…')}</span>
           </div>
         ) : filteredStickers.length ? (
-          <div className="forge-sticker-grid-inner">
+          <div className={styles.forgeStickerGridInner}>
             {filteredStickers.map((st) => {
               const isMine = counts.some((c) => c.stickerId === st.stickerId && (c.reacted ?? c.reactedByMe));
               const isFav = favIds.includes(st.stickerId);
               return (
-                <div key={st.stickerId} className="forge-sticker-cell">
+                <div key={st.stickerId} className={styles.forgeStickerCell}>
                   <button
                     type="button"
-                    className={`forge-sticker-cell-btn${isMine ? ' is-mine' : ''}${hoveredId === st.stickerId ? ' is-hover' : ''}`}
+                    className={`${styles.forgeStickerCellBtn}${isMine ? ` ${styles.isMine}` : ''}${hoveredId === st.stickerId ? ` ${styles.isHover}` : ''}`}
                     title={st.stickerId}
                     onMouseEnter={() => setHoveredId(st.stickerId)}
                     onFocus={() => setHoveredId(st.stickerId)}
@@ -372,7 +373,7 @@ export function StickerBar({
                   >
                     {st.imageUrl ? (
                       <img
-                        className="forge-sticker-cell-img"
+                        className={styles.forgeStickerCellImg}
                         src={st.imageUrl}
                         alt={st.stickerId}
                         width={64}
@@ -386,7 +387,7 @@ export function StickerBar({
                   </button>
                   <button
                     type="button"
-                    className={`forge-sticker-fav${isFav ? ' is-fav' : ''}`}
+                    className={`${styles.forgeStickerFav}${isFav ? ` ${styles.isFav}` : ''}`}
                     title={t(isFav ? 'workshop.sticker_fav_cancel' : 'workshop.sticker_fav_add')}
                     aria-label={t(isFav ? 'workshop.sticker_fav_cancel' : 'workshop.sticker_fav_add')}
                     aria-pressed={isFav}
@@ -402,11 +403,11 @@ export function StickerBar({
             })}
           </div>
         ) : (
-          <div className="forge-sticker-empty">
-            <span className="forge-sticker-empty-ico" aria-hidden="true">
+          <div className={styles.forgeStickerEmpty}>
+            <span className={styles.forgeStickerEmptyIco} aria-hidden="true">
               <Search size={18} strokeWidth={1.8} />
             </span>
-            <p className="forge-sticker-empty-title">
+            <p className={styles.forgeStickerEmptyTitle}>
               {t(
                 isSearching
                   ? 'workshop.sticker_empty_search_title'
@@ -417,7 +418,7 @@ export function StickerBar({
                       : 'workshop.sticker_empty_pack',
               )}
             </p>
-            <p className="forge-sticker-empty-hint">
+            <p className={styles.forgeStickerEmptyHint}>
               {t(
                 isSearching
                   ? 'workshop.sticker_empty_search_hint'
@@ -431,7 +432,7 @@ export function StickerBar({
             {isSearching ? (
               <button
                 type="button"
-                className="forge-sticker-empty-clear"
+                className={styles.forgeStickerEmptyClear}
                 onClick={() => setSearch('')}
               >
                 {t('workshop.sticker_clear_search')}
@@ -441,12 +442,12 @@ export function StickerBar({
         )}
       </div>
 
-      <div className="forge-sticker-preview">
+      <div className={styles.forgeStickerPreview}>
         {hovered ? (
           <>
             {hovered.imageUrl ? (
               <img
-                className="forge-sticker-preview-img"
+                className={styles.forgeStickerPreviewImg}
                 src={hovered.imageUrl}
                 alt=""
                 width={56}
@@ -454,18 +455,18 @@ export function StickerBar({
                 draggable={false}
               />
             ) : null}
-            <div className="forge-sticker-preview-text">
-              <p className="forge-sticker-preview-id" title={hovered.stickerId}>
+            <div className={styles.forgeStickerPreviewText}>
+              <p className={styles.forgeStickerPreviewId} title={hovered.stickerId}>
                 {hovered.stickerId}
               </p>
-              <p className="forge-sticker-preview-meta">
+              <p className={styles.forgeStickerPreviewMeta}>
                 {hovered.groupName || hovered.groupId || ''} ·{' '}
                 {t(hovered.kind === 'animated' ? 'workshop.sticker_animated' : 'workshop.sticker_static')}
               </p>
             </div>
             <button
               type="button"
-              className={`forge-sticker-preview-fav${favIds.includes(hovered.stickerId) ? ' is-fav' : ''}`}
+              className={`${styles.forgeStickerPreviewFav}${favIds.includes(hovered.stickerId) ? ` ${styles.isFav}` : ''}`}
               aria-label={t(
                 favIds.includes(hovered.stickerId)
                   ? 'workshop.sticker_fav_cancel'
@@ -474,15 +475,15 @@ export function StickerBar({
               aria-pressed={favIds.includes(hovered.stickerId)}
               onClick={() => toggleFav(hovered.stickerId)}
             >
-              <span className="forge-sticker-preview-star" aria-hidden="true">
+              <span className={styles.forgeStickerPreviewStar} aria-hidden="true">
                 {favIds.includes(hovered.stickerId) ? '★' : '☆'}
               </span>
             </button>
           </>
         ) : (
-          <p className="forge-sticker-hint">
+          <p className={styles.forgeStickerHint}>
             {t('workshop.sticker_preview_hint')}{' '}
-            <span className="forge-sticker-hint-dim">· {t('workshop.sticker_kbd_hint')}</span>
+            <span className={styles.forgeStickerHintDim}>· {t('workshop.sticker_kbd_hint')}</span>
           </p>
         )}
       </div>
@@ -490,8 +491,8 @@ export function StickerBar({
   ) : null;
 
   return (
-    <div className="workshop-stickers" onClick={(e) => e.stopPropagation()}>
-      <div className="forge-sticker-strip">
+    <div className={styles.workshopStickers} onClick={(e) => e.stopPropagation()}>
+      <div className={styles.forgeStickerStrip}>
         {counts.map((item) => {
           const info = byId.get(item.stickerId);
           const imgUrl = info?.imageUrl || item.imageUrl;
@@ -501,28 +502,28 @@ export function StickerBar({
             <button
               key={item.stickerId}
               type="button"
-              className={`forge-sticker-pill${mine ? ' is-mine' : ''}`}
+              className={`${styles.forgeStickerPill}${mine ? ` ${styles.isMine}` : ''}`}
               title={item.stickerId}
               onClick={() => toggleReaction(item.stickerId)}
             >
-              <span className={`forge-sticker-pill-ico${isPopping ? ' forge-telegram-pop' : ''}`}>
+              <span className={`${styles.forgeStickerPillIco}${isPopping ? ` ${styles.forgeTelegramPop}` : ''}`}>
                 {imgUrl ? (
-                  <img className="forge-sticker-pill-img" src={imgUrl} alt="" loading="lazy" />
+                  <img className={styles.forgeStickerPillImg} src={imgUrl} alt="" loading="lazy" />
                 ) : (
-                  <span className="forge-sticker-pill-fallback">{item.stickerId.slice(0, 2)}</span>
+                  <span className={styles.forgeStickerPillFallback}>{item.stickerId.slice(0, 2)}</span>
                 )}
-                <span className="forge-telegram-particle p1" aria-hidden="true">✦</span>
-                <span className="forge-telegram-particle p2" aria-hidden="true">♥</span>
-                <span className="forge-telegram-particle p3" aria-hidden="true">★</span>
+                <span className={`${styles.forgeTelegramParticle} ${styles.p1}`} aria-hidden="true">✦</span>
+                <span className={`${styles.forgeTelegramParticle} ${styles.p2}`} aria-hidden="true">♥</span>
+                <span className={`${styles.forgeTelegramParticle} ${styles.p3}`} aria-hidden="true">★</span>
               </span>
-              <span className="forge-sticker-pill-count">{item.count}</span>
+              <span className={styles.forgeStickerPillCount}>{item.count}</span>
             </button>
           );
         })}
         <button
           ref={triggerRef}
           type="button"
-          className="forge-sticker-trigger"
+          className={styles.forgeStickerTrigger}
           aria-expanded={pickerOpen}
           onClick={() => setPickerOpen((o) => !o)}
         >
@@ -530,7 +531,7 @@ export function StickerBar({
           <span>{t('workshop.sticker_add')}</span>
         </button>
         {totalCount > 0 ? (
-          <span className="forge-sticker-total">
+          <span className={styles.forgeStickerTotal}>
             {t('workshop.sticker_total', { count: totalCount })}
           </span>
         ) : null}

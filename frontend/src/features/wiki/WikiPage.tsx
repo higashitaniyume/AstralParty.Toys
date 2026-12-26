@@ -3,7 +3,7 @@ import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { ArrowLeftIcon, ExternalLinkIcon, RefreshIcon } from '@/ui/icons';
-import './wiki.css';
+import styles from './WikiPage.module.css';
 
 const WIKI_URL = 'https://wiki.biligame.com/starengine/%E9%A6%96%E9%A1%B5';
 
@@ -13,9 +13,9 @@ export function WikiPage() {
   const [reloadNonce, setReloadNonce] = useState(0);
 
   return (
-    <div className="wiki-page">
-      <div className="wiki-top-toolbar">
-        <div className="wiki-toolbar-left">
+    <div className={styles.wikiPage}>
+      <div className={styles.wikiTopToolbar}>
+        <div className={styles.wikiToolbarLeft}>
           <button
             type="button"
             className="v2-btn line sm"
@@ -24,12 +24,12 @@ export function WikiPage() {
             <ArrowLeftIcon />
             <span>{ts('返回大厅')}</span>
           </button>
-          <div className="wiki-title-info">
+          <div className={styles.wikiTitleInfo}>
             <h2>{ts('吉星派对 · BWiki 维基攻略')}</h2>
-            <span className="wiki-url-badge">wiki.biligame.com/starengine</span>
+            <span className={styles.wikiUrlBadge}>wiki.biligame.com/starengine</span>
           </div>
         </div>
-        <div className="wiki-toolbar-right">
+        <div className={styles.wikiToolbarRight}>
           <button
             type="button"
             className="v2-btn line sm"
@@ -51,10 +51,10 @@ export function WikiPage() {
         </div>
       </div>
 
-      <div className="wiki-frame-container">
+      <div className={styles.wikiFrameContainer}>
         <iframe
           key={reloadNonce}
-          className="wiki-iframe"
+          className={styles.wikiIframe}
           src={WIKI_URL}
           title={ts('游戏维基（Starengine Wiki）')}
           allowFullScreen

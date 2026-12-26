@@ -7,6 +7,7 @@ import { NumberInput } from '@/ui/NumberInput';
 import { KeyBindButton, useUnityKeyCapture } from '@/ui/KeyBindButton';
 import { CloseIcon, FolderZipIcon, RefreshIcon } from '@/ui/icons';
 import { type ModConfigField, useModsStore } from './modsStore';
+import styles from './ModsPage.module.css';
 
 const BOOT_OVERLAY_DEFAULTS: Record<string, unknown> = {
   enabled: true,
@@ -320,7 +321,7 @@ export function ModsModals() {
     key: string,
     label: string,
   ) => (
-    <label key={key} className="cfg-row cfg-check">
+    <label key={key} className={`${styles.cfgRow} ${styles.cfgCheck}`}>
       <input
         type="checkbox"
         checked={Boolean(state[key])}
@@ -338,8 +339,8 @@ export function ModsModals() {
     kind: 'text' | 'number' | 'readonly',
     attrs?: { min?: number; max?: number; step?: number },
   ) => (
-    <label key={key} className="cfg-row">
-      <span className="cfg-label">{label}</span>
+    <label key={key} className={styles.cfgRow}>
+      <span className={styles.cfgLabel}>{label}</span>
       <input
         type={kind === 'number' ? 'number' : 'text'}
         readOnly={kind === 'readonly'}
@@ -383,7 +384,7 @@ export function ModsModals() {
             <CloseIcon />
           </button>
         </div>
-        <div className="cfg-form">
+        <div className={styles.cfgForm}>
           {renderCfgBool(cfgState, setCfgState, 'enabled', ts('启用加载器'))}
           {renderCfgInput(
             cfgState,
@@ -427,10 +428,10 @@ export function ModsModals() {
             ts('TapTap 自杀门绕过（首页「启动方式」绕过 TapTap 启动，TapTap 版专用）'),
           )}
 
-          <details className="cfg-advanced" open>
+          <details className={styles.cfgAdvanced} open>
             <summary>{ts('加载界面（加载动画 · 外观）')}</summary>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
-              <div className="cfg-section">{ts('加载界面（全屏加载遮罩 · boot-overlay.json）')}</div>
+              <div className={styles.cfgSection}>{ts('加载界面（全屏加载遮罩 · boot-overlay.json）')}</div>
               {renderCfgBool(
                 bootState,
                 setBootState,
@@ -479,8 +480,8 @@ export function ModsModals() {
               {renderCfgInput(bootState, setBootState, 'mascotMaxAttempts', ts('最多尝试几个候选（1 ~ 6；全部失败回退官方默认角色）'), 'number', { min: 1, max: 6, step: 1 })}
               {renderCfgInput(bootState, setBootState, 'mascotAvoidRecentCount', ts('避开最近抽到过的角色数（0 ~ 50；0 = 不避重）'), 'number', { min: 0, max: 50, step: 1 })}
               {renderCfgInput(bootState, setBootState, 'mascotFadeSeconds', ts('角色淡入时长（秒，0 ~ 2）'), 'number', { min: 0, max: 2, step: 0.05 })}
-              <label className="cfg-row">
-                <span className="cfg-label">{ts('配置文件路径')}</span>
+              <label className={styles.cfgRow}>
+                <span className={styles.cfgLabel}>{ts('配置文件路径')}</span>
                 <input
                   type="text"
                   readOnly
@@ -490,10 +491,10 @@ export function ModsModals() {
             </div>
           </details>
 
-          <details className="cfg-advanced">
+          <details className={styles.cfgAdvanced}>
             <summary>{ts('高级选项（排查 · 转储与看门狗 · Steam 绕过细节 · 引导 · 超时）')}</summary>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
-              <div className="cfg-section">{ts('排查 · 崩溃转储与卡死看门狗 —— 平时保持默认，遇到崩溃 / 卡死再打开')}</div>
+              <div className={styles.cfgSection}>{ts('排查 · 崩溃转储与卡死看门狗 —— 平时保持默认，遇到崩溃 / 卡死再打开')}</div>
               {renderCfgBool(cfgState, setCfgState, 'crashDumpEnabled', ts('崩溃转储（加载器目录 crash\\ 下生成 <会话>.dmp + 同名 .txt，可用 Visual Studio 打开看线程栈）'))}
               {renderCfgBool(cfgState, setCfgState, 'crashDumpFullMemory', ts('转储包含完整内存 —— 文件可达数 GB、写出时游戏停顿更久，只在需要看托管堆 / 局部变量时开'))}
               {renderCfgBool(cfgState, setCfgState, 'nativeWatchdogEnabled', ts('卡死看门狗（主线程长时间不响应时自动写 crash\\hang-<会话>.dmp；平时有轻微开销）'))}
@@ -502,11 +503,11 @@ export function ModsModals() {
               {renderCfgBool(cfgState, setCfgState, 'debugWaitForDebugger', ts('启动时等待调试器接入（开发用：没接调试器会一直等到超时，普通玩家保持关闭）'))}
               {renderCfgInput(cfgState, setCfgState, 'debugWaitTimeoutSec', ts('等待调试器超时（秒，1 ~ 3600）'), 'number', { min: 1, max: 3600 })}
 
-              <div className="cfg-section">{ts('原生通道（回合置前 / 自定义音效与 BGM，关掉只影响用到它们的 mod）')}</div>
+              <div className={styles.cfgSection}>{ts('原生通道（回合置前 / 自定义音效与 BGM，关掉只影响用到它们的 mod）')}</div>
               {renderCfgBool(cfgState, setCfgState, 'windowControlEnabled', ts('窗口置前文件通道'))}
               {renderCfgBool(cfgState, setCfgState, 'audioControlEnabled', ts('原生音频控制通道（UDP + 加载器 audio 目录）'))}
 
-              <div className="cfg-section">{ts('Steam 绕过细节 —— 要从 Steam 启动并使用真大厅，这三个开关必须全部关闭')}</div>
+              <div className={styles.cfgSection}>{ts('Steam 绕过细节 —— 要从 Steam 启动并使用真大厅，这三个开关必须全部关闭')}</div>
               {renderCfgBool(cfgState, setCfgState, 'steamBypassRestartCheck', ts('附加保险：忽略 Steam 的“请从 Steam 启动”重启请求'))}
               {renderCfgBool(cfgState, setCfgState, 'steamBypassMatchmaking', ts('修复点“创建 / 加入房间”没反应（大厅匹配改为直接返回空结果）'))}
               {renderCfgBool(cfgState, setCfgState, 'steamBypassLobbyQuery', ts('修复退房 / 被踢时报错（房间列表查询返回空列表）'))}
@@ -514,11 +515,11 @@ export function ModsModals() {
               {renderCfgInput(cfgState, setCfgState, 'steamBypassTaskCtorMode', ts('Task 构造方式（auto / direct / invoke，一般保持 auto）'), 'text')}
               {renderCfgBool(cfgState, setCfgState, 'steamBypassLobbyMethods', ts('方案B 备用安全网 —— 实测开启会导致游戏启动崩溃（0xC0000005），请保持关闭'))}
 
-              <div className="cfg-section">{ts('TapTap 绕过细节')}</div>
+              <div className={styles.cfgSection}>{ts('TapTap 绕过细节')}</div>
               {renderCfgBool(cfgState, setCfgState, 'tapTapBypassRestartCheck', ts('附加保险：忽略 TapTap 重启请求（TapSDK_RestartAppIfNecessary 恒返回 0）'))}
               {renderCfgBool(cfgState, setCfgState, 'tapTapBypassLogin', ts('TapTap 登录 stub（预留开关）'))}
 
-              <div className="cfg-section">{ts('引导与超时（一般不用改）')}</div>
+              <div className={styles.cfgSection}>{ts('引导与超时（一般不用改）')}</div>
               {renderCfgBool(cfgState, setCfgState, 'useManagedBootstrap', ts('使用托管引导（实验性，一般保持关闭）'))}
               {renderCfgInput(cfgState, setCfgState, 'gameAssemblyTimeoutSec', ts('等待 GameAssembly.dll 秒数'), 'number', { min: 1, max: 600 })}
               {renderCfgInput(cfgState, setCfgState, 'domainTimeoutSec', ts('等待托管域初始化秒数'), 'number', { min: 1, max: 600 })}
@@ -530,7 +531,7 @@ export function ModsModals() {
             </div>
           </details>
 
-          <div className="cfg-hint">
+          <div className={styles.cfgHint}>
             {ts('加载界面外观与不透明度保存后立即生效，其余（横幅高度、行距等布局）重启游戏生效；日常只需要改「启用加载器」或「启动时基础倍速」。')}
           </div>
         </div>
@@ -564,8 +565,8 @@ export function ModsModals() {
             <CloseIcon />
           </button>
         </div>
-        <div className="cfg-form">
-          <div className="cfg-hint">
+        <div className={styles.cfgForm}>
+          <div className={styles.cfgHint}>
             配置保存在{' '}
             <b>mods\{modConfigModal?.fileName.replace(/\.dll$/i, '')}\config.json</b>
             （与 mod 的 dll 同目录，由 mod 的 SdkConfig 读写；重启游戏后生效）。勾选框 = 开关，数字框 = 数值，文本框 = 文字；
@@ -573,22 +574,22 @@ export function ModsModals() {
           </div>
 
           {modFields.length === 0 ? (
-            <div className="cfg-hint">
+            <div className={styles.cfgHint}>
               还没有配置文件（mods\{modConfigModal?.fileName.replace(/\.dll$/i, '')}\config.json）。保存后将创建。
             </div>
           ) : (
             modFields.map((f, idx) => {
               const labelNode = (suffix = '') =>
                 f.comment ? (
-                  <span className="cfg-label">
-                    <span className="cfg-comment">{f.comment}</span>
-                    <span className="cfg-field-key">
+                  <span className={styles.cfgLabel}>
+                    <span className={styles.cfgComment}>{f.comment}</span>
+                    <span className={styles.cfgFieldKey}>
                       （{f.name}
                       {suffix}）
                     </span>
                   </span>
                 ) : (
-                  <span className="cfg-label">
+                  <span className={styles.cfgLabel}>
                     {f.name}
                     {suffix}
                   </span>
@@ -596,7 +597,7 @@ export function ModsModals() {
 
               if (f.kind === 'bool') {
                 return (
-                  <label key={f.name} className={`cfg-row cfg-check${f.comment ? ' cfg-described' : ''}`}>
+                  <label key={f.name} className={`${styles.cfgRow} ${styles.cfgCheck}${f.comment ? ` ${styles.cfgDescribed}` : ''}`}>
                     <input
                       type="checkbox"
                       checked={Boolean(f.boolValue)}
@@ -614,7 +615,7 @@ export function ModsModals() {
               }
               if (f.kind === 'number') {
                 return (
-                  <label key={f.name} className={`cfg-row${f.comment ? ' cfg-described' : ''}`}>
+                  <label key={f.name} className={`${styles.cfgRow}${f.comment ? ` ${styles.cfgDescribed}` : ''}`}>
                     {labelNode()}
                     <NumberInput
                       step="any"
@@ -631,7 +632,7 @@ export function ModsModals() {
               if (f.kind === 'key') {
                 const isCapturing = capturingIdx === idx;
                 return (
-                  <div key={f.name} className={`cfg-row cfg-key${f.comment ? ' cfg-described' : ''}`}>
+                  <div key={f.name} className={`${styles.cfgRow} ${styles.cfgKey}${f.comment ? ` ${styles.cfgDescribed}` : ''}`}>
                     {labelNode()}
                     <KeyBindButton
                       value={f.stringValue ?? ''}
@@ -651,7 +652,7 @@ export function ModsModals() {
                 );
               }
               return (
-                <label key={f.name} className={`cfg-row${f.comment ? ' cfg-described' : ''}`}>
+                <label key={f.name} className={`${styles.cfgRow}${f.comment ? ` ${styles.cfgDescribed}` : ''}`}>
                   {labelNode(f.kind === 'other' ? ' · JSON' : '')}
                   <input
                     type="text"
@@ -822,12 +823,12 @@ export function ModsModals() {
             <CloseIcon />
           </button>
         </div>
-        <div className="cfg-form">
-          <p className="cfg-hint" style={{ margin: 0 }}>
+        <div className={styles.cfgForm}>
+          <p className={styles.cfgHint} style={{ margin: 0 }}>
             {ts('加载器发布 ZIP 将一起安装加载器、SDK、bootstrap 和包内模组，保留已有加载器配置。仅使用可信的官方发布文件，重启游戏后生效。')}
           </p>
-          <label className="cfg-row">
-            <span className="cfg-label">{ts('发布包完整路径')}</span>
+          <label className={styles.cfgRow}>
+            <span className={styles.cfgLabel}>{ts('发布包完整路径')}</span>
             <input
               type="text"
               readOnly={packageImportPending}
@@ -847,10 +848,10 @@ export function ModsModals() {
               {ts('选择文件…')}
             </button>
           </div>
-          <p className="cfg-hint" style={{ margin: 0 }}>
+          <p className={styles.cfgHint} style={{ margin: 0 }}>
             {ts('选择文件后，点击「确认并导入」才会安装。SDK 工具包或单独 SDK DLL 仅更新 SDK。')}
           </p>
-          <label className="util-check-row">
+          <label className={styles.utilCheckRow}>
             <input
               type="checkbox"
               checked={pkgOverwrite}
@@ -858,7 +859,7 @@ export function ModsModals() {
             />
             {ts('允许覆盖不属于本工具的 version.dll')}
           </label>
-          <label className="util-check-row">
+          <label className={styles.utilCheckRow}>
             <input
               type="checkbox"
               checked={pkgDowngrade}
@@ -866,7 +867,7 @@ export function ModsModals() {
             />
             {ts('允许安装较旧版本（降级）')}
           </label>
-          <div className="cfg-hint" role="status" aria-live="polite">
+          <div className={styles.cfgHint} role="status" aria-live="polite">
             {packageImportResult?.message || pkgValidation}
           </div>
         </div>
@@ -940,15 +941,15 @@ export function ModsModals() {
             <CloseIcon />
           </button>
         </div>
-        <div className="cfg-form">
-          <p className="cfg-hint" style={{ margin: 0 }}>
+        <div className={styles.cfgForm}>
+          <p className={styles.cfgHint} style={{ margin: 0 }}>
             {ts('下面这些模组，包里的版本比游戏目录里已装的更旧：')}
           </p>
-          <ul className="cfg-list">
+          <ul className={styles.cfgList}>
             {(downgradeConfirmPackages ?? []).map((pkg, idx) => (
               <li key={idx}>
                 <b>{pkg.name}</b>
-                <ul className="cfg-list">
+                <ul className={styles.cfgList}>
                   {pkg.mods.map((mod, mIdx) => (
                     <li key={mIdx}>
                       <b>{mod.name}</b>：已装 <code>v{mod.from}</code> → 包内 <code>v{mod.to}</code>
@@ -958,7 +959,7 @@ export function ModsModals() {
               </li>
             ))}
           </ul>
-          <p className="cfg-hint" style={{ margin: 0 }}>
+          <p className={styles.cfgHint} style={{ margin: 0 }}>
             继续导入会用包里的旧版本覆盖现有文件。玩家改过的 <code>config.json</code> 与「已禁用」状态仍会保留，
             被替换掉的旧文件会移入回收站（回收站不可用时保留原文件）。如果只是想升级，请改用更新的模组包。
           </p>
@@ -981,11 +982,11 @@ export function ModsModals() {
         onClose={closeLogExport}
         closedby={logExportPending ? 'none' : 'any'}
         size="wide"
-        className="log-export-dialog"
+        className={styles.logExportDialog}
         labelledBy={logExportTitleId}
       >
         <div className="v2-modal-head">
-          <h1 id={logExportTitleId} className="v2-modal-title-heading">
+          <h1 id={logExportTitleId} className={styles.v2ModalTitleHeading}>
             {ts('导出日志')}
           </h1>
           <button
@@ -999,11 +1000,11 @@ export function ModsModals() {
           </button>
         </div>
         <form onSubmit={handleExportLogsSubmit}>
-          <div className="cfg-form log-export-form">
-            <div className="log-export-top-grid">
-              <fieldset className="log-export-fieldset">
+          <div className={`${styles.cfgForm} ${styles.logExportForm}`}>
+            <div className={styles.logExportTopGrid}>
+              <fieldset className={styles.logExportFieldset}>
                 <legend>{ts('加载器日志范围')}</legend>
-                <label className={`log-export-option${logScope === 'today' ? ' on' : ''}`}>
+                <label className={`${styles.logExportOption}${logScope === 'today' ? ' on' : ''}`}>
                   <input
                     type="radio"
                     name="modLogScope"
@@ -1011,7 +1012,7 @@ export function ModsModals() {
                     checked={logScope === 'today'}
                     onChange={() => setLogScope('today')}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <strong>{ts('今天（默认）')}</strong>
                     <small className="v2-muted">
                       {logExportLoading
@@ -1021,7 +1022,7 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <label className={`log-export-option${logScope === 'recent' ? ' on' : ''}`}>
+                <label className={`${styles.logExportOption}${logScope === 'recent' ? ' on' : ''}`}>
                   <input
                     type="radio"
                     name="modLogScope"
@@ -1029,12 +1030,12 @@ export function ModsModals() {
                     checked={logScope === 'recent'}
                     onChange={() => setLogScope('recent')}
                   />
-                  <span className="log-export-option-body">
-                    <span className="log-export-recent-row">
+                  <span className={styles.logExportOptionBody}>
+                    <span className={styles.logExportRecentRow}>
                       <strong>{ts('近几次启动')}</strong>
                       <select
                         name="modLogRecentCount"
-                        className="v2-select log-export-count-select"
+                        className={`v2-select ${styles.logExportCountSelect}`}
                         aria-label={ts('选择最近启动次数')}
                         value={logRecentCount}
                         onClick={(e) => e.stopPropagation()}
@@ -1058,7 +1059,7 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <label className={`log-export-option${logScope === 'all' ? ' on' : ''}`}>
+                <label className={`${styles.logExportOption}${logScope === 'all' ? ' on' : ''}`}>
                   <input
                     type="radio"
                     name="modLogScope"
@@ -1066,7 +1067,7 @@ export function ModsModals() {
                     checked={logScope === 'all'}
                     onChange={() => setLogScope('all')}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <strong>{ts('所有日志')}</strong>
                     <small className="v2-muted">
                       {logExportLoading
@@ -1077,9 +1078,9 @@ export function ModsModals() {
                 </label>
               </fieldset>
 
-              <fieldset className="log-export-fieldset">
+              <fieldset className={styles.logExportFieldset}>
                 <legend>{ts('ZIP 保存位置')}</legend>
-                <label className={`log-export-option${logDestination === 'desktop' ? ' on' : ''}`}>
+                <label className={`${styles.logExportOption}${logDestination === 'desktop' ? ' on' : ''}`}>
                   <input
                     type="radio"
                     name="modLogDestination"
@@ -1087,9 +1088,9 @@ export function ModsModals() {
                     checked={logDestination === 'desktop'}
                     onChange={() => setLogDestination('desktop')}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <strong>{ts('保存到桌面（默认）')}</strong>
-                    <small className="v2-muted log-export-path">
+                    <small className={`v2-muted ${styles.logExportPath}`}>
                       {logExportPreview?.desktopDirectory
                         ? `${logExportPreview.desktopDirectory}\\${logExportPreview.defaultFileName ?? 'AstralParty-Logs.zip'}`
                         : ts('桌面\\AstralParty-Logs-时间戳.zip')}
@@ -1097,7 +1098,7 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <label className={`log-export-option${logDestination === 'browse' ? ' on' : ''}`}>
+                <label className={`${styles.logExportOption}${logDestination === 'browse' ? ' on' : ''}`}>
                   <input
                     type="radio"
                     name="modLogDestination"
@@ -1105,13 +1106,13 @@ export function ModsModals() {
                     checked={logDestination === 'browse'}
                     onChange={() => setLogDestination('browse')}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <strong>{ts('手动选择保存位置…')}</strong>
                     <small className="v2-muted">{ts('导出时弹出系统保存框自定义文件夹与文件名')}</small>
                   </span>
                 </label>
 
-                <div className="log-export-bundle-note">
+                <div className={styles.logExportBundleNote}>
                   <strong>{ts('压缩包自动包含结构化数据与 AI 排障指引')}</strong>
                   <small className="v2-muted">
                     {ts('根目录会生成 diagnostics.json（仅写入下方勾选的类别）、export-info.txt 与 AGENTS.md（含仓库与市场下载入口，方便直接交给 AI 分析）。')}
@@ -1120,10 +1121,10 @@ export function ModsModals() {
               </fieldset>
             </div>
 
-            <fieldset className="log-export-fieldset">
+            <fieldset className={styles.logExportFieldset}>
               <legend>{ts('诊断信息与附加日志（勾选即收集，取消勾选则完全不采集）')}</legend>
-              <div className="log-export-checks-grid">
-                <label className={`log-export-check${includeSystemHardware ? ' on' : ''}`}>
+              <div className={styles.logExportChecksGrid}>
+                <label className={`${styles.logExportCheck}${includeSystemHardware ? ' on' : ''}`}>
                   <input
                     type="checkbox"
                     name="includeSystemHardware"
@@ -1131,7 +1132,7 @@ export function ModsModals() {
                     aria-describedby={`${descPrefix}-hw`}
                     onChange={(e) => setIncludeSystemHardware(e.target.checked)}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <span>
                       <strong>{ts('系统与硬件环境')}</strong>{' '}
                       <span className="v2-tag blue">{ts('脱敏')}</span>
@@ -1142,7 +1143,7 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <label className={`log-export-check${includeGameAndHotUpdate ? ' on' : ''}`}>
+                <label className={`${styles.logExportCheck}${includeGameAndHotUpdate ? ' on' : ''}`}>
                   <input
                     type="checkbox"
                     name="includeGameAndHotUpdate"
@@ -1150,7 +1151,7 @@ export function ModsModals() {
                     aria-describedby={`${descPrefix}-game`}
                     onChange={(e) => setIncludeGameAndHotUpdate(e.target.checked)}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <strong>{ts('游戏客户端与热更状态')}</strong>
                     <small id={`${descPrefix}-game`} className="v2-muted">
                       {ts('收集游戏目录与版本渠道、GameAssembly.dll 哈希、Addressables 热更 catalog 指纹、根目录可疑注入 DLL 检测及 ContentPatcher/皮肤清单。')}
@@ -1158,7 +1159,7 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <label className={`log-export-check${includeModDetailsAndConfigs ? ' on' : ''}`}>
+                <label className={`${styles.logExportCheck}${includeModDetailsAndConfigs ? ' on' : ''}`}>
                   <input
                     type="checkbox"
                     name="includeModDetailsAndConfigs"
@@ -1166,7 +1167,7 @@ export function ModsModals() {
                     aria-describedby={`${descPrefix}-mods`}
                     onChange={(e) => setIncludeModDetailsAndConfigs(e.target.checked)}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <span>
                       <strong>{ts('模组二进制指纹与脱敏配置')}</strong>{' '}
                       <span className="v2-tag blue">{ts('脱敏')}</span>
@@ -1177,7 +1178,7 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <label className={`log-export-check${includeWindowsCrashEvents ? ' on' : ''}`}>
+                <label className={`${styles.logExportCheck}${includeWindowsCrashEvents ? ' on' : ''}`}>
                   <input
                     type="checkbox"
                     name="includeWindowsCrashEvents"
@@ -1185,7 +1186,7 @@ export function ModsModals() {
                     aria-describedby={`${descPrefix}-win`}
                     onChange={(e) => setIncludeWindowsCrashEvents(e.target.checked)}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <strong>{ts('Windows 崩溃事件与 WER 报告')}</strong>
                     <small id={`${descPrefix}-win`} className="v2-muted">
                       {ts('免管理员收集近 7 天游戏相关的系统事件日志（1000/1001/1002）、Windows 错误报告 Report.wer 摘要、本地 CrashDumps 清单与 Unity 临时崩溃日志。')}
@@ -1193,7 +1194,7 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <label className={`log-export-check${includeProcessModules ? ' on' : ''}`}>
+                <label className={`${styles.logExportCheck}${includeProcessModules ? ' on' : ''}`}>
                   <input
                     type="checkbox"
                     name="includeProcessModules"
@@ -1201,7 +1202,7 @@ export function ModsModals() {
                     aria-describedby={`${descPrefix}-proc`}
                     onChange={(e) => setIncludeProcessModules(e.target.checked)}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <strong>{ts('运行中游戏进程与第三方注入模块')}</strong>
                     <small id={`${descPrefix}-proc`} className="v2-muted">
                       {ts('若导出时游戏正在运行，枚举进程内非系统第三方 DLL（排查 RTSS/OBS/录屏/覆盖层/加速器/输入法冲突），并在开启 Debug Shell 时采集实时状态。')}
@@ -1209,7 +1210,7 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <label className={`log-export-check${includePlayerLog ? ' on' : ''}`}>
+                <label className={`${styles.logExportCheck}${includePlayerLog ? ' on' : ''}`}>
                   <input
                     type="checkbox"
                     name="includePlayerLog"
@@ -1217,7 +1218,7 @@ export function ModsModals() {
                     aria-describedby={`${descPrefix}-player`}
                     onChange={(e) => setIncludePlayerLog(e.target.checked)}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <span>
                       <strong>{ts('包含 LocalLow 游戏日志（Player.log）')}</strong>{' '}
                       {!logExportLoading && logExportPreview ? (
@@ -1230,7 +1231,7 @@ export function ModsModals() {
                         )
                       ) : null}
                     </span>
-                    <small id={`${descPrefix}-player`} className="v2-muted log-export-path">
+                    <small id={`${descPrefix}-player`} className={`v2-muted ${styles.logExportPath}`}>
                       {logExportPreview?.unityLogDirectory
                         ? logExportPreview.unityLogDirectory
                         : ts('自动识别国服（AstralParty_CN）、渠道服（吉星派对）与国际服目录')}
@@ -1238,8 +1239,8 @@ export function ModsModals() {
                   </span>
                 </label>
 
-                <div className={`log-export-check-card${includeCrashDumps ? ' on' : ''}`}>
-                  <label className="log-export-check-head">
+                <div className={`${styles.logExportCheckCard}${includeCrashDumps ? ' on' : ''}`}>
+                  <label className={styles.logExportCheckHead}>
                     <input
                       type="checkbox"
                       name="includeCrashDumps"
@@ -1247,7 +1248,7 @@ export function ModsModals() {
                       aria-describedby={`${descPrefix}-dmp`}
                       onChange={(e) => setIncludeCrashDumps(e.target.checked)}
                     />
-                    <span className="log-export-option-body">
+                    <span className={styles.logExportOptionBody}>
                       <span>
                         <strong>{ts('包含 crash 目录转储文件（.dmp）')}</strong>{' '}
                         {!logExportLoading && logExportPreview ? (
@@ -1270,7 +1271,7 @@ export function ModsModals() {
                     </span>
                   </label>
                   {includeCrashDumps ? (
-                    <div className="log-export-dump-scopes" role="radiogroup" aria-label={ts('转储文件筛选范围')}>
+                    <div className={styles.logExportDumpScopes} role="radiogroup" aria-label={ts('转储文件筛选范围')}>
                       {(
                         [
                           ['follow', ts('跟随日志范围')],
@@ -1278,7 +1279,7 @@ export function ModsModals() {
                           ['all', ts('全部')],
                         ] as const
                       ).map(([val, lbl]) => (
-                        <label key={val} className={`log-export-dump-pill${crashDumpScope === val ? ' on' : ''}`}>
+                        <label key={val} className={`${styles.logExportDumpPill}${crashDumpScope === val ? ' on' : ''}`}>
                           <input
                             type="radio"
                             name="crashDumpScope"
@@ -1293,7 +1294,7 @@ export function ModsModals() {
                   ) : null}
                 </div>
 
-                <label className={`log-export-check${includeToysLogs ? ' on' : ''}`}>
+                <label className={`${styles.logExportCheck}${includeToysLogs ? ' on' : ''}`}>
                   <input
                     type="checkbox"
                     name="includeToysLogs"
@@ -1301,7 +1302,7 @@ export function ModsModals() {
                     aria-describedby={`${descPrefix}-toys`}
                     onChange={(e) => setIncludeToysLogs(e.target.checked)}
                   />
-                  <span className="log-export-option-body">
+                  <span className={styles.logExportOptionBody}>
                     <strong>{ts('同时包含 Toys 工具箱日志')}</strong>
                     <small id={`${descPrefix}-toys`} className="v2-muted">
                       {logExportLoading
@@ -1314,11 +1315,11 @@ export function ModsModals() {
             </fieldset>
 
             {logExportPreview?.error || logExportResult?.error ? (
-              <div className="cfg-hint log-export-error" role="status" aria-live="polite">
+              <div className={`${styles.cfgHint} ${styles.logExportError}`} role="status" aria-live="polite">
                 {logExportResult?.error || logExportPreview?.error}
               </div>
             ) : (
-              <div className="cfg-hint" role="status" aria-live="polite">
+              <div className={styles.cfgHint} role="status" aria-live="polite">
                 {logExportPending
                   ? ts('正在采集诊断信息并压缩 ZIP，请稍候…')
                   : ts('所有敏感凭据（token、sid、watchCode、password、apiKey、代理认证等）都会自动脱敏；导出完成后会自动在资源管理器中定位该 ZIP。')}

@@ -37,7 +37,7 @@ import {
   type DeviceTabId,
   type MobileTargetDto,
 } from './devicesStore';
-import './devices.css';
+import styles from './DevicesPage.module.css';
 
 function patchStateBadge(patchState: string | undefined, ts: (s: string) => string) {
   switch (patchState) {
@@ -198,9 +198,9 @@ export function DevicesPage() {
   };
 
   const renderLogList = (ref: React.RefObject<HTMLDivElement | null>) => (
-    <div ref={ref} className="dv-log">
+    <div ref={ref} className={styles.dvLog}>
       {logs.length === 0 ? (
-        <div className="dv-muted">{ts('暂无操作日志')}</div>
+        <div className={styles.dvMuted}>{ts('暂无操作日志')}</div>
       ) : (
         logs.map((entry, idx) => {
           const lvl = (entry.level || 'INFO').toUpperCase();
@@ -208,15 +208,15 @@ export function DevicesPage() {
             lvl === 'ERROR'
               ? 'is-error'
               : lvl === 'WARN'
-                ? 'is-warn'
+                ? styles.isWarn
                 : lvl === 'FILE'
-                  ? 'is-file'
+                  ? styles.isFile
                   : '';
           return (
-            <div key={idx} className={`dv-log-line ${cls}`}>
-              <span className="dv-log-time">{entry.time}</span>
-              <span className="dv-log-lvl">[{lvl}]</span>
-              <span className="dv-log-msg">{entry.message}</span>
+            <div key={idx} className={`${styles.dvLogLine} ${cls}`}>
+              <span className={styles.dvLogTime}>{entry.time}</span>
+              <span className={styles.dvLogLvl}>[{lvl}]</span>
+              <span className={styles.dvLogMsg}>{entry.message}</span>
             </div>
           );
         })
@@ -225,23 +225,23 @@ export function DevicesPage() {
   );
 
   return (
-    <div className="v2-page v2-page-wide dv-page">
-      <div className="dv-head">
-        <div className="dv-head-text">
+    <div className={`v2-page v2-page-wide ${styles.dvPage}`}>
+      <div className={styles.dvHead}>
+        <div className={styles.dvHeadText}>
           <button
             type="button"
-            className="dv-head-experimental"
+            className={styles.dvHeadExperimental}
             onClick={openExperimentalNotice}
           >
             <AlertTriangleIcon />
             <span>{ts('实验性功能')}</span>
           </button>
           <h1>{ts('移动设备管理')}</h1>
-          <p className="dv-head-sub">
+          <p className={styles.dvHeadSub}>
             {ts('通过 USB 连接安卓 / iOS 设备，或添加离线安卓目录（支持华为鸿蒙 / 无 ADB 机型），部署 CesiumLoader 载荷、管理模组、内容包与皮肤')}
           </p>
         </div>
-        <div className="dv-head-actions">
+        <div className={styles.dvHeadActions}>
           <button
             type="button"
             className="v2-btn ghost"
@@ -306,21 +306,21 @@ export function DevicesPage() {
 
       {/* Environment Diagnostics Card */}
       {env ? (
-        <section className="v2-card dv-card dv-env-card">
-          <div className="dv-env-head">
-            <div className="dv-env-summary">
-              <h2 className="dv-card-title">
+        <section className={`v2-card ${styles.dvCard} ${styles.dvEnvCard}`}>
+          <div className={styles.dvEnvHead}>
+            <div className={styles.dvEnvSummary}>
+              <h2 className={styles.dvCardTitle}>
                 <WrenchIcon />
                 <span>{ts('USB 运行环境诊断')}</span>
               </h2>
-              <span className={`dv-pill ${env.adb.ok ? 'ok' : 'bad'}`}>
+              <span className={`${styles.dvPill} ${env.adb.ok ? 'ok' : 'bad'}`}>
                 ADB：{env.adb.ok ? env.adb.version || ts('就绪') : ts('未检测到')}
               </span>
-              <span className={`dv-pill ${env.itunes.ok ? 'ok' : 'warn'}`}>
+              <span className={`${styles.dvPill} ${env.itunes.ok ? 'ok' : 'warn'}`}>
                 iTunes / Apple：{env.itunes.ok ? ts('就绪') : ts('未就绪')}
               </span>
             </div>
-            <div className="dv-env-controls">
+            <div className={styles.dvEnvControls}>
               <button
                 type="button"
                 className="v2-btn line sm"
@@ -344,23 +344,23 @@ export function DevicesPage() {
           </div>
 
           {envExpanded ? (
-            <div className="dv-env-list">
-              <div className="dv-env-item">
-                <div className="dv-env-item-head">
-                  <div className="dv-env-item-title">
+            <div className={styles.dvEnvList}>
+              <div className={styles.dvEnvItem}>
+                <div className={styles.dvEnvItemHead}>
+                  <div className={styles.dvEnvItemTitle}>
                     <DeviceKindIcon kind="android" />
                     <span>Android Debug Bridge (adb.exe)</span>
                   </div>
-                  <span className={`dv-pill ${env.adb.ok ? 'ok' : 'bad'}`}>
+                  <span className={`${styles.dvPill} ${env.adb.ok ? 'ok' : 'bad'}`}>
                     {env.adb.ok ? ts('可用') : ts('不可用')}
                   </span>
                 </div>
-                <div className="dv-item-desc">{env.adb.message}</div>
+                <div className={styles.dvItemDesc}>{env.adb.message}</div>
                 {env.adb.resolvedPath ? (
-                  <div className="dv-item-sub">{env.adb.resolvedPath}</div>
+                  <div className={styles.dvItemSub}>{env.adb.resolvedPath}</div>
                 ) : null}
                 <form
-                  className="dv-env-path-form"
+                  className={styles.dvEnvPathForm}
                   onSubmit={(e) => {
                     e.preventDefault();
                     setBusyLabel(ts('设置 ADB 路径'));
@@ -369,7 +369,7 @@ export function DevicesPage() {
                 >
                   <input
                     type="text"
-                    className="dv-input"
+                    className={`v2-input ${styles.dvInput}`}
                     value={adbInput}
                     placeholder={ts('可选：手动指定 adb.exe 路径')}
                     onChange={(e) => setAdbInput(e.target.value)}
@@ -378,7 +378,7 @@ export function DevicesPage() {
                     {ts('保存')}
                   </button>
                 </form>
-                <div className="dv-env-controls">
+                <div className={styles.dvEnvControls}>
                   <button
                     type="button"
                     className="v2-btn line sm"
@@ -419,32 +419,32 @@ export function DevicesPage() {
                   ) : null}
                 </div>
                 {adbScanResult ? (
-                  <div className={`dv-alert ${adbScanResult.found ? 'ok' : 'warn'}`}>
+                  <div className={`${styles.dvAlert} ${adbScanResult.found ? 'ok' : 'warn'}`}>
                     <span>{adbScanResult.message}</span>
                   </div>
                 ) : null}
                 {env.adb.downloadUrl ? (
-                  <div className="dv-env-link-row">
+                  <div className={styles.dvEnvLinkRow}>
                     <button
                       type="button"
-                      className="dv-env-link"
+                      className={styles.dvEnvLink}
                       onClick={() => post({ type: 'openBrowser', url: env.adb.downloadUrl })}
                     >
-                      <ExternalLinkIcon className="dv-ico" />
-                      <span className="dv-env-link-label">{ts('官方 Platform Tools 下载')}</span>
-                      <span className="dv-env-link-url">{env.adb.downloadUrl}</span>
+                      <ExternalLinkIcon className={styles.dvIco} />
+                      <span className={styles.dvEnvLinkLabel}>{ts('官方 Platform Tools 下载')}</span>
+                      <span className={styles.dvEnvLinkUrl}>{env.adb.downloadUrl}</span>
                     </button>
                   </div>
                 ) : null}
               </div>
 
-              <div className="dv-env-item">
-                <div className="dv-env-item-head">
-                  <div className="dv-env-item-title">
+              <div className={styles.dvEnvItem}>
+                <div className={styles.dvEnvItemHead}>
+                  <div className={styles.dvEnvItemTitle}>
                     <DeviceKindIcon kind="ios" />
                     <span>iTunes / Apple Mobile Device Service</span>
                   </div>
-                  <span className={`dv-pill ${env.itunes.ok ? 'ok' : 'warn'}`}>
+                  <span className={`${styles.dvPill} ${env.itunes.ok ? 'ok' : 'warn'}`}>
                     {env.itunes.serviceRunning
                       ? ts('服务运行中')
                       : env.itunes.installed
@@ -452,20 +452,20 @@ export function DevicesPage() {
                         : ts('未安装')}
                   </span>
                 </div>
-                <div className="dv-item-desc">{env.itunes.message}</div>
+                <div className={styles.dvItemDesc}>{env.itunes.message}</div>
                 {env.itunes.executablePath ? (
-                  <div className="dv-item-sub">{env.itunes.executablePath}</div>
+                  <div className={styles.dvItemSub}>{env.itunes.executablePath}</div>
                 ) : null}
                 {env.itunes.downloadUrl ? (
-                  <div className="dv-env-link-row">
+                  <div className={styles.dvEnvLinkRow}>
                     <button
                       type="button"
-                      className="dv-env-link"
+                      className={styles.dvEnvLink}
                       onClick={() => post({ type: 'openBrowser', url: env.itunes.downloadUrl })}
                     >
-                      <ExternalLinkIcon className="dv-ico" />
-                      <span className="dv-env-link-label">{ts('下载 Windows 版 iTunes')}</span>
-                      <span className="dv-env-link-url">{env.itunes.downloadUrl}</span>
+                      <ExternalLinkIcon className={styles.dvIco} />
+                      <span className={styles.dvEnvLinkLabel}>{ts('下载 Windows 版 iTunes')}</span>
+                      <span className={styles.dvEnvLinkUrl}>{env.itunes.downloadUrl}</span>
                     </button>
                   </div>
                 ) : null}
@@ -475,11 +475,11 @@ export function DevicesPage() {
         </section>
       ) : null}
 
-      <div className="dv-workbench">
-        <div className="dv-main-col">
+      <div className={styles.dvWorkbench}>
+        <div className={styles.dvMainCol}>
           {/* Device Strip */}
           {targets.length > 0 ? (
-            <div className="dv-device-strip" role="listbox" aria-label={ts('已发现设备')}>
+            <div className={styles.dvDeviceStrip} role="listbox" aria-label={ts('已发现设备')}>
               {targets.map((dev) => {
                 const isSel = selectedTarget?.id === dev.id;
                 const isActiveGlobal = activeTargetId === dev.id;
@@ -491,22 +491,22 @@ export function DevicesPage() {
                     type="button"
                     role="option"
                     aria-selected={isSel}
-                    className={`dv-device${isSel ? ' is-selected' : ''}${!dev.online ? ' is-offline' : ''}`}
+                    className={`${styles.dvDevice}${isSel ? ` ${styles.isSelected}` : ''}${!dev.online ? ' is-offline' : ''}`}
                     onClick={() => selectDevice(dev.id)}
                   >
-                    <div className="dv-device-top">
-                      <div className="dv-device-id">
-                        <div className={`dv-device-icon${dev.kind !== 'ios' ? ' is-android' : ''}`}>
+                    <div className={styles.dvDeviceTop}>
+                      <div className={styles.dvDeviceId}>
+                        <div className={`${styles.dvDeviceIcon}${dev.kind !== 'ios' ? ` ${styles.isAndroid}` : ''}`}>
                           <DeviceKindIcon kind={dev.kind} />
                         </div>
-                        <div className="dv-device-titles">
-                          <div className="dv-device-name">{dev.label || dev.id}</div>
-                          <div className="dv-device-model">
+                        <div className={styles.dvDeviceTitles}>
+                          <div className={styles.dvDeviceName}>{dev.label || dev.id}</div>
+                          <div className={styles.dvDeviceModel}>
                             {[dev.model, dev.osVersion].filter(Boolean).join(' · ') || dev.kind.toUpperCase()}
                           </div>
                         </div>
                       </div>
-                      <span className={`dv-pill ${dev.online ? 'ok' : ''}`}>
+                      <span className={`${styles.dvPill} ${dev.online ? 'ok' : ''}`}>
                         {dev.kind === 'android-offline'
                           ? dev.online
                             ? ts('目录就绪')
@@ -516,13 +516,13 @@ export function DevicesPage() {
                             : ts('离线')}
                       </span>
                     </div>
-                    <div className="dv-device-meta">
-                      <div className="dv-device-badges">
-                        <span className={`dv-pill ${isInjected ? 'ok' : ''}`}>
+                    <div className={styles.dvDeviceMeta}>
+                      <div className={styles.dvDeviceBadges}>
+                        <span className={`${styles.dvPill} ${isInjected ? 'ok' : ''}`}>
                           {isInjected ? ts('已注入') : ts('未注入')}
                         </span>
                         {isActiveGlobal ? (
-                          <span className="dv-pill accent">{ts('当前全局目标')}</span>
+                          <span className={`${styles.dvPill} ${styles.accent}`}>{ts('当前全局目标')}</span>
                         ) : null}
                       </div>
                     </div>
@@ -533,17 +533,17 @@ export function DevicesPage() {
           ) : null}
 
           {!selectedTarget ? (
-            <div className="dv-empty-hero">
-              <div className="dv-empty-art">
+            <div className={styles.dvEmptyHero}>
+              <div className={styles.dvEmptyArt}>
                 <PhoneIcon />
               </div>
-              <h2 className="dv-empty-title">{ts('未发现已连接的移动设备')}</h2>
-              <p className="dv-empty-desc">
+              <h2 className={styles.dvEmptyTitle}>{ts('未发现已连接的移动设备')}</h2>
+              <p className={styles.dvEmptyDesc}>
                 {ts(
                   '请通过 USB 数据线连接手机并开启安卓「USB 调试」或 iOS「信任此电脑」，然后点击刷新。华为鸿蒙 / 无 ADB 机型可直接点击「添加离线目录」导入手机中的 com.unity.addressables 文件夹。',
                 )}
               </p>
-              <div className="dv-empty-actions">
+              <div className={styles.dvEmptyActions}>
                 <button
                   type="button"
                   className="v2-btn primary"
@@ -593,18 +593,18 @@ export function DevicesPage() {
           ) : (
             <>
               {/* Hero & Actions Deck */}
-              <section className="v2-card dv-hero-card">
-                <div className="dv-hero-head">
-                  <div className="dv-hero-left">
+              <section className={`v2-card ${styles.dvHeroCard}`}>
+                <div className={styles.dvHeroHead}>
+                  <div className={styles.dvHeroLeft}>
                     <div
-                      className={`dv-device-icon${selectedTarget.kind !== 'ios' ? ' is-android' : ''}`}
+                      className={`${styles.dvDeviceIcon}${selectedTarget.kind !== 'ios' ? ` ${styles.isAndroid}` : ''}`}
                     >
                       <DeviceKindIcon kind={selectedTarget.kind} />
                     </div>
-                    <div className="dv-device-titles">
-                      <div className="dv-hero-title">
+                    <div className={styles.dvDeviceTitles}>
+                      <div className={styles.dvHeroTitle}>
                         <span>{selectedTarget.label || selectedTarget.id}</span>
-                        <span className={`dv-pill ${selectedTarget.online ? 'ok' : 'warn'}`}>
+                        <span className={`${styles.dvPill} ${selectedTarget.online ? 'ok' : 'warn'}`}>
                           {isOfflineDir
                             ? selectedTarget.online
                               ? ts('目录就绪')
@@ -613,12 +613,12 @@ export function DevicesPage() {
                               ? ts('在线')
                               : ts('离线')}
                         </span>
-                        <span className={`dv-pill ${patchBadge.cls}`}>{patchBadge.text}</span>
+                        <span className={`${styles.dvPill} ${patchBadge.cls}`}>{patchBadge.text}</span>
                         {isGlobalTarget ? (
-                          <span className="dv-pill accent">{ts('当前全局操作目标')}</span>
+                          <span className={`${styles.dvPill} ${styles.accent}`}>{ts('当前全局操作目标')}</span>
                         ) : null}
                       </div>
-                      <div className="dv-hero-sub">
+                      <div className={styles.dvHeroSub}>
                         <span>
                           {selectedTarget.kind === 'ios'
                             ? 'iOS'
@@ -633,7 +633,7 @@ export function DevicesPage() {
                         {selectedTarget.serial ? (
                           <button
                             type="button"
-                            className="dv-serial-btn"
+                            className={styles.dvSerialBtn}
                             title={isOfflineDir ? ts('点击复制离线目录路径') : ts('点击复制设备序列号')}
                             onClick={() => {
                               navigator.clipboard?.writeText(selectedTarget.serial);
@@ -647,7 +647,7 @@ export function DevicesPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="dv-hero-right">
+                  <div className={styles.dvHeroRight}>
                     <button
                       type="button"
                       className={`v2-btn ${isGlobalTarget ? 'line' : 'primary'} sm`}
@@ -680,19 +680,19 @@ export function DevicesPage() {
                 </div>
 
                 {/* Payload strip */}
-                <div className="dv-payload-strip">
-                  <div className="dv-payload-info">
+                <div className={styles.dvPayloadStrip}>
+                  <div className={styles.dvPayloadInfo}>
                     <LayersIcon />
                     <b>{ts('随包移动端载荷')}:</b>
-                    <span className={`dv-pill ${payloadPresent ? 'ok' : 'warn'}`}>
+                    <span className={`${styles.dvPill} ${payloadPresent ? 'ok' : 'warn'}`}>
                       {payloadPresent
                         ? `v${payloadVersion || '?'} · SDK ${payloadSdkVersion || '?'} (${payloadFileCount} ${ts('文件')})`
                         : ts('本地未就绪')}
                     </span>
-                    {payloadPath ? <span className="dv-payload-path">{payloadPath}</span> : null}
+                    {payloadPath ? <span className={styles.dvPayloadPath}>{payloadPath}</span> : null}
                   </div>
                   {pullState.ok && pullState.tag ? (
-                    <span className="dv-pill ok">
+                    <span className={`${styles.dvPill} ok`}>
                       {ts('已拉取')}: {pullState.tag}
                     </span>
                   ) : null}
@@ -700,9 +700,9 @@ export function DevicesPage() {
 
                 {/* Offline directory workflow guide */}
                 {isOfflineDir ? (
-                  <div className="dv-offline-guide">
-                    <div className="dv-offline-guide-head">
-                      <div className="dv-offline-guide-title">
+                  <div className={styles.dvOfflineGuide}>
+                    <div className={styles.dvOfflineGuideHead}>
+                      <div className={styles.dvOfflineGuideTitle}>
                         {ts('离线安卓 / 鸿蒙使用步骤（无需 ADB）')}
                       </div>
                       <button
@@ -714,7 +714,7 @@ export function DevicesPage() {
                         <span>{ts('查看完整教程')}</span>
                       </button>
                     </div>
-                    <ol className="dv-offline-guide-steps">
+                    <ol className={styles.dvOfflineGuideSteps}>
                       <li>
                         {ts('将手机中 ')}
                         <code>
@@ -737,7 +737,7 @@ export function DevicesPage() {
                 ) : null}
 
                 {/* Primary Actions Bar */}
-                <div className="dv-actions-bar">
+                <div className={styles.dvActionsBar}>
                   <button
                     type="button"
                     className="v2-btn primary"
@@ -753,7 +753,7 @@ export function DevicesPage() {
                   {isOfflineDir ? (
                     <button
                       type="button"
-                      className="v2-btn line dv-export-btn"
+                      className={`v2-btn line ${styles.dvExportBtn}`}
                       disabled={!selectedTarget.online || busy.active}
                       onClick={() => {
                         setBusyLabel(ts('导出手机覆盖压缩包'));
@@ -815,10 +815,10 @@ export function DevicesPage() {
                     <span>{ts('仅注入代码包')}</span>
                   </button>
 
-                  <div className="dv-actions-danger">
+                  <div className={styles.dvActionsDanger}>
                     <button
                       type="button"
-                      className="v2-btn ghost dv-danger-btn"
+                      className={`v2-btn ghost ${styles.dvDangerBtn}`}
                       disabled={!selectedTarget.online || busy.active}
                       onClick={() => {
                         setBusyLabel(ts('还原原版代码包'));
@@ -834,7 +834,7 @@ export function DevicesPage() {
                     </button>
                     <button
                       type="button"
-                      className="v2-btn ghost dv-danger-btn"
+                      className={`v2-btn ghost ${styles.dvDangerBtn}`}
                       disabled={!selectedTarget.online || busy.active}
                       onClick={() => {
                         openConfirmDelete({
@@ -861,7 +861,7 @@ export function DevicesPage() {
                     {isOfflineDir ? (
                       <button
                         type="button"
-                        className="v2-btn ghost dv-danger-btn"
+                        className={`v2-btn ghost ${styles.dvDangerBtn}`}
                         disabled={busy.active}
                         onClick={() => {
                           openConfirmDelete({
@@ -885,10 +885,10 @@ export function DevicesPage() {
                 </div>
 
                 {busy.active ? (
-                  <div className="dev-busy">
-                    <div className="dv-busy-row">
+                  <div className={styles.devBusy}>
+                    <div className={styles.dvBusyRow}>
                       <span>{busy.message || ts('正在执行设备操作…')}</span>
-                      {!busy.indeterminate ? <span className="dv-busy-pct">{pct}%</span> : null}
+                      {!busy.indeterminate ? <span className={styles.dvBusyPct}>{pct}%</span> : null}
                     </div>
                     <ProgressBar
                       value={busy.indeterminate ? null : pct}
@@ -899,12 +899,12 @@ export function DevicesPage() {
                 ) : null}
 
                 {selectedOpResult ? (
-                  <div className={`dv-alert ${selectedOpResult.ok ? 'ok' : 'bad'}`}>
+                  <div className={`${styles.dvAlert} ${selectedOpResult.ok ? 'ok' : 'bad'}`}>
                     {selectedOpResult.ok ? <CheckIcon /> : <AlertTriangleIcon />}
-                    <div className="dv-alert-content">
+                    <div className={styles.dvAlertContent}>
                       <div>{selectedOpResult.message}</div>
                       {selectedOpResult.detail ? (
-                        <div className="dv-alert-detail">{selectedOpResult.detail}</div>
+                        <div className={styles.dvAlertDetail}>{selectedOpResult.detail}</div>
                       ) : null}
                     </div>
                   </div>
@@ -913,7 +913,7 @@ export function DevicesPage() {
 
               {/* Workspace Tabs */}
               <div
-                className="dv-tabs"
+                className={styles.dvTabs}
                 role="tablist"
                 aria-label={ts('设备工作区标签')}
                 onKeyDown={handleTabKeyDown}
@@ -924,101 +924,101 @@ export function DevicesPage() {
                     type="button"
                     role="tab"
                     aria-selected={tab === item.id}
-                    className={`dv-tab${item.narrowOnly ? ' dv-log-tab' : ''}`}
+                    className={`${styles.dvTab}${item.narrowOnly ? ` ${styles.dvLogTab}` : ''}`}
                     onClick={() => switchToTab(item.id)}
                   >
                     <span>{item.label}</span>
                     {typeof item.count === 'number' ? (
-                      <span className="dv-tab-count">{item.count}</span>
+                      <span className={styles.dvTabCount}>{item.count}</span>
                     ) : null}
                   </button>
                 ))}
               </div>
 
-              <div className="dv-tabpanel" role="tabpanel">
+              <div className={styles.dvTabpanel} role="tabpanel">
                 {tab === 'overview' ? (
-                  <div className="dv-bento">
-                    <div className="v2-card dv-card">
-                      <div className="dv-card-head">
-                        <h3 className="dv-card-title">
+                  <div className={styles.dvBento}>
+                    <div className={`v2-card ${styles.dvCard}`}>
+                      <div className={styles.dvCardHead}>
+                        <h3 className={styles.dvCardTitle}>
                           <PhoneIcon />
                           <span>{ts('应用与热更缓存')}</span>
                         </h3>
                         {selectedDetect?.detectedAt ? (
-                          <span className="dv-pill">{selectedDetect.detectedAt}</span>
+                          <span className={styles.dvPill}>{selectedDetect.detectedAt}</span>
                         ) : null}
                       </div>
                       {selectedDetect ? (
-                        <dl className="dv-kv-list">
-                          <dt className="dv-kv-k">{ts('包名 / Bundle ID')}</dt>
-                          <dd className="dv-kv-v mono">{selectedDetect.bundleId || '—'}</dd>
-                          <dt className="dv-kv-k">{ts('应用版本')}</dt>
-                          <dd className="dv-kv-v">{selectedDetect.appVersion || '—'}</dd>
-                          <dt className="dv-kv-k">{ts('Code Bundle Hash')}</dt>
-                          <dd className="dv-kv-v mono">{selectedDetect.codeBundleHash || '—'}</dd>
-                          <dt className="dv-kv-k">{ts('Bundle 体积')}</dt>
-                          <dd className="dv-kv-v">
+                        <dl className={styles.dvKvList}>
+                          <dt className={styles.dvKvK}>{ts('包名 / Bundle ID')}</dt>
+                          <dd className={`${styles.dvKvV} mono`}>{selectedDetect.bundleId || '—'}</dd>
+                          <dt className={styles.dvKvK}>{ts('应用版本')}</dt>
+                          <dd className={styles.dvKvV}>{selectedDetect.appVersion || '—'}</dd>
+                          <dt className={styles.dvKvK}>{ts('Code Bundle Hash')}</dt>
+                          <dd className={`${styles.dvKvV} mono`}>{selectedDetect.codeBundleHash || '—'}</dd>
+                          <dt className={styles.dvKvK}>{ts('Bundle 体积')}</dt>
+                          <dd className={styles.dvKvV}>
                             {selectedDetect.bundleBytes
                               ? `${(selectedDetect.bundleBytes / (1024 * 1024)).toFixed(2)} MB`
                               : '—'}
                           </dd>
-                          <dt className="dv-kv-k">{ts('Catalog SHA-256')}</dt>
-                          <dd className="dv-kv-v mono">{selectedDetect.catalogSha256 || '—'}</dd>
+                          <dt className={styles.dvKvK}>{ts('Catalog SHA-256')}</dt>
+                          <dd className={`${styles.dvKvV} mono`}>{selectedDetect.catalogSha256 || '—'}</dd>
                         </dl>
                       ) : (
-                        <p className="dv-muted">{ts('尚未检测设备，请点击上方「检测状态」。')}</p>
+                        <p className={styles.dvMuted}>{ts('尚未检测设备，请点击上方「检测状态」。')}</p>
                       )}
                     </div>
 
-                    <div className="v2-card dv-card">
-                      <div className="dv-card-head">
-                        <h3 className="dv-card-title">
+                    <div className={`v2-card ${styles.dvCard}`}>
+                      <div className={styles.dvCardHead}>
+                        <h3 className={styles.dvCardTitle}>
                           <LayersIcon />
                           <span>{ts('加载器与注入状态')}</span>
                         </h3>
-                        <span className={`dv-pill ${patchBadge.cls}`}>{patchBadge.text}</span>
+                        <span className={`${styles.dvPill} ${patchBadge.cls}`}>{patchBadge.text}</span>
                       </div>
                       {selectedDetect ? (
-                        <dl className="dv-kv-list">
-                          <dt className="dv-kv-k">{ts('加载器根目录')}</dt>
-                          <dd className="dv-kv-v mono">{selectedDetect.loaderRoot || '—'}</dd>
-                          <dt className="dv-kv-k">{ts('加载器版本 / SDK')}</dt>
-                          <dd className="dv-kv-v">
+                        <dl className={styles.dvKvList}>
+                          <dt className={styles.dvKvK}>{ts('加载器根目录')}</dt>
+                          <dd className={`${styles.dvKvV} mono`}>{selectedDetect.loaderRoot || '—'}</dd>
+                          <dt className={styles.dvKvK}>{ts('加载器版本 / SDK')}</dt>
+                          <dd className={styles.dvKvV}>
                             {selectedDetect.loaderVersion || '—'} / {selectedDetect.sdkVersion || '—'}
                           </dd>
-                          <dt className="dv-kv-k">{ts('引导程序集')}</dt>
-                          <dd className="dv-kv-v mono">{selectedDetect.bootstrapAssembly || '—'}</dd>
-                          <dt className="dv-kv-k">{ts('设备模组统计')}</dt>
-                          <dd className="dv-kv-v">
+                          <dt className={styles.dvKvK}>{ts('引导程序集')}</dt>
+                          <dd className={`${styles.dvKvV} mono`}>{selectedDetect.bootstrapAssembly || '—'}</dd>
+                          <dt className={styles.dvKvK}>{ts('设备模组统计')}</dt>
+                          <dd className={styles.dvKvV}>
                             {ts('总计')} {selectedDetect.modCount} · {ts('成功')}{' '}
                             {selectedDetect.modsOk} · {ts('失败')} {selectedDetect.modsFailed}
                           </dd>
-                          <dt className="dv-kv-k">{ts('标记')}</dt>
-                          <dd className="dv-kv-v mono">
+                          <dt className={styles.dvKvK}>{ts('标记')}</dt>
+                          <dd className={`${styles.dvKvV} mono`}>
                             {selectedDetect.markers?.join(', ') || '—'}
                           </dd>
                         </dl>
                       ) : (
-                        <p className="dv-muted">{ts('检测后显示设备注入和引导详情。')}</p>
+                        <p className={styles.dvMuted}>{ts('检测后显示设备注入和引导详情。')}</p>
                       )}
                     </div>
 
                     {/* Loader update strip */}
-                    <div className="v2-card dv-card dv-card-wide">
-                      <div className="dv-loader-update">
-                        <div className="dv-loader-update-head">
-                          <div className="dv-loader-update-info">
+                    <div className={`v2-card ${styles.dvCard} ${styles.dvCardWide}`}>
+                      <div className={styles.dvLoaderUpdate}>
+                        <div className={styles.dvLoaderUpdateHead}>
+                          <div className={styles.dvLoaderUpdateInfo}>
                             <b>{ts('线上加载器与模组包更新（CesiumLoader）')}</b>
-                            <span className="dv-loader-update-meta">
+                            <span className={styles.dvLoaderUpdateMeta}>
                               {ts('设备当前')}: {selectedDetect?.loaderVersion || ts('未知')}
                             </span>
                             {selectedLoaderCheck?.ok && selectedLoaderCheck.version ? (
-                              <span className="dv-pill ok">
+                              <span className={`${styles.dvPill} ok`}>
                                 {ts('最新')}: v{selectedLoaderCheck.version}
                               </span>
                             ) : null}
                           </div>
-                          <div className="dv-loader-update-actions">
+                          <div className={styles.dvLoaderUpdateActions}>
                             <button
                               type="button"
                               className="v2-btn line sm"
@@ -1057,7 +1057,7 @@ export function DevicesPage() {
                             {selectedLoaderCheck?.htmlUrl ? (
                               <button
                                 type="button"
-                                className="v2-btn ghost sm dv-loader-gh-link"
+                                className={`v2-btn ghost sm ${styles.dvLoaderGhLink}`}
                                 onClick={() =>
                                   post({ type: 'openBrowser', url: selectedLoaderCheck.htmlUrl! })
                                 }
@@ -1069,9 +1069,9 @@ export function DevicesPage() {
                           </div>
                         </div>
                         {selectedLoaderCheck?.ok === false && selectedLoaderCheck.message ? (
-                          <div className="dv-alert bad">{selectedLoaderCheck.message}</div>
+                          <div className={`${styles.dvAlert} bad`}>{selectedLoaderCheck.message}</div>
                         ) : null}
-                        <div className="dv-loader-update-hint">
+                        <div className={styles.dvLoaderUpdateHint}>
                           {ts(
                             '将使用「系统设置」中的 GitHub 镜像偏好拉取最新桌面发行包中的 SDK 与内置模组更新到设备。',
                           )}
@@ -1080,14 +1080,14 @@ export function DevicesPage() {
                     </div>
 
                     {selectedDetect?.issues && selectedDetect.issues.length > 0 ? (
-                      <div className="v2-card dv-card dv-card-wide">
-                        <div className="dv-card-head">
-                          <h3 className="dv-card-title">
+                      <div className={`v2-card ${styles.dvCard} ${styles.dvCardWide}`}>
+                        <div className={styles.dvCardHead}>
+                          <h3 className={styles.dvCardTitle}>
                             <AlertTriangleIcon />
                             <span>{ts('诊断问题与提示')}</span>
                           </h3>
                         </div>
-                        <ul className="dv-issues-list">
+                        <ul className={styles.dvIssuesList}>
                           {selectedDetect.issues.map((issue, idx) => (
                             <li key={idx}>{issue}</li>
                           ))}
@@ -1096,27 +1096,27 @@ export function DevicesPage() {
                     ) : null}
 
                     {selectedDetect?.bootstrapTail && selectedDetect.bootstrapTail.length > 0 ? (
-                      <div className="v2-card dv-card dv-card-wide">
-                        <div className="dv-card-head">
-                          <h3 className="dv-card-title">
+                      <div className={`v2-card ${styles.dvCard} ${styles.dvCardWide}`}>
+                        <div className={styles.dvCardHead}>
+                          <h3 className={styles.dvCardTitle}>
                             <TerminalIcon />
                             <span>{ts('设备 Bootstrap 日志尾部')}</span>
                           </h3>
                         </div>
-                        <pre className="dv-file-pre">{selectedDetect.bootstrapTail.join('\n')}</pre>
+                        <pre className={styles.dvFilePre}>{selectedDetect.bootstrapTail.join('\n')}</pre>
                       </div>
                     ) : null}
                   </div>
                 ) : null}
 
                 {tab === 'packages' ? (
-                  <div className="v2-card dv-card">
-                    <div className="dv-panel-toolbar">
-                      <h3 className="dv-card-title">
+                  <div className={`v2-card ${styles.dvCard}`}>
+                    <div className={styles.dvPanelToolbar}>
+                      <h3 className={styles.dvCardTitle}>
                         <PackageIcon />
                         <span>{ts('设备上已安装的游戏包（渠道服选择）')}</span>
                       </h3>
-                      <div className="dv-panel-toolbar-right">
+                      <div className={styles.dvPanelToolbarRight}>
                         <button
                           type="button"
                           className="v2-btn line sm"
@@ -1141,7 +1141,7 @@ export function DevicesPage() {
 
                     {manualPkgOpen ? (
                       <form
-                        className="dv-manual-form"
+                        className={styles.dvManualForm}
                         onSubmit={(e) => {
                           e.preventDefault();
                           const trimmed = manualPkgId.trim();
@@ -1154,16 +1154,16 @@ export function DevicesPage() {
                           setManualPkgOpen(false);
                         }}
                       >
-                        <label className="dv-manual-field">
-                          <span className="dv-manual-label">{ts('手动指定包名 / Bundle ID')}</span>
+                        <label className={styles.dvManualField}>
+                          <span className={styles.dvManualLabel}>{ts('手动指定包名 / Bundle ID')}</span>
                           <input
                             type="text"
-                            className="dv-input"
+                            className={`v2-input ${styles.dvInput}`}
                             value={manualPkgId}
                             placeholder="com.feimo.astralparty"
                             onChange={(e) => setManualPkgId(e.target.value)}
                           />
-                          <span className="dv-manual-hint">
+                          <span className={styles.dvManualHint}>
                             {ts('若未在列表中扫描到自定义渠道包，可直接填写完整包名。')}
                           </span>
                         </label>
@@ -1178,33 +1178,33 @@ export function DevicesPage() {
                     ) : null}
 
                     {!selectedPackages || selectedPackages.length === 0 ? (
-                      <p className="dv-muted">{ts('请点击「扫描游戏包」查找设备上的游戏客户端。')}</p>
+                      <p className={styles.dvMuted}>{ts('请点击「扫描游戏包」查找设备上的游戏客户端。')}</p>
                     ) : (
-                      <div className="dv-pkg-grid">
+                      <div className={styles.dvPkgGrid}>
                         {selectedPackages.map((pkg) => {
                           const isCurrent = pkg.appId === selectedTarget.appId;
                           return (
                             <div
                               key={pkg.appId}
-                              className={`dv-pkg-item${isCurrent ? ' is-current' : ''}`}
+                              className={`${styles.dvPkgItem}${isCurrent ? ` ${styles.isCurrent}` : ''}`}
                             >
-                              <div className="dv-pkg-info">
-                                <div className="dv-pkg-name">
+                              <div className={styles.dvPkgInfo}>
+                                <div className={styles.dvPkgName}>
                                   {pkg.name || pkg.appId}
                                   {pkg.version ? ` (v${pkg.version})` : ''}
                                 </div>
-                                <div className="dv-pkg-id">{pkg.appId}</div>
-                                <div className="dv-device-badges">
-                                  <span className={`dv-pill ${pkg.hasCache ? 'ok' : 'warn'}`}>
+                                <div className={styles.dvPkgId}>{pkg.appId}</div>
+                                <div className={styles.dvDeviceBadges}>
+                                  <span className={`${styles.dvPill} ${pkg.hasCache ? 'ok' : 'warn'}`}>
                                     {pkg.hasCache ? ts('有热更缓存') : ts('未发现热更')}
                                   </span>
                                   <span
-                                    className={`dv-pill ${pkg.containerAccessible ? 'ok' : 'bad'}`}
+                                    className={`${styles.dvPill} ${pkg.containerAccessible ? 'ok' : 'bad'}`}
                                   >
                                     {pkg.containerAccessible ? ts('容器可读') : ts('容器不可读')}
                                   </span>
                                   {pkg.matchedBy ? (
-                                    <span className="dv-pill">{pkg.matchedBy}</span>
+                                    <span className={styles.dvPill}>{pkg.matchedBy}</span>
                                   ) : null}
                                 </div>
                               </div>
@@ -1231,13 +1231,13 @@ export function DevicesPage() {
                 ) : null}
 
                 {tab === 'mods' ? (
-                  <div className="v2-card dv-card">
-                    <div className="dv-panel-toolbar">
-                      <h3 className="dv-card-title">
+                  <div className={`v2-card ${styles.dvCard}`}>
+                    <div className={styles.dvPanelToolbar}>
+                      <h3 className={styles.dvCardTitle}>
                         <NavModsIcon />
                         <span>{ts('设备模组管理')}</span>
                       </h3>
-                      <div className="dv-panel-toolbar-right">
+                      <div className={styles.dvPanelToolbarRight}>
                         <button
                           type="button"
                           className="v2-btn line sm"
@@ -1266,33 +1266,33 @@ export function DevicesPage() {
                     </div>
 
                     {!selectedMods || selectedMods.length === 0 ? (
-                      <p className="dv-muted">{ts('设备上暂无已识别的模组，或尚未读取。')}</p>
+                      <p className={styles.dvMuted}>{ts('设备上暂无已识别的模组，或尚未读取。')}</p>
                     ) : (
-                      <div className="dv-list">
+                      <div className={styles.dvList}>
                         {selectedMods.map((mod) => (
                           <div
                             key={mod.id}
-                            className={`dv-item-row${!mod.enabled ? ' is-disabled' : ''}`}
+                            className={`${styles.dvItemRow}${!mod.enabled ? ` ${styles.isDisabled}` : ''}`}
                           >
-                            <div className="dv-item-main">
-                              <div className="dv-item-title">
+                            <div className={styles.dvItemMain}>
+                              <div className={styles.dvItemTitle}>
                                 <span>{mod.name || mod.id}</span>
-                                <span className="dv-pill">v{mod.version || '?'}</span>
-                                <span className={`dv-pill ${mod.enabled ? 'ok' : ''}`}>
+                                <span className={styles.dvPill}>v{mod.version || '?'}</span>
+                                <span className={`${styles.dvPill} ${mod.enabled ? 'ok' : ''}`}>
                                   {mod.enabled ? ts('已启用 (mods/)') : ts('已停用 (disabled_mods/)')}
                                 </span>
                                 {mod.sdkVersion ? (
-                                  <span className="dv-pill">SDK {mod.sdkVersion}</span>
+                                  <span className={styles.dvPill}>SDK {mod.sdkVersion}</span>
                                 ) : null}
                               </div>
                               {mod.description ? (
-                                <div className="dv-item-desc">{mod.description}</div>
+                                <div className={styles.dvItemDesc}>{mod.description}</div>
                               ) : null}
-                              <div className="dv-item-sub">
+                              <div className={styles.dvItemSub}>
                                 {mod.id} · {mod.directory}/{mod.id}/
                               </div>
                             </div>
-                            <div className="dv-item-actions">
+                            <div className={styles.dvItemActions}>
                               {mod.hasConfig ? (
                                 <button
                                   type="button"
@@ -1330,7 +1330,7 @@ export function DevicesPage() {
                               </button>
                               <button
                                 type="button"
-                                className="v2-btn ghost sm dv-danger-btn"
+                                className={`v2-btn ghost sm ${styles.dvDangerBtn}`}
                                 disabled={!selectedTarget.online || busy.active}
                                 onClick={() => {
                                   openConfirmDelete({
@@ -1373,9 +1373,9 @@ export function DevicesPage() {
                 ) : null}
 
                 {tab === 'logs' ? (
-                  <div className="v2-card dv-card">
-                    <div className="dv-card-head">
-                      <h3 className="dv-card-title">
+                  <div className={`v2-card ${styles.dvCard}`}>
+                    <div className={styles.dvCardHead}>
+                      <h3 className={styles.dvCardTitle}>
                         <TerminalIcon />
                         <span>{ts('操作日志')}</span>
                       </h3>
@@ -1388,7 +1388,7 @@ export function DevicesPage() {
                         <span>{ts('打开日志目录')}</span>
                       </button>
                     </div>
-                    {logPath ? <div className="dv-payload-path">{logPath}</div> : null}
+                    {logPath ? <div className={styles.dvPayloadPath}>{logPath}</div> : null}
                     {renderLogList(tabLogRef)}
                   </div>
                 ) : null}
@@ -1398,10 +1398,10 @@ export function DevicesPage() {
         </div>
 
         {/* Sticky Wide-Layout Operation Log */}
-        <aside className="dv-side-log" aria-label={ts('实时操作日志')}>
-          <div className="v2-card dv-card dv-side-log-card">
-            <div className="dv-card-head">
-              <h2 className="dv-card-title">
+        <aside className={styles.dvSideLog} aria-label={ts('实时操作日志')}>
+          <div className={`v2-card ${styles.dvCard} ${styles.dvSideLogCard}`}>
+            <div className={styles.dvCardHead}>
+              <h2 className={styles.dvCardTitle}>
                 <TerminalIcon />
                 <span>{ts('操作日志')}</span>
               </h2>
@@ -1414,7 +1414,7 @@ export function DevicesPage() {
                 <span>{ts('日志目录')}</span>
               </button>
             </div>
-            {logPath ? <div className="dv-payload-path">{logPath}</div> : null}
+            {logPath ? <div className={styles.dvPayloadPath}>{logPath}</div> : null}
             {renderLogList(sideLogRef)}
           </div>
         </aside>

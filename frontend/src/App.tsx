@@ -1,6 +1,5 @@
 import type { PageId } from '@/bridge/protocol';
 import { AccountPage } from '@/features/account/AccountPage';
-import { AppShell } from '@/features/shell/AppShell';
 import { DevicesPage } from '@/features/devices/DevicesPage';
 import { HomePage } from '@/features/home/HomePage';
 import { HubPage } from '@/features/hub/HubPage';
@@ -8,6 +7,7 @@ import { ModsPage } from '@/features/mods/ModsPage';
 import { ProfilesPage } from '@/features/profiles/ProfilesPage';
 import { ReplaysPage } from '@/features/replays/ReplaysPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { AppShell } from '@/features/shell/AppShell';
 import { SkinsPage } from '@/features/skins/SkinsPage';
 import { SpeedhackPage } from '@/features/speedhack/SpeedhackPage';
 import { WikiPage } from '@/features/wiki/WikiPage';

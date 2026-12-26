@@ -1,8 +1,24 @@
-import { afterEach, beforeEach, vi } from 'vitest';
+import { act, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { ClientMessage } from '@/bridge/protocol';
 import { EXPERIMENTAL_NOTICE_STORAGE_KEY } from '@/features/devices/devicesStore';
 import { useModsStore } from '@/features/mods/modsStore';
 import { useAppStore } from '@/stores/appStore';
+
+/**
+ * 等待所有 React.lazy / Suspense 懒加载占位（`[aria-busy="true"]`）完成渲染。
+ */
+export async function waitForLazyReady(): Promise<void> {
+  await waitFor(
+    () => {
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    },
+    { timeout: 35000 },
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
 
 export function useWebViewTestHarness() {
   const posted: ClientMessage[] = [];

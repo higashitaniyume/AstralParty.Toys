@@ -11,6 +11,7 @@ import {
   TrashIcon,
 } from '@/ui/icons';
 import { useSettingsStore } from './settingsStore';
+import styles from './SettingsPage.module.css';
 
 const SOURCE_LABELS: Record<string, string> = {
   custom: '手动指定',
@@ -97,7 +98,7 @@ export function SettingsMediaTab() {
           </span>
         </div>
 
-        <p className="v2-muted v2-sidebar-hint">
+        <p className={`v2-muted ${styles.v2SidebarHint}`}>
           {ts('动态卡面、技能演出等 .usm 视频转换以及 GIF / 视频裁剪功能依赖本地 FFmpeg。你可以直接一键自动下载，或手动指定本机已安装的 ffmpeg.exe 路径。')}
         </p>
 
@@ -159,9 +160,9 @@ export function SettingsMediaTab() {
         </div>
 
         {/* 一键下载区域 + 实时进度条 */}
-        <div className="v2-media-card-body">
-          <div className="v2-media-dl-box">
-            <div className="v2-media-dl-head">
+        <div className={styles.v2MediaCardBody}>
+          <div className={styles.v2MediaDlBox}>
+            <div className={styles.v2MediaDlHead}>
               <div>
                 <strong style={{ fontSize: 13 }}>{ts('一键自动下载 FFmpeg（Windows 64 位）')}</strong>
                 <p className="v2-muted" style={{ fontSize: 12, margin: '4px 0 0' }}>
@@ -225,12 +226,12 @@ export function SettingsMediaTab() {
           ) : null}
         </div>
 
-        <div className="v2-media-card-body">
-          <div className="v2-media-field">
+        <div className={styles.v2MediaCardBody}>
+          <div className={styles.v2MediaField}>
             <label htmlFor="mediaFfmpegPath">
               {ts('ffmpeg.exe 路径（可填可执行文件或包含它的 bin 目录）')}
             </label>
-            <div className="v2-media-input-row">
+            <div className={styles.v2MediaInputRow}>
               <input
                 id="mediaFfmpegPath"
                 type="text"
@@ -250,11 +251,11 @@ export function SettingsMediaTab() {
             </div>
           </div>
 
-          <div className="v2-media-field">
+          <div className={styles.v2MediaField}>
             <label htmlFor="mediaFfprobePath">
               {ts('ffprobe.exe 路径（可选，留空自动从 ffmpeg 同目录识别）')}
             </label>
-            <div className="v2-media-input-row">
+            <div className={styles.v2MediaInputRow}>
               <input
                 id="mediaFfprobePath"
                 type="text"
@@ -274,7 +275,7 @@ export function SettingsMediaTab() {
             </div>
           </div>
 
-          <div className="v2-media-actions-row">
+          <div className={styles.v2MediaActionsRow}>
             <button
               type="button"
               className="v2-btn primary"
@@ -298,7 +299,7 @@ export function SettingsMediaTab() {
         <div className="v2-card-title">
           <span>{ts('手动下载引导')}</span>
         </div>
-        <div className="v2-media-card-body">
+        <div className={styles.v2MediaCardBody}>
           <p className="v2-muted" style={{ fontSize: 12.5, margin: 0, lineHeight: 1.6 }}>
             {ts('如果你习惯自行管理 FFmpeg，可从下方任意官方推荐来源下载 Windows 64 位压缩包，解压后将 bin\\ffmpeg.exe 指定到上方路径即可：')}
           </p>

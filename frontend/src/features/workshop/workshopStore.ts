@@ -170,6 +170,7 @@ export interface WorkshopResourceType {
 interface WorkshopState {
   loaded: boolean;
   loading: boolean;
+  listRequestId: number;
   baseUrl: string;
   catalog: WorkshopCatalog;
   items: WorkshopItem[];
@@ -242,7 +243,8 @@ interface WorkshopState {
   setRating: (rating: string) => void;
   setDownloadThreads: (threads: number) => void;
   setLoading: (loading: boolean, page?: number) => void;
-  setListResult: (kind: WorkshopCatalog, payload: Record<string, unknown>) => void;
+  beginListRequest: (page?: number) => number;
+  setListResult: (kind: WorkshopCatalog, payload: Record<string, unknown>) => boolean;
   setConsent: (consent: WorkshopConsentState) => void;
   openConsentModal: () => void;
   closeConsentModal: (markRequiredIfUnknown?: boolean) => void;
@@ -278,9 +280,10 @@ interface WorkshopState {
   applyMediaCached: (payload: Record<string, unknown>) => void;
 }
 
-export const useWorkshopStore = create<WorkshopState>((set) => ({
+export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   loaded: false,
   loading: false,
+  listRequestId: 0,
   baseUrl: '',
   catalog: 'mods',
   items: [],
@@ -349,6 +352,7 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
       page: 1,
       pages: 1,
       tag: '',
+      statusFilter: catalog === 'resources' && s.statusFilter === 'builtin' ? 'all' : s.statusFilter,
       listError: '',
       sort: catalog === 'mods' && s.sort === 'size' ? readSavedSort() : s.sort,
     })),
@@ -382,44 +386,66 @@ export const useWorkshopStore = create<WorkshopState>((set) => ({
       listError: loading ? '' : s.listError,
       page: page ?? s.page,
     })),
-  setListResult: (kind, payload) =>
-    set((s) => {
-      if (s.catalog !== kind) return { loading: false };
-      if (payload.error) {
-        return {
-          loading: false,
-          loaded: true,
-          baseUrl: (payload.baseUrl as string) || s.baseUrl,
-          items: [],
-          total: 0,
-          pages: 1,
-          listError: String(payload.error),
-        };
-      }
-      const items = Array.isArray(payload.items) ? (payload.items as WorkshopItem[]) : [];
-      const total = Number(payload.total ?? 0);
-      const page = Number(payload.page ?? 1);
-      const pageSize = Number(payload.pageSize ?? 24);
-      const tags = Array.isArray(payload.tags) ? (payload.tags as string[]) : s.tags;
-      const resourceTypes = Array.isArray(payload.resourceTypes)
-        ? (payload.resourceTypes as WorkshopResourceType[])
-        : s.resourceTypes;
-      return {
+  beginListRequest: (page) => {
+    const nextId = get().listRequestId + 1;
+    set((s) => ({
+      loading: true,
+      listRequestId: nextId,
+      listError: '',
+      page: page ?? s.page,
+    }));
+    return nextId;
+  },
+  setListResult: (kind, payload) => {
+    const state = get();
+    if (state.catalog !== kind) {
+      set({ loading: false });
+      return false;
+    }
+    if (
+      typeof payload.requestId === 'number' &&
+      state.listRequestId > 0 &&
+      payload.requestId !== state.listRequestId
+    ) {
+      return false;
+    }
+    if (payload.error) {
+      set((s) => ({
         loading: false,
         loaded: true,
         baseUrl: (payload.baseUrl as string) || s.baseUrl,
-        downloadThreads: Number(payload.downloadThreads || s.downloadThreads),
-        items,
-        total,
-        page,
-        pageSize,
-        pages: Math.max(1, Math.ceil(total / Math.max(1, pageSize))),
-        tags,
-        resourceTypes,
-        consent: 'granted',
-        listError: '',
-      };
-    }),
+        items: [],
+        total: 0,
+        pages: 1,
+        listError: String(payload.error),
+      }));
+      return true;
+    }
+    const items = Array.isArray(payload.items) ? (payload.items as WorkshopItem[]) : [];
+    const total = Number(payload.total ?? 0);
+    const page = Number(payload.page ?? 1);
+    const pageSize = Number(payload.pageSize ?? 24);
+    const tags = Array.isArray(payload.tags) ? (payload.tags as string[]) : state.tags;
+    const resourceTypes = Array.isArray(payload.resourceTypes)
+      ? (payload.resourceTypes as WorkshopResourceType[])
+      : state.resourceTypes;
+    set((s) => ({
+      loading: false,
+      loaded: true,
+      baseUrl: (payload.baseUrl as string) || s.baseUrl,
+      downloadThreads: Number(payload.downloadThreads || s.downloadThreads),
+      items,
+      total,
+      page,
+      pageSize,
+      pages: Math.max(1, Math.ceil(total / Math.max(1, pageSize))),
+      tags,
+      resourceTypes,
+      consent: 'granted',
+      listError: '',
+    }));
+    return true;
+  },
   setConsent: (consent) => set({ consent }),
   openConsentModal: () => set({ consentModalOpen: true }),
   closeConsentModal: (markRequired) =>

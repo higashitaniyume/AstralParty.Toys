@@ -1,27 +1,28 @@
 import { useI18n } from '@/i18n/context';
 import { fmtNum, RelicList } from './replayHelpers';
 import type { ReplayReportPayload } from './replaysStore';
+import styles from './ReplaysReport.module.css';
 
 export function ReplaysPlayersTab({ report }: { report: ReplayReportPayload }) {
   const { ts } = useI18n();
   const players = report.players ?? [];
 
   return (
-    <div className="replay-view">
+    <div className={styles.replayView}>
       <div style={{ marginBottom: 16, color: 'var(--gp-text-muted)', fontSize: 13 }}>
         {ts('结算快照中的完整属性与行动统计，记录本局关键数据指标。')}
       </div>
       <div style={{ display: 'grid', gap: 18 }}>
         {players.map((p) => (
-          <article key={p.id} className="player-card">
-            <div className="player-head">
-              <div className="player-avatar-box">
-                {p.avatar ? <img src={p.avatar} alt="" /> : null}
+          <article key={p.id} className={styles.playerCard}>
+            <div className={styles.playerHead}>
+              <div className={styles.playerAvatarBox}>
+                {p.avatar ? <img src={p.avatar} alt="" loading="lazy" decoding="async" /> : null}
               </div>
-              <div className="player-titles">
+              <div className={styles.playerTitles}>
                 <h4>
                   {p.nickname}{' '}
-                  <span className="replay-badge update">{p.finalStatus || '—'}</span>
+                  <span className={`${styles.replayBadge} ${styles.update}`}>{p.finalStatus || '—'}</span>
                 </h4>
                 <small>
                   {p.heroName} · ID: {p.id}

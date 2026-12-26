@@ -20,6 +20,9 @@ public static class EmbeddedWebStore
     private static readonly Assembly Assembly = typeof(EmbeddedWebStore).Assembly;
     private static readonly Dictionary<string, string> Resources = BuildIndex();
 
+    /// <summary>当前程序集版本的弱缓存标识（基于 MVID），用于内嵌静态资源 304 协商。</summary>
+    public static string ETag { get; } = $"\"{Assembly.ManifestModule.ModuleVersionId:N}\"";
+
     /// <summary>内嵌的页面文件数量。</summary>
     public static int Count => Resources.Count;
 

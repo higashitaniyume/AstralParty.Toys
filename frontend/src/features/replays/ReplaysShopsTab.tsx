@@ -3,6 +3,7 @@ import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { fmtNum } from './replayHelpers';
 import type { ReplayReportPayload } from './replaysStore';
+import styles from './ReplaysReport.module.css';
 
 export function ReplaysShopsTab({ report }: { report: ReplayReportPayload }) {
   const { t, ts } = useI18n();
@@ -27,16 +28,16 @@ export function ReplaysShopsTab({ report }: { report: ReplayReportPayload }) {
   }, [allShops, query]);
 
   return (
-    <div className="replay-view replay-view-flex">
-      <div className="data-table-card">
-        <div className="table-filter-bar">
+    <div className={`${styles.replayView} ${styles.replayViewFlex}`}>
+      <div className={styles.dataTableCard}>
+        <div className={styles.tableFilterBar}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, color: 'var(--gp-text-sub)', fontWeight: 700 }}>
               显示 {filtered.length} / {allShops.length} 次商店进店
             </span>
             <input
               type="search"
-              className="table-search-input"
+              className={`v2-input ${styles.tableSearchInput}`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={ts('筛选商店类型、玩家、卡牌、购买结果...')}
@@ -54,12 +55,12 @@ export function ReplaysShopsTab({ report }: { report: ReplayReportPayload }) {
           </div>
         </div>
         <div
-          className="table-scroll-wrap"
+          className={styles.tableScrollWrap}
           tabIndex={0}
           role="region"
           aria-label={ts('商店记录')}
         >
-          <table className="light-table">
+          <table className={styles.lightTable}>
             <thead>
               <tr>
                 <th scope="col">{t('replay.th_round') || '回合'}</th>
@@ -89,7 +90,7 @@ export function ReplaysShopsTab({ report }: { report: ReplayReportPayload }) {
                         </span>
                       </td>
                       <td>
-                        <span className={`replay-badge ${s.shopType === 'PVE商店' ? 'event' : 'update'}`}>
+                        <span className={`${styles.replayBadge} ${s.shopType === 'PVE商店' ? styles.event : styles.update}`}>
                           {s.shopType}
                         </span>
                       </td>
@@ -98,12 +99,12 @@ export function ReplaysShopsTab({ report }: { report: ReplayReportPayload }) {
                       </td>
                       <td>{s.priceText || '—'}</td>
                       <td>
-                        <span className={`replay-badge ${s.hasPurchase ? 'event' : 'muted'}`}>
+                        <span className={`${styles.replayBadge} ${s.hasPurchase ? styles.event : styles.muted}`}>
                           {s.purchaseText || '—'}
                         </span>
                       </td>
                       <td>
-                        {s.soldOutText ? <span className="replay-badge muted">{s.soldOutText}</span> : null}
+                        {s.soldOutText ? <span className={`${styles.replayBadge} ${styles.muted}`}>{s.soldOutText}</span> : null}
                       </td>
                       <td title="该玩家本回合快照区间内的转账增量；同回合多次进店显示相同值，不重复累计。">
                         {transfer === null ? (

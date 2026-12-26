@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -5,6 +6,22 @@ namespace AstralParty.Toys.Services.Modding;
 
 public sealed partial class WorkshopService
 {
+    private sealed record CachedResourceScan(
+        List<WorkshopResourceSummary> Items,
+        List<string> Tags,
+        List<WorkshopResourceTypeItem> Types,
+        int ApiVersion,
+        string GeneratedAt,
+        DateTimeOffset ExpiresAt);
+
+    private sealed class ResourceScanSlot
+    {
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+        public CachedResourceScan? Entry { get; set; }
+    }
+
+    private readonly ConcurrentDictionary<string, ResourceScanSlot> _resourceScanCache =
+        new(StringComparer.OrdinalIgnoreCase);
     /// <summary>获取 Forge 启用的资源类型列表。</summary>
     public async Task<List<WorkshopResourceTypeItem>> GetResourceTypesAsync(
         string baseUrl,
@@ -89,6 +106,142 @@ public sealed partial class WorkshopService
         {
             _logger.LogWarning(ex, "读取资源市场目录网络错误：{Url}", url);
             throw new WorkshopException($"无法连接市场：{ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 支持跨页本地状态筛选的资源市场目录查询。
+    /// 未指定 <paramref name="itemFilter"/> 时直接走单页接口；指定后会扫描全部匹配分页（带短期内存缓存），
+    /// 按筛选后的全量集合计算总数与分页，避免「已安装」仅筛当前页的问题。
+    /// </summary>
+    public async Task<WorkshopResourceListResponse> GetFilteredResourceListAsync(
+        string baseUrl,
+        string language,
+        string? type,
+        string? query,
+        string? tag,
+        string? rating,
+        string sort = "updated",
+        int page = 1,
+        int pageSize = 24,
+        bool forceRefresh = false,
+        Func<WorkshopResourceSummary, bool>? itemFilter = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (itemFilter is null)
+        {
+            return await GetResourceListAsync(
+                baseUrl, language, type, query, tag, rating, sort, page, pageSize, cancellationToken);
+        }
+
+        var safePageSize = Math.Clamp(pageSize, 1, 60);
+        var scanned = await GetOrScanAllResourcesAsync(
+            baseUrl, language, type, query, tag, rating, sort, forceRefresh, cancellationToken);
+
+        var matched = scanned.Items.Where(itemFilter).ToList();
+        var maxPage = Math.Max(1, (matched.Count + safePageSize - 1) / safePageSize);
+        var safePage = Math.Clamp(page, 1, maxPage);
+
+        return new WorkshopResourceListResponse
+        {
+            ApiVersion = scanned.ApiVersion,
+            GeneratedAt = scanned.GeneratedAt,
+            Total = matched.Count,
+            Page = safePage,
+            PageSize = safePageSize,
+            Tags = scanned.Tags,
+            Types = scanned.Types,
+            Items = matched.Skip((safePage - 1) * safePageSize).Take(safePageSize).ToList()
+        };
+    }
+
+    private async Task<CachedResourceScan> GetOrScanAllResourcesAsync(
+        string baseUrl,
+        string language,
+        string? type,
+        string? query,
+        string? tag,
+        string? rating,
+        string sort,
+        bool forceRefresh,
+        CancellationToken cancellationToken)
+    {
+        const int scanPageSize = 60;
+        const int maxScanPages = 30;
+
+        var normalizedBase = NormalizeBaseUrl(baseUrl);
+        var normalizedSort = string.IsNullOrWhiteSpace(sort) ? "updated" : sort.Trim();
+        var cacheKey = string.Join('\u001f',
+            normalizedBase,
+            (language ?? "").Trim(),
+            (type ?? "").Trim(),
+            (query ?? "").Trim(),
+            (tag ?? "").Trim(),
+            (rating ?? "").Trim(),
+            normalizedSort);
+
+        var slot = _resourceScanCache.GetOrAdd(cacheKey, _ => new ResourceScanSlot());
+        await slot.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            var now = Clock.GetUtcNow();
+            if (!forceRefresh && slot.Entry is { } fresh && now < fresh.ExpiresAt)
+                return fresh;
+
+            var first = await GetResourceListAsync(
+                normalizedBase, language ?? "", type, query, tag, rating, normalizedSort, 1, scanPageSize, cancellationToken);
+            var effectivePageSize = first.PageSize > 0 ? first.PageSize : scanPageSize;
+            var totalPages = first.Items.Count == 0
+                ? 1
+                : Math.Min(maxScanPages, Math.Max(1, (int)Math.Ceiling(first.Total / (double)effectivePageSize)));
+
+            var allItems = new List<WorkshopResourceSummary>(first.Items);
+            var seenIds = new HashSet<string>(
+                first.Items.Where(i => !string.IsNullOrWhiteSpace(i.Id)).Select(i => i.Id),
+                StringComparer.OrdinalIgnoreCase);
+
+            if (totalPages > 1)
+            {
+                var extraPages = new WorkshopResourceListResponse[totalPages - 1];
+                using var gate = new SemaphoreSlim(4, 4);
+                var tasks = Enumerable.Range(2, totalPages - 1).Select(async pageNumber =>
+                {
+                    await gate.WaitAsync(cancellationToken);
+                    try
+                    {
+                        extraPages[pageNumber - 2] = await GetResourceListAsync(
+                            normalizedBase, language ?? "", type, query, tag, rating, normalizedSort, pageNumber, scanPageSize, cancellationToken);
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                });
+                await Task.WhenAll(tasks);
+
+                foreach (var batch in extraPages)
+                {
+                    foreach (var item in batch.Items)
+                    {
+                        if (string.IsNullOrWhiteSpace(item.Id) || seenIds.Add(item.Id))
+                            allItems.Add(item);
+                    }
+                }
+            }
+
+            var scanned = new CachedResourceScan(
+                allItems,
+                first.Tags,
+                first.Types,
+                first.ApiVersion,
+                first.GeneratedAt,
+                Clock.GetUtcNow() + DefaultSnapshotMaxAge);
+            slot.Entry = scanned;
+            return scanned;
+        }
+        finally
+        {
+            slot.Gate.Release();
         }
     }
 

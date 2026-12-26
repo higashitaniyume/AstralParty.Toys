@@ -7,7 +7,7 @@ import { SkinsOverviewTab } from '@/features/skins/SkinsOverviewTab';
 import { SkinsPage } from '@/features/skins/SkinsPage';
 import { useSkinsStore } from '@/features/skins/skinsStore';
 import { I18nProvider } from '@/i18n/context';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 function bitmap() {
   return { width: 100, height: 160, close: vi.fn() } as unknown as ImageBitmap;
@@ -48,12 +48,13 @@ describe('Skin requests, subscriptions and media lifetime', () => {
     useSkinsStore.setState(useSkinsStore.getInitialState(), true);
   });
 
-  it('opens Content Patcher once and keeps repeated clicks, refresh and game switch separate', () => {
+  it('opens Content Patcher once and keeps repeated clicks, refresh and game switch separate', async () => {
     render(<I18nProvider><SkinsPage /></I18nProvider>);
     expect(requests()).toEqual([refresh]); // 概览加载
     posted.length = 0;
     const tab = screen.getByRole('tab', { name: 'Content Patcher' });
     fireEvent.click(tab);
+    await waitForLazyReady();
     expect(requests()).toEqual([open]);
     act(() => {
       useSkinsStore.getState().receiveCpOverview({
@@ -75,9 +76,10 @@ describe('Skin requests, subscriptions and media lifetime', () => {
     expect(requests()).toEqual([open]);
   });
 
-  it.each([true, false])('sends one page-open request on direct entry in StrictMode, loaded=%s', (cpLoaded) => {
+  it.each([true, false])('sends one page-open request on direct entry in StrictMode, loaded=%s', async (cpLoaded) => {
     useSkinsStore.setState({ tab: 'contentPatcher', cpLoaded });
     render(<StrictMode><I18nProvider><SkinsPage /></I18nProvider></StrictMode>);
+    await waitForLazyReady();
     expect(requests()).toEqual([open]);
   });
 

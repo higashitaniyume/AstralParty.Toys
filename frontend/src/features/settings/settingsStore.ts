@@ -175,6 +175,7 @@ export interface LogEntryItem extends ToysLogEntry {
 
 const logKey = (e: LogEntryItem) => `${e.time ?? ''}\u0000${e.area ?? ''}\u0000${e.message ?? ''}`;
 
+export interface MigrationDoneResult { ok: boolean; cancelled?: boolean; message?: string; warning?: string; }
 interface SettingsStoreState {
   logs: LogEntryItem[];
   logsAsked: boolean;
@@ -194,7 +195,7 @@ interface SettingsStoreState {
   migrationBusy: boolean;
   migrationPicked: MigrationPickedPreview | null;
   migrationProgress: MigrationProgress | null;
-  migrationDone: { ok: boolean; cancelled?: boolean; message?: string; warning?: string } | null;
+  migrationDone: MigrationDoneResult | null;
 
   mediaTools: MediaToolsStatus | null;
   mediaToolsLoading: boolean;
@@ -207,6 +208,7 @@ interface SettingsStoreState {
     | { kind: 'result'; result: UninstallResult };
 
   appendLog: (entry: LogEntryItem) => void;
+  appendLogsBatch: (entries: LogEntryItem[]) => void;
   mergeLogHistory: (lines: LogEntryItem[]) => void;
   clearLogs: () => void;
   markLogsAsked: () => void;
@@ -277,6 +279,16 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     if (!entry?.message) return;
     set((state) => {
       const next = [...state.logs, entry];
+      return { logs: next.length > MAX_LOGS ? next.slice(-MAX_LOGS) : next };
+    });
+  },
+
+  appendLogsBatch: (entries) => {
+    if (!Array.isArray(entries) || !entries.length) return;
+    const valid = entries.filter((entry) => Boolean(entry?.message));
+    if (!valid.length) return;
+    set((state) => {
+      const next = [...state.logs, ...valid];
       return { logs: next.length > MAX_LOGS ? next.slice(-MAX_LOGS) : next };
     });
   },

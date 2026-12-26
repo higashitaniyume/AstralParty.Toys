@@ -5,7 +5,7 @@ import { dispatchHostMessage } from '@/bridge/host';
 import { makeFrameSearch, makeLibrarySearch, orderReplays } from '@/features/replays/replaySearch';
 import { useReplaysStore, type ReplayFrameSummary, type ReplayLibraryEntry } from '@/features/replays/replaysStore';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 const entry = (id: string, time: number, size: number): ReplayLibraryEntry => ({
   token: id, replayId: id, healthy: true, sortTime: time, sizeBytes: size, inGame: true,
@@ -58,10 +58,11 @@ describe('Replay messages and page state', () => {
     vi.restoreAllMocks();
   });
 
-  it('sends only one refresh on leaving the current report and keeps manual refresh available', () => {
+  it('sends only one refresh on leaving the current report and keeps manual refresh available', async () => {
     useReplaysStore.getState().setReport({ file: { fileName: 'sample.replay' } });
     useAppStore.setState({ currentPage: 'tools' });
     render(<App />);
+    await waitForLazyReady();
     const requests = () => posted.filter(m => m.type === 'refreshReplays');
     expect(requests()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', {name:/返回回放列表/}));

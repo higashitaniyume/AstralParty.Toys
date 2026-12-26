@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/context';
 import { Dialog } from '@/ui/Dialog';
 import { CloseIcon } from '@/ui/icons';
 import { useModsStore } from './modsStore';
+import styles from './ModsPage.module.css';
 
 export function LoaderGameRunningDialog() {
   const { ts } = useI18n();
@@ -57,8 +58,8 @@ export function LoaderGameRunningDialog() {
           <CloseIcon />
         </button>
       </div>
-      <div className="cfg-form">
-        <p className="cfg-hint" style={{ margin: 0, color: 'var(--text-primary, inherit)', fontWeight: 500 }}>
+      <div className={styles.cfgForm}>
+        <p className={styles.cfgHint} style={{ margin: 0, color: 'var(--text-primary, inherit)', fontWeight: 500 }}>
           {warning?.message
             ? ts(warning.message)
             : ts(`检测到游戏进程仍在运行，无法直接${actionLabel}。`)}

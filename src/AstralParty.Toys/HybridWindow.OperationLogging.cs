@@ -87,7 +87,8 @@ public partial class HybridWindow
     private static LogLevel ClassifyOperationLevel(string type)
     {
         if (type is "windowDrag" or "windowResize" or "windowStateGet" or "hubPollSettlement"
-            or "getFrame" or "toysLogsRequest" or "getAppUpdateState")
+            or "getFrame" or "toysLogsRequest" or "getAppUpdateState" or "bootProgress"
+            or "cutinUsmPipeFrame")
             return LogLevel.Trace;
 
         if (type.EndsWith("Get", StringComparison.Ordinal)

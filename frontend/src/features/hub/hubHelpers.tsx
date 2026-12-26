@@ -2,6 +2,7 @@ import { post } from '@/bridge/host';
 import { assetUrl, hubAvatarUrl } from '@/bridge/virtualUrl';
 import { useAppStore } from '@/stores/appStore';
 import { useHubStore } from './hubStore';
+import styles from './Hub.module.css';
 
 export function resolveSafeHubImage(raw: string | undefined | null): string {
   if (!raw) return '';
@@ -67,7 +68,7 @@ export function memberGameStateText(state: string | undefined, ts: (s: string) =
 export function HubAvatar({
   src,
   name,
-  className = 'hub-avatar',
+  className = styles.hubAvatar,
   onContextMenu,
   onClick,
   title,

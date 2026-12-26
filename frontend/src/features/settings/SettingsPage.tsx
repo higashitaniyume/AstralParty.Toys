@@ -1,7 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { post } from '@/bridge/host';
 import type { AppLanguage, GameProfileView } from '@/bridge/protocol';
-import { CreditsPanel } from '@/features/credits/CreditsPanel';
 import { FORGE_PRIVACY_URL, FORGE_TERMS_URL } from '@/features/workshop/workshopHelpers';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { readReduceMotionSetting, setReduceMotionSetting } from '@/hooks/useMotion';
@@ -10,6 +9,10 @@ import { useI18n } from '@/i18n/context';
 import { detectSystemLanguage } from '@/i18n/engine';
 import { SIDEBAR_ITEMS, useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
+import { CreditsPanel } from '@/features/credits/CreditsPanel';
+import { SettingsLogsTab } from './SettingsLogsTab';
+import { SettingsMediaTab } from './SettingsMediaTab';
+import { SettingsStorageTab } from './SettingsStorageTab';
 import {
   CloseIcon,
   CopyIcon,
@@ -26,11 +29,8 @@ import {
   SlidersIcon,
   TrashIcon,
 } from '@/ui/icons';
-import { SettingsLogsTab } from './SettingsLogsTab';
-import { SettingsMediaTab } from './SettingsMediaTab';
-import { SettingsStorageTab } from './SettingsStorageTab';
 import { useSettingsStore } from './settingsStore';
-import './settings.css';
+import styles from './SettingsPage.module.css';
 
 const TABS: ReadonlyArray<{ id: string; label: string; icon: ReactNode; danger?: boolean }> = [
   { id: 'credits', label: '感谢', icon: <HeartIcon /> },
@@ -285,24 +285,24 @@ export function SettingsPage() {
                     </button>
                   </span>
                 </div>
-                <p className="v2-muted v2-sidebar-hint">
+                <p className={`v2-muted ${styles.v2SidebarHint}`}>
                   {ts('勾选要在左侧边栏保留的入口（从「概览」到「移动设备」）；「系统设置」与深浅色切换按钮始终显示。')}
                 </p>
-                <fieldset className="v2-sidebar-fieldset">
+                <fieldset className={styles.v2SidebarFieldset}>
                   <legend className="v2-sr-only">{ts('左侧边栏显示按钮')}</legend>
-                  <div className="v2-sidebar-grid">
+                  <div className={styles.v2SidebarGrid}>
                     {SIDEBAR_ITEMS.map((item) => {
                       const checked = !hiddenSet.has(item.page);
                       return (
-                        <label key={item.page} className="v2-sidebar-check">
+                        <label key={item.page} className={styles.v2SidebarCheck}>
                           <input
                             type="checkbox"
-                            className="v2-sidebar-checkbox"
+                            className={styles.v2SidebarCheckbox}
                             checked={checked}
                             onChange={(e) => setSidebarPageVisible(item.page, e.target.checked)}
                           />
-                          <span className="v2-sidebar-check-text">
-                            <span className="v2-sidebar-check-title">
+                          <span className={styles.v2SidebarCheckText}>
+                            <span className={styles.v2SidebarCheckTitle}>
                               {ts(item.label)}
                               {item.defaultHidden ? (
                                 <span className="v2-tag">{ts('默认隐藏')}</span>
@@ -1454,16 +1454,16 @@ export function SettingsPage() {
           </button>
         </div>
         <div className="v2-modal-body">
-          <div className="version-info-hero">
-            <div className="version-info-number">
+          <div className={styles.versionInfoHero}>
+            <div className={styles.versionInfoNumber}>
               {appVersion?.version ? `v${appVersion.version}` : ts('版本未知')}
             </div>
-            <div className="version-info-sub">
+            <div className={styles.versionInfoSub}>
               {appVersion?.isLocalBuild ? ts('本地构建') : ''}
               {appVersion?.commit ? ` · ${appVersion.commit}` : ''}
             </div>
           </div>
-          <dl className="version-info-rows">
+          <dl className={styles.versionInfoRows}>
             {[
               ['程序集版本', appVersion?.fileVersion],
               ['源码提交', appVersion?.commitFull || ts('无 —— 不是从 git 仓库构建的')],
@@ -1478,7 +1478,7 @@ export function SettingsPage() {
             ]
               .filter(([, val]) => Boolean(val))
               .map(([k, val]) => (
-                <div key={String(k)} className="version-info-row">
+                <div key={String(k)} className={styles.versionInfoRow}>
                   <dt>{ts(String(k))}</dt>
                   <dd>{val}</dd>
                 </div>
@@ -1540,20 +1540,20 @@ export function SettingsPage() {
                   <ul className="v2-confirm-lines">
                     <li>
                       {ts('会删除程序')}{' '}
-                      <span className="v2-un-path">{uninstallState.info.exePath || ''}</span>
+                      <span className={styles.v2UnPath}>{uninstallState.info.exePath || ''}</span>
                     </li>
                     <li>
                       {ts('回放不会删除，在')}{' '}
-                      <span className="v2-un-path">{uninstallState.info.libraryRoot || ''}</span>
+                      <span className={styles.v2UnPath}>{uninstallState.info.libraryRoot || ''}</span>
                     </li>
                   </ul>
                 </div>
               </div>
-              <div className="v2-un-opts">
+              <div className={styles.v2UnOpts}>
                 {(uninstallState.info.games ?? [])
                   .filter((g) => g.hasLoader && g.managed)
                   .map((g) => (
-                    <label key={g.id} className="v2-un-opt">
+                    <label key={g.id} className={styles.v2UnOpt}>
                       <input
                         type="checkbox"
                         disabled={Boolean(uninstallState.info.gameRunning)}
@@ -1566,11 +1566,11 @@ export function SettingsPage() {
                         <span className="v2-tag">{g.editionLabel || ''}</span>{' '}
                         {g.version ? `v${g.version}` : ''}
                         <br />
-                        <span className="v2-un-path">{g.directory}</span>
+                        <span className={styles.v2UnPath}>{g.directory}</span>
                       </span>
                     </label>
                   ))}
-                <label className="v2-un-opt">
+                <label className={styles.v2UnOpt}>
                   <input
                     type="checkbox"
                     checked={unSettings}

@@ -6,6 +6,7 @@ import { TargetGuardNotice } from '@/ui/TargetGuardNotice';
 import { SearchIcon } from '@/ui/icons';
 import { hue, SkinsFrameHead, SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore, type FontVariant } from './skinsStore';
+import sharedStyles from './SkinsLayout.module.css';
 
 const SAMPLE_MAIN = '星引擎Party';
 const SAMPLE_SUB = '星币 ×3 · Lv.12';
@@ -170,7 +171,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
             {ts(`共 ${fontsState.fonts.length} 个系统字体，显示 ${visibleFonts.length} 个；游戏运行中选中即时生效，未运行则下次启动生效。`)}
           </p>
 
-          <div className="v2-grid">
+          <div className={sharedStyles.v2Grid}>
             {visibleFonts.length ? (
               visibleFonts.map((f) => {
                 const variants: FontVariant[] =
@@ -210,7 +211,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
                       }}
                     >
                       <div
-                        className="thumb"
+                        className={sharedStyles.thumb}
                         style={{
                           display: 'flex',
                           flexDirection: 'column',
@@ -232,7 +233,7 @@ export function SkinsFontsTab({ onManageGames }: { onManageGames: () => void }) 
                         <span>{SAMPLE_MAIN}</span>
                         <span style={{ fontSize: 14, opacity: 0.85 }}>{SAMPLE_SUB}</span>
                       </div>
-                      <div className="info">
+                      <div className={sharedStyles.info}>
                         <b>{f.display || f.family}</b>
                         <small>
                           {f.family}

@@ -21,6 +21,8 @@ import {
   type SkinChanceSkinSummary,
   type SkinChanceStage,
 } from './skinsStore';
+import styles from './SkinsAppearance.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const MOD_ID = 'SkinChanceMod';
 const UNKNOWN_HERO_KEY = '0';
@@ -55,8 +57,8 @@ function StageCard({
   }, [stage.hpPercent, stage.offsetX, stage.offsetY, stage.scale]);
 
   return (
-    <div className="v2sc-stage">
-      <div className="v2sc-stage-head">
+    <div className={styles.v2ScStage}>
+      <div className={styles.v2ScStageHead}>
         <b>血量 ≤ {stage.hpPercent}%</b>
         <span className="v2-muted">
           {stage.isOriginal
@@ -83,17 +85,17 @@ function StageCard({
           恢复原图
         </button>
       </div>
-      <div className="v2sc-stage-body">
-        <div className="v2sc-thumb">
+      <div className={styles.v2ScStageBody}>
+        <div className={styles.v2ScThumb}>
           {stage.preview ? (
             <img src={stage.preview} alt="" loading="lazy" />
           ) : (
-            <span className="v2sc-placeholder">
+            <span className={styles.v2ScPlaceholder}>
               {stage.isOriginal ? '游戏原图' : stage.hasImage ? '预览加载中…' : '缺图'}
             </span>
           )}
         </div>
-        <div className="v2sc-fields">
+        <div className={styles.v2ScFields}>
           <label>
             血量上限 (%)
             <NumberInput
@@ -500,8 +502,8 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
       />
 
       {/* 精简一行状态栏 */}
-      <div className="v2-card v2sc-topbar">
-        <div className="v2sc-topbar-left">
+      <div className={`v2-card ${styles.v2ScTopbar}`}>
+        <div className={styles.v2ScTopbarLeft}>
           <label
             className="v2-switch"
             title={state.modEnabled ? '已启用（重启游戏后生效）' : '已停用'}
@@ -514,7 +516,7 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
             />
             <span />
           </label>
-          <div className="v2sc-topbar-meta">
+          <div className={styles.v2ScTopbarMeta}>
             <b>{state.modEnabled ? '战损立绘已启用' : '战损立绘已停用'}</b>
             <span className="v2-muted">
               v{state.installedVersion || '未知'} · 已配置 {state.configuredCount ?? 0} /{' '}
@@ -615,8 +617,8 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
       ) : null}
 
       {/* 主工作区：左栏按人物分类，右栏人物内按皮肤分类并直接配置 */}
-      <div className="cp-char-layout">
-        <aside className="v2-card cp-char-sidebar">
+      <div className={sharedStyles.cpCharLayout}>
+        <aside className={`v2-card ${sharedStyles.cpCharSidebar}`}>
           <div className="v2-search" style={{ marginBottom: 8 }}>
             <SearchIcon />
             <input
@@ -628,7 +630,7 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
             />
           </div>
 
-          <label className="v2sc-only-toggle">
+          <label className={styles.v2ScOnlyToggle}>
             <span className="v2-switch" style={{ display: 'inline-block' }}>
               <input
                 type="checkbox"
@@ -642,7 +644,7 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
             <small className="v2-muted">{heroGroups.length} 人</small>
           </label>
 
-          <div className="cp-hero-list" role="listbox" aria-label="人物分类">
+          <div className={sharedStyles.cpHeroList} role="listbox" aria-label="人物分类">
             {heroGroups.length === 0 ? (
               <div className="v2-muted" style={{ padding: '18px 8px', textAlign: 'center', fontSize: 12 }}>
                 没有匹配的人物或皮肤
@@ -656,7 +658,7 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
                     type="button"
                     role="option"
                     aria-selected={isSelected}
-                    className={`cp-hero-item ${isSelected ? 'on' : ''}`}
+                    className={`${sharedStyles.cpHeroItem} ${isSelected ? 'on' : ''}`}
                     onClick={() => selectHero(group)}
                   >
                     <span>
@@ -673,12 +675,12 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
           </div>
         </aside>
 
-        <section className="cp-char-main">
+        <section className={sharedStyles.cpCharMain}>
           {activeHeroGroup && activeSkinSummary ? (
             <>
               {/* 人物内的皮肤分类选择器 */}
-              <div className="v2-card v2sc-skins-bar">
-                <div className="v2sc-skins-bar-head">
+              <div className={`v2-card ${styles.v2ScSkinsBar}`}>
+                <div className={styles.v2ScSkinsBarHead}>
                   <div>
                     <strong style={{ fontSize: 15 }}>{activeHeroGroup.heroName}</strong>
                     <span className="v2-muted" style={{ marginLeft: 8, fontSize: 12 }}>
@@ -700,7 +702,7 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
                   </button>
                 </div>
 
-                <div className="v2sc-skin-tabs" role="tablist" aria-label="人物皮肤分类">
+                <div className={styles.v2ScSkinTabs} role="tablist" aria-label="人物皮肤分类">
                   {activeHeroGroup.skins.map((skin) => {
                     const isSelected = skin.folder === activeSkinSummary.folder;
                     const configured = skin.configured ?? 0;
@@ -712,16 +714,16 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
                         type="button"
                         role="tab"
                         aria-selected={isSelected}
-                        className={`v2sc-skin-pill${isSelected ? ' on' : ''}`}
+                        className={`${styles.v2ScSkinPill}${isSelected ? ' on' : ''}`}
                         onClick={() => selectSkin(skin)}
                       >
                         <span className="v2sc-skin-pill-name">{skin.name}</span>
                         {skin.error ? (
-                          <span className="v2sc-skin-pill-badge warn">损坏</span>
+                          <span className={`${styles.v2ScSkinPillBadge} warn`}>损坏</span>
                         ) : hasMissing ? (
-                          <span className="v2sc-skin-pill-badge warn">缺图</span>
+                          <span className={`${styles.v2ScSkinPillBadge} warn`}>缺图</span>
                         ) : configured > 0 ? (
-                          <span className="v2sc-skin-pill-badge ok">
+                          <span className={`${styles.v2ScSkinPillBadge} ok`}>
                             {configured}/{total}
                           </span>
                         ) : null}
@@ -732,7 +734,7 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
               </div>
 
               {/* 当前选中皮肤的战损立绘配置区 */}
-              <div className="v2sc-skin-meta">
+              <div className={styles.v2ScSkinMeta}>
                 <b>{activeSkinSummary.name}</b>
                 <span className="v2-muted">
                   {activeSkinSummary.itemId ? `#${activeSkinSummary.itemId} · ` : ''}
@@ -797,7 +799,7 @@ export function SkinsSkinChanceTab({ onManageGames }: { onManageGames: () => voi
                 </summary>
                 <div style={{ padding: '12px 18px' }}>
                   <textarea
-                    className="v2-log-input"
+                    className={sharedStyles.v2LogInput}
                     rows={10}
                     spellCheck={false}
                     disabled={!activeDetail?.rawJson}

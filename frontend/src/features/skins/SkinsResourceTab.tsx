@@ -18,6 +18,8 @@ import {
 } from '@/ui/icons';
 import { fmtBytes, SkinsFrameHead } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
+import styles from './SkinsLegacy.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const PHASE_LABELS: Record<string, string> = {
   import: '正在导入并应用',
@@ -231,7 +233,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
             {(s.appliedErrors ?? 0) > 0 ? (
               <button
                 type="button"
-                className="v2-badge warn v2-badge-btn"
+                className={`v2-badge warn ${styles.v2BadgeBtn}`}
                 onClick={() => {
                   setResultsOpen(true);
                   resultsElRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -242,7 +244,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
             ) : (s.appliedWarnings ?? 0) > 0 ? (
               <button
                 type="button"
-                className="v2-badge warn v2-badge-btn"
+                className={`v2-badge warn ${styles.v2BadgeBtn}`}
                 onClick={() => {
                   setResultsOpen(true);
                   resultsElRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -417,7 +419,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
             </div>
             <ChevronDownIcon />
           </summary>
-          <pre className="v2-log">{msgs.join('\n')}</pre>
+          <pre className={styles.v2Log}>{msgs.join('\n')}</pre>
         </details>
       ) : null}
 
@@ -462,7 +464,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
           </div>
           <textarea
             ref={logElRef}
-            className="v2-log-input"
+            className={sharedStyles.v2LogInput}
             readOnly
             rows={10}
             aria-label="资源模组操作日志"

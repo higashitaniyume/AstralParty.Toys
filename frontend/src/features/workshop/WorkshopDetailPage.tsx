@@ -25,7 +25,8 @@ import {
   formatProgressDetail,
 } from './workshopHelpers';
 import { type WorkshopDetailTab, useWorkshopStore } from './workshopStore';
-import './workshop.css';
+import styles from './WorkshopDetail.module.css';
+import sharedStyles from './Workshop.module.css';
 
 export function WorkshopDetailPage() {
   const { t, ts, formatNumber } = useI18n();
@@ -111,17 +112,17 @@ export function WorkshopDetailPage() {
 
   if (detailError) {
     return (
-      <div className="workshop-page">
-        <header className="workshop-header">
-          <div className="workshop-header-left">
+      <div className={sharedStyles.workshopPage}>
+        <header className={sharedStyles.workshopHeader}>
+          <div className={sharedStyles.workshopHeaderLeft}>
             <button type="button" className="v2-btn line" onClick={() => navigate('workshop')}>
               <ArrowLeftIcon style={{ width: 15, height: 15 }} />
               {ts('返回市场')}
             </button>
           </div>
         </header>
-        <div className="workshop-scroll">
-          <div className="workshop-notice is-error">
+        <div className={sharedStyles.workshopScroll}>
+          <div className={`${sharedStyles.workshopNotice} is-error`}>
             <p style={{ margin: 0 }}>{detailError}</p>
             <button type="button" className="v2-btn line" onClick={requestRefresh}>
               {t('workshop.retry')}
@@ -134,9 +135,9 @@ export function WorkshopDetailPage() {
 
   if (!detail) {
     return (
-      <div className="workshop-page">
-        <header className="workshop-header">
-          <div className="workshop-header-left">
+      <div className={sharedStyles.workshopPage}>
+        <header className={sharedStyles.workshopHeader}>
+          <div className={sharedStyles.workshopHeaderLeft}>
             <button type="button" className="v2-btn line" onClick={() => navigate('workshop')}>
               <ArrowLeftIcon style={{ width: 15, height: 15 }} />
               {ts('返回市场')}
@@ -144,7 +145,7 @@ export function WorkshopDetailPage() {
             <h2>{detailId}</h2>
           </div>
         </header>
-        <div className="workshop-scroll">
+        <div className={sharedStyles.workshopScroll}>
           <p className="v2-muted">{ts('正在读取详情…')}</p>
         </div>
       </div>
@@ -175,9 +176,9 @@ export function WorkshopDetailPage() {
       : null;
 
   return (
-    <div className="workshop-page">
-      <header className="workshop-header">
-        <div className="workshop-header-left">
+    <div className={sharedStyles.workshopPage}>
+      <header className={sharedStyles.workshopHeader}>
+        <div className={sharedStyles.workshopHeaderLeft}>
           <button type="button" className="v2-btn line" onClick={() => navigate('workshop')}>
             <ArrowLeftIcon style={{ width: 15, height: 15 }} />
             {ts('返回市场')}
@@ -186,7 +187,7 @@ export function WorkshopDetailPage() {
             {detail.name || detail.id}
           </h2>
         </div>
-        <div className="workshop-header-actions">
+        <div className={sharedStyles.workshopHeaderActions}>
           <button type="button" className="v2-btn line" onClick={requestRefresh}>
             <RefreshIcon style={{ width: 15, height: 15 }} />
             {ts('刷新')}
@@ -194,37 +195,37 @@ export function WorkshopDetailPage() {
         </div>
       </header>
 
-      <div className="workshop-scroll">
-        <div className="workshop-detail-content">
+      <div className={sharedStyles.workshopScroll}>
+        <div className={sharedStyles.workshopDetailContent}>
           <TargetGuardNotice />
           {/* Hero */}
-          <div className="workshop-detail-hero">
-            <div className="workshop-detail-cover">
+          <div className={styles.workshopDetailHero}>
+            <div className={sharedStyles.workshopDetailCover}>
               {detail.coverUrl ? (
                 <img src={detail.coverUrl} alt="" />
               ) : (
-                <span className="workshop-cover-fallback">
+                <span className={sharedStyles.workshopCoverFallback}>
                   {String(detail.name || detail.id).trim().slice(0, 2)}
                 </span>
               )}
             </div>
-            <div className="workshop-detail-main">
-              <div className="workshop-detail-title">
+            <div className={styles.workshopDetailMain}>
+              <div className={styles.workshopDetailTitle}>
                 <h3>{detail.name || detail.id}</h3>
-                {detail.featured ? <span className="workshop-mini-badge">{t('workshop.featured')}</span> : null}
+                {detail.featured ? <span className={sharedStyles.workshopMiniBadge}>{t('workshop.featured')}</span> : null}
               </div>
               <p style={{ margin: 0, color: 'var(--gp-text-sub)', fontSize: 13 }}>
                 {detail.summary || t('workshop.no_summary')}
               </p>
               {detail.tags?.length ? (
-                <div className="workshop-tags">
+                <div className={sharedStyles.workshopTags}>
                   {detail.tags.map((tg) => (
                     <span key={tg}>{tg}</span>
                   ))}
                 </div>
               ) : null}
-              <div className="workshop-detail-meta">
-                <span className="workshop-detail-author-slot">
+              <div className={styles.workshopDetailMeta}>
+                <span className={styles.workshopDetailAuthorSlot}>
                   {t('workshop.author')}{' '}
                   <AuthorByline
                     owner={detail.owner}
@@ -242,11 +243,11 @@ export function WorkshopDetailPage() {
                   {t('workshop.updated')} {formatDate(detail.updatedAt)}
                 </span>
               </div>
-              <div className="workshop-detail-actions">
+              <div className={styles.workshopDetailActions}>
                 {!detail.builtIn ? (
                   <button
                     type="button"
-                    className="workshop-license-tag"
+                    className={styles.workshopLicenseTag}
                     style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                     onClick={() => setDetailTab('license')}
                     title={t('workshop.license')}
@@ -257,9 +258,9 @@ export function WorkshopDetailPage() {
                 ) : null}
 
                 {detail.builtIn ? (
-                  <span className="workshop-chip is-builtin">{t('workshop.builtin')}</span>
+                  <span className={`${sharedStyles.workshopChip} ${sharedStyles.isBuiltin}`}>{t('workshop.builtin')}</span>
                 ) : detail.installedVersion ? (
-                  <span className={`workshop-chip ${detail.enabled === false ? 'is-off' : 'is-installed'}`}>
+                  <span className={`${sharedStyles.workshopChip} ${detail.enabled === false ? sharedStyles.isOff : sharedStyles.isInstalled}`}>
                     {detail.enabled === false
                       ? t('workshop.chip_disabled')
                       : t('workshop.chip_installed', { version: detail.installedVersion })}
@@ -325,21 +326,21 @@ export function WorkshopDetailPage() {
 
           {/* Resource Previews */}
           {previews.length ? (
-            <section className="workshop-preview-gallery" aria-label={t('workshop.preview_gallery')}>
+            <section className={styles.workshopPreviewGallery} aria-label={t('workshop.preview_gallery')}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong style={{ fontSize: 13 }}>{t('workshop.preview_gallery')}</strong>
                 <span className="v2-muted" style={{ fontSize: 12 }}>
                   {t('workshop.preview_count', { count: previews.length })}
                 </span>
               </div>
-              <div className="workshop-preview-strip">
+              <div className={styles.workshopPreviewStrip}>
                 {previews.map((p, idx) => {
                   const readyIdx = p.url ? readyPreviews.indexOf(p) : -1;
                   return (
                     <button
                       key={p.sha256 || p.url || `preview-${idx}`}
                       type="button"
-                      className={`workshop-preview-thumb${p.url ? '' : ' is-loading'}`}
+                      className={`${styles.workshopPreviewThumb}${p.url ? '' : ` ${styles.isLoading}`}`}
                       disabled={!p.url}
                       onClick={() => {
                         if (readyIdx >= 0) setLightboxIdx(readyIdx);
@@ -348,7 +349,7 @@ export function WorkshopDetailPage() {
                       {p.url ? (
                         <img src={p.url} alt={p.caption || detail.name || ''} loading="lazy" />
                       ) : (
-                        <span className="workshop-preview-placeholder" aria-hidden="true" />
+                        <span className={styles.workshopPreviewPlaceholder} aria-hidden="true" />
                       )}
                     </button>
                   );
@@ -358,7 +359,7 @@ export function WorkshopDetailPage() {
           ) : null}
 
           {/* Detail Tabs */}
-          <div ref={tabsRef} className="workshop-tabs" role="tablist" aria-label={t('workshop.tablist_label')}>
+          <div ref={tabsRef} className={sharedStyles.workshopTabs} role="tablist" aria-label={t('workshop.tablist_label')}>
             {(
               [
                 ['details', t('workshop.tab_details')],
@@ -373,7 +374,7 @@ export function WorkshopDetailPage() {
                 type="button"
                 role="tab"
                 aria-selected={detailTab === tabId}
-                className={`workshop-tab${detailTab === tabId ? ' is-active' : ''}`}
+                className={`${sharedStyles.workshopTab}${detailTab === tabId ? ' is-active' : ''}`}
                 onClick={() => setDetailTab(tabId)}
               >
                 {label}
@@ -384,18 +385,18 @@ export function WorkshopDetailPage() {
           {/* Details TabPanel */}
           {detailTab === 'details' ? (
             <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <dl className="workshop-facts">
-                <div className="workshop-fact">
+              <dl className={styles.workshopFacts}>
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t(isRes ? 'workshop.resource_id' : 'workshop.mod_id')}</dt>
-                  <dd className="is-mono">{detail.id}</dd>
+                  <dd className={sharedStyles.isMono}>{detail.id}</dd>
                 </div>
                 {isRes ? (
-                  <div className="workshop-fact">
+                  <div className={sharedStyles.workshopFact}>
                     <dt>{t('workshop.resource_type')}</dt>
                     <dd>{detail.typeName || detail.type || '—'}</dd>
                   </div>
                 ) : null}
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.author')}</dt>
                   <dd>
                     <AuthorByline
@@ -406,27 +407,27 @@ export function WorkshopDetailPage() {
                     />
                   </dd>
                 </div>
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.latest')}</dt>
-                  <dd className="is-mono">{latestVer ? `v${latestVer.version}` : '—'}</dd>
+                  <dd className={sharedStyles.isMono}>{latestVer ? `v${latestVer.version}` : '—'}</dd>
                 </div>
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.package_size')}</dt>
                   <dd>{latestVer ? formatBytes(latestVer.sizeBytes) : '—'}</dd>
                 </div>
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.downloads')}</dt>
                   <dd>{formatNumber(detail.downloads ?? 0)}</dd>
                 </div>
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.created')}</dt>
                   <dd>{formatDate(detail.createdAt)}</dd>
                 </div>
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.updated')}</dt>
                   <dd>{formatDate(detail.updatedAt)}</dd>
                 </div>
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.repository')}</dt>
                   <dd>
                     {repoUrl ? (
@@ -438,31 +439,31 @@ export function WorkshopDetailPage() {
                     )}
                   </dd>
                 </div>
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.license')}</dt>
-                  <dd className={detail.license ? 'is-mono' : undefined}>
+                  <dd className={detail.license ? sharedStyles.isMono : undefined}>
                     {detail.license || t('workshop.license_none')}
                   </dd>
                 </div>
                 {!isRes && latestVer ? (
-                  <div className="workshop-fact">
+                  <div className={sharedStyles.workshopFact}>
                     <dt>{t('workshop.sdk')}</dt>
                     <dd>{latestVer.sdkVersion || t('workshop.undeclared')}</dd>
                   </div>
                 ) : null}
                 {platforms ? (
-                  <div className="workshop-fact">
+                  <div className={sharedStyles.workshopFact}>
                     <dt>{t('workshop.platforms')}</dt>
                     <dd>{platforms}</dd>
                   </div>
                 ) : null}
                 {permissions.length ? (
-                  <div className="workshop-fact">
+                  <div className={sharedStyles.workshopFact}>
                     <dt>{t('workshop.permissions')}</dt>
                     <dd>{permissions.join(' / ')}</dd>
                   </div>
                 ) : null}
-                <div className="workshop-fact">
+                <div className={sharedStyles.workshopFact}>
                   <dt>{t('workshop.hosting')}</dt>
                   <dd>
                     {latestVer?.hosted
@@ -473,9 +474,9 @@ export function WorkshopDetailPage() {
               </dl>
 
               {attrs.length ? (
-                <section className="workshop-detail-section">
+                <section className={styles.workshopDetailSection}>
                   <h4 style={{ margin: '0 0 8px' }}>{t('workshop.attributes')}</h4>
-                  <div className="workshop-tags">
+                  <div className={sharedStyles.workshopTags}>
                     {attrs.map((a) => (
                       <span key={a}>{a}</span>
                     ))}
@@ -484,7 +485,7 @@ export function WorkshopDetailPage() {
               ) : null}
 
               {latestVer ? (
-                <section className="workshop-detail-section">
+                <section className={styles.workshopDetailSection}>
                   <h4 style={{ margin: '0 0 8px' }}>{t('workshop.download_address')}</h4>
                   {latestVer.hosted || !sourceUrl ? (
                     <span className="v2-muted" style={{ fontSize: 12 }}>
@@ -501,13 +502,13 @@ export function WorkshopDetailPage() {
                     </a>
                   )}
                   {latestVer.sha256 ? (
-                    <code className="workshop-sha">SHA-256 {latestVer.sha256}</code>
+                    <code className={styles.workshopSha}>SHA-256 {latestVer.sha256}</code>
                   ) : null}
                 </section>
               ) : null}
 
               <section
-                className="workshop-detail-section"
+                className={styles.workshopDetailSection}
                 style={{
                   padding: '14px 16px',
                   borderRadius: 10,
@@ -515,12 +516,12 @@ export function WorkshopDetailPage() {
                   background: 'var(--gp-surface-2, rgba(148, 163, 184, 0.06))',
                 }}
               >
-                <div className="workshop-license-head" style={{ marginBottom: 8 }}>
+                <div className={styles.workshopLicenseHead} style={{ marginBottom: 8 }}>
                   <h4 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <ShieldIcon size={15} />
                     {t('workshop.license')}
                   </h4>
-                  <span className="workshop-license-tag">
+                  <span className={styles.workshopLicenseTag}>
                     {detail.license || t('workshop.license_none')}
                   </span>
                 </div>
@@ -549,7 +550,7 @@ export function WorkshopDetailPage() {
                 )}
               </section>
 
-              <section className="workshop-detail-section">
+              <section className={styles.workshopDetailSection}>
                 <h4 style={{ margin: '0 0 8px' }}>{t('workshop.description')}</h4>
                 <p style={{ margin: 0, whiteSpace: 'pre-line', lineHeight: 1.7 }}>
                   {detail.description || t('workshop.no_description')}
@@ -563,11 +564,11 @@ export function WorkshopDetailPage() {
             <div role="tabpanel">
               {versions.length ? (
                 versions.map((v) => (
-                  <div key={v.version} className="workshop-version-row">
-                    <div className="workshop-version-head">
+                  <div key={v.version} className={styles.workshopVersionRow}>
+                    <div className={styles.workshopVersionHead}>
                       <strong>v{v.version}</strong>
                       {v.version === detail.latestVersion ? (
-                        <span className="workshop-mini-badge">{t('workshop.latest')}</span>
+                        <span className={sharedStyles.workshopMiniBadge}>{t('workshop.latest')}</span>
                       ) : null}
                       <span className="v2-muted" style={{ fontSize: 12 }}>
                         {formatDate(v.publishedAt)} · {formatBytes(v.sizeBytes)} ·{' '}
@@ -594,18 +595,18 @@ export function WorkshopDetailPage() {
                         {t('workshop.no_changelog')}
                       </p>
                     )}
-                    {v.sha256 ? <code className="workshop-sha">SHA-256 {v.sha256}</code> : null}
+                    {v.sha256 ? <code className={styles.workshopSha}>SHA-256 {v.sha256}</code> : null}
                   </div>
                 ))
               ) : (
-                <div className="workshop-empty">{t('workshop.no_versions')}</div>
+                <div className={sharedStyles.workshopEmpty}>{t('workshop.no_versions')}</div>
               )}
             </div>
           ) : null}
 
           {/* Readme TabPanel */}
           {detailTab === 'readme' ? (
-            <div role="tabpanel" className="workshop-detail-section">
+            <div role="tabpanel" className={styles.workshopDetailSection}>
               {detail.readme ? (
                 <MarkdownView markdown={detail.readme} />
               ) : (
@@ -616,10 +617,10 @@ export function WorkshopDetailPage() {
 
           {/* License TabPanel */}
           {detailTab === 'license' ? (
-            <div role="tabpanel" className="workshop-detail-section">
-              <div className="workshop-license-head">
+            <div role="tabpanel" className={styles.workshopDetailSection}>
+              <div className={styles.workshopLicenseHead}>
                 <h4>{t('workshop.license')}</h4>
-                <span className="workshop-license-tag">
+                <span className={styles.workshopLicenseTag}>
                   {detail.license || t('workshop.license_none')}
                 </span>
               </div>
@@ -635,10 +636,10 @@ export function WorkshopDetailPage() {
 
           {/* Comments TabPanel */}
           {detailTab === 'comments' ? (
-            <div role="tabpanel" className="workshop-detail-section">
+            <div role="tabpanel" className={styles.workshopDetailSection}>
               <WorkshopCommentForm kind={detailKind} targetId={detail.id} />
               {commentsLink ? (
-                <div className="workshop-comment-web-hint">
+                <div className={styles.workshopCommentWebHint}>
                   <a href={commentsLink} target="_blank" rel="noopener noreferrer">
                     {t('workshop.comment_open_web')}
                   </a>

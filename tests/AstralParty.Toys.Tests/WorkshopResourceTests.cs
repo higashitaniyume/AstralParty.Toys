@@ -223,6 +223,93 @@ public sealed class WorkshopResourceTests
         Assert.StartsWith(WorkshopService.CoverOrigin, cachedPreview);
     }
 
+    [Fact]
+    public async Task GetFilteredResourceListAsync_ScansAllPagesCachesResultAndFiltersAcrossPages()
+    {
+        using var sandbox = new TestSandbox("ap-res-filter");
+        var page1Calls = 0;
+        var page2Calls = 0;
+        var handler = new DelegateHandler(req =>
+        {
+            var query = req.RequestUri!.Query;
+            if (query.Contains("page=2&", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref page2Calls);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent("""
+                    {
+                      "apiVersion": 1,
+                      "total": 3,
+                      "page": 2,
+                      "pageSize": 2,
+                      "tags": ["卡面"],
+                      "items": [
+                        { "id": "res_page2", "type": "content_pack", "name": "第2页资源", "latestVersion": "2.0.0" }
+                      ]
+                    }
+                    """u8.ToArray())
+                };
+            }
+
+            Interlocked.Increment(ref page1Calls);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent("""
+                {
+                  "apiVersion": 1,
+                  "total": 3,
+                  "page": 1,
+                  "pageSize": 2,
+                  "tags": ["卡面"],
+                  "items": [
+                    { "id": "res_p1_a", "type": "content_pack", "name": "第1页已装", "latestVersion": "1.0.0" },
+                    { "id": "res_p1_b", "type": "content_pack", "name": "第1页未装", "latestVersion": "1.0.0" }
+                  ]
+                }
+                """u8.ToArray())
+            };
+        });
+
+        var service = CreateService(sandbox, handler);
+        var installed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["res_p1_a"] = "1.0.0",
+            ["res_page2"] = "1.0.0"
+        };
+
+        var onlyInstalled = await service.GetFilteredResourceListAsync(
+            Forge, "zh-Hans", null, null, null, null, "updated", page: 1, pageSize: 24,
+            itemFilter: item => WorkshopService.MatchesStatusFilter(
+                "installed", builtIn: false, installed.GetValueOrDefault(item.Id), item.LatestVersion));
+
+        Assert.Equal(2, onlyInstalled.Total);
+        Assert.Equal(1, onlyInstalled.Page);
+        Assert.Equal(["res_p1_a", "res_page2"], onlyInstalled.Items.Select(x => x.Id));
+        Assert.Equal(1, page1Calls);
+        Assert.Equal(1, page2Calls);
+
+        // 切换成可更新时命中 60s 扫描缓存，不重复请求服务器
+        var onlyUpdatable = await service.GetFilteredResourceListAsync(
+            Forge, "zh-Hans", null, null, null, null, "updated", page: 1, pageSize: 24,
+            itemFilter: item => WorkshopService.MatchesStatusFilter(
+                "updatable", builtIn: false, installed.GetValueOrDefault(item.Id), item.LatestVersion));
+
+        Assert.Equal(1, onlyUpdatable.Total);
+        Assert.Equal("res_page2", Assert.Single(onlyUpdatable.Items).Id);
+        Assert.Equal(1, page1Calls);
+        Assert.Equal(1, page2Calls);
+
+        // forceRefresh=true 时重新扫描
+        await service.GetFilteredResourceListAsync(
+            Forge, "zh-Hans", null, null, null, null, "updated", page: 1, pageSize: 24,
+            forceRefresh: true,
+            itemFilter: item => WorkshopService.MatchesStatusFilter(
+                "installed", builtIn: false, installed.GetValueOrDefault(item.Id), item.LatestVersion));
+        Assert.Equal(2, page1Calls);
+        Assert.Equal(2, page2Calls);
+    }
+
     // ============================== 资源安装路由 ==============================
 
     [Fact]
@@ -591,6 +678,16 @@ public sealed class WorkshopResourceTests
                 Content = new ByteArrayContent(body)
             };
             return Task.FromResult(response);
+        }
+    }
+
+    private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(responder(request));
         }
     }
 

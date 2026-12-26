@@ -14,6 +14,8 @@ import {
 } from '@/ui/icons';
 import { ArrowUpIcon, EyeIcon, FileIcon, FolderPlusIcon, PencilIcon } from './devicesIcons';
 import { useDevicesStore, type MobileFileEntryDto, type MobileTargetDto } from './devicesStore';
+import styles from './DevicesFiles.module.css';
+import sharedStyles from './DevicesPage.module.css';
 
 const ROW_HEIGHT = 38;
 const VIEWPORT_HEIGHT = 400;
@@ -258,9 +260,9 @@ export function DeviceFilesTab({
   };
 
   return (
-    <div className="v2-card dv-card">
-      <div className="dv-file-nav">
-        <div className="dv-file-nav-btns">
+    <div className={`v2-card ${sharedStyles.dvCard}`}>
+      <div className={styles.dvFileNav}>
+        <div className={styles.dvFileNavBtns}>
           <button
             type="button"
             className="v2-btn line sm"
@@ -283,10 +285,10 @@ export function DeviceFilesTab({
           </button>
         </div>
 
-        <nav className="dv-file-crumbs" aria-label={ts('目录路径')}>
+        <nav className={styles.dvFileCrumbs} aria-label={ts('目录路径')}>
           <button
             type="button"
-            className={`dv-file-crumb${!filesPath ? ' is-cur' : ''}`}
+            className={`${styles.dvFileCrumb}${!filesPath ? ` ${styles.isCur}` : ''}`}
             disabled={!target.online || busy}
             onClick={() => listPath('')}
           >
@@ -294,10 +296,10 @@ export function DeviceFilesTab({
           </button>
           {breadcrumbs.map((crumb, idx) => (
             <span key={crumb.path} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <span className="dv-file-sep">/</span>
+              <span className={styles.dvFileSep}>/</span>
               <button
                 type="button"
-                className={`dv-file-crumb${idx === breadcrumbs.length - 1 ? ' is-cur' : ''}`}
+                className={`${styles.dvFileCrumb}${idx === breadcrumbs.length - 1 ? ` ${styles.isCur}` : ''}`}
                 disabled={!target.online || busy}
                 onClick={() => listPath(crumb.path)}
               >
@@ -307,7 +309,7 @@ export function DeviceFilesTab({
           ))}
         </nav>
 
-        <label className="dv-file-hidden-toggle">
+        <label className={styles.dvFileHiddenToggle}>
           <input
             type="checkbox"
             checked={filesShowHidden}
@@ -321,12 +323,12 @@ export function DeviceFilesTab({
         </label>
       </div>
 
-      <div className="dv-file-shortcuts">
+      <div className={styles.dvFileShortcuts}>
         {shortcuts.map((sc) => (
           <button
             key={sc.path || '__root__'}
             type="button"
-            className={`dv-file-chip${filesPath === sc.path ? ' is-cur' : ''}`}
+            className={`${styles.dvFileChip}${filesPath === sc.path ? ` ${styles.isCur}` : ''}`}
             disabled={!target.online || busy}
             onClick={() => listPath(sc.path)}
           >
@@ -335,7 +337,7 @@ export function DeviceFilesTab({
         ))}
       </div>
 
-      <div className="dv-file-actions">
+      <div className={styles.dvFileActions}>
         <button
           type="button"
           className="v2-btn line sm"
@@ -366,7 +368,7 @@ export function DeviceFilesTab({
           <span>{ts('新建文件夹')}</span>
         </button>
 
-        <span className="dv-actions-sep" aria-hidden="true" />
+        <span className={styles.dvActionsSep} aria-hidden="true" />
 
         <button
           type="button"
@@ -419,7 +421,7 @@ export function DeviceFilesTab({
         </button>
         <button
           type="button"
-          className="v2-btn ghost sm dv-danger-btn"
+          className={`v2-btn ghost sm ${sharedStyles.dvDangerBtn}`}
           disabled={!target.online || busy || !selectedEntry}
           onClick={() => selectedEntry && requestDelete(selectedEntry)}
         >
@@ -428,33 +430,33 @@ export function DeviceFilesTab({
         </button>
 
         <span className="v2-top-spacer" />
-        <span className="dv-pill dv-file-count">
+        <span className={`${sharedStyles.dvPill} ${styles.dvFileCount}`}>
           {sortedEntries.length} {ts('项')}
         </span>
       </div>
 
       {!target.online ? (
-        <div className="dv-alert warn">
+        <div className={`${sharedStyles.dvAlert} warn`}>
           <span>{ts('设备当前离线，连接后可浏览和传输设备容器文件。')}</span>
         </div>
       ) : null}
 
       {filesError ? (
-        <div className="dv-alert bad">
+        <div className={`${sharedStyles.dvAlert} bad`}>
           <span>{filesError}</span>
         </div>
       ) : null}
 
       <div
-        className="dv-file-table"
+        className={styles.dvFileTable}
         tabIndex={0}
         onKeyDown={handleTableKeyDown}
         aria-label={ts('设备文件列表')}
       >
-        <div className="dv-file-thead" role="row">
+        <div className={styles.dvFileThead} role="row">
           <button
             type="button"
-            className="dv-file-th"
+            className={styles.dvFileTh}
             onClick={() => setFilesSort('name')}
           >
             {ts('名称')}
@@ -462,7 +464,7 @@ export function DeviceFilesTab({
           </button>
           <button
             type="button"
-            className="dv-file-th dv-file-col-size"
+            className={`${styles.dvFileTh} ${styles.dvFileColSize}`}
             onClick={() => setFilesSort('size')}
           >
             {ts('大小')}
@@ -470,7 +472,7 @@ export function DeviceFilesTab({
           </button>
           <button
             type="button"
-            className="dv-file-th dv-file-col-time"
+            className={`${styles.dvFileTh} ${styles.dvFileColTime}`}
             onClick={() => setFilesSort('modified')}
           >
             {ts('修改时间')}
@@ -480,16 +482,16 @@ export function DeviceFilesTab({
 
         <div
           ref={tbodyRef}
-          className="dv-file-tbody"
+          className={styles.dvFileTbody}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         >
           {sortedEntries.length === 0 ? (
-            <p className="dv-muted" style={{ padding: '20px 14px' }}>
+            <p className={sharedStyles.dvMuted} style={{ padding: '20px 14px' }}>
               {target.online ? ts('当前目录为空，或尚未读取。') : ts('设备离线')}
             </p>
           ) : (
             <div style={{ minHeight: totalHeight }}>
-              {topSpacer > 0 ? <div className="dv-file-spacer" style={{ height: topSpacer }} /> : null}
+              {topSpacer > 0 ? <div className={styles.dvFileSpacer} style={{ height: topSpacer }} /> : null}
               {visibleEntries.map((entry) => {
                 const isSelected = entry.path === filesSelectedPath;
                 const isRenaming = entry.path === filesRenamingPath;
@@ -499,16 +501,16 @@ export function DeviceFilesTab({
                     role="row"
                     aria-selected={isSelected}
                     data-dev-file-dir={entry.isDir ? '1' : '0'}
-                    className={`dv-file-row${isSelected ? ' is-selected' : ''}`}
+                    className={`${sharedStyles.dvFileRow}${isSelected ? ` ${sharedStyles.isSelected}` : ''}`}
                     onClick={() => setFilesSelectedPath(entry.path)}
                     onDoubleClick={() => openEntry(entry)}
                   >
-                    <div className="dv-file-name">
-                      {entry.isDir ? <FolderIcon className="dv-ico" /> : <FileIcon className="dv-ico" />}
+                    <div className={sharedStyles.dvFileName}>
+                      {entry.isDir ? <FolderIcon className={sharedStyles.dvIco} /> : <FileIcon className={sharedStyles.dvIco} />}
                       {isRenaming ? (
                         <input
                           type="text"
-                          className="dv-file-rename-input"
+                          className={styles.dvFileRenameInput}
                           value={renameDraft}
                           autoFocus
                           onClick={(e) => e.stopPropagation()}
@@ -531,20 +533,20 @@ export function DeviceFilesTab({
                         <span title={entry.path}>{entry.name}</span>
                       )}
                     </div>
-                    <span className="dv-file-col-size">
+                    <span className={styles.dvFileColSize}>
                       {entry.isDir ? '—' : formatBytes(entry.size)}
                     </span>
-                    <span className="dv-file-col-time">{entry.modified || '—'}</span>
+                    <span className={styles.dvFileColTime}>{entry.modified || '—'}</span>
                   </div>
                 );
               })}
-              {bottomSpacer > 0 ? <div className="dv-file-spacer" style={{ height: bottomSpacer }} /> : null}
+              {bottomSpacer > 0 ? <div className={styles.dvFileSpacer} style={{ height: bottomSpacer }} /> : null}
             </div>
           )}
         </div>
       </div>
 
-      <div className="dv-file-tip">
+      <div className={styles.dvFileTip}>
         {ts('提示：双击目录进入、双击文件预览；选中项支持 Enter 打开、F2 重命名、Delete 删除、Backspace 返回上级。')}
       </div>
 
@@ -555,7 +557,7 @@ export function DeviceFilesTab({
         labelledBy={mkdirTitleId}
       >
         <form
-          className="dv-prompt-form"
+          className={styles.dvPromptForm}
           onSubmit={(e) => {
             e.preventDefault();
             const trimmed = mkdirName.trim();
@@ -582,11 +584,11 @@ export function DeviceFilesTab({
               <CloseIcon />
             </button>
           </div>
-          <label className="dv-manual-field">
-            <span className="dv-manual-label">{ts('文件夹名称')}</span>
+          <label className={sharedStyles.dvManualField}>
+            <span className={sharedStyles.dvManualLabel}>{ts('文件夹名称')}</span>
             <input
               type="text"
-              className="dv-input"
+              className={`v2-input ${sharedStyles.dvInput}`}
               value={mkdirName}
               placeholder={ts('输入新文件夹名称')}
               autoFocus
@@ -624,24 +626,24 @@ export function DeviceFilesTab({
               </button>
             </div>
             <div className="v2-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div className="dv-kv-list">
-                <span className="dv-kv-k">{ts('路径')}</span>
-                <span className="dv-kv-v mono">{filesPreview.path}</span>
-                <span className="dv-kv-k">{ts('大小')}</span>
-                <span className="dv-kv-v">{formatBytes(filesPreview.size)}</span>
+              <div className={sharedStyles.dvKvList}>
+                <span className={sharedStyles.dvKvK}>{ts('路径')}</span>
+                <span className={`${sharedStyles.dvKvV} mono`}>{filesPreview.path}</span>
+                <span className={sharedStyles.dvKvK}>{ts('大小')}</span>
+                <span className={sharedStyles.dvKvV}>{formatBytes(filesPreview.size)}</span>
               </div>
               {filesPreview.error ? (
-                <div className="dv-alert bad">{filesPreview.error}</div>
+                <div className={`${sharedStyles.dvAlert} bad`}>{filesPreview.error}</div>
               ) : filesPreview.binary ? (
-                <div className="dv-alert warn">
+                <div className={`${sharedStyles.dvAlert} warn`}>
                   {ts('该文件为二进制文件，暂不支持文本预览，请点击「本地打开」或「下载」查看。')}
                 </div>
               ) : (
                 <>
                   {filesPreview.truncated ? (
-                    <div className="dv-alert warn">{ts('文件内容较长，已截断显示前部分内容。')}</div>
+                    <div className={`${sharedStyles.dvAlert} warn`}>{ts('文件内容较长，已截断显示前部分内容。')}</div>
                   ) : null}
-                  <pre className="dv-file-pre">{filesPreview.text ?? ''}</pre>
+                  <pre className={sharedStyles.dvFilePre}>{filesPreview.text ?? ''}</pre>
                 </>
               )}
             </div>

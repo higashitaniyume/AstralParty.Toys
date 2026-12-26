@@ -397,6 +397,7 @@ export type HostMessage =
   | { type: 'speedhackStatus'; payload: SpeedhackStatusPayload }
   | { type: 'speedModeResult'; payload: SpeedModeResultPayload }
   | { type: 'toysLog'; payload: ToysLogEntry }
+  | { type: 'toysLogsBatch'; payload: { lines: ToysLogEntry[] } }
   | { type: 'toysLogHistory'; payload: { lines: ToysLogEntry[] } }
   | { type: 'replayLibrary'; payload: Record<string, unknown> }
   | { type: 'libraryResult'; payload: Record<string, unknown> }
@@ -503,6 +504,14 @@ export type HostMessage =
       payload: { saved: boolean; canceled?: boolean; path?: string; error?: string };
     }
   | {
+      type: 'cutinSharedBufferError';
+      payload: { transferId?: string; sessionId?: string; error: string };
+    }
+  | {
+      type: 'cutinUsmPipeAck';
+      payload: { sessionId: string; frameIndex: number; ok: boolean; error?: string };
+    }
+  | {
       type: 'cutinApplyProgress';
       payload: { stage?: string; percent?: number; message?: string };
     }
@@ -535,6 +544,7 @@ export type ClientMessage =
   | { type: 'windowMinimize' }
   | { type: 'windowToggleMaximize' }
   | { type: 'windowClose' }
+  | { type: 'bootProgress'; percent: number; detail?: string }
   | { type: 'windowStateGet' }
   | { type: 'closeWindow' }
   | { type: 'uiThemeChanged'; light: boolean }
@@ -823,7 +833,27 @@ export type ClientMessage =
   | { type: 'homeBgOpenFolder' }
   | { type: 'homeBgExport'; [key: string]: unknown }
   | { type: 'cutinSaveFile'; fileName: string; format: 'webm' | 'apng'; base64: string }
+  | { type: 'cutinSaveAlloc'; transferId: string; fileName: string; format: 'webm' | 'apng'; byteLength: number }
+  | { type: 'cutinSaveCommit'; transferId: string }
+  | { type: 'cutinSaveAbort'; transferId: string }
   | { type: 'cutinRevealFile'; path: string }
+  | {
+      type: 'cutinUsmPipeStart';
+      sessionId: string;
+      packId: string;
+      heroId: number;
+      skinItemId: number;
+      videoKey: string;
+      quality?: 'compact' | 'standard' | 'high';
+      width: number;
+      height: number;
+      fps: number;
+      frameCount: number;
+      posterFrameIndex?: number;
+    }
+  | { type: 'cutinUsmPipeFrame'; sessionId: string; frameIndex: number }
+  | { type: 'cutinUsmPipeFinish'; sessionId: string }
+  | { type: 'cutinUsmPipeAbort'; sessionId: string }
   | {
       type: 'cutinApplyToCharacterVideo';
       packId: string;

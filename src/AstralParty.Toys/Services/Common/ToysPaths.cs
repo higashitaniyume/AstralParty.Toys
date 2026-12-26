@@ -32,6 +32,7 @@ public static class ToysPaths
     public const string BackgroundsFolderName = "backgrounds";
     public const string ToolsFolderName = "tools";
     public const string SpeedhackFolderName = "speedhack";
+    public const string I18nFolderName = "i18n";
 
     private static readonly object Gate = new();
     private static string? _root;
@@ -248,6 +249,9 @@ public static class ToysPaths
     public static string ToolsDirectory => Path.Combine(Root, ToolsFolderName);
 
     public static string SpeedhackDirectory => Path.Combine(Root, SpeedhackFolderName);
+
+    /// <summary>用户可放置外置多语言 JSON（如 en.json / ja.json）热覆盖内置翻译的目录。</summary>
+    public static string I18nDirectory => Path.Combine(Root, I18nFolderName);
 
     /// <summary>可编辑的变速器主配置（加载器格式，安装时原样拷进游戏目录）。</summary>
     public static string SpeedhackConfigPath => Path.Combine(SpeedhackDirectory, "speedhack_config.json");

@@ -18,6 +18,8 @@ import {
   matchesCategoryFilter,
   resolveNormalizedTimeline,
 } from './timeline/timelineModel';
+import styles from './ReplaysTimeline.module.css';
+import sharedStyles from './ReplaysReport.module.css';
 
 const MemoInspector = memo(TimelineInspector);
 const NO_PLAYERS: ReplayPlayer[] = [];
@@ -333,14 +335,14 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
   ]);
 
   return (
-    <div className={`replay-view replay-view-flex tl-page-shell${inspectorCollapsed ? ' inspector-collapsed' : ''}`}>
+    <div className={`${sharedStyles.replayView} ${sharedStyles.replayViewFlex} ${styles.tlPageShell}${inspectorCollapsed ? ` ${styles.inspectorCollapsed}` : ''}`}>
       {/* Top Timeline Toolbar */}
-      <div className="tl-toolbar">
-        <div className="tl-toolbar-left">
-          <div className="tl-tool-switch" role="group" aria-label={ts('鼠标操作模式')}>
+      <div className={styles.tlToolbar}>
+        <div className={styles.tlToolbarLeft}>
+          <div className={styles.tlToolSwitch} role="group" aria-label={ts('鼠标操作模式')}>
             <button
               type="button"
-              className={`tl-tool-btn${dragTool === 'pan' ? ' active' : ''}`}
+              className={`${styles.tlToolBtn}${dragTool === 'pan' ? ' active' : ''}`}
               onClick={() => setDragTool('pan')}
               title={ts('平移视野（左键拖动平移 / Shift+左键拖拽框选 · 快捷键 M）')}
             >
@@ -348,7 +350,7 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
             </button>
             <button
               type="button"
-              className={`tl-tool-btn${dragTool === 'select' ? ' active' : ''}`}
+              className={`${styles.tlToolBtn}${dragTool === 'select' ? ' active' : ''}`}
               onClick={() => setDragTool('select')}
               title={ts('框选片段（左键拖出时间片段 / 中键或Alt拖动平移 · 快捷键 M）')}
             >
@@ -356,12 +358,12 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
             </button>
           </div>
 
-          <div className="timeline-type-pills" role="group" aria-label={ts('事件类型筛选')}>
+          <div className={styles.timelineTypePills} role="group" aria-label={ts('事件类型筛选')}>
             {TIMELINE_FILTER_PILLS.map((pill) => (
               <button
                 key={pill.id}
                 type="button"
-                className={`timeline-type-pill${catFilter === pill.id ? ' active' : ''}`}
+                className={`${styles.timelineTypePill}${catFilter === pill.id ? ' active' : ''}`}
                 onClick={() => setCatFilter(pill.id)}
               >
                 {ts(pill.label)}
@@ -369,7 +371,7 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
             ))}
           </div>
 
-          <label className="tl-toggle-check">
+          <label className={styles.tlToggleCheck}>
             <input
               type="checkbox"
               checked={showAllFrames}
@@ -379,8 +381,8 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
           </label>
         </div>
 
-        <div className="tl-toolbar-right">
-          <span className="tl-viewport-readout">
+        <div className={styles.tlToolbarRight}>
+          <span className={styles.tlViewportReadout}>
             #{viewStart} ~ #{viewEnd} ({(viewEnd - viewStart + 1).toLocaleString()} /{' '}
             {timeline.frameCount.toLocaleString()} {ts('帧')})
             {visibleRoundsText ? ` · ${visibleRoundsText}` : ''}
@@ -388,16 +390,16 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
           <input
             ref={searchInputRef}
             type="search"
-            className="table-search-input tl-search-input"
+            className={`v2-input ${sharedStyles.tableSearchInput} ${styles.tlSearchInput}`}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={ts('按玩家、技能、筹码、事件搜索 ( / )...')}
             aria-label={ts('按玩家、技能、筹码、事件搜索...')}
           />
-          <div className="tl-shortcut-anchor">
+          <div className={styles.tlShortcutAnchor}>
             <button
               type="button"
-              className={`tl-mini-btn${shortcutsOpen ? ' active' : ''}`}
+              className={`${styles.tlMiniBtn}${shortcutsOpen ? ' active' : ''}`}
               aria-expanded={shortcutsOpen}
               onClick={() => setShortcutsOpen((v) => !v)}
               title={ts('查看键盘与鼠标快捷键 (?)')}
@@ -405,9 +407,9 @@ export function ReplaysTimelineTab({ report }: { report: ReplayReportPayload }) 
               ? {ts('快捷键')}
             </button>
             {shortcutsOpen ? (
-              <div className="tl-shortcut-popover" role="dialog" aria-label={ts('Timeline 操作快捷键')}>
-                <div className="tl-shortcut-title">{ts('交互与快捷键')}</div>
-                <div className="tl-shortcut-list">
+              <div className={styles.tlShortcutPopover} role="dialog" aria-label={ts('Timeline 操作快捷键')}>
+                <div className={styles.tlShortcutTitle}>{ts('交互与快捷键')}</div>
+                <div className={styles.tlShortcutList}>
                   <div><kbd>W</kbd> / <kbd>S</kbd> <span>{ts('以指针/中心为锚点 放大 / 缩小')}</span></div>
                   <div><kbd>A</kbd> / <kbd>D</kbd> 或 <kbd>←</kbd><kbd>→</kbd> <span>{ts('左右平移时间视野')}</span></div>
                   <div><kbd>[</kbd> / <kbd>]</kbd> <span>{ts('跳转 上一个 / 下一个 行动片段')}</span></div>

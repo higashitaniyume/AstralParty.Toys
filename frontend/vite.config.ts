@@ -14,8 +14,19 @@ export default defineConfig(({ mode }) => {
       : path.resolve(__dirname, '../src/AstralParty.Toys/WebUI');
 
   return {
-    plugins: [react()],
+    plugins: [
+      react({
+        babel: {
+          plugins: ['babel-plugin-react-compiler'],
+        },
+      }),
+    ],
     base: './',
+    css: {
+      modules: {
+        localsConvention: 'camelCase',
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, 'src'),
@@ -41,10 +52,41 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit: 0,
       rollupOptions: {
         output: {
-          manualChunks: {
-            react: ['react', 'react-dom', 'zustand'],
-            markdown: ['react-markdown', 'remark-gfm', 'rehype-highlight'],
-            charts: ['recharts'],
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            const norm = id.replace(/\\/g, '/');
+            if (
+              norm.includes('/react/') ||
+              norm.includes('/react-dom/') ||
+              norm.includes('/scheduler/') ||
+              norm.includes('/zustand/')
+            ) {
+              return 'react';
+            }
+            if (
+              norm.includes('/recharts/') ||
+              norm.includes('/d3-') ||
+              norm.includes('/victory-vendor/')
+            ) {
+              return 'charts';
+            }
+            if (
+              norm.includes('/react-markdown/') ||
+              norm.includes('/remark-') ||
+              norm.includes('/rehype-') ||
+              norm.includes('/lowlight/') ||
+              norm.includes('/highlight.js/') ||
+              norm.includes('/micromark') ||
+              norm.includes('/mdast-') ||
+              norm.includes('/hast-') ||
+              norm.includes('/unist-')
+            ) {
+              return 'markdown';
+            }
+            if (norm.includes('/lucide-react/')) {
+              return 'icons';
+            }
+            return undefined;
           },
         },
       },

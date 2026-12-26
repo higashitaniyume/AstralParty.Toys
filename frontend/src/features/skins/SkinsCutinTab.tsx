@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isWebViewHost, post, subscribeHostMessage } from '@/bridge/host';
+import {
+  isWebViewHost,
+  post,
+  subscribeHostMessage,
+  supportsSharedBufferTransfer,
+} from '@/bridge/host';
 import { ProgressBar } from '@/ui/ProgressBar';
 import { DownloadIcon, ExternalLinkIcon, FilmIcon, FolderIcon, PlayIcon, RestoreIcon, StopIcon, UploadIcon } from '@/ui/icons';
 import { SkinsFrameHead } from './skinsHelpers';
@@ -12,17 +17,24 @@ import {
   createOffscreenCanvas,
   decodeImageBlob,
   encodeTransparentApng,
-  encodeTransparentWebm,
   extractAccentColor,
   getEffectSliceBlob,
   loadValidatedPortrait,
   refreshSlotCanvases,
   renderCutinFrame,
   screenDeltaToSlotDelta,
+  type Cutin2DContext,
   type CutinTransform,
   type CutinWebmChoice,
   type WebmCodecPreference,
 } from './cutinEngine';
+import {
+  applyCutinViaRawRgbaPipe,
+  exportCutinBlob,
+  saveCutinBlobViaSharedBuffer,
+} from './cutinWorkerClient';
+import styles from './SkinsCutin.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const SOURCE_SITE_URL = 'https://asatorina.top/archives/skill-cut-in-generator';
 const AUTHOR_GITHUB_URL = 'https://github.com/Aperfish';
@@ -50,12 +62,15 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
   const frameRef = useRef<number>(CUTIN_META.defaultPreviewFrame);
   const playingRef = useRef(false);
   const rafRef = useRef(0);
+  const dragRafRef = useRef(0);
+  const pendingDragTransformRef = useRef<CutinTransform | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startClientX: number;
     startClientY: number;
     startX: number;
     startY: number;
+    scalePct: number;
   } | null>(null);
 
   const [ready, setReady] = useState(false);
@@ -127,6 +142,31 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
     }
   }, [cutinTarget, selectedHeroObj, availableSkillSkins, selHeroId, selSkinId, selVideoKey]);
 
+  const [playing, setPlaying] = useState(false);
+  const [frame, setFrame] = useState<number>(CUTIN_META.defaultPreviewFrame);
+  const [transform, setTransform] = useState<CutinTransform>(DEFAULT_TRANSFORM);
+  const [echoColor, setEchoColor] = useState<string>(CUTIN_META.defaultEchoColor);
+  const [backdrop, setBackdrop] = useState<StageBackdrop>('checker');
+  const [showGuides, setShowGuides] = useState(false);
+  const [codecPref, setCodecPref] = useState<WebmCodecPreference>('auto');
+  const [webmChoice, setWebmChoice] = useState<CutinWebmChoice | null>(null);
+  const [fileLabel, setFileLabel] = useState('正在加载特效素材与默认立绘…');
+  const [artName, setArtName] = useState('默认测试立绘');
+  const [isCustomArt, setIsCustomArt] = useState(false);
+  const [artVersion, setArtVersion] = useState(0);
+  const [dropHover, setDropHover] = useState(false);
+  const [statusText, setStatusText] = useState('');
+  const [statusIsError, setStatusIsError] = useState(false);
+  const [savedPath, setSavedPath] = useState('');
+  const [downloadFallback, setDownloadFallback] = useState<{ url: string; fileName: string; summary: string } | null>(
+    null,
+  );
+
+  const setStatus = useCallback((msg: string, isError = false) => {
+    setStatusText(msg);
+    setStatusIsError(isError);
+  }, []);
+
   useEffect(() => {
     return subscribeHostMessage((msg) => {
       if (msg.type === 'cutinApplyProgress') {
@@ -162,31 +202,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
         }
       }
     });
-  }, [selPackId, selHeroId, selSkinId]);
-  const [playing, setPlaying] = useState(false);
-  const [frame, setFrame] = useState<number>(CUTIN_META.defaultPreviewFrame);
-  const [transform, setTransform] = useState<CutinTransform>(DEFAULT_TRANSFORM);
-  const [echoColor, setEchoColor] = useState<string>(CUTIN_META.defaultEchoColor);
-  const [backdrop, setBackdrop] = useState<StageBackdrop>('checker');
-  const [showGuides, setShowGuides] = useState(false);
-  const [codecPref, setCodecPref] = useState<WebmCodecPreference>('auto');
-  const [webmChoice, setWebmChoice] = useState<CutinWebmChoice | null>(null);
-  const [fileLabel, setFileLabel] = useState('正在加载特效素材与默认立绘…');
-  const [artName, setArtName] = useState('默认测试立绘');
-  const [isCustomArt, setIsCustomArt] = useState(false);
-  const [artVersion, setArtVersion] = useState(0);
-  const [dropHover, setDropHover] = useState(false);
-  const [statusText, setStatusText] = useState('');
-  const [statusIsError, setStatusIsError] = useState(false);
-  const [savedPath, setSavedPath] = useState('');
-  const [downloadFallback, setDownloadFallback] = useState<{ url: string; fileName: string; summary: string } | null>(
-    null,
-  );
-
-  const setStatus = useCallback((msg: string, isError = false) => {
-    setStatusText(msg);
-    setStatusIsError(isError);
-  }, []);
+  }, [selPackId, selHeroId, selSkinId, setStatus]);
 
   const revokeDownload = useCallback(() => {
     if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
@@ -324,6 +340,11 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       cancelLoad();
       mediaController.current = null;
       stopPlayback();
+      if (dragRafRef.current) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = 0;
+      }
+      pendingDragTransformRef.current = null;
       closeDecodedImage(artRef.current);
       artRef.current = null;
       previewsRef.current.forEach(closeDecodedImage);
@@ -484,7 +505,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
     setStatus(`已从立绘提取强调色 ${picked.toUpperCase()} 作为剪影配色。`);
   }, [ready, busyMode, clearDownloadFallback, setStatus]);
 
-  const renderExportFrame = useCallback(async (targetCtx: CanvasRenderingContext2D, frameIndex: number) => {
+  const renderExportFrame = useCallback(async (targetCtx: Cutin2DContext, frameIndex: number) => {
     const bundle = bundleRef.current;
     const slot = slotCanvasRef.current;
     const tint = tintCanvasRef.current;
@@ -502,6 +523,9 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
     async (format: 'webm' | 'apng') => {
       if (!ready || busyMode) return;
       if (format === 'webm' && !webmChoice) return;
+      const archiveBlob = bundleRef.current;
+      const art = artRef.current;
+      if (!archiveBlob || !art) return;
 
       setBusyMode(format);
       encodingRef.current = true;
@@ -510,14 +534,21 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       clearDownloadFallback();
 
       try {
-        const blob =
-          format === 'webm'
-            ? await encodeTransparentWebm(webmChoice!, renderExportFrame, (n) =>
-                setStatus(`正在编码透明 WebM（${webmChoice!.codecLabel}） ${n + 1} / ${CUTIN_META.frameCount} 帧…`),
-              )
-            : await encodeTransparentApng(renderExportFrame, (n) =>
-                setStatus(`正在封装透明 APNG ${n + 1} / ${CUTIN_META.frameCount} 帧…`),
-              );
+        const blob = await exportCutinBlob({
+          format,
+          archiveBlob,
+          art,
+          transform,
+          echoColor,
+          webmChoice,
+          renderMainThreadFrame: renderExportFrame,
+          onProgress: (n) =>
+            setStatus(
+              format === 'webm'
+                ? `正在编码透明 WebM（${webmChoice!.codecLabel}） ${n + 1} / ${CUTIN_META.frameCount} 帧…`
+                : `正在封装透明 APNG ${n + 1} / ${CUTIN_META.frameCount} 帧…`,
+            ),
+        });
 
         const ext = format === 'webm' ? 'webm' : 'png';
         const outputName = `${artName}-技能动画.${ext}`;
@@ -525,13 +556,17 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
 
         if (isWebViewHost()) {
           setStatus(`已完成编码（${sizeMb} MB），请在弹窗中选择保存位置…`);
-          const base64 = await blobToBase64(blob);
-          post({
-            type: 'cutinSaveFile',
-            fileName: outputName,
-            format,
-            base64,
-          });
+          if (supportsSharedBufferTransfer()) {
+            await saveCutinBlobViaSharedBuffer(blob, outputName, format);
+          } else {
+            const base64 = await blobToBase64(blob);
+            post({
+              type: 'cutinSaveFile',
+              fileName: outputName,
+              format,
+              base64,
+            });
+          }
         } else {
           const url = URL.createObjectURL(blob);
           const summary = `已生成 40 帧透明 ${format.toUpperCase()} · ${sizeMb} MB`;
@@ -555,7 +590,19 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
         setBusyMode(null);
       }
     },
-    [ready, busyMode, webmChoice, stopPlayback, clearDownloadFallback, renderExportFrame, artName, setStatus, releaseRenderInputs],
+    [
+      ready,
+      busyMode,
+      webmChoice,
+      transform,
+      echoColor,
+      stopPlayback,
+      clearDownloadFallback,
+      renderExportFrame,
+      artName,
+      setStatus,
+      releaseRenderInputs,
+    ],
   );
 
   const handleApplyToCharacterVideo = useCallback(async () => {
@@ -564,35 +611,61 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       setStatus('请先选择一个内容包以及包含技能视频的角色皮肤。', true);
       return;
     }
+    const archiveBlob = bundleRef.current;
+    const art = artRef.current;
+    if (!archiveBlob || !art) return;
+
     setBusyMode('apply_usm');
     encodingRef.current = true;
     setApplyDoneInfo(null);
-    setApplyProgress({ percent: 5, message: '正在无损渲染 40 帧透明动画…' });
+    setApplyProgress({ percent: 5, message: '正在准备无损透明帧管线…' });
     ++loadIdRef.current;
     stopPlayback();
     clearDownloadFallback();
 
     try {
-      const blob = await encodeTransparentApng(renderExportFrame, (n) => {
-        const pct = Math.min(45, 5 + Math.round(((n + 1) / CUTIN_META.frameCount) * 40));
-        setApplyProgress({
-          percent: pct,
-          message: `正在渲染无损透明帧 ${n + 1} / ${CUTIN_META.frameCount}…`,
+      if (supportsSharedBufferTransfer()) {
+        await applyCutinViaRawRgbaPipe({
+          packId: selPackId,
+          heroId: selHeroId,
+          skinItemId: selSkinId,
+          videoKey: selVideoKey,
+          quality: applyQuality,
+          archiveBlob,
+          art,
+          transform,
+          echoColor,
+          renderMainThreadFrame: renderExportFrame,
+          onFrameSent: (frameIndex, total) => {
+            const pct = Math.min(68, 6 + Math.round(((frameIndex + 1) / Math.max(1, total)) * 62));
+            setApplyProgress({
+              percent: pct,
+              message: `正在零拷贝流式编码透明帧 ${frameIndex + 1} / ${total}…`,
+            });
+          },
         });
-      });
+      } else {
+        const blob = await encodeTransparentApng(renderExportFrame, (n) => {
+          const pct = Math.min(45, 5 + Math.round(((n + 1) / CUTIN_META.frameCount) * 40));
+          setApplyProgress({
+            percent: pct,
+            message: `正在渲染无损透明帧 ${n + 1} / ${CUTIN_META.frameCount}…`,
+          });
+        });
 
-      setApplyProgress({ percent: 50, message: '正在交给 FFmpeg 编码双流透明 .usm…' });
-      const base64 = await blobToBase64(blob);
-      post({
-        type: 'cutinApplyToCharacterVideo',
-        packId: selPackId,
-        heroId: selHeroId,
-        skinItemId: selSkinId,
-        videoKey: selVideoKey,
-        format: 'apng',
-        quality: applyQuality,
-        base64,
-      });
+        setApplyProgress({ percent: 50, message: '正在交给 FFmpeg 编码双流透明 .usm…' });
+        const base64 = await blobToBase64(blob);
+        post({
+          type: 'cutinApplyToCharacterVideo',
+          packId: selPackId,
+          heroId: selHeroId,
+          skinItemId: selSkinId,
+          videoKey: selVideoKey,
+          format: 'apng',
+          quality: applyQuality,
+          base64,
+        });
+      }
     } catch (err) {
       setBusyMode(null);
       setApplyProgress(null);
@@ -601,9 +674,24 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       encodingRef.current = false;
       releaseRenderInputs();
     }
-  }, [ready, busyMode, selPackId, selVideoKey, selHeroId, selSkinId, applyQuality, stopPlayback, clearDownloadFallback, renderExportFrame, setStatus, releaseRenderInputs]);
+  }, [
+    ready,
+    busyMode,
+    selPackId,
+    selVideoKey,
+    selHeroId,
+    selSkinId,
+    applyQuality,
+    transform,
+    echoColor,
+    stopPlayback,
+    clearDownloadFallback,
+    renderExportFrame,
+    setStatus,
+    releaseRenderInputs,
+  ]);
 
-  // Canvas pointer drag + wheel zoom
+  // Canvas pointer drag (rAF-coalesced) + wheel zoom
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!ready || busyMode || e.button !== 0) return;
     stopPlayback();
@@ -614,6 +702,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       startClientY: e.clientY,
       startX: transform.x,
       startY: transform.y,
+      scalePct: transform.scalePct,
     };
   };
 
@@ -629,16 +718,34 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
       frameRef.current,
     );
     clearDownloadFallback();
-    setTransform((prev) => ({
-      ...prev,
+    pendingDragTransformRef.current = {
+      scalePct: drag.scalePct,
       x: clamp(Math.round(drag.startX + dx), -500, 500),
       y: clamp(Math.round(drag.startY + dy), -650, 650),
-    }));
+    };
+    if (!dragRafRef.current) {
+      dragRafRef.current = requestAnimationFrame(() => {
+        dragRafRef.current = 0;
+        const next = pendingDragTransformRef.current;
+        if (!next) return;
+        pendingDragTransformRef.current = null;
+        setTransform(next);
+      });
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (dragRef.current?.pointerId === e.pointerId) {
       dragRef.current = null;
+      if (dragRafRef.current) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = 0;
+      }
+      if (pendingDragTransformRef.current) {
+        const finalTransform = pendingDragTransformRef.current;
+        pendingDragTransformRef.current = null;
+        setTransform(finalTransform);
+      }
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
@@ -665,7 +772,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
         showGamePicker={false}
         onManageGames={onManageGames}
         action={
-          <div className="cutin-head-actions">
+          <div className={styles.cutinHeadActions}>
             {isCustomArt ? (
               <button
                 type="button"
@@ -690,25 +797,25 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
         }
       />
 
-      <div className="v2-card cutin-studio-card">
+      <div className={`v2-card ${styles.cutinStudioCard}`}>
         <div className="v2-card-title">
-          <div className="cutin-title-block">
+          <div className={styles.cutinTitleBlock}>
             <span>技能切入动画生成器</span>
-            <small className="cutin-subtitle">
+            <small className={styles.cutinSubtitle}>
               放入透明立绘即可本地合成漫画星板、金星波点与剪影入场动画，导出带透明通道的 WebM / APNG。
             </small>
           </div>
-          <span className="cutin-spec-pill">1504 × 1080 · 30 fps · 40 帧</span>
+          <span className={styles.cutinSpecPill}>1504 × 1080 · 30 fps · 40 帧</span>
         </div>
 
-        <div className="cutin-layout">
-          <div className="cutin-preview-col">
-            <div className={`cutin-stage is-${backdrop}`}>
+        <div className={styles.cutinLayout}>
+          <div className={styles.cutinPreviewCol}>
+            <div className={`${styles.cutinStage} ${backdrop === 'dark' ? styles.isDark : backdrop === 'green' ? styles.isGreen : styles.isChecker}`}>
               <canvas
                 ref={previewCanvasRef}
                 width={752}
                 height={540}
-                className={`cutin-canvas${ready && !busy ? ' is-interactive' : ''}`}
+                className={`${styles.cutinCanvas}${ready && !busy ? ` ${styles.isInteractive}` : ''}`}
                 aria-label="透明底技能动画预览，支持拖拽移动与滚轮缩放"
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
@@ -722,11 +829,11 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                 }}
               />
               {!ready ? (
-                <div className="cutin-stage-overlay">{stageError || '正在加载动画特效…'}</div>
+                <div className={styles.cutinStageOverlay}>{stageError || '正在加载动画特效…'}</div>
               ) : null}
             </div>
 
-            <div className="cutin-transport">
+            <div className={styles.cutinTransport}>
               <button
                 type="button"
                 className="v2-btn line"
@@ -739,7 +846,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
               </button>
               <input
                 type="range"
-                className="cutin-range"
+                className={styles.cutinRange}
                 min={0}
                 max={CUTIN_META.frameCount - 1}
                 value={frame}
@@ -750,36 +857,36 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                   seekFrame(Number(e.target.value));
                 }}
               />
-              <output className="cutin-frame-out">
+              <output className={styles.cutinFrameOut}>
                 F{String(frame).padStart(2, '0')} / {CUTIN_META.frameCount - 1}
               </output>
             </div>
 
-            <div className="cutin-stage-toolbar">
-              <div className="cutin-backdrop-switch" role="group" aria-label="预览底色">
+            <div className={styles.cutinStageToolbar}>
+              <div className={sharedStyles.cutinBackdropSwitch} role="group" aria-label="预览底色">
                 <button
                   type="button"
-                  className={`v2-btn ghost${backdrop === 'checker' ? ' is-on' : ''}`}
+                  className={`v2-btn ghost${backdrop === 'checker' ? ` ${sharedStyles.isOn}` : ''}`}
                   onClick={() => setBackdrop('checker')}
                 >
                   棋盘格
                 </button>
                 <button
                   type="button"
-                  className={`v2-btn ghost${backdrop === 'dark' ? ' is-on' : ''}`}
+                  className={`v2-btn ghost${backdrop === 'dark' ? ` ${sharedStyles.isOn}` : ''}`}
                   onClick={() => setBackdrop('dark')}
                 >
                   深色底
                 </button>
                 <button
                   type="button"
-                  className={`v2-btn ghost${backdrop === 'green' ? ' is-on' : ''}`}
+                  className={`v2-btn ghost${backdrop === 'green' ? ` ${sharedStyles.isOn}` : ''}`}
                   onClick={() => setBackdrop('green')}
                 >
                   绿幕
                 </button>
               </div>
-              <label className="cutin-guide-toggle">
+              <label className={styles.cutinGuideToggle}>
                 <input
                   type="checkbox"
                   checked={showGuides}
@@ -791,9 +898,9 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
             </div>
           </div>
 
-          <div className="cutin-controls-col">
+          <div className={styles.cutinControlsCol}>
             <label
-              className={`cutin-dropzone${dropHover ? ' is-hover' : ''}`}
+              className={`${styles.cutinDropzone}${dropHover ? ` ${styles.isHover}` : ''}`}
               onDragEnter={(e) => {
                 if (!ready || busy) return;
                 e.preventDefault();
@@ -811,9 +918,9 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                 applyPortraitFile(e.dataTransfer?.files?.[0]);
               }}
             >
-              <span className="cutin-drop-title">拖入或点击选择透明立绘</span>
+              <span className={styles.cutinDropTitle}>拖入或点击选择透明立绘</span>
               <small>支持 PNG / WebP（3200 万像素、48 MB 以内）</small>
-              <span className="cutin-file-meta">{fileLabel}</span>
+              <span className={styles.cutinFileMeta}>{fileLabel}</span>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -827,8 +934,8 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
               />
             </label>
 
-            <div className="cutin-panel-box">
-              <div className="cutin-panel-head">
+            <div className={styles.cutinPanelBox}>
+              <div className={styles.cutinPanelHead}>
                 <span>构图微调（可直接拖拽预览图 / 滚轮缩放）</span>
                 <button
                   type="button"
@@ -843,12 +950,12 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                 </button>
               </div>
 
-              <label className="cutin-slider-field">
+              <label className={styles.cutinSliderField}>
                 <span>缩放</span>
                 <output>{transform.scalePct}%</output>
                 <input
                   type="range"
-                  className="cutin-range"
+                  className={styles.cutinRange}
                   min={40}
                   max={190}
                   step={1}
@@ -861,12 +968,12 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                 />
               </label>
 
-              <label className="cutin-slider-field">
+              <label className={styles.cutinSliderField}>
                 <span>横向偏移</span>
                 <output>{transform.x} px</output>
                 <input
                   type="range"
-                  className="cutin-range"
+                  className={styles.cutinRange}
                   min={-500}
                   max={500}
                   step={1}
@@ -879,12 +986,12 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                 />
               </label>
 
-              <label className="cutin-slider-field">
+              <label className={styles.cutinSliderField}>
                 <span>纵向偏移</span>
                 <output>{transform.y} px</output>
                 <input
                   type="range"
-                  className="cutin-range"
+                  className={styles.cutinRange}
                   min={-650}
                   max={650}
                   step={1}
@@ -898,10 +1005,10 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
               </label>
             </div>
 
-            <div className="cutin-panel-box">
-              <div className="cutin-panel-head">
+            <div className={styles.cutinPanelBox}>
+              <div className={styles.cutinPanelHead}>
                 <span>剪影配色</span>
-                <div className="cutin-color-actions">
+                <div className={styles.cutinColorActions}>
                   <button
                     type="button"
                     className="v2-btn ghost"
@@ -923,10 +1030,10 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                   </button>
                 </div>
               </div>
-              <div className="cutin-color-row">
+              <div className={styles.cutinColorRow}>
                 <input
                   type="color"
-                  className="cutin-color-picker"
+                  className={styles.cutinColorPicker}
                   value={echoColor}
                   disabled={!ready || busy}
                   aria-label="选择剪影颜色"
@@ -935,16 +1042,16 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                     setEchoColor(e.target.value);
                   }}
                 />
-                <code className="cutin-color-code">{echoColor.toUpperCase()}</code>
+                <code className={styles.cutinColorCode}>{echoColor.toUpperCase()}</code>
                 <span className="v2-muted">影响入场与退场同步剪影</span>
               </div>
             </div>
 
-            <div className="cutin-panel-box">
-              <div className="cutin-panel-head">
+            <div className={styles.cutinPanelBox}>
+              <div className={styles.cutinPanelHead}>
                 <span>WebM 编码与导出</span>
                 <select
-                  className="cutin-codec-select"
+                  className={styles.cutinCodecSelect}
                   value={codecPref}
                   disabled={!ready || busy}
                   aria-label="WebM 编码格式"
@@ -956,7 +1063,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                 </select>
               </div>
 
-              <div className="cutin-export-actions">
+              <div className={styles.cutinExportActions}>
                 <button
                   type="button"
                   className="v2-btn primary"
@@ -978,19 +1085,19 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
               </div>
 
               {ready && !webmChoice ? (
-                <p className="cutin-status is-error">
+                <p className={`${styles.cutinStatus} is-error`}>
                   当前内核不支持所选 WebM 编码器，可切换编码格式或导出透明 APNG。
                 </p>
               ) : null}
 
               {statusText ? (
-                <p className={`cutin-status${statusIsError ? ' is-error' : ''}`} role="status">
+                <p className={`${styles.cutinStatus}${statusIsError ? ' is-error' : ''}`} role="status">
                   {statusText}
                 </p>
               ) : null}
 
               {savedPath ? (
-                <div className="cutin-saved-bar">
+                <div className={styles.cutinSavedBar}>
                   <button
                     type="button"
                     className="v2-btn line"
@@ -1003,7 +1110,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
               ) : null}
 
               {downloadFallback ? (
-                <div className="cutin-saved-bar">
+                <div className={styles.cutinSavedBar}>
                   <a
                     className="v2-btn line"
                     href={downloadFallback.url}
@@ -1016,8 +1123,8 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
               ) : null}
             </div>
 
-            <div className="cutin-panel-box">
-              <div className="cutin-panel-head">
+            <div className={styles.cutinPanelBox}>
+              <div className={styles.cutinPanelHead}>
                 <span>直接应用到角色技能视频 (.usm)</span>
                 {cutinTarget ? (
                   <button
@@ -1032,7 +1139,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
               </div>
 
               {cutinTarget ? (
-                <div className="cutin-target-pill">
+                <div className={styles.cutinTargetPill}>
                   <div>
                     <strong>
                       {cutinTarget.heroName} · {cutinTarget.skinName}
@@ -1048,7 +1155,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                 </p>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>目标内容包</span>
                     <select
                       className="v2-select"
@@ -1065,7 +1172,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                   </label>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    <label className="cp-field">
+                    <label className={sharedStyles.cpField}>
                       <span>角色</span>
                       <select
                         className="v2-select"
@@ -1084,7 +1191,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
                         ))}
                       </select>
                     </label>
-                    <label className="cp-field">
+                    <label className={sharedStyles.cpField}>
                       <span>皮肤技能视频</span>
                       <select
                         className="v2-select"
@@ -1144,7 +1251,7 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
               ) : null}
 
               {applyDoneInfo ? (
-                <div className="cutin-saved-bar" style={{ marginTop: 8 }}>
+                <div className={styles.cutinSavedBar} style={{ marginTop: 8 }}>
                   <button
                     type="button"
                     className="v2-btn line"
@@ -1168,9 +1275,9 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
           <span>来源与鸣谢</span>
           <span className="v2-muted">原动画模板、特效序列与前端合成方案</span>
         </div>
-        <div className="cutin-source-list">
-          <div className="v2-row cutin-source-row">
-            <div className="cutin-source-info">
+        <div className={styles.cutinSourceList}>
+          <div className={`v2-row ${styles.cutinSourceRow}`}>
+            <div className={styles.cutinSourceInfo}>
               <span className="n">原网页工具 · 星趴技能动画生成器（鱼露岛）</span>
               <span className="d">{SOURCE_SITE_URL}</span>
             </div>
@@ -1184,10 +1291,10 @@ export function SkinsCutinTab({ onManageGames }: { onManageGames: () => void }) 
             </button>
           </div>
 
-          <div className="v2-row cutin-source-row">
-            <div className="cutin-source-author">
-              <img src="images/credits/aperfish.webp" alt="Aperfish" className="cutin-source-avatar" />
-              <div className="cutin-source-info">
+          <div className={`v2-row ${styles.cutinSourceRow}`}>
+            <div className={styles.cutinSourceAuthor}>
+              <img src="images/credits/aperfish.webp" alt="Aperfish" loading="lazy" decoding="async" className={styles.cutinSourceAvatar} />
+              <div className={styles.cutinSourceInfo}>
                 <span className="n">原作者 GitHub · 囚魚玖（@Aperfish）</span>
                 <span className="d">{AUTHOR_GITHUB_URL}</span>
               </div>

@@ -8,6 +8,7 @@ import { SegmentedControl } from '@/ui/SegmentedControl';
 import { CheckIcon, CloseIcon, ShieldIcon } from '@/ui/icons';
 import { formatHubTime, HubAvatar, regionDisplayLabel } from './hubHelpers';
 import { useHubStore, type HubPrivacySettings } from './hubStore';
+import styles from './Hub.module.css';
 
 const PRIVACY_ITEMS: ReadonlyArray<{
   key: keyof HubPrivacySettings;
@@ -222,7 +223,7 @@ export function HubGlobalModals() {
             </button>
           </div>
           <div className="v2-modal-body v2-modal-form-body">
-            <div className="hub-dialog-row">
+            <div className={styles.hubDialogRow}>
               <div className="v2-field">
                 <span className="v2-field-label" id={`${titleIdCreate}-region`}>
                   <span className="v2-field-title">{ts('目标区服')}</span>
@@ -291,7 +292,7 @@ export function HubGlobalModals() {
               />
             </div>
 
-            <div className="hub-dialog-row">
+            <div className={styles.hubDialogRow}>
               <div className="v2-field">
                 <label htmlFor={`${titleIdCreate}-pwd`}>
                   <span className="v2-field-title">{ts('房间密码（留空公开）')}</span>
@@ -376,8 +377,8 @@ export function HubGlobalModals() {
               </button>
             </div>
             <div className="v2-modal-body v2-modal-form-body">
-              <div className="hub-dialog-banner">
-                <span className="hub-muted">{ts('房间')}</span>
+              <div className={styles.hubDialogBanner}>
+                <span className={styles.hubMuted}>{ts('房间')}</span>
                 <strong>{joinPrompt.title}</strong>
               </div>
               <div className="v2-field">
@@ -413,7 +414,7 @@ export function HubGlobalModals() {
                   </select>
                 </div>
               ) : null}
-              {joinPrompt.error ? <div className="dv-alert bad">{joinPrompt.error}</div> : null}
+              {joinPrompt.error ? <div className="v2-alert bad">{joinPrompt.error}</div> : null}
             </div>
             <div className="v2-modal-foot">
               <button type="button" className="v2-btn ghost" onClick={closeJoinPrompt}>
@@ -450,17 +451,17 @@ export function HubGlobalModals() {
 
           <div className="v2-modal-body v2-modal-form-body">
             {authDialog.mode !== 'twofactor' ? (
-              <div className="hub-auth-tabs" style={{ marginBottom: 2 }}>
+              <div className={styles.hubAuthTabs} style={{ marginBottom: 2 }}>
                 <button
                   type="button"
-                  className={`hub-auth-tab${authDialog.mode === 'login' ? ' is-active' : ''}`}
+                  className={`${styles.hubAuthTab}${authDialog.mode === 'login' ? ' is-active' : ''}`}
                   onClick={() => setAuthDialogMode('login')}
                 >
                   {ts('账号密码登录')}
                 </button>
                 <button
                   type="button"
-                  className={`hub-auth-tab${authDialog.mode === 'register' ? ' is-active' : ''}`}
+                  className={`${styles.hubAuthTab}${authDialog.mode === 'register' ? ' is-active' : ''}`}
                   onClick={() => setAuthDialogMode('register')}
                 >
                   {ts('注册新账号')}
@@ -468,11 +469,11 @@ export function HubGlobalModals() {
               </div>
             ) : null}
 
-            {authDialog.error ? <div className="dv-alert bad">{authDialog.error}</div> : null}
+            {authDialog.error ? <div className="v2-alert bad">{authDialog.error}</div> : null}
 
             {authDialog.mode === 'twofactor' ? (
               <>
-                <p className="hub-muted" style={{ margin: 0 }}>
+                <p className={styles.hubMuted} style={{ margin: 0 }}>
                   {ts('账号')} <strong>{authDialog.twoFactorUsername}</strong> {ts('已开启 TOTP 二步验证，请输入 6 位动态验证码或 8 位备用恢复码。')}
                 </p>
                 <div className="v2-field">
@@ -494,7 +495,7 @@ export function HubGlobalModals() {
                     onChange={(e) => setTotpInput(e.target.value)}
                   />
                 </div>
-                <label className="hub-auth-recovery-toggle">
+                <label className={styles.hubAuthRecoveryToggle}>
                   <input
                     type="checkbox"
                     checked={useRecovery}
@@ -502,7 +503,7 @@ export function HubGlobalModals() {
                   />
                   <span>{ts('使用一次性备用恢复码')}</span>
                 </label>
-                <div className="hub-toolbar" style={{ marginTop: 4 }}>
+                <div className={styles.hubToolbar} style={{ marginTop: 4 }}>
                   <button
                     type="button"
                     className="v2-btn ghost"
@@ -566,7 +567,7 @@ export function HubGlobalModals() {
                   </div>
                 ) : null}
 
-                <div className="hub-auth-submit-row">
+                <div className={styles.hubAuthSubmitRow}>
                   <button
                     type="submit"
                     className="v2-btn primary"
@@ -583,10 +584,10 @@ export function HubGlobalModals() {
 
                 {serverConfig?.microsoftAuthEnabled !== false ? (
                   <>
-                    <div className="hub-auth-divider">
+                    <div className={styles.hubAuthDivider}>
                       <span>{ts('或使用第三方登录')}</span>
                     </div>
-                    <div className="hub-auth-oauth-grid">
+                    <div className={styles.hubAuthOauthGrid}>
                       <button
                         type="button"
                         className="v2-btn line"
@@ -609,15 +610,15 @@ export function HubGlobalModals() {
         open={Boolean(oauthOverlay?.active)}
         onClose={() => post({ type: 'hubCancelSignIn' })}
         closedby="none"
-        className="hub-oauth-blocking-dialog"
+        className={styles.hubOauthBlockingDialog}
         labelledBy={titleIdOAuth}
       >
         {oauthOverlay ? (
-          <div className="hub-oauth-blocking-box">
-            <progress className="hub-spinner hub-spinner-lg" />
+          <div className={styles.hubOauthBlockingBox}>
+            <progress className={`${styles.hubSpinner} ${styles.hubSpinnerLg}`} />
             <h1 id={titleIdOAuth}>{oauthOverlay.title}</h1>
-            <p className="hub-muted">{oauthOverlay.description}</p>
-            <div className="hub-oauth-blocking-actions">
+            <p className={styles.hubMuted}>{oauthOverlay.description}</p>
+            <div className={styles.hubOauthBlockingActions}>
               <button
                 type="button"
                 className="v2-btn line"
@@ -653,23 +654,23 @@ export function HubGlobalModals() {
         </div>
 
         <div className="v2-modal-body" style={{ display: 'grid', gap: 14 }}>
-          {securityDialog.error ? <div className="dv-alert bad">{securityDialog.error}</div> : null}
+          {securityDialog.error ? <div className="v2-alert bad">{securityDialog.error}</div> : null}
 
           {securityDialog.loading || !secStatus ? (
-            <div className="hub-lobby-loading">
-              <progress className="hub-spinner hub-spinner-md" />
+            <div className={styles.hubLobbyLoading}>
+              <progress className={`${styles.hubSpinner} ${styles.hubSpinnerMd}`} />
               <span>{ts('正在加载安全状态…')}</span>
             </div>
           ) : (
-            <div className="hub-sec-grid">
+            <div className={styles.hubSecGrid}>
               {/* Password Card */}
-              <div className="hub-sec-card">
+              <div className={styles.hubSecCard}>
                 <h3>{secStatus.hasPassword ? ts('修改登录密码') : ts('设置本地账号密码')}</h3>
-                <p className="hub-muted">
+                <p className={styles.hubMuted}>
                   {ts('用户名')}: <strong>{secStatus.username || '—'}</strong> ·{' '}
                   {secStatus.hasPassword ? ts('已设置密码') : ts('尚未设置本地密码')}
                 </p>
-                <div className="hub-sec-pw-row">
+                <div className={styles.hubSecPwRow}>
                   {secStatus.hasPassword && !secStatus.canResetPasswordWithoutCurrent ? (
                     <PasswordInput
                       className="v2-input"
@@ -706,10 +707,10 @@ export function HubGlobalModals() {
               </div>
 
               {/* TOTP Card */}
-              <div className="hub-sec-card">
-                <div className="hub-card-head" style={{ marginBottom: 8 }}>
+              <div className={styles.hubSecCard}>
+                <div className={styles.hubCardHead} style={{ marginBottom: 8 }}>
                   <h3>{ts('TOTP 二步验证 (2FA)')}</h3>
-                  <span className={`hub-pill ${secStatus.twoFactorEnabled ? 'green' : ''}`}>
+                  <span className={`${styles.hubPill} ${secStatus.twoFactorEnabled ? styles.green : ''}`}>
                     {secStatus.twoFactorEnabled
                       ? `${ts('已启用')} · ${ts('剩余恢复码')} ${secStatus.recoveryCodesLeft}`
                       : ts('未启用')}
@@ -718,7 +719,7 @@ export function HubGlobalModals() {
 
                 {!secStatus.twoFactorEnabled ? (
                   <>
-                    <div className="hub-toolbar">
+                    <div className={styles.hubToolbar}>
                       <button
                         type="button"
                         className="v2-btn line sm"
@@ -728,9 +729,9 @@ export function HubGlobalModals() {
                       </button>
                     </div>
                     {securityDialog.totpSetup ? (
-                      <div className="hub-totp-setup-box">
+                      <div className={styles.hubTotpSetupBox}>
                         <div
-                          className="hub-totp-qr"
+                          className={styles.hubTotpQr}
                           dangerouslySetInnerHTML={
                             securityDialog.totpSetup.qrSvg.trim().startsWith('<svg')
                               ? { __html: securityDialog.totpSetup.qrSvg }
@@ -738,16 +739,16 @@ export function HubGlobalModals() {
                           }
                         />
                         <div style={{ display: 'grid', gap: 10 }}>
-                          <div className="hub-muted">
+                          <div className={styles.hubMuted}>
                             {ts('请使用 Microsoft Authenticator / Google Authenticator 等验证器扫描二维码或手动输入密钥：')}
                           </div>
-                          <code className="hub-totp-secret">
+                          <code className={styles.hubTotpSecret}>
                             {securityDialog.totpSetup.formattedKey || securityDialog.totpSetup.sharedKey}
                           </code>
-                          <div className="hub-toolbar">
+                          <div className={styles.hubToolbar}>
                             <input
                               type="text"
-                              className="hub-input"
+                              className={`v2-input ${styles.hubInput}`}
                               value={totpVerifyCode}
                               placeholder={ts('输入验证器生成的 6 位验证码')}
                               onChange={(e) => setTotpVerifyCode(e.target.value)}
@@ -769,10 +770,10 @@ export function HubGlobalModals() {
                     ) : null}
                   </>
                 ) : (
-                  <div className="hub-toolbar" style={{ marginTop: 8 }}>
+                  <div className={styles.hubToolbar} style={{ marginTop: 8 }}>
                     <input
                       type="text"
-                      className="hub-input"
+                      className={`v2-input ${styles.hubInput}`}
                       value={totpDisableCode}
                       placeholder={ts('输入 6 位验证码以操作')}
                       onChange={(e) => setTotpDisableCode(e.target.value)}
@@ -789,7 +790,7 @@ export function HubGlobalModals() {
                     </button>
                     <button
                       type="button"
-                      className="v2-btn ghost sm hub-btn-danger"
+                      className={`v2-btn ghost sm ${styles.hubBtnDanger}`}
                       onClick={() => {
                         post({
                           type: 'hubTotpDisable',
@@ -806,12 +807,12 @@ export function HubGlobalModals() {
 
                 {securityDialog.recoveryCodes && securityDialog.recoveryCodes.length > 0 ? (
                   <div style={{ marginTop: 12 }}>
-                    <div className="dv-alert warn">
+                    <div className="v2-alert warn">
                       {ts('请立即妥善保存以下一次性备用恢复码，关闭弹窗后将无法再次查看：')}
                     </div>
-                    <div className="hub-recovery-grid">
+                    <div className={styles.hubRecoveryGrid}>
                       {securityDialog.recoveryCodes.map((code) => (
-                        <code key={code} className="hub-recovery-code">
+                        <code key={code} className={styles.hubRecoveryCode}>
                           {code}
                         </code>
                       ))}
@@ -821,12 +822,12 @@ export function HubGlobalModals() {
               </div>
 
               {/* Linked OAuth Card */}
-              <div className="hub-sec-card">
+              <div className={styles.hubSecCard}>
                 <h3>{ts('第三方关联账号')}</h3>
-                <div className="hub-sec-provider-row">
+                <div className={styles.hubSecProviderRow}>
                   <div>
                     <strong>Microsoft</strong>
-                    <div className="hub-muted">
+                    <div className={styles.hubMuted}>
                       {microsoftLinked
                         ? `${ts('已绑定')}: ${microsoftLinked.displayName}`
                         : ts('未绑定（绑定后可在忘记密码时找回登录）')}
@@ -835,7 +836,7 @@ export function HubGlobalModals() {
                   {microsoftLinked ? (
                     <button
                       type="button"
-                      className="v2-btn ghost sm hub-btn-danger"
+                      className={`v2-btn ghost sm ${styles.hubBtnDanger}`}
                       onClick={() => post({ type: 'hubUnlinkProvider', provider: 'microsoft' })}
                     >
                       {ts('解绑')}
@@ -853,17 +854,17 @@ export function HubGlobalModals() {
               </div>
 
               {/* Active Sessions Card */}
-              <div className="hub-sec-card">
-                <div className="hub-card-head" style={{ marginBottom: 4 }}>
+              <div className={styles.hubSecCard}>
+                <div className={styles.hubCardHead} style={{ marginBottom: 4 }}>
                   <h3>{ts('在线登录会话')}</h3>
-                  <span className="hub-pill">
+                  <span className={styles.hubPill}>
                     {secStatus.activeSessionsCount} {ts('个活跃会话')}
                   </span>
                 </div>
-                <div className="hub-toolbar" style={{ marginTop: 8 }}>
+                <div className={styles.hubToolbar} style={{ marginTop: 8 }}>
                   <button
                     type="button"
-                    className="v2-btn ghost sm hub-btn-danger"
+                    className={`v2-btn ghost sm ${styles.hubBtnDanger}`}
                     onClick={() => post({ type: 'hubRevokeOtherSessions' })}
                   >
                     {ts('踢出其他设备上的全部会话')}
@@ -894,9 +895,9 @@ export function HubGlobalModals() {
           </button>
         </div>
         <div className="v2-modal-body">
-          <div className="hub-switch-list">
+          <div className={styles.hubSwitchList}>
             {PRIVACY_ITEMS.map((item) => (
-              <label key={item.key} className="hub-switch-row">
+              <label key={item.key} className={styles.hubSwitchRow}>
                 <span>
                   <strong>{ts(item.title)}</strong>
                   <small>{ts(item.desc)}</small>
@@ -951,7 +952,7 @@ export function HubGlobalModals() {
         </div>
         <div className="v2-modal-body v2-modal-form-body">
           <form
-            className="hub-server-form-row"
+            className={styles.hubServerFormRow}
             onSubmit={(e) => {
               e.preventDefault();
               post({ type: 'hubSaveServerUrl', serverUrl: srvInput.trim() });
@@ -976,7 +977,7 @@ export function HubGlobalModals() {
             </button>
           </form>
 
-          <div className="hub-diag-box">
+          <div className={styles.hubDiagBox}>
             <div>
               <strong>{ts('本地桥接服务')}</strong>:{' '}
               {bridge?.running ? `${ts('运行中')} (Port ${bridge.port})` : ts('未启动')}
@@ -1000,7 +1001,7 @@ export function HubGlobalModals() {
           </div>
 
           {!bridge?.modInstalled ? (
-            <div className="hub-toolbar">
+            <div className={styles.hubToolbar}>
               <button
                 type="button"
                 className="v2-btn line sm"
@@ -1035,7 +1036,7 @@ export function HubGlobalModals() {
           </button>
         </div>
         <div className="v2-modal-body">
-          <p className="hub-muted">
+          <p className={styles.hubMuted}>
             {ts('确定要解散当前组队房间吗？所有队内成员将被移出，房间聊天记录也会停止更新。')}
           </p>
         </div>
@@ -1045,7 +1046,7 @@ export function HubGlobalModals() {
           </button>
           <button
             type="button"
-            className="v2-btn ghost hub-btn-danger"
+            className={`v2-btn ghost ${styles.hubBtnDanger}`}
             onClick={() => {
               closeDisbandDialog();
               post({ type: 'hubDisbandRoom' });
@@ -1070,14 +1071,14 @@ export function HubGlobalModals() {
                 <HubAvatar
                   src={inspectDialog.profile?.avatarUrl || inspectDialog.avatarUrl}
                   name={inspectDialog.profile?.displayName || inspectDialog.displayName}
-                  className="hub-avatar round"
+                  className={`${styles.hubAvatar} ${styles.round}`}
                 />
                 <div style={{ minWidth: 0 }}>
                   <h2 id={titleIdInspect} style={{ margin: 0, fontSize: 16 }}>
                     {inspectDialog.profile?.displayName || inspectDialog.displayName}
                   </h2>
                   {inspectBinding ? (
-                    <div className="hub-muted">
+                    <div className={styles.hubMuted}>
                       {regionDisplayLabel(inspectBinding.region, ts)} · UID {inspectBinding.uid} · Lv.
                       {inspectBinding.level}
                     </div>
@@ -1096,26 +1097,26 @@ export function HubGlobalModals() {
 
             <div className="v2-modal-body" style={{ display: 'grid', gap: 12 }}>
               {inspectDialog.loading ? (
-                <div className="hub-lobby-loading">
-                  <progress className="hub-spinner hub-spinner-md" />
+                <div className={styles.hubLobbyLoading}>
+                  <progress className={`${styles.hubSpinner} ${styles.hubSpinnerMd}`} />
                   <span>{ts('正在查询玩家成分…')}</span>
                 </div>
               ) : inspectDialog.error ? (
-                <div className="dv-alert bad">{inspectDialog.error}</div>
+                <div className="v2-alert bad">{inspectDialog.error}</div>
               ) : inspectDialog.profile?.profileHidden || !inspectSnap ? (
-                <div className="hub-notice-warn">
+                <div className={styles.hubNoticeWarn}>
                   {inspectDialog.profile?.profileHidden
                     ? ts('该玩家开启了隐私保护，隐藏了详细资料。')
                     : ts('该玩家尚未上传游戏战绩快照。')}
                 </div>
               ) : (
                 <>
-                  <div className="hub-inspect-kpis">
-                    <div className="hub-inspect-kpi">
+                  <div className={styles.hubInspectKpis}>
+                    <div className={styles.hubInspectKpi}>
                       <span>{ts('等级')}</span>
                       <strong>Lv.{inspectSnap.level}</strong>
                     </div>
-                    <div className="hub-inspect-kpi">
+                    <div className={styles.hubInspectKpi}>
                       <span>{ts('胜率')}</span>
                       <strong>
                         {inspectSnap.fightCount > 0
@@ -1123,22 +1124,22 @@ export function HubGlobalModals() {
                           : '—'}
                       </strong>
                     </div>
-                    <div className="hub-inspect-kpi">
+                    <div className={styles.hubInspectKpi}>
                       <span>{ts('胜场 / 总场')}</span>
                       <strong>
                         {inspectSnap.winCount}/{inspectSnap.fightCount}
                       </strong>
                     </div>
-                    <div className="hub-inspect-kpi">
+                    <div className={styles.hubInspectKpi}>
                       <span>{ts('信誉分')}</span>
                       <strong>{inspectSnap.creditScore}</strong>
                     </div>
-                    <div className="hub-inspect-kpi">
+                    <div className={styles.hubInspectKpi}>
                       <span>{ts('获赞')}</span>
                       <strong>{inspectSnap.praiseNum}</strong>
                     </div>
                   </div>
-                  <div className="hub-muted">
+                  <div className={styles.hubMuted}>
                     {ts('当前使用角色')}: <strong>{inspectSnap.useHeroName || '—'}</strong> ·{' '}
                     {ts('持有角色')}: <strong>{inspectSnap.roleCardCount}</strong> ·{' '}
                     {ts('快照时间')}: {formatHubTime(inspectSnap.capturedAt)}

@@ -66,8 +66,26 @@ public partial class HybridWindow
                 case "clientError":
                     HandleClientError(root);
                     break;
+                case "bootProgress":
+                {
+                    var pct = root.TryGetProperty("percent", out var pctEl) && pctEl.TryGetInt32(out var v)
+                        ? Math.Clamp(v, 0, 100)
+                        : 0;
+                    var detail = root.TryGetProperty("detail", out var detEl) ? detEl.GetString() : null;
+                    StartupProgress.IsIndeterminate = false;
+                    StartupProgress.Minimum = 0;
+                    StartupProgress.Maximum = 100;
+                    StartupProgress.Value = pct;
+                    if (!string.IsNullOrWhiteSpace(detail))
+                        StartupDetail.Text = detail;
+                    break;
+                }
                 case "ready":
                     _webReady = true;
+                    StartupProgress.IsIndeterminate = false;
+                    StartupProgress.Minimum = 0;
+                    StartupProgress.Maximum = 100;
+                    StartupProgress.Value = Math.Max(StartupProgress.Value, 94);
                     // 版本来自程序集，先发送，不能排在游戏目录扫描之后。
                     PostAppVersion();
                     StartupDetail.Text = "读取游戏档案，首次使用时检测 Steam 游戏目录";
@@ -92,6 +110,7 @@ public partial class HybridWindow
                     }
                     finally
                     {
+                        StartupProgress.Value = 100;
                         StartupOverlay.Visibility = Visibility.Collapsed;
                     }
                     await SendReplayLibraryAsync(runMaintain: true);

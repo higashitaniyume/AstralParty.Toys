@@ -11,6 +11,8 @@ import {
 } from '@/ui/icons';
 import { fmtBytes, SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
+import styles from './SkinsContentPatcher.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const TARGET_TYPES = [
   {
@@ -127,9 +129,9 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
   };
 
   return (
-    <div className="cp-panel-stack">
+    <div className={styles.cpPanelStack}>
       {/* 新增 / 覆盖任意自定义 Key 规则 */}
-      <form className="v2-card cp-custom-add-card" onSubmit={handlePickFile}>
+      <form className={`v2-card ${styles.cpCustomAddCard}`} onSubmit={handlePickFile}>
         <div>
           <strong style={{ fontSize: 13.5 }}>按 Key 自定义替换资源</strong>
           <p className="v2-muted" style={{ fontSize: 12, margin: '2px 0 0' }}>
@@ -137,8 +139,8 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
           </p>
         </div>
 
-        <div className="cp-custom-form-grid">
-          <label className="cp-field">
+        <div className={styles.cpCustomFormGrid}>
+          <label className={sharedStyles.cpField}>
             <span>资源类型</span>
             <select
               className="v2-select"
@@ -153,7 +155,7 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
             </select>
           </label>
 
-          <label className="cp-field">
+          <label className={sharedStyles.cpField}>
             <span>目标 Key</span>
             <input
               type="text"
@@ -165,7 +167,7 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
             />
           </label>
 
-          <label className="cp-field">
+          <label className={sharedStyles.cpField}>
             <span>备注名（可选）</span>
             <input
               type="text"
@@ -179,7 +181,7 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
 
         {targetType === 'Audio' ? (
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <label className="cp-field" style={{ width: 120 }}>
+            <label className={sharedStyles.cpField} style={{ width: 120 }}>
               <span>通道</span>
               <select className="v2-select" value={channel} onChange={(e) => setChannel(e.target.value)}>
                 <option value="Sfx">Sfx（音效）</option>
@@ -187,7 +189,7 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
                 <option value="Bgm">Bgm（音乐）</option>
               </select>
             </label>
-            <label className="cp-field" style={{ width: 100 }}>
+            <label className={sharedStyles.cpField} style={{ width: 100 }}>
               <span>音量 (0-2)</span>
               <input
                 type="number"
@@ -200,7 +202,7 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
               />
             </label>
             {channel === 'Bgm' ? (
-              <label className="cp-toggle-pill" style={{ marginTop: 18 }}>
+              <label className={sharedStyles.cpTogglePill} style={{ marginTop: 18 }}>
                 <input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} />
                 <span>循环播放</span>
               </label>
@@ -247,7 +249,7 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
               type="button"
               role="tab"
               aria-selected={kindFilter === k.id}
-              className={`v2-chip ${kindFilter === k.id ? 'on' : ''}`}
+              className={`${sharedStyles.v2Chip} ${kindFilter === k.id ? 'on' : ''}`}
               onClick={() => setKindFilter(k.id)}
             >
               {k.label}
@@ -286,10 +288,10 @@ export function CpCustomRulesPanel({ packId }: { packId: string }) {
           </span>
         </div>
       ) : (
-        <div className="cp-custom-rule-list">
+        <div className={styles.cpCustomRuleList}>
           {filtered.map((r) => (
-            <div key={`${r.index}-${r.target}`} className={`v2-card cp-custom-rule-row${!r.enabled ? ' is-disabled' : ''}`}>
-              <div className="cp-custom-rule-thumb">
+            <div key={`${r.index}-${r.target}`} className={`v2-card ${styles.cpCustomRuleRow}${!r.enabled ? ` ${styles.isDisabled}` : ''}`}>
+              <div className={styles.cpCustomRuleThumb}>
                 {r.mediaKind === 'image' && r.previewUrl ? (
                   <img src={r.previewUrl} alt={r.target} loading="lazy" />
                 ) : r.mediaKind === 'video' && r.previewUrl ? (

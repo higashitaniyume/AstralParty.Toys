@@ -3,6 +3,8 @@ import { post } from '@/bridge/host';
 import { FilmIcon, PlusIcon, RefreshIcon, SearchIcon, TrashIcon, UploadIcon } from '@/ui/icons';
 import { fmtBytes, SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
+import styles from './SkinsContentPatcher.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 export function CpVideosPanel({ packId }: { packId: string }) {
   const loadedForPack = useSkinsStore((s) => s.cpVideosLoadedForPack);
@@ -50,9 +52,9 @@ export function CpVideosPanel({ packId }: { packId: string }) {
   };
 
   return (
-    <div className="cp-panel-stack">
+    <div className={styles.cpPanelStack}>
       {/* 快速添加任意 Video:<Key> */}
-      <form className="v2-card cp-custom-add-card" onSubmit={handleAddCustomVideo}>
+      <form className={`v2-card ${styles.cpCustomAddCard}`} onSubmit={handleAddCustomVideo}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
           <div>
             <strong style={{ fontSize: 13.5 }}>替换游戏视频（Video:&lt;Key&gt;）</strong>
@@ -62,7 +64,7 @@ export function CpVideosPanel({ packId }: { packId: string }) {
             </p>
           </div>
         </div>
-        <div className="cp-video-add-row">
+        <div className={styles.cpVideoAddRow}>
           <input
             type="text"
             className="v2-input"
@@ -102,7 +104,7 @@ export function CpVideosPanel({ packId }: { packId: string }) {
       </form>
 
       <div className="v2-toolbar">
-        <label className="cp-toggle-pill">
+        <label className={sharedStyles.cpTogglePill}>
           <input
             type="checkbox"
             checked={onlyCustom}
@@ -140,14 +142,14 @@ export function CpVideosPanel({ packId }: { packId: string }) {
           <span className="v2-muted">没有匹配的视频项</span>
         </div>
       ) : (
-        <div className="cp-videos-grid">
+        <div className={styles.cpVideosGrid}>
           {filtered.map((v) => (
-            <article key={v.videoKey} className={`v2-card cp-video-card${v.isCustomized ? ' is-custom' : ''}`}>
-              <div className={`cp-video-thumb${v.hasAlpha ? ' is-alpha' : ''}`}>
+            <article key={v.videoKey} className={`v2-card ${styles.cpVideoCard}${v.isCustomized ? ` ${styles.isCustom}` : ''}`}>
+              <div className={`${sharedStyles.cpVideoThumb}${v.hasAlpha ? ` ${sharedStyles.isAlpha}` : ''}`}>
                 {v.posterUrl ? (
                   <img src={v.posterUrl} alt={v.label} loading="lazy" />
                 ) : (
-                  <div className="cp-video-placeholder">
+                  <div className={styles.cpVideoPlaceholder}>
                     <FilmIcon size={24} />
                     <span>
                       {v.recommendedWidth} × {v.recommendedHeight}
@@ -159,8 +161,8 @@ export function CpVideosPanel({ packId }: { packId: string }) {
                 ) : null}
               </div>
 
-              <div className="cp-video-body">
-                <div className="cp-card-title" title={v.label}>
+              <div className={styles.cpVideoBody}>
+                <div className={styles.cpCardTitle} title={v.label}>
                   {v.label}
                 </div>
                 <div className="v2-muted" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
@@ -177,7 +179,7 @@ export function CpVideosPanel({ packId }: { packId: string }) {
                   </div>
                 )}
 
-                <div className="cp-card-actions" style={{ marginTop: 'auto', paddingTop: 6 }}>
+                <div className={styles.cpCardActions} style={{ marginTop: 'auto', paddingTop: 6 }}>
                   <button
                     type="button"
                     className="v2-btn line"

@@ -2,8 +2,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest';
 import { App } from '@/App';
 import { useReplaysStore } from '@/features/replays/replaysStore';
+import perfStyles from '@/features/replays/ReplaysPerformance.module.css';
+import tlStyles from '@/features/replays/ReplaysTimeline.module.css';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('Replays detail charts, seat colors, timeline and relic candidates', () => {
   const posted = useWebViewTestHarness();
@@ -174,6 +176,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     useAppStore.setState({ currentPage: 'tools' });
 
     render(<App />);
+    await waitForLazyReady();
 
     // All 11 metric charts are tiled directly without dropdown selection
     for (const label of [
@@ -200,7 +203,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     fireEvent.mouseEnter(damageChart);
     fireEvent.mouseMove(damageChart, { clientX: 44 });
     await waitFor(() => {
-      expect(document.querySelectorAll('.performance-crosshair-rail')).toHaveLength(11);
+      expect(document.querySelectorAll(`.${perfStyles.performanceCrosshairRail}`)).toHaveLength(11);
       expect(screen.getByText('当前正在同步对照第 1 回合的所有图表纵坐标数值。')).toBeInTheDocument();
     });
     fireEvent.mouseLeave(damageChart);
@@ -221,6 +224,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
 
     // Switch to timeline tab and verify Fanny's two candidate events & chosen event
     fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }));
+    await waitForLazyReady();
     expect(screen.getByText('天使降临')).toBeInTheDocument();
     expect(screen.getByText('取长补短')).toBeInTheDocument();
     expect(screen.getByText('已选择触发')).toBeInTheDocument();
@@ -229,6 +233,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
 
     // Switch to technical tab and verify Recharts stats cards render
     fireEvent.click(screen.getByRole('tab', { name: '专业信息' }));
+    await waitForLazyReady();
     expect(screen.getByText('协议命令统计')).toBeInTheDocument();
     expect(screen.getByText('去重玩家动作统计')).toBeInTheDocument();
     expect(screen.getByText('筹码选择品质分布')).toBeInTheDocument();
@@ -238,7 +243,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     });
   });
 
-  it('assigns player colors in red, green, blue, yellow order from 1st to 4th seat', () => {
+  it('assigns player colors in red, green, blue, yellow order from 1st to 4th seat', async () => {
     useReplaysStore.getState().setReport({
       match: { mapName: '森秋幻境', roundCount: 1 },
       players: [
@@ -257,8 +262,9 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     useAppStore.setState({ currentPage: 'tools' });
 
     render(<App />);
+    await waitForLazyReady();
 
-    const toggles = Array.from(document.querySelectorAll<HTMLElement>('.performance-player-toggle'));
+    const toggles = Array.from(document.querySelectorAll<HTMLElement>(`.${perfStyles.performancePlayerToggle}`));
     expect(toggles).toHaveLength(4);
     expect(toggles.map((el) => el.style.getPropertyValue('--player-color'))).toEqual([
       '#ef4444',
@@ -272,7 +278,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     });
   });
 
-  it('renders frame-level Timeline with round ticks, spans, events, snapshot diff, and raw frames', () => {
+  it('renders frame-level Timeline with round ticks, spans, events, snapshot diff, and raw frames', async () => {
     useReplaysStore.getState().setReport({
       file: { fileName: '1796023073217317', fileSizeText: '1.04 MB' },
       match: {
@@ -345,6 +351,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     useAppStore.setState({ currentPage: 'tools' });
 
     render(<App />);
+    await waitForLazyReady();
 
     // Round navigation pills and battle span render
     expect(screen.getByRole('button', { name: /R1/ })).toBeInTheDocument();
@@ -377,7 +384,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
 
     // Mouse wheel outside top overview must NOT zoom, wheel inside top overview zooms
     expect(screen.getByText(/#0 ~ #99/)).toBeInTheDocument();
-    const tracksPlot = document.querySelector('.tl-tracks-plot')!;
+    const tracksPlot = document.querySelector(`.${tlStyles.tlTracksPlot}`)!;
     fireEvent.wheel(tracksPlot, { deltaY: -120 });
     expect(screen.getByText(/#0 ~ #99/)).toBeInTheDocument();
 
@@ -395,9 +402,9 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     expect(screen.getByRole('tablist', { name: '详情视图切换' })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'm' });
-    expect(document.querySelector('.tl-tracks-plot.mode-select')).toBeTruthy();
+    expect(document.querySelector(`.${tlStyles.tlTracksPlot}.${tlStyles.modeSelect}`)).toBeTruthy();
     fireEvent.keyDown(window, { key: 'm' });
-    expect(document.querySelector('.tl-tracks-plot.mode-pan')).toBeTruthy();
+    expect(document.querySelector(`.${tlStyles.tlTracksPlot}.${tlStyles.modePan}`)).toBeTruthy();
 
     fireEvent.keyDown(window, { key: '?' });
     expect(screen.getByRole('dialog', { name: 'Timeline 操作快捷键' })).toBeInTheDocument();
@@ -410,11 +417,11 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     // Shift + Wheel moves left cleanly on negative delta, right on positive delta
     fireEvent.wheel(overviewTrack, { deltaY: -200, clientX: 50 });
     fireEvent.wheel(tracksPlot, { deltaY: 120, shiftKey: true });
-    const afterRightText = document.querySelector('.tl-viewport-readout')?.textContent ?? '';
+    const afterRightText = document.querySelector(`.${tlStyles.tlViewportReadout}`)?.textContent ?? '';
     const rightMatch = afterRightText.match(/#(\d+)/);
     const rightStart = Number(rightMatch?.[1] ?? 0);
     fireEvent.wheel(tracksPlot, { deltaY: -120, shiftKey: true });
-    const afterLeftText = document.querySelector('.tl-viewport-readout')?.textContent ?? '';
+    const afterLeftText = document.querySelector(`.${tlStyles.tlViewportReadout}`)?.textContent ?? '';
     const leftMatch = afterLeftText.match(/#(\d+)/);
     const leftStart = Number(leftMatch?.[1] ?? 999);
     expect(leftStart).toBeLessThanOrEqual(rightStart);
@@ -424,7 +431,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     });
   });
 
-  it('isolates per-player relic candidate icons when multiple players share the same frameIndex', () => {
+  it('isolates per-player relic candidate icons when multiple players share the same frameIndex', async () => {
     useReplaysStore.getState().setReport({
       file: { fileName: 'multi-relic-512', fileSizeText: '10 KB' },
       match: { roundCount: 2, frameCount: 600 },
@@ -463,6 +470,7 @@ describe('Replays detail charts, seat colors, timeline and relic candidates', ()
     useReplaysStore.getState().setActiveTab('timeline');
     useAppStore.setState({ currentPage: 'tools' });
     render(<App />);
+    await waitForLazyReady();
 
     fireEvent.click(screen.getByRole('button', { name: /R2/ }));
     expect(screen.getAllByText('电流剑')).toHaveLength(1);

@@ -18,6 +18,8 @@ import {
 import type { UsmCropOpenPayload } from './cpTypes';
 import { fmtBytes } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
+import styles from './SkinsUsmCrop.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 type CardVideoPresetKey = 'normal' | 'full_hd' | 'full_compact';
 
@@ -101,7 +103,7 @@ function DirectUsmModal({ payload }: { payload: UsmCropOpenPayload }) {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span style={{ fontSize: 12.5, fontWeight: 600 }}>显示方式</span>
-          <label className={`usm-mode-option${!fullCard ? ' on' : ''}`}>
+          <label className={`${sharedStyles.usmModeOption}${!fullCard ? ' on' : ''}`}>
             <input
               type="radio"
               name="directUsmMode"
@@ -115,7 +117,7 @@ function DirectUsmModal({ payload }: { payload: UsmCropOpenPayload }) {
               </div>
             </div>
           </label>
-          <label className={`usm-mode-option${fullCard ? ' on' : ''}`}>
+          <label className={`${sharedStyles.usmModeOption}${fullCard ? ' on' : ''}`}>
             <input
               type="radio"
               name="directUsmMode"
@@ -337,10 +339,10 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
       </div>
 
       <div style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div className="usm-crop-layout">
+        <div className={styles.usmCropLayout}>
           {/* 左侧：实时播放裁剪画布 + 时间段双滑块 */}
-          <div className="usm-crop-left">
-            <div className={`usm-crop-stage${preserveAlpha ? ' is-alpha' : ''}`}>
+          <div className={styles.usmCropLeft}>
+            <div className={`${sharedStyles.usmCropStage}${preserveAlpha ? ` ${sharedStyles.isAlpha}` : ''}`}>
               <Cropper
                 image={isGif ? payload.mediaUrl : undefined}
                 video={!isGif ? payload.mediaUrl : undefined}
@@ -371,7 +373,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
             </div>
 
             {/* 缩放 + 播放控制条 */}
-            <div className="usm-stage-bar">
+            <div className={styles.usmStageBar}>
               {!isGif ? (
                 <button
                   type="button"
@@ -387,12 +389,12 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                 <span className="v2-tag blue">GIF 动图</span>
               )}
 
-              <div className="usm-zoom-control">
+              <div className={styles.usmZoomControl}>
                 <span className="v2-muted" style={{ fontSize: 12 }}>
                   缩放 {Math.round(zoom * 100)}%
                 </span>
                 <Slider.Root
-                  className="usm-slider"
+                  className={styles.usmSlider}
                   min={1}
                   max={4}
                   step={0.05}
@@ -401,10 +403,10 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                   aria-label="画面缩放"
                   onValueChange={(v) => setZoom(v[0] ?? 1)}
                 >
-                  <Slider.Track className="usm-slider-track">
-                    <Slider.Range className="usm-slider-range" />
+                  <Slider.Track className={styles.usmSliderTrack}>
+                    <Slider.Range className={styles.usmSliderRange} />
                   </Slider.Track>
-                  <Slider.Thumb className="usm-slider-thumb" />
+                  <Slider.Thumb className={styles.usmSliderThumb} />
                 </Slider.Root>
               </div>
 
@@ -422,7 +424,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
             </div>
 
             {/* 时间段双滑块（视频 / 多帧动图均支持截取区间） */}
-            <div className="usm-trim-box">
+            <div className={styles.usmTrimBox}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
                 <strong>片段截取区间</strong>
                 <span className="v2-muted" style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -431,7 +433,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                 </span>
               </div>
               <Slider.Root
-                className="usm-slider"
+                className={styles.usmSlider}
                 min={0}
                 max={Number(totalDuration.toFixed(1))}
                 step={0.1}
@@ -441,11 +443,11 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                 aria-label="视频截取起止时间"
                 onValueChange={handleTrimChange}
               >
-                <Slider.Track className="usm-slider-track">
-                  <Slider.Range className="usm-slider-range" />
+                <Slider.Track className={styles.usmSliderTrack}>
+                  <Slider.Range className={styles.usmSliderRange} />
                 </Slider.Track>
-                <Slider.Thumb className="usm-slider-thumb" aria-label="开始时间" />
-                <Slider.Thumb className="usm-slider-thumb" aria-label="结束时间" />
+                <Slider.Thumb className={styles.usmSliderThumb} aria-label="开始时间" />
+                <Slider.Thumb className={styles.usmSliderThumb} aria-label="结束时间" />
               </Slider.Root>
               <div className="v2-muted" style={{ fontSize: 11.5, display: 'flex', justifyContent: 'space-between' }}>
                 <span>
@@ -459,14 +461,14 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
           </div>
 
           {/* 右侧：输出预设、帧率画质与进度面板 */}
-          <aside className="usm-crop-right">
+          <aside className={styles.usmCropRight}>
             {isCardTarget ? (
-              <div className="usm-control-group">
-                <span className="usm-control-label">动态卡面样式</span>
+              <div className={styles.usmControlGroup}>
+                <span className={styles.usmControlLabel}>动态卡面样式</span>
                 {(Object.keys(CARD_VIDEO_PRESETS) as CardVideoPresetKey[]).map((key) => {
                   const p = CARD_VIDEO_PRESETS[key];
                   return (
-                    <label key={key} className={`usm-mode-option compact${cardPreset === key ? ' on' : ''}`}>
+                    <label key={key} className={`${sharedStyles.usmModeOption} ${sharedStyles.compact}${cardPreset === key ? ' on' : ''}`}>
                       <input
                         type="radio"
                         name="usmCardPreset"
@@ -485,16 +487,14 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                 })}
               </div>
             ) : (
-              <div className="usm-control-group">
-                <span className="usm-control-label">目标分辨率预设</span>
+              <div className={styles.usmControlGroup}>
+                <span className={styles.usmControlLabel}>目标分辨率预设</span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {payload.suggestedWidth > 0 && payload.suggestedHeight > 0 ? (
                     <button
                       type="button"
                       disabled={busy}
-                      className={`v2-chip ${
-                        outW === payload.suggestedWidth && outH === payload.suggestedHeight ? 'on' : ''
-                      }`}
+                      className={`${sharedStyles.v2Chip} ${outW === payload.suggestedWidth && outH === payload.suggestedHeight ? 'on' : ''}`}
                       onClick={() => {
                         setOutW(payload.suggestedWidth);
                         setOutH(payload.suggestedHeight);
@@ -508,7 +508,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                       key={p.id}
                       type="button"
                       disabled={busy}
-                      className={`v2-chip ${outW === p.width && outH === p.height ? 'on' : ''}`}
+                      className={`${sharedStyles.v2Chip} ${outW === p.width && outH === p.height ? 'on' : ''}`}
                       onClick={() => {
                         setOutW(p.width);
                         setOutH(p.height);
@@ -519,7 +519,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                   ))}
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>输出宽 (px)</span>
                     <NumberInput
                       className="v2-input"
@@ -531,7 +531,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                       onValueChange={setOutW}
                     />
                   </label>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>输出高 (px)</span>
                     <NumberInput
                       className="v2-input"
@@ -547,10 +547,10 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
               </div>
             )}
 
-            <div className="usm-control-group">
-              <span className="usm-control-label">帧率与画质</span>
+            <div className={styles.usmControlGroup}>
+              <span className={styles.usmControlLabel}>帧率与画质</span>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <label className="cp-field">
+                <label className={sharedStyles.cpField}>
                   <span>帧率</span>
                   <select
                     className="v2-select"
@@ -563,7 +563,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                     <option value={30}>30 fps（推荐）</option>
                   </select>
                 </label>
-                <label className="cp-field">
+                <label className={sharedStyles.cpField}>
                   <span>画质挡位</span>
                   <select
                     className="v2-select"
@@ -580,8 +580,8 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
             </div>
 
             {!isCardTarget ? (
-              <div className="usm-control-group">
-                <label className="cp-toggle-pill" style={{ justifyContent: 'space-between', width: '100%' }}>
+              <div className={styles.usmControlGroup}>
+                <label className={sharedStyles.cpTogglePill} style={{ justifyContent: 'space-between', width: '100%' }}>
                   <span>
                     保留透明通道（@ALP 双流）
                     {payload.hasAlpha ? ' · 检测到透明通道' : ''}
@@ -599,7 +599,7 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
               </div>
             ) : null}
 
-            <div className="usm-summary-card">
+            <div className={styles.usmSummaryCard}>
               <div>
                 <span>显示尺寸</span>
                 <strong>
@@ -632,8 +632,8 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
 
         {/* 底部实时转换进度面板 */}
         {busy && convertProgress ? (
-          <div className="usm-progress-panel" role="status" aria-live="polite">
-            <div className="usm-stepper">
+          <div className={styles.usmProgressPanel} role="status" aria-live="polite">
+            <div className={styles.usmStepper}>
               {STAGES.map((st, idx) => {
                 const stepNo = idx + 1;
                 const state =
@@ -643,8 +643,8 @@ function InteractiveVideoCropModal({ payload }: { payload: UsmCropOpenPayload })
                       ? 'active'
                       : 'pending';
                 return (
-                  <div key={st.key} className={`usm-step is-${state}`}>
-                    <span className="usm-step-dot">{state === 'done' ? '✓' : stepNo}</span>
+                  <div key={st.key} className={`${styles.usmStep} is-${state}`}>
+                    <span className={styles.usmStepDot}>{state === 'done' ? '✓' : stepNo}</span>
                     <span>{st.label}</span>
                   </div>
                 );

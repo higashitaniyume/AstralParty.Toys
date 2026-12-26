@@ -14,7 +14,7 @@ import {
   SlidersIcon,
   TrashIcon,
 } from '@/ui/icons';
-import './profiles.css';
+import styles from './ProfilesPage.module.css';
 
 interface AccountProfileItem {
   name: string;
@@ -152,15 +152,15 @@ export function ProfilesPage() {
   };
 
   return (
-    <div className="profiles-page">
-      <div className="profiles-header">
+    <div className={styles.profilesPage}>
+      <div className={styles.profilesHeader}>
         <h2>{t('nav.profiles')}</h2>
         <p>{t('profile.subtitle')}</p>
       </div>
 
-      <div className="profiles-status">
+      <div className={styles.profilesStatus}>
         {data.error ? (
-          <span className="profiles-warn">
+          <span className={styles.profilesWarn}>
             <InfoIcon /> {data.error}
           </span>
         ) : (
@@ -169,7 +169,7 @@ export function ProfilesPage() {
               {t('profile.count', { count: namedProfiles.length })}
             </span>
             {!data.loaderInstalled ? (
-              <span className="profiles-warn">
+              <span className={styles.profilesWarn}>
                 <InfoIcon /> {t('profile.loader_missing')}
               </span>
             ) : null}
@@ -177,10 +177,10 @@ export function ProfilesPage() {
         )}
       </div>
 
-      <div className={`profiles-option${ready ? '' : ' is-disabled'}`} style={{ cursor: 'default' }}>
-        <div className="profiles-option-text" style={{ flex: 1 }}>
-          <span className="profiles-option-title">{t('profile.current_label')}</span>
-          <span className="profiles-option-hint">{t('profile.current_hint')}</span>
+      <div className={`${styles.profilesOption}${ready ? '' : ` ${styles.isDisabled}`}`} style={{ cursor: 'default' }}>
+        <div className={styles.profilesOptionText} style={{ flex: 1 }}>
+          <span className={styles.profilesOptionTitle}>{t('profile.current_label')}</span>
+          <span className={styles.profilesOptionHint}>{t('profile.current_hint')}</span>
         </div>
         <select
           id="accountProfileCurrentSelect"
@@ -198,7 +198,7 @@ export function ProfilesPage() {
         </select>
       </div>
 
-      <label className={`profiles-option${data.loaderInstalled ? '' : ' is-disabled'}`}>
+      <label className={`${styles.profilesOption}${data.loaderInstalled ? '' : ` ${styles.isDisabled}`}`}>
         <input
           type="checkbox"
           disabled={!data.loaderInstalled}
@@ -209,15 +209,15 @@ export function ProfilesPage() {
             post({ type: 'accountProfileSetWindowTitle', enabled: e.target.checked });
           }}
         />
-        <span className="profiles-option-text">
-          <span className="profiles-option-title">{t('profile.window_title')}</span>
-          <span className="profiles-option-hint">{t('profile.window_title_hint')}</span>
+        <span className={styles.profilesOptionText}>
+          <span className={styles.profilesOptionTitle}>{t('profile.window_title')}</span>
+          <span className={styles.profilesOptionHint}>{t('profile.window_title_hint')}</span>
         </span>
       </label>
 
-      <div className="profiles-create">
+      <div className={styles.profilesCreate}>
         <input
-          className="profiles-input"
+          className={`v2-input ${styles.profilesInput}`}
           maxLength={nameRule.maxLength}
           placeholder={t('profile.name_placeholder')}
           spellCheck={false}
@@ -254,7 +254,7 @@ export function ProfilesPage() {
       </div>
 
       <div
-        className={`profiles-name-hint${createName.trim() && !createValidation.ok ? ' is-error' : ''}`}
+        className={`${styles.profilesNameHint}${createName.trim() && !createValidation.ok ? ' is-error' : ''}`}
       >
         {!createName.trim()
           ? t('profile.name_hint')
@@ -263,11 +263,11 @@ export function ProfilesPage() {
             : createValidation.message}
       </div>
 
-      <div className="profiles-list">
+      <div className={styles.profilesList}>
         {loading ? (
-          <div className="profiles-empty">{ts('正在读取多开档案…')}</div>
+          <div className={styles.profilesEmpty}>{ts('正在读取多开档案…')}</div>
         ) : !profiles.length ? (
-          <div className="profiles-empty">{data.error || t('profile.empty')}</div>
+          <div className={styles.profilesEmpty}>{data.error || t('profile.empty')}</div>
         ) : (
           profiles.map((p) => {
             const isDefault = Boolean(p.isDefault);
@@ -285,34 +285,34 @@ export function ProfilesPage() {
             return (
               <div
                 key={p.name || '__default__'}
-                className={`profiles-card${p.active ? ' is-active' : ''}${p.exists ? '' : ' is-missing'}`}
+                className={`${styles.profilesCard}${p.active ? ' is-active' : ''}${p.exists ? '' : ` ${styles.isMissing}`}`}
               >
                 <div>
-                  <div className="profiles-row-title">
-                    <span className="profiles-name">{label}</span>
+                  <div className={styles.profilesRowTitle}>
+                    <span className={styles.profilesName}>{label}</span>
                     {p.active ? (
-                      <span className="profiles-tag active">{t('profile.active_tag')}</span>
+                      <span className={`${styles.profilesTag} active`}>{t('profile.active_tag')}</span>
                     ) : null}
                     {!p.exists ? (
-                      <span className="profiles-tag warn">
+                      <span className={`${styles.profilesTag} warn`}>
                         <InfoIcon style={{ width: 13, height: 13 }} />
                         {t('profile.missing_tag')}
                       </span>
                     ) : null}
                   </div>
-                  <div className="profiles-path" title={p.directory}>
+                  <div className={styles.profilesPath} title={p.directory}>
                     {p.directory}
                   </div>
-                  <div className="profiles-row-sub">{meta}</div>
+                  <div className={styles.profilesRowSub}>{meta}</div>
                   {!isDefault && p.exists ? (
-                    <div className="profiles-row-sub">
+                    <div className={styles.profilesRowSub}>
                       {t(p.cacheSeeded ? 'profile.cache_shared' : 'profile.cache_pending')}
                     </div>
                   ) : null}
                   {!isDefault ? (
                     <button
                       type="button"
-                      className={`profiles-note-line${noteText ? '' : ' is-empty'}`}
+                      className={`${styles.profilesNoteLine}${noteText ? '' : ` ${styles.isEmpty}`}`}
                       title={t('profile.note_title')}
                       onClick={() => {
                         setNoteTarget(p);
@@ -325,7 +325,7 @@ export function ProfilesPage() {
                   ) : null}
                 </div>
 
-                <div className="profiles-card-actions">
+                <div className={styles.profilesCardActions}>
                   {data.loaderInstalled && !p.active ? (
                     <button
                       type="button"
@@ -339,7 +339,7 @@ export function ProfilesPage() {
                   {data.loaderInstalled ? (
                     <>
                       <select
-                        className="profiles-mode-select"
+                        className={`v2-select ${styles.profilesModeSelect}`}
                         aria-label={t('profile.launch_mode')}
                         value={mode}
                         onChange={(e) => {
@@ -458,14 +458,14 @@ export function ProfilesPage() {
             {t('profile.rename_hint')}
           </p>
           <input
-            className="profiles-input"
+            className={`v2-input ${styles.profilesInput}`}
             style={{ width: '100%' }}
             maxLength={nameRule.maxLength}
             value={renameValue}
             onChange={(e) => setRenameValue(e.target.value)}
             autoFocus
           />
-          <div className={`profiles-name-hint${renameValidation.ok ? '' : ' is-error'}`} style={{ marginTop: '6px' }}>
+          <div className={`${styles.profilesNameHint}${renameValidation.ok ? '' : ' is-error'}`} style={{ marginTop: '6px' }}>
             {renameValidation.ok ? '' : renameValidation.message}
           </div>
         </div>

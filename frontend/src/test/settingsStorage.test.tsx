@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
 import { useSettingsStore } from '@/features/settings/settingsStore';
+import storageStyles from '@/features/settings/SettingsStorage.module.css';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('SettingsStorageTab breakdown, pie chart, scope filter and cleanup', () => {
   const posted = useWebViewTestHarness();
 
-  it('renders SettingsStorageTab pie chart, hardlink notice, and dispatches cancel during cleanup', () => {
+  it('renders SettingsStorageTab pie chart, hardlink notice, and dispatches cancel during cleanup', async () => {
     useSettingsStore.setState({
       cleanupLoading: false,
       toysStorageLoading: false,
@@ -82,9 +83,11 @@ describe('SettingsStorageTab breakdown, pie chart, scope filter and cleanup', ()
 
     useAppStore.setState({ currentPage: 'settings' });
     render(<App />);
+    await waitForLazyReady();
 
     fireEvent.click(screen.getByRole('tab', { name: '存储与清理' }));
-    expect(document.querySelector('.storage-pie-box')).toBeInTheDocument();
+    await waitForLazyReady();
+    expect(document.querySelector(`.${storageStyles.storagePieBox}`)).toBeInTheDocument();
     expect(screen.getByText(/检测到 5 个硬链接文件/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /清理已选项/ }));
@@ -104,7 +107,7 @@ describe('SettingsStorageTab breakdown, pie chart, scope filter and cleanup', ()
     expect(posted).toContainEqual({ type: 'gameDataMigrationCancel' });
   });
 
-  it('renders ModLoader storage breakdown, scope filter, and scanning animation in SettingsStorageTab', () => {
+  it('renders ModLoader storage breakdown, scope filter, and scanning animation in SettingsStorageTab', async () => {
     useSettingsStore.setState({
       cleanup: null,
       cleanupLoading: true,
@@ -121,12 +124,14 @@ describe('SettingsStorageTab breakdown, pie chart, scope filter and cleanup', ()
 
     useAppStore.setState({ currentPage: 'settings' });
     render(<App />);
+    await waitForLazyReady();
 
     fireEvent.click(screen.getByRole('tab', { name: '存储与清理' }));
-    expect(document.querySelector('.storage-scan-progress')).toBeInTheDocument();
-    expect(document.querySelector('.storage-pie-scanning')).toBeInTheDocument();
-    expect(document.querySelectorAll('.storage-skeleton-row').length).toBeGreaterThan(0);
-    expect(document.querySelector('.storage-refresh-icon.is-spinning')).toBeInTheDocument();
+    await waitForLazyReady();
+    expect(document.querySelector(`.${storageStyles.storageScanProgress}`)).toBeInTheDocument();
+    expect(document.querySelector(`.${storageStyles.storagePieScanning}`)).toBeInTheDocument();
+    expect(document.querySelectorAll(`.${storageStyles.storageSkeletonRow}`).length).toBeGreaterThan(0);
+    expect(document.querySelector(`.${storageStyles.storageRefreshIcon}.${storageStyles.isSpinning}`)).toBeInTheDocument();
 
     act(() => {
       dispatchHostMessage({
@@ -203,7 +208,7 @@ describe('SettingsStorageTab breakdown, pie chart, scope filter and cleanup', ()
       });
     });
 
-    expect(document.querySelector('.storage-pie-scanning')).not.toBeInTheDocument();
+    expect(document.querySelector(`.${storageStyles.storagePieScanning}`)).not.toBeInTheDocument();
     expect(screen.getByText('当前游戏 ModLoader 目录占用（AstralParty_ModLoader）')).toBeInTheDocument();
     expect(screen.getByText('ModLoader 占用')).toBeInTheDocument();
 

@@ -11,6 +11,8 @@ import {
   resolveSafeHubImage,
 } from './hubHelpers';
 import { useHubStore, type HubDecoratedBinding } from './hubStore';
+import styles from './Hub.module.css';
+import accountStyles from '../account/AccountPage.module.css';
 
 export function HubProfileView() {
   const { ts } = useI18n();
@@ -44,12 +46,12 @@ export function HubProfileView() {
 
   if (!auth.signedIn && !viewedProfile) {
     return (
-      <div className="hub-card">
+      <div className={styles.hubCard}>
         <h3>{ts('个人主页与名片墙')}</h3>
-        <p className="hub-muted" style={{ marginTop: 8 }}>
+        <p className={styles.hubMuted} style={{ marginTop: 8 }}>
           {ts('登录后可绑定本机或游戏内在线账号，生成可分享的组队名片、展示角色与战绩，并管理隐私与安全设置。')}
         </p>
-        <div className="hub-toolbar" style={{ marginTop: 14 }}>
+        <div className={styles.hubToolbar} style={{ marginTop: 14 }}>
           <button type="button" className="v2-btn primary" onClick={() => openAuthDialog('login')}>
             {ts('登录 / 注册大厅账号')}
           </button>
@@ -60,9 +62,9 @@ export function HubProfileView() {
 
   if (!targetProfile) {
     return (
-      <div className="hub-card">
-        <div className="hub-lobby-loading">
-          <progress className="hub-spinner hub-spinner-md" />
+      <div className={styles.hubCard}>
+        <div className={styles.hubLobbyLoading}>
+          <progress className={`${styles.hubSpinner} ${styles.hubSpinnerMd}`} />
           <span>{ts('正在加载名片资料…')}</span>
         </div>
       </div>
@@ -91,9 +93,9 @@ export function HubProfileView() {
   const effectiveLocalUid = selectedLocalUid || localAccounts[0]?.uid || '';
 
   return (
-    <div className="hub-tabpanel-inner">
+    <div className={styles.hubTabpanelInner}>
       {isViewingOther ? (
-        <div className="hub-notice-warn" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <div className={styles.hubNoticeWarn} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <span>
             {ts('正在查看')} <strong>{targetProfile.displayName}</strong> {ts('的公开名片')}
           </span>
@@ -104,32 +106,32 @@ export function HubProfileView() {
       ) : null}
 
       {/* Master Card */}
-      <div className="hub-card">
-        <div className="hub-profile-master">
-          <div className="hub-profile-identity">
+      <div className={styles.hubCard}>
+        <div className={styles.hubProfileMaster}>
+          <div className={styles.hubProfileIdentity}>
             <HubAvatar
               src={targetProfile.avatarUrl}
               name={targetProfile.displayName}
-              className="hub-showcase-avatar"
+              className={styles.hubShowcaseAvatar}
             />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <h3 style={{ margin: 0, fontSize: 18 }}>{targetProfile.displayName}</h3>
                 {targetProfile.username ? (
-                  <span className="hub-pill">@{targetProfile.username}</span>
+                  <span className={styles.hubPill}>@{targetProfile.username}</span>
                 ) : null}
                 {targetProfile.twoFactorEnabled ? (
-                  <span className="hub-pill green">{ts('已开启 2FA')}</span>
+                  <span className={`${styles.hubPill} ${styles.green}`}>{ts('已开启 2FA')}</span>
                 ) : null}
               </div>
-              <p className="hub-muted" style={{ marginTop: 4 }}>
+              <p className={styles.hubMuted} style={{ marginTop: 4 }}>
                 User ID: {targetProfile.userId} · {ts('最近活跃')}: {formatHubTime(targetProfile.lastSeenAt)}
               </p>
             </div>
           </div>
 
           {!isViewingOther ? (
-            <div className="hub-toolbar">
+            <div className={styles.hubToolbar}>
               <button
                 type="button"
                 className="v2-btn line sm"
@@ -160,9 +162,9 @@ export function HubProfileView() {
         </div>
 
         {/* Binding Strip */}
-        <div className="hub-binding-strip">
+        <div className={styles.hubBindingStrip}>
           {bindings.length === 0 ? (
-            <span className="hub-muted">{ts('暂无已绑定的游戏账号')}</span>
+            <span className={styles.hubMuted}>{ts('暂无已绑定的游戏账号')}</span>
           ) : (
             bindings.map((b) => {
               const key = `${b.region}:${b.uid}`;
@@ -171,7 +173,7 @@ export function HubProfileView() {
                 <button
                   key={key}
                   type="button"
-                  className={`hub-binding-pill${isSelected ? ' is-active' : ''}`}
+                  className={`${styles.hubBindingPill}${isSelected ? ' is-active' : ''}`}
                   onClick={() => setSelectedBindingKey(key)}
                 >
                   {resolveSafeHubImage(b.headImage) ? (
@@ -180,7 +182,7 @@ export function HubProfileView() {
                   <span>
                     {regionDisplayLabel(b.region, ts)} · {b.nick || b.uid} (Lv.{b.level})
                   </span>
-                  {b.isPrimary ? <span className="hub-pill pink">{ts('主展示')}</span> : null}
+                  {b.isPrimary ? <span className={`${styles.hubPill} pink`}>{ts('主展示')}</span> : null}
                 </button>
               );
             })
@@ -188,7 +190,7 @@ export function HubProfileView() {
         </div>
 
         {!isViewingOther ? (
-          <div className="hub-toolbar" style={{ marginTop: 12 }}>
+          <div className={styles.hubToolbar} style={{ marginTop: 12 }}>
             {localAccounts.length > 0 ? (
               <>
                 <select
@@ -271,7 +273,7 @@ export function HubProfileView() {
                 </button>
                 <button
                   type="button"
-                  className="v2-btn ghost sm hub-btn-danger"
+                  className={`v2-btn ghost sm ${styles.hubBtnDanger}`}
                   onClick={() =>
                     post({
                       type: 'hubUnbindAccount',
@@ -289,7 +291,7 @@ export function HubProfileView() {
       </div>
 
       {/* Sub Tabs */}
-      <div className="hub-subtabs" role="tablist">
+      <div className={styles.hubSubtabs} role="tablist">
         {subTabs.map((st) => (
           <button
             key={st.id}
@@ -305,25 +307,25 @@ export function HubProfileView() {
 
       {effectiveSubTab === 'overview' ? (
         snap ? (
-          <div className="hub-card account-page" style={{ padding: 20 }}>
-            <div className="hub-showcase-head">
-              <div className="hub-showcase-id">
+          <div className={`${styles.hubCard} ${accountStyles.accountPage}`} style={{ padding: 20 }}>
+            <div className={styles.hubShowcaseHead}>
+              <div className={styles.hubShowcaseId}>
                 {resolveSafeHubImage(snap.headImage) ? (
                   <img
                     src={resolveSafeHubImage(snap.headImage)}
                     alt=""
-                    className="hub-showcase-avatar"
+                    className={styles.hubShowcaseAvatar}
                   />
                 ) : (
-                  <div className="hub-showcase-avatar">{(snap.nick || '?').slice(0, 1)}</div>
+                  <div className={styles.hubShowcaseAvatar}>{(snap.nick || '?').slice(0, 1)}</div>
                 )}
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: 18 }}>{snap.nick}</strong>
-                    <span className="account-uid">UID {activeBinding?.uid}</span>
-                    <span className="hub-pill">Lv.{snap.level}</span>
+                    <span className={accountStyles.accountUid}>UID {activeBinding?.uid}</span>
+                    <span className={styles.hubPill}>Lv.{snap.level}</span>
                   </div>
-                  <p className="hub-muted" style={{ marginTop: 4 }}>
+                  <p className={styles.hubMuted} style={{ marginTop: 4 }}>
                     {ts('当前角色')}: {snap.useHeroName || '—'} · {ts('快照采集')}: {formatHubTime(snap.capturedAt)}
                   </p>
                 </div>
@@ -337,8 +339,8 @@ export function HubProfileView() {
               ) : null}
             </div>
 
-            <div className="account-stat-grid">
-              <article className="account-stat">
+            <div className={accountStyles.accountStatGrid}>
+              <article className={accountStyles.accountStat}>
                 <span>{ts('胜场 / 总场次')}</span>
                 <strong>
                   {snap.winCount} / {snap.fightCount}
@@ -349,32 +351,32 @@ export function HubProfileView() {
                     : '—'}
                 </small>
               </article>
-              <article className="account-stat">
+              <article className={accountStyles.accountStat}>
                 <span>{ts('持有角色数')}</span>
                 <strong>{snap.roleCardCount}</strong>
               </article>
-              <article className="account-stat">
+              <article className={accountStyles.accountStat}>
                 <span>{ts('饰品 / 皮肤')}</span>
                 <strong>
                   {snap.adornCount} / {snap.skinCount}
                 </strong>
               </article>
-              <article className="account-stat">
+              <article className={accountStyles.accountStat}>
                 <span>{ts('信誉分')}</span>
                 <strong>{snap.creditScore}</strong>
               </article>
-              <article className="account-stat">
+              <article className={accountStyles.accountStat}>
                 <span>{ts('获赞数')}</span>
                 <strong>{snap.praiseNum}</strong>
               </article>
             </div>
 
             {snap.achievements?.length > 0 ? (
-              <div className="account-achievements">
-                <span className="account-section-label">{ts('展示成就')}</span>
-                <div className="account-chips">
+              <div className={accountStyles.accountAchievements}>
+                <span className={accountStyles.accountSectionLabel}>{ts('展示成就')}</span>
+                <div className={accountStyles.accountChips}>
                   {snap.achievements.map((a) => (
-                    <span key={a.id} className="hub-pill">
+                    <span key={a.id} className={styles.hubPill}>
                       {a.name || `#${a.id}`}
                     </span>
                   ))}
@@ -383,11 +385,11 @@ export function HubProfileView() {
             ) : null}
 
             {snap.winMaps?.length > 0 ? (
-              <div className="account-winmaps">
-                <span className="account-section-label">{ts('地图胜场')}</span>
-                <div className="account-chips">
+              <div className={accountStyles.accountWinmaps}>
+                <span className={accountStyles.accountSectionLabel}>{ts('地图胜场')}</span>
+                <div className={accountStyles.accountChips}>
                   {snap.winMaps.map((m) => (
-                    <span key={m.mapId} className="hub-relic-chip">
+                    <span key={m.mapId} className={styles.hubRelicChip}>
                       {resolveSafeHubImage(m.image) ? (
                         <img src={resolveSafeHubImage(m.image)} alt="" />
                       ) : null}
@@ -400,14 +402,14 @@ export function HubProfileView() {
               </div>
             ) : null}
 
-            <div className="account-winmaps" style={{ marginTop: 18 }}>
-              <span className="account-section-label">
+            <div className={accountStyles.accountWinmaps} style={{ marginTop: 18 }}>
+              <span className={accountStyles.accountSectionLabel}>
                 {ts('持有角色')} {snap.characters?.length ? `(${snap.characters.length})` : ''}
               </span>
               {snap.characters?.length ? (
-                <div className="account-character-grid">
+                <div className={accountStyles.accountCharacterGrid}>
                   {snap.characters.map((c) => (
-                    <div key={c.id} className="account-character">
+                    <div key={c.id} className={accountStyles.accountCharacter}>
                       {resolveSafeHubImage(c.image) ? (
                         <img src={resolveSafeHubImage(c.image)} alt={c.name} />
                       ) : null}
@@ -423,13 +425,13 @@ export function HubProfileView() {
                   ))}
                 </div>
               ) : (
-                <p className="hub-muted">{ts('暂无角色统计数据')}</p>
+                <p className={styles.hubMuted}>{ts('暂无角色统计数据')}</p>
               )}
             </div>
           </div>
         ) : (
-          <div className="hub-card">
-            <p className="hub-muted">
+          <div className={styles.hubCard}>
+            <p className={styles.hubMuted}>
               {targetProfile.profileHidden
                 ? ts('该玩家已隐藏详细名片信息。')
                 : ts('暂无该绑定账号的游戏快照，点击「同步并绑定本机账号」或「刷新该账号快照」即可上传。')}
@@ -439,14 +441,14 @@ export function HubProfileView() {
       ) : null}
 
       {effectiveSubTab === 'matches' ? (
-        <div className="hub-card account-page" style={{ padding: 20 }}>
+        <div className={`${styles.hubCard} ${accountStyles.accountPage}`} style={{ padding: 20 }}>
           {snap?.recentMatches?.length ? (
-            <div className="hub-tabpanel-inner">
+            <div className={styles.hubTabpanelInner}>
               {snap.recentMatches.map((rm) => {
                 const expanded = Boolean(matchExpanded[rm.index]);
                 return (
-                  <div key={`${rm.replayId}_${rm.index}`} className="hub-sec-card">
-                    <div className="hub-card-head" style={{ marginBottom: expanded ? 12 : 0 }}>
+                  <div key={`${rm.replayId}_${rm.index}`} className={styles.hubSecCard}>
+                    <div className={styles.hubCardHead} style={{ marginBottom: expanded ? 12 : 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         {resolveSafeHubImage(rm.heroImage) ? (
                           <img
@@ -459,12 +461,12 @@ export function HubProfileView() {
                           <strong>
                             {rm.character} · {rm.mapName || `#${rm.mapType}`}
                           </strong>
-                          <div className="hub-muted">
+                          <div className={styles.hubMuted}>
                             Rank #{rm.rank} · {formatHubTime(rm.playedAt)} · {rm.replayId || ts('无回放 ID')}
                           </div>
                         </div>
                       </div>
-                      <div className="hub-toolbar">
+                      <div className={styles.hubToolbar}>
                         {rm.canDownload && rm.replayId ? (
                           <button
                             type="button"
@@ -499,7 +501,7 @@ export function HubProfileView() {
                     </div>
 
                     {expanded && rm.players ? (
-                      <table className="account-detail-table">
+                      <table className={accountStyles.accountDetailTable}>
                         <thead>
                           <tr>
                             <th>{ts('名次')}</th>
@@ -511,7 +513,7 @@ export function HubProfileView() {
                         </thead>
                         <tbody>
                           {rm.players.map((p) => (
-                            <tr key={`${p.playerId}_${p.slot}`} className={p.isSelf ? 'self' : ''}>
+                            <tr key={`${p.playerId}_${p.slot}`} className={p.isSelf ? accountStyles.self : ''}>
                               <td>#{p.rank || p.slot}</td>
                               <td>
                                 <strong>{p.name}</strong>
@@ -530,31 +532,31 @@ export function HubProfileView() {
               })}
             </div>
           ) : (
-            <p className="hub-muted">{ts('暂无最近对局记录')}</p>
+            <p className={styles.hubMuted}>{ts('暂无最近对局记录')}</p>
           )}
         </div>
       ) : null}
 
       {effectiveSubTab === 'friends' && !isViewingOther ? (
-        <div className="hub-card">
-          <div className="hub-card-head">
+        <div className={styles.hubCard}>
+          <div className={styles.hubCardHead}>
             <h3>{ts('游戏内好友列表（实时采集）')}</h3>
             {liveCapturedAt > 0 ? (
-              <span className="hub-pill">
+              <span className={styles.hubPill}>
                 {ts('采集于')}: {formatHubTime(liveCapturedAt)}
               </span>
             ) : null}
           </div>
           {liveFriends.length === 0 ? (
-            <p className="hub-muted">
+            <p className={styles.hubMuted}>
               {ts('点击上方「刷新该账号快照」即可读取并展示游戏内好友。')}
             </p>
           ) : (
-            <div className="hub-members-grid">
+            <div className={styles.hubMembersGrid}>
               {liveFriends.map((f, idx) => (
-                <div key={String(f.uid ?? idx)} className="hub-member-card">
-                  <div className="hub-member-top">
-                    <div className="hub-member-info">
+                <div key={String(f.uid ?? idx)} className={styles.hubMemberCard}>
+                  <div className={styles.hubMemberTop}>
+                    <div className={styles.hubMemberInfo}>
                       <strong>{String(f.nick ?? f.name ?? f.uid ?? 'Player')}</strong>
                       <small>
                         UID {String(f.uid ?? '—')}
@@ -585,10 +587,10 @@ export function HubProfileView() {
       ) : null}
 
       {effectiveSubTab === 'lookup' ? (
-        <div className="hub-card">
+        <div className={styles.hubCard}>
           <h3>{ts('按游戏 UID 查找大厅名片')}</h3>
           <form
-            className="hub-toolbar"
+            className={styles.hubToolbar}
             style={{ marginTop: 12 }}
             onSubmit={(e) => {
               e.preventDefault();
@@ -610,7 +612,7 @@ export function HubProfileView() {
             </select>
             <input
               type="text"
-              className="hub-input"
+              className={`v2-input ${styles.hubInput}`}
               value={lookupUid}
               placeholder={ts('输入游戏 UID')}
               onChange={(e) => setLookupUid(e.target.value)}

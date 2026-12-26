@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
 import { useWorkshopStore } from '@/features/workshop/workshopStore';
+import stickerStyles from '@/features/workshop/StickerBar.module.css';
+import workshopStyles from '@/features/workshop/Workshop.module.css';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('WorkshopPage, detail, author, stickers, media cache and install HUD', () => {
   const posted = useWebViewTestHarness();
@@ -16,13 +18,14 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
       statusFilter: 'all',
       resourceType: '',
       rating: '',
+      listRequestId: 0,
       consentModalOpen: false,
       listError: '',
       detailError: '',
     });
   });
 
-  it('switches Workshop consent and renders workshop catalog items', () => {
+  it('switches Workshop consent and renders workshop catalog items', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       loaded: true,
@@ -42,10 +45,11 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
+    await waitForLazyReady();
     expect(screen.getByText('Community Helper')).toBeInTheDocument();
   });
 
-  it('renders WorkshopPage list and grid skeletons while loading', () => {
+  it('renders WorkshopPage list and grid skeletons while loading', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       loaded: false,
@@ -55,15 +59,16 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
+    await waitForLazyReady();
     expect(document.querySelectorAll('.v2-skel-card').length).toBeGreaterThan(0);
 
     act(() => {
       useWorkshopStore.getState().setViewMode('list');
     });
-    expect(document.querySelectorAll('.workshop-list .workshop-row .v2-skel').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll(`.${workshopStyles.workshopList} .${workshopStyles.workshopRow} .v2-skel`).length).toBeGreaterThan(0);
   });
 
-  it('renders Workshop resource type displayName and C# sticker reactions', () => {
+  it('renders Workshop resource type displayName and C# sticker reactions', async () => {
     act(() => {
       useWorkshopStore.getState().applyStickersBulk({
         items: [
@@ -88,6 +93,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
+    await waitForLazyReady();
     expect(screen.getByRole('button', { name: '卡面方案' })).toBeInTheDocument();
 
     act(() => {
@@ -97,10 +103,10 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
         total: 1,
       });
     });
-    expect(document.querySelector('.forge-sticker-pill.is-mine')).toBeInTheDocument();
+    expect(document.querySelector(`.${stickerStyles.forgeStickerPill}.${stickerStyles.isMine}`)).toBeInTheDocument();
   });
 
-  it('renders WorkshopDetailPage licenseText via MarkdownView', () => {
+  it('renders WorkshopDetailPage licenseText via MarkdownView', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       detailKind: 'mod',
@@ -115,11 +121,12 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshopDetail' });
     render(<App />);
+    await waitForLazyReady();
     expect(screen.getByRole('heading', { name: 'MIT License' })).toBeInTheDocument();
     expect(screen.getByText('Permission is hereby granted.')).toBeInTheDocument();
   });
 
-  it('closes workshop consent modal when host replies with granted=true, opens legal links, and supports review mode', () => {
+  it('closes workshop consent modal when host replies with granted=true, opens legal links, and supports review mode', async () => {
     useAppStore.setState({ currentPage: 'workshop' });
     useWorkshopStore.setState({
       consent: 'unknown',
@@ -128,6 +135,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
       loaded: false,
     });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       dispatchHostMessage({ type: 'workshopConsentRequired', payload: { version: 3 } });
@@ -170,7 +178,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     expect(screen.getByRole('button', { name: '我已阅读并同意以上协议' })).toBeEnabled();
   });
 
-  it('renders Scheme B sidebar filters and header Forge legal links on WorkshopPage', () => {
+  it('renders Scheme B sidebar filters and header Forge legal links on WorkshopPage', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       loaded: true,
@@ -199,6 +207,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
+    await waitForLazyReady();
 
     // Header legal links open in browser
     fireEvent.click(screen.getByRole('link', { name: '用户协议' }));
@@ -206,26 +215,138 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://forge.hiynet.com/terms' });
     expect(posted).toContainEqual({ type: 'openBrowser', url: 'https://forge.hiynet.com/privacy' });
 
-    // Sidebar status filter narrows items locally
+    // Sidebar status filter requests page 1 from host with status so installed items across all pages are returned
     const statusGroup = screen.getByRole('group', { name: '安装状态' });
     fireEvent.click(within(statusGroup).getByRole('button', { name: '已安装' }));
+    const statusReq = posted.find(
+      (m) => m.type === 'workshopList' && m.status === 'installed' && m.page === 1,
+    ) as Record<string, unknown> | undefined;
+    expect(statusReq).toBeTruthy();
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopList',
+        payload: {
+          baseUrl: 'https://forge.hiynet.com',
+          requestId: statusReq?.requestId,
+          total: 2,
+          page: 1,
+          pageSize: 24,
+          tags: ['工具', '筹码'],
+          items: [
+            {
+              id: 'mod-a',
+              name: 'Installed Utility',
+              latestVersion: '1.0.0',
+              installedVersion: '1.0.0',
+              downloads: 10,
+              tags: ['工具'],
+            },
+            {
+              id: 'mod-page2',
+              name: 'Installed From Page 2',
+              latestVersion: '3.0.0',
+              installedVersion: '3.0.0',
+              downloads: 5,
+              tags: ['工具'],
+            },
+          ],
+        },
+      });
+    });
+
     expect(screen.getByText('Installed Utility')).toBeInTheDocument();
+    expect(screen.getByText('Installed From Page 2')).toBeInTheDocument();
     expect(screen.queryByText('Uninstalled Helper')).not.toBeInTheDocument();
 
-    // Sidebar tag pill triggers workshopList with selected tag
+    // Sidebar tag pill triggers workshopList with selected tag and current status filter
     const tagGroup = screen.getByRole('group', { name: '标签筛选' });
     fireEvent.click(within(tagGroup).getByRole('button', { name: '筹码' }));
-    expect(posted.some((m) => m.type === 'workshopList' && m.tag === '筹码')).toBe(true);
+    expect(
+      posted.some((m) => m.type === 'workshopList' && m.tag === '筹码' && m.status === 'installed'),
+    ).toBe(true);
 
-    // Reset button restores filters
+    // Reset button restores filters and refetches status='all'
     fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
     expect(useWorkshopStore.getState().statusFilter).toBe('all');
     expect(useWorkshopStore.getState().tag).toBe('');
+    expect(posted.some((m) => m.type === 'workshopList' && m.status === 'all' && m.tag === '')).toBe(true);
   });
 
-  it('renders Forge Terms and Privacy links in Settings About and Network tabs', () => {
+  it('ignores stale out-of-order workshopList responses and sends status filter for resources catalog', async () => {
+    useWorkshopStore.setState({
+      consent: 'granted',
+      loaded: true,
+      loading: false,
+      catalog: 'resources',
+      items: [
+        { id: 'res-1', name: 'Resource One', latestVersion: '1.0.0', downloads: 5 },
+      ],
+      total: 30,
+      page: 1,
+      pages: 2,
+    });
+    useAppStore.setState({ currentPage: 'workshop' });
+    render(<App />);
+    await waitForLazyReady();
+
+    const statusGroup = screen.getByRole('group', { name: '安装状态' });
+    fireEvent.click(within(statusGroup).getByRole('button', { name: '已安装' }));
+    const firstReq = posted.find(
+      (m) => m.type === 'workshopResourceList' && m.status === 'installed',
+    ) as Record<string, unknown> | undefined;
+    expect(firstReq).toBeTruthy();
+
+    fireEvent.click(within(statusGroup).getByRole('button', { name: '可更新' }));
+    const secondReq = posted.find(
+      (m) => m.type === 'workshopResourceList' && m.status === 'updatable',
+    ) as Record<string, unknown> | undefined;
+    expect(secondReq).toBeTruthy();
+
+    // Stale response for firstReq is ignored
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopResourceList',
+        payload: {
+          requestId: firstReq?.requestId,
+          total: 1,
+          page: 1,
+          pageSize: 24,
+          items: [{ id: 'stale-res', name: 'Stale Resource', latestVersion: '1.0.0', installedVersion: '1.0.0' }],
+        },
+      });
+    });
+    expect(useWorkshopStore.getState().loading).toBe(true);
+    expect(screen.queryByText('Stale Resource')).not.toBeInTheDocument();
+
+    // Latest response for secondReq is applied
+    act(() => {
+      dispatchHostMessage({
+        type: 'workshopResourceList',
+        payload: {
+          requestId: secondReq?.requestId,
+          total: 1,
+          page: 1,
+          pageSize: 24,
+          items: [
+            {
+              id: 'upd-res',
+              name: 'Updatable Resource',
+              latestVersion: '2.0.0',
+              installedVersion: '1.0.0',
+            },
+          ],
+        },
+      });
+    });
+    expect(screen.getByText('Updatable Resource')).toBeInTheDocument();
+    expect(useWorkshopStore.getState().pages).toBe(1);
+  });
+
+  it('renders Forge Terms and Privacy links in Settings About and Network tabs', async () => {
     useAppStore.setState({ currentPage: 'settings', settingsTab: 'about' });
     render(<App />);
+    await waitForLazyReady();
 
     fireEvent.click(screen.getByRole('link', { name: '用户协议' }));
     fireEvent.click(screen.getByRole('link', { name: '隐私协议' }));
@@ -247,6 +368,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     act(() => {
       useAppStore.getState().setSettingsTab('credits');
     });
+    await waitForLazyReady();
     const sponsorLink = screen.getByRole('link', { name: '前往赞赏支持' });
     expect(sponsorLink).toHaveAttribute('href', 'https://cnb.cool/users/hyumerin/appreciate');
     fireEvent.click(sponsorLink);
@@ -256,7 +378,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
   });
 
-  it('portals Workshop StickerBar picker to document.body, blocks row click propagation, and closes on Escape', () => {
+  it('portals Workshop StickerBar picker to document.body, blocks row click propagation, and closes on Escape', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       loaded: true,
@@ -280,26 +402,27 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
+    await waitForLazyReady();
 
-    const trigger = document.querySelector('.forge-sticker-trigger') as HTMLButtonElement | null;
+    const trigger = document.querySelector(`.${stickerStyles.forgeStickerTrigger}`) as HTMLButtonElement | null;
     expect(trigger).toBeInTheDocument();
 
     fireEvent.click(trigger!);
-    const picker = document.querySelector('.forge-sticker-picker') as HTMLElement | null;
+    const picker = document.querySelector(`.${stickerStyles.forgeStickerPicker}`) as HTMLElement | null;
     expect(picker).toBeInTheDocument();
     expect(picker?.parentElement).toBe(document.body);
-    expect(document.querySelector('.workshop-stickers .forge-sticker-picker')).toBeNull();
+    expect(document.querySelector(`.${workshopStyles.workshopStickers} .${stickerStyles.forgeStickerPicker}`)).toBeNull();
 
-    const searchInput = picker?.querySelector('.forge-sticker-search') as HTMLInputElement | null;
+    const searchInput = picker?.querySelector(`.${stickerStyles.forgeStickerSearch}`) as HTMLInputElement | null;
     expect(searchInput).toBeInTheDocument();
     fireEvent.click(searchInput!);
     expect(useAppStore.getState().currentPage).toBe('workshop');
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(document.querySelector('.forge-sticker-picker')).toBeNull();
+    expect(document.querySelector(`.${stickerStyles.forgeStickerPicker}`)).toBeNull();
   });
 
-  it('opens in-app WorkshopAuthorPage from AuthorByline and renders author bio, stats, and works', () => {
+  it('opens in-app WorkshopAuthorPage from AuthorByline and renders author bio, stats, and works', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       loaded: true,
@@ -325,9 +448,11 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
+    await waitForLazyReady();
 
     const authorBtn = screen.getByRole('button', { name: 'Shimi' });
     fireEvent.click(authorBtn);
+    await waitForLazyReady();
 
     expect(useAppStore.getState().currentPage).toBe('workshopAuthor');
     expect(posted.some((m) => m.type === 'workshopAuthor' && m.slug === 'shimi')).toBe(true);
@@ -362,7 +487,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
       });
     });
 
-    expect(screen.getByText('Creator')).toBeInTheDocument();
+    expect(await screen.findByText('Creator')).toBeInTheDocument();
     expect(screen.getByText('@shimi')).toBeInTheDocument();
     expect(screen.getByText('UID 1000000009')).toBeInTheDocument();
     expect(screen.getByText('Owner Mod')).toBeInTheDocument();
@@ -370,7 +495,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     expect(posted.some((m) => m.type === 'workshopResourceStickers')).toBe(true);
   });
 
-  it('submits in-app private comment on WorkshopDetailPage and supports resource StickerBar', () => {
+  it('submits in-app private comment on WorkshopDetailPage and supports resource StickerBar', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       detailKind: 'resource',
@@ -401,9 +526,10 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshopDetail' });
     render(<App />);
+    await waitForLazyReady();
 
     // Resource StickerBar pill is rendered and toggles via workshopResourceStickerToggle
-    const pill = document.querySelector('.forge-sticker-pill') as HTMLButtonElement | null;
+    const pill = document.querySelector(`.${stickerStyles.forgeStickerPill}`) as HTMLButtonElement | null;
     expect(pill).toBeInTheDocument();
     fireEvent.click(pill!);
     expect(
@@ -448,7 +574,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     ).toBeInTheDocument();
   });
 
-  it('progressively patches covers, avatars, and resource previews on workshopMediaCached', () => {
+  it('progressively patches covers, avatars, and resource previews on workshopMediaCached', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       loaded: true,
@@ -483,6 +609,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshopDetail' });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       dispatchHostMessage({
@@ -518,7 +645,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     );
   });
 
-  it('automatically updates workshop list and detail installed status on workshopResult and modStatus', () => {
+  it('automatically updates workshop list and detail installed status on workshopResult and modStatus', async () => {
     useWorkshopStore.setState({
       consent: 'granted',
       loaded: true,
@@ -535,6 +662,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
+    await waitForLazyReady();
 
     expect(screen.getByRole('button', { name: '安装 v1.2.0' })).toBeEnabled();
 
@@ -585,6 +713,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
     });
     useAppStore.setState({ currentPage: 'workshop' });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       useWorkshopStore.getState().startInstall('SampleMod', '1.2.0', 'mod', 'Sample Mod');
@@ -669,6 +798,7 @@ describe('WorkshopPage, detail, author, stickers, media cache and install HUD', 
       ],
     });
     render(<App />);
+    await waitForLazyReady();
 
     const cpRow = (await screen.findByText('内容包资源')).closest('article')!;
     const cpInstallBtn = within(cpRow).getByRole('button', { name: /1\.0\.0/ });

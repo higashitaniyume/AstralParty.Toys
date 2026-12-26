@@ -1,5 +1,6 @@
 import { useI18n } from '@/i18n/context';
 import type { ReplayRelicItem } from './replaysStore';
+import styles from './ReplaysReport.module.css';
 
 export function fmtBytes(bytes: number | null | undefined): string {
   const value = Number(bytes ?? 0);
@@ -56,7 +57,7 @@ export function RelicBadge({
   const rarity = qualityTone(relic.quality);
   return (
     <span
-      className={`replay-relic replay-relic-${rarity}`}
+      className={`${styles.replayRelic} ${({ blue: styles.replayRelicBlue, purple: styles.replayRelicPurple, epic: styles.replayRelicEpic, gold: styles.replayRelicGold }[rarity] ?? '')}`}
       title={label}
       {...(iconOnly ? { role: 'img', 'aria-label': label } : {})}
     >
@@ -88,7 +89,7 @@ export function RelicList({
 }) {
   if (!relics?.length) return <>{fallback}</>;
   return (
-    <span className="replay-relic-list">
+    <span className={styles.replayRelicList}>
       {relics.map((relic, idx) => (
         <RelicBadge key={`${relic.relicId ?? relic.id ?? idx}-${idx}`} relic={relic} iconOnly={iconOnly} />
       ))}

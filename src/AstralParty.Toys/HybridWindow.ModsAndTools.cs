@@ -409,13 +409,78 @@ public partial class HybridWindow
     private ModManager.LoaderProgressCallback LoaderProgressReporter() => (phase, percent, message) =>
         Post(new { type = "modLoaderProgress", payload = new { phase, percent, message, active = phase != "done" } });
 
-    /// <summary>日志落盘的同时转发给设置页的「运行日志」面板（只转发到配置级别及以上的日志）。</summary>
-    private void OnToysLogWritten(DateTime time, ToysLogLevel level, string area, string message) =>
-        Post(new
+    private const int LogBatchDelayMs = 75;
+    private const int LogBatchMaxSize = 64;
+    private readonly object _pendingLogsLock = new();
+    private readonly List<object> _pendingLogs = new();
+    private bool _logFlushScheduled;
+
+    /// <summary>日志落盘的同时按 75ms 合并批量转发给设置页「运行日志」面板，避免高频日志淹没 IPC 与前端重绘。</summary>
+    private void OnToysLogWritten(DateTime time, ToysLogLevel level, string area, string message)
+    {
+        if (_replayLifetime.IsCancellationRequested) return;
+        var item = LogPayload(time, level, area, message);
+        object[]? immediateBatch = null;
+        var scheduleFlush = false;
+
+        lock (_pendingLogsLock)
         {
-            type = "toysLog",
-            payload = LogPayload(time, level, area, message)
-        });
+            _pendingLogs.Add(item);
+            if (_pendingLogs.Count >= LogBatchMaxSize)
+            {
+                immediateBatch = [.. _pendingLogs];
+                _pendingLogs.Clear();
+            }
+            else if (!_logFlushScheduled)
+            {
+                _logFlushScheduled = true;
+                scheduleFlush = true;
+            }
+        }
+
+        if (immediateBatch is not null)
+        {
+            Post(new { type = "toysLogsBatch", payload = new { lines = immediateBatch } });
+        }
+
+        if (scheduleFlush)
+        {
+            _ = FlushPendingLogsAsync();
+        }
+    }
+
+    private async Task FlushPendingLogsAsync()
+    {
+        try
+        {
+            await Task.Delay(LogBatchDelayMs, _replayLifetime.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            lock (_pendingLogsLock)
+            {
+                _pendingLogs.Clear();
+                _logFlushScheduled = false;
+            }
+            return;
+        }
+
+        object[]? batch = null;
+        lock (_pendingLogsLock)
+        {
+            _logFlushScheduled = false;
+            if (_pendingLogs.Count > 0)
+            {
+                batch = [.. _pendingLogs];
+                _pendingLogs.Clear();
+            }
+        }
+
+        if (batch is not null && !_replayLifetime.IsCancellationRequested)
+        {
+            Post(new { type = "toysLogsBatch", payload = new { lines = batch } });
+        }
+    }
 
     /// <summary>设置页打开「日志」时补一次历史：窗口订阅 Written 之前的启动日志只有内存里还留着。
     /// 不读日志文件——那里面还有上一次启动的记录，混在一起反而分不清哪条属于本次运行。</summary>

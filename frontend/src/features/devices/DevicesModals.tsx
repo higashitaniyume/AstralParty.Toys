@@ -11,6 +11,8 @@ import { CheckIcon, CloseIcon } from '@/ui/icons';
 import { AlertTriangleIcon, BookOpenIcon, FolderPlusIcon } from './devicesIcons';
 import { useDevicesStore, type MobileConfigFieldDto } from './devicesStore';
 import { buildOfflineAndroidGuideMarkdown } from './offlineGuideMarkdown';
+import styles from './DevicesModals.module.css';
+import sharedStyles from './DevicesPage.module.css';
 
 interface FieldDraft {
   key: string;
@@ -105,9 +107,9 @@ export function DevicesModals() {
   const renderField = (field: MobileConfigFieldDto) => {
     const draft = drafts[field.name];
     return (
-      <div key={field.name} className="dv-config-field">
-        <div className="dv-config-row">
-          <span className="dv-config-label">{field.name}</span>
+      <div key={field.name} className={styles.dvConfigField}>
+        <div className={styles.dvConfigRow}>
+          <span className={styles.dvConfigLabel}>{field.name}</span>
           {field.kind === 'bool' ? (
             <label className="v2-switch">
               <input
@@ -130,15 +132,15 @@ export function DevicesModals() {
               <span aria-hidden="true" />
             </label>
           ) : (
-            <span className="dv-pill">{field.kind}</span>
+            <span className={sharedStyles.dvPill}>{field.kind}</span>
           )}
         </div>
-        {field.comment ? <div className="dv-config-comment">{field.comment}</div> : null}
+        {field.comment ? <div className={styles.dvConfigComment}>{field.comment}</div> : null}
         {field.kind === 'number' || field.kind === 'string' ? (
           <input
             type={field.kind === 'number' ? 'number' : 'text'}
             step={field.kind === 'number' ? 'any' : undefined}
-            className="dv-input"
+            className={`v2-input ${sharedStyles.dvInput}`}
             value={draft ? draft.textValue : ''}
             onChange={(e) => {
               const value = e.target.value;
@@ -154,7 +156,7 @@ export function DevicesModals() {
             }}
           />
         ) : field.kind === 'other' ? (
-          <div className="dv-config-comment">
+          <div className={styles.dvConfigComment}>
             {ts('复合结构字段请直接参考原文或前往设备容器文件编辑 config.json。')}
           </div>
         ) : null}
@@ -175,7 +177,7 @@ export function DevicesModals() {
             <div className="v2-modal-head">
               <h2>
                 <span id={configTitleId}>{configModal.modId}</span>
-                <span className="dv-pill" style={{ marginLeft: 8 }}>
+                <span className={sharedStyles.dvPill} style={{ marginLeft: 8 }}>
                   config.json
                 </span>
               </h2>
@@ -189,8 +191,8 @@ export function DevicesModals() {
               </button>
             </div>
             <div className="v2-modal-body v2-modal-form-body">
-              <div className="dv-panel-toolbar">
-                <span className="dv-payload-path">{configModal.path}</span>
+              <div className={sharedStyles.dvPanelToolbar}>
+                <span className={sharedStyles.dvPayloadPath}>{configModal.path}</span>
                 <button
                   type="button"
                   className="v2-btn line sm"
@@ -200,11 +202,11 @@ export function DevicesModals() {
                 </button>
               </div>
               {showRaw ? (
-                <pre className="dv-file-pre">{configModal.text}</pre>
+                <pre className={sharedStyles.dvFilePre}>{configModal.text}</pre>
               ) : configModal.fields.length === 0 ? (
-                <div className="dv-muted">{ts('配置文件没有可编辑的标量字段。')}</div>
+                <div className={sharedStyles.dvMuted}>{ts('配置文件没有可编辑的标量字段。')}</div>
               ) : (
-                <div className="dv-config-form">{configModal.fields.map(renderField)}</div>
+                <div className={styles.dvConfigForm}>{configModal.fields.map(renderField)}</div>
               )}
             </div>
             <div className="v2-modal-foot">
@@ -229,34 +231,34 @@ export function DevicesModals() {
         open={experimentalOpen}
         onClose={() => closeExperimentalNotice(true)}
         closedby="any"
-        className="dv-experimental-dialog"
+        className={styles.dvExperimentalDialog}
         labelledBy={expTitleId}
       >
-        <div className="dv-experimental-form" aria-describedby={expDescId}>
-          <div className="dv-experimental-head">
-            <div className="dv-experimental-heading">
+        <div className={styles.dvExperimentalForm} aria-describedby={expDescId}>
+          <div className={styles.dvExperimentalHead}>
+            <div className={styles.dvExperimentalHeading}>
               <AlertTriangleIcon />
-              <h2 id={expTitleId} className="dv-experimental-title">
+              <h2 id={expTitleId} className={styles.dvExperimentalTitle}>
                 {ts('移动端实验性功能提示')}
               </h2>
             </div>
             <button
               type="button"
-              className="v2-icon-btn dv-experimental-close"
+              className={`v2-icon-btn ${styles.dvExperimentalClose}`}
               aria-label={ts('关闭')}
               onClick={() => closeExperimentalNotice(true)}
             >
               <CloseIcon />
             </button>
           </div>
-          <div className="dv-experimental-body">
-            <p className="dv-experimental-warn">
+          <div className={styles.dvExperimentalBody}>
+            <p className={styles.dvExperimentalWarn}>
               {ts('移动端支持仍在持续完善中，部分功能可能与桌面版存在差异或受系统权限限制。')}
             </p>
-            <p id={expDescId} className="dv-experimental-lead">
+            <p id={expDescId} className={styles.dvExperimentalLead}>
               {ts('使用前请注意以下事项：')}
             </p>
-            <ul className="dv-experimental-points">
+            <ul className={styles.dvExperimentalPoints}>
               <li>
                 {ts(
                   '请先至少完整启动一次游戏完成热更下载，再执行「部署并注入」或「修改文件」。',
@@ -273,7 +275,7 @@ export function DevicesModals() {
                 )}
               </li>
             </ul>
-            <div className="dv-experimental-foot">
+            <div className={styles.dvExperimentalFoot}>
               <button
                 type="button"
                 className="v2-btn ghost"
@@ -298,11 +300,11 @@ export function DevicesModals() {
         open={offlineGuideOpen}
         onClose={closeOfflineGuide}
         closedby="any"
-        className="dv-guide-dialog"
+        className={styles.dvGuideDialog}
         labelledBy={guideTitleId}
       >
-        <div className="v2-modal-head dv-guide-head">
-          <h2 id={guideTitleId} className="dv-guide-title">
+        <div className={`v2-modal-head ${styles.dvGuideHead}`}>
+          <h2 id={guideTitleId} className={styles.dvGuideTitle}>
             <BookOpenIcon />
             <span>{ts('华为鸿蒙 / 无 ADB 离线安装教程')}</span>
           </h2>
@@ -315,11 +317,11 @@ export function DevicesModals() {
             <CloseIcon />
           </button>
         </div>
-        <div className="dv-guide-scroll">
+        <div className={styles.dvGuideScroll}>
           <MarkdownView markdown={offlineGuideMarkdown} />
         </div>
-        <div className="v2-modal-foot dv-guide-foot">
-          <div className="dv-guide-foot-left">
+        <div className={`v2-modal-foot ${styles.dvGuideFoot}`}>
+          <div className={styles.dvGuideFootLeft}>
             <button
               type="button"
               className="v2-btn line"
@@ -416,7 +418,7 @@ function DevicesResultHudCard() {
           {cornerToast.ok ? (
             <CheckCircle2 size={17} strokeWidth={2.1} />
           ) : (
-            <AlertTriangleIcon className="dv-ico" />
+            <AlertTriangleIcon className={sharedStyles.dvIco} />
           )}
         </span>
         <div className="wit-heading">
@@ -424,7 +426,7 @@ function DevicesResultHudCard() {
             <strong style={{ whiteSpace: 'normal' }}>{cornerToast.message}</strong>
           </div>
           {cornerToast.detail ? (
-            <span className="dv-corner-toast-detail">{cornerToast.detail}</span>
+            <span className={styles.dvCornerToastDetail}>{cornerToast.detail}</span>
           ) : null}
         </div>
         <button

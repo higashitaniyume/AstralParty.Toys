@@ -116,29 +116,65 @@ public partial class HybridWindow
         var tag = root.TryGetProperty("tag", out var tagEl) ? tagEl.GetString() : null;
         var rating = root.TryGetProperty("rating", out var ratingEl) ? ratingEl.GetString() : null;
         var sort = root.TryGetProperty("sort", out var sortEl) ? sortEl.GetString() : null;
+        var status = WorkshopService.NormalizeStatusFilter(
+            root.TryGetProperty("status", out var statusEl) ? statusEl.GetString() : null);
         var page = root.TryGetProperty("page", out var pageEl) && pageEl.TryGetInt32(out var parsedPage)
             ? parsedPage
             : 1;
+        var refresh = root.TryGetProperty("refresh", out var refreshEl)
+            && refreshEl.ValueKind == JsonValueKind.True;
+        int? requestId = root.TryGetProperty("requestId", out var reqEl) && reqEl.TryGetInt32(out var parsedReqId)
+            ? parsedReqId
+            : null;
 
         var baseUrl = WorkshopBaseUrl;
         try
         {
-            var listTask = _workshopService.GetResourceListAsync(
-                baseUrl,
-                _libraryService.Settings.Language,
-                type,
-                query,
-                tag,
-                rating,
-                string.IsNullOrWhiteSpace(sort) ? "updated" : sort!,
-                page,
-                24);
             var typesTask = GetCachedResourceTypesAsync(baseUrl);
-            await Task.WhenAll(listTask, typesTask);
+            var installedTask = BuildInstalledResourceMapForTargetAsync();
 
-            var list = listTask.Result;
+            WorkshopResourceListResponse list;
+            Dictionary<string, InstalledWorkshopResource> installed;
+            if (status is not null)
+            {
+                installed = await installedTask;
+                var listTask = _workshopService.GetFilteredResourceListAsync(
+                    baseUrl,
+                    _libraryService.Settings.Language,
+                    type,
+                    query,
+                    tag,
+                    rating,
+                    string.IsNullOrWhiteSpace(sort) ? "updated" : sort!,
+                    page,
+                    24,
+                    forceRefresh: refresh,
+                    itemFilter: item => WorkshopService.MatchesStatusFilter(
+                        status,
+                        builtIn: false,
+                        installed.TryGetValue(item.Id, out var inst) ? inst.Version : null,
+                        item.LatestVersion));
+                await Task.WhenAll(listTask, typesTask);
+                list = listTask.Result;
+            }
+            else
+            {
+                var listTask = _workshopService.GetResourceListAsync(
+                    baseUrl,
+                    _libraryService.Settings.Language,
+                    type,
+                    query,
+                    tag,
+                    rating,
+                    string.IsNullOrWhiteSpace(sort) ? "updated" : sort!,
+                    page,
+                    24);
+                await Task.WhenAll(listTask, typesTask, installedTask);
+                list = listTask.Result;
+                installed = installedTask.Result;
+            }
+
             var resourceTypes = typesTask.Result.Count > 0 ? typesTask.Result : list.Types;
-            var installed = await BuildInstalledResourceMapForTargetAsync();
 
             var items = list.Items.Select(item =>
             {
@@ -181,6 +217,8 @@ public partial class HybridWindow
                 payload = new
                 {
                     baseUrl,
+                    requestId,
+                    status = status ?? "all",
                     target = DescribeWorkshopTarget(),
                     downloadThreads = _libraryService.Settings.WorkshopDownloadThreads,
                     total = list.Total,
@@ -205,7 +243,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Post(new { type = "workshopResourceList", payload = new { baseUrl, error = DescribeWorkshopError(ex) } });
+            Post(new { type = "workshopResourceList", payload = new { baseUrl, requestId, error = DescribeWorkshopError(ex) } });
         }
     }
 

@@ -9,6 +9,7 @@ import {
   triggerInspectPlayer,
 } from './hubHelpers';
 import { useHubStore } from './hubStore';
+import styles from './Hub.module.css';
 
 export function HubGlobalRoomBar() {
   const { ts } = useI18n();
@@ -26,19 +27,19 @@ export function HubGlobalRoomBar() {
   const isHost = Boolean(selfMember?.isHost);
 
   return (
-    <aside id="hubGlobalRoomBar" className="hub-global-bar" aria-label={ts('当前组队房间')}>
-      <div className="hub-global-bar-left">
-        <span className="hub-pill pink">{regionDisplayLabel(activeRoom.region, ts)}</span>
-        <span className="hub-global-bar-title" title={activeRoom.title}>
+    <aside id="hubGlobalRoomBar" data-hub-bar="true" className={styles.hubGlobalBar} aria-label={ts('当前组队房间')}>
+      <div className={styles.hubGlobalBarLeft}>
+        <span className={`${styles.hubPill} pink`}>{regionDisplayLabel(activeRoom.region, ts)}</span>
+        <span className={styles.hubGlobalBarTitle} title={activeRoom.title}>
           {activeRoom.title}
         </span>
-        <span className={`hub-pill ${badge.cls}`}>{badge.label}</span>
-        <span className="hub-pill">
+        <span className={`${styles.hubPill} ${badge.cls}`}>{badge.label}</span>
+        <span className={styles.hubPill}>
           {activeRoom.onlineCount}/{activeRoom.capacity}
         </span>
         {gameRoom && gameRoom.gameRoomId > 0 ? (
-          <span className="hub-bar-code-group">
-            <span className="hub-pill green hub-bar-code-pill">
+          <span className={styles.hubBarCodeGroup}>
+            <span className={`${styles.hubPill} ${styles.green} ${styles.hubBarCodePill}`}>
               <span>{ts('房号')}</span>
               <strong>{gameRoom.gameRoomId}</strong>
               {gameRoom.gamePwd ? (
@@ -50,7 +51,7 @@ export function HubGlobalRoomBar() {
             </span>
             <button
               type="button"
-              className="v2-btn line hub-bar-copy-btn"
+              className={`v2-btn line ${styles.hubBarCopyBtn}`}
               onClick={() => {
                 const text = gameRoom.gamePwd
                   ? `${gameRoom.gameRoomId} ${gameRoom.gamePwd}`
@@ -65,14 +66,14 @@ export function HubGlobalRoomBar() {
         ) : null}
       </div>
 
-      <div className="hub-global-bar-right">
-        <div className="hub-bar-avatars">
+      <div className={styles.hubGlobalBarRight}>
+        <div className={styles.hubBarAvatars}>
           {activeRoom.members.map((m) => (
             <HubAvatar
               key={m.userId}
               src={m.avatarUrl}
               name={m.displayName}
-              className="hub-bar-avatar hub-inspectable-avatar"
+              className={`${styles.hubBarAvatar} ${styles.hubInspectableAvatar}`}
               title={`${m.displayName}${m.activeUid ? ` · UID ${m.activeUid}` : ''} (${ts('点击查成分')})`}
               onClick={() =>
                 triggerInspectPlayer({
@@ -121,7 +122,7 @@ export function HubGlobalRoomBar() {
 
         <button
           type="button"
-          className="v2-btn primary hub-bar-btn"
+          className={`v2-btn primary ${styles.hubBarBtn}`}
           onClick={() => {
             setTab('room');
             navigate('hub');
@@ -131,7 +132,7 @@ export function HubGlobalRoomBar() {
         </button>
         <button
           type="button"
-          className="v2-btn line hub-bar-btn"
+          className={`v2-btn line ${styles.hubBarBtn}`}
           onClick={() =>
             isHost
               ? useHubStore.getState().openDisbandDialog()

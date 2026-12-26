@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeVirtualizer } from '@/ui/useSafeVirtualizer';
 import { post } from '@/bridge/host';
 import { NumberInput } from '@/ui/NumberInput';
 import { PlayIcon, RefreshIcon, SearchIcon, StopIcon, TrashIcon, UploadIcon } from '@/ui/icons';
 import { SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
+import styles from './SkinsContentPatcher.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const AUDIO_CATS: ReadonlyArray<readonly [string, string]> = [
   ['UI', '界面'],
@@ -24,10 +27,10 @@ export function CpAudioPanel({ packId }: { packId: string }) {
   const [status, setStatus] = useState<'all' | 'custom' | 'default'>('all');
   const [charFilter, setCharFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const [limit, setLimit] = useState(150);
   const [playingKey, setPlayingKey] = useState('');
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (packId && loadedForPack !== packId) {
@@ -84,17 +87,37 @@ export function CpAudioPanel({ packId }: { packId: string }) {
     });
   }, [items, cat, status, charFilter, query]);
 
-  const visible = filtered.slice(0, limit);
+  const {
+    virtualItems: virtualRows,
+    totalSize,
+    measureRow,
+  } = useSafeVirtualizer({
+    count: filtered.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 74,
+    overscan: 6,
+    initialRect: { width: 920, height: 600 },
+    getItemKey: (idx) => {
+      const it = filtered[idx];
+      return it ? `${it.id}:${it.eventName}` : idx;
+    },
+  });
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [cat, status, charFilter, query]);
 
   return (
-    <div className="cp-panel-stack">
+    <div className={styles.cpPanelStack}>
       <div className="v2-toolbar">
         <div className="v2-chips" role="tablist" aria-label="音频分类">
           <button
             type="button"
             role="tab"
             aria-selected={cat === 'all'}
-            className={`v2-chip ${cat === 'all' ? 'on' : ''}`}
+            className={`${sharedStyles.v2Chip} ${cat === 'all' ? 'on' : ''}`}
             onClick={() => setCat('all')}
           >
             全部
@@ -105,11 +128,8 @@ export function CpAudioPanel({ packId }: { packId: string }) {
               type="button"
               role="tab"
               aria-selected={cat === id}
-              className={`v2-chip ${cat === id ? 'on' : ''}`}
-              onClick={() => {
-                setCat(id);
-                setLimit(150);
-              }}
+              className={`${sharedStyles.v2Chip} ${cat === id ? 'on' : ''}`}
+              onClick={() => setCat(id)}
             >
               {label}
             </button>
@@ -176,189 +196,201 @@ export function CpAudioPanel({ packId }: { packId: string }) {
 
       {loadedForPack !== packId ? (
         <SkinsSkeletonGrid count={6} />
-      ) : visible.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <div className="v2-card" style={{ padding: 24, textAlign: 'center' }}>
           <span className="v2-muted">没有匹配的音效</span>
         </div>
       ) : (
-        <div className="cp-audio-list">
-          {visible.map((item) => {
-            const customKey = `custom:${item.id}:${item.eventName}`;
-            const origKey = `orig:${item.id}`;
-            return (
-              <article
-                key={`${item.id}:${item.eventName}`}
-                className={`v2-card cp-audio-row ${item.action !== 'default' ? 'is-custom' : ''}`}
-              >
-                <div className="cp-audio-info">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong>{item.label || item.eventName}</strong>
-                    <span className="v2-tag">#{item.id}</span>
-                    {item.action === 'replace' ? (
-                      <span className="v2-tag pink">{item.customFromFile}</span>
-                    ) : item.action === 'mute' ? (
-                      <span className="v2-tag warn">已静音</span>
-                    ) : null}
-                  </div>
-                  <div className="v2-muted" style={{ fontSize: 12, marginTop: 2 }}>
-                    {item.eventName}
-                    {item.characterName ? ` · ${item.characterName}` : ''}
-                    {item.skinName ? ` (${item.skinName})` : ''}
-                  </div>
-                </div>
+        <div ref={scrollRef} className={styles.cpAudioScroll} role="region" aria-label="音效列表">
+          <div
+            className={styles.cpAudioList}
+            style={{ height: totalSize, position: 'relative' }}
+          >
+            {virtualRows.map((vRow) => {
+              const item = filtered[vRow.index]!;
+              const customKey = `custom:${item.id}:${item.eventName}`;
+              const origKey = `orig:${item.id}`;
+              return (
+                <div
+                  key={vRow.key}
+                  data-index={vRow.index}
+                  ref={measureRow}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${vRow.start}px)`,
+                    paddingBottom: 8,
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <article
+                    className={`v2-card ${styles.cpAudioRow} ${item.action !== 'default' ? styles.isCustom : ''}`}
+                  >
+                    <div className={styles.cpAudioInfo}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{item.label || item.eventName}</strong>
+                        <span className="v2-tag">#{item.id}</span>
+                        {item.action === 'replace' ? (
+                          <span className="v2-tag pink">{item.customFromFile}</span>
+                        ) : item.action === 'mute' ? (
+                          <span className="v2-tag warn">已静音</span>
+                        ) : null}
+                      </div>
+                      <div className="v2-muted" style={{ fontSize: 12, marginTop: 2 }}>
+                        {item.eventName}
+                        {item.characterName ? ` · ${item.characterName}` : ''}
+                        {item.skinName ? ` (${item.skinName})` : ''}
+                      </div>
+                    </div>
 
-                <div className="cp-audio-controls">
-                  {item.hasOriginal && item.originalAudioUrl ? (
-                    <button
-                      type="button"
-                      className="v2-btn ghost"
-                      onClick={() => togglePreview(origKey, item.originalAudioUrl)}
-                    >
-                      {playingKey === origKey ? <StopIcon /> : <PlayIcon />} 原版
-                    </button>
-                  ) : null}
-                  {item.action === 'replace' && item.customAudioUrl ? (
-                    <button
-                      type="button"
-                      className="v2-btn line"
-                      onClick={() => togglePreview(customKey, item.customAudioUrl)}
-                    >
-                      {playingKey === customKey ? <StopIcon /> : <PlayIcon />} 试听
-                    </button>
-                  ) : null}
+                    <div className={styles.cpAudioControls}>
+                      {item.hasOriginal && item.originalAudioUrl ? (
+                        <button
+                          type="button"
+                          className="v2-btn ghost"
+                          onClick={() => togglePreview(origKey, item.originalAudioUrl)}
+                        >
+                          {playingKey === origKey ? <StopIcon /> : <PlayIcon />} 原版
+                        </button>
+                      ) : null}
+                      {item.action === 'replace' && item.customAudioUrl ? (
+                        <button
+                          type="button"
+                          className="v2-btn line"
+                          onClick={() => togglePreview(customKey, item.customAudioUrl)}
+                        >
+                          {playingKey === customKey ? <StopIcon /> : <PlayIcon />} 试听
+                        </button>
+                      ) : null}
 
-                  {item.action !== 'default' ? (
-                    <>
-                      <select
-                        className="v2-select"
-                        style={{ height: 30, fontSize: 12 }}
-                        value={item.channel}
-                        aria-label="音频通道"
-                        onChange={(e) =>
-                          post({
-                            type: 'cpUpdateAudioMeta',
-                            packId,
-                            configId: item.id,
-                            eventName: item.eventName,
-                            channel: e.target.value,
-                            volume: item.volume,
-                            loop: item.loop,
-                          })
-                        }
-                      >
-                        <option value="Sfx">音效</option>
-                        <option value="Voice">语音</option>
-                        <option value="Bgm">音乐</option>
-                      </select>
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-                        <span className="v2-muted">音量</span>
-                        <NumberInput
-                          className="v2-input"
-                          style={{ width: 64, height: 30, fontSize: 12 }}
-                          min={0}
-                          max={2}
-                          step={0.1}
-                          value={item.volume}
-                          onValueChange={(volume) =>
-                            post({
-                              type: 'cpUpdateAudioMeta',
-                              packId,
-                              configId: item.id,
-                              eventName: item.eventName,
-                              channel: item.channel,
-                              volume,
-                              loop: item.loop,
-                            })
-                          }
-                        />
-                      </label>
-                      {item.channel === 'Bgm' ? (
-                        <label className="cp-toggle-pill" style={{ height: 30 }}>
-                          <input
-                            type="checkbox"
-                            checked={item.loop}
+                      {item.action !== 'default' ? (
+                        <>
+                          <select
+                            className="v2-select"
+                            style={{ height: 30, fontSize: 12 }}
+                            value={item.channel}
+                            aria-label="音频通道"
                             onChange={(e) =>
                               post({
                                 type: 'cpUpdateAudioMeta',
                                 packId,
                                 configId: item.id,
                                 eventName: item.eventName,
-                                channel: item.channel,
+                                channel: e.target.value,
                                 volume: item.volume,
-                                loop: e.target.checked,
+                                loop: item.loop,
                               })
                             }
-                          />
-                          <span>循环</span>
-                        </label>
+                          >
+                            <option value="Sfx">音效</option>
+                            <option value="Voice">语音</option>
+                            <option value="Bgm">音乐</option>
+                          </select>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                            <span className="v2-muted">音量</span>
+                            <NumberInput
+                              className="v2-input"
+                              style={{ width: 64, height: 30, fontSize: 12 }}
+                              min={0}
+                              max={2}
+                              step={0.1}
+                              value={item.volume}
+                              onValueChange={(volume) =>
+                                post({
+                                  type: 'cpUpdateAudioMeta',
+                                  packId,
+                                  configId: item.id,
+                                  eventName: item.eventName,
+                                  channel: item.channel,
+                                  volume,
+                                  loop: item.loop,
+                                })
+                              }
+                            />
+                          </label>
+                          {item.channel === 'Bgm' ? (
+                            <label className={sharedStyles.cpTogglePill} style={{ height: 30 }}>
+                              <input
+                                type="checkbox"
+                                checked={item.loop}
+                                onChange={(e) =>
+                                  post({
+                                    type: 'cpUpdateAudioMeta',
+                                    packId,
+                                    configId: item.id,
+                                    eventName: item.eventName,
+                                    channel: item.channel,
+                                    volume: item.volume,
+                                    loop: e.target.checked,
+                                  })
+                                }
+                              />
+                              <span>循环</span>
+                            </label>
+                          ) : null}
+                        </>
                       ) : null}
-                    </>
-                  ) : null}
 
-                  <button
-                    type="button"
-                    className="v2-btn line"
-                    onClick={() =>
-                      post({
-                        type: 'cpPickAudioWav',
-                        packId,
-                        configId: item.id,
-                        eventName: item.eventName,
-                        channel: item.channel,
-                        volume: item.volume,
-                        loop: item.loop,
-                      })
-                    }
-                  >
-                    <UploadIcon /> 替换
-                  </button>
-                  <button
-                    type="button"
-                    className="v2-btn ghost"
-                    onClick={() =>
-                      post({
-                        type: 'cpMuteAudio',
-                        packId,
-                        configId: item.id,
-                        eventName: item.eventName,
-                        channel: item.channel,
-                      })
-                    }
-                  >
-                    静音
-                  </button>
-                  {item.action !== 'default' ? (
-                    <button
-                      type="button"
-                      className="v2-btn ghost"
-                      title="还原"
-                      aria-label="还原此音效"
-                      onClick={() =>
-                        post({
-                          type: 'cpRemoveAudio',
-                          packId,
-                          configId: item.id,
-                          eventName: item.eventName,
-                        })
-                      }
-                    >
-                      <TrashIcon />
-                    </button>
-                  ) : null}
+                      <button
+                        type="button"
+                        className="v2-btn line"
+                        onClick={() =>
+                          post({
+                            type: 'cpPickAudioWav',
+                            packId,
+                            configId: item.id,
+                            eventName: item.eventName,
+                            channel: item.channel,
+                            volume: item.volume,
+                            loop: item.loop,
+                          })
+                        }
+                      >
+                        <UploadIcon /> 替换
+                      </button>
+                      <button
+                        type="button"
+                        className="v2-btn ghost"
+                        onClick={() =>
+                          post({
+                            type: 'cpMuteAudio',
+                            packId,
+                            configId: item.id,
+                            eventName: item.eventName,
+                            channel: item.channel,
+                          })
+                        }
+                      >
+                        静音
+                      </button>
+                      {item.action !== 'default' ? (
+                        <button
+                          type="button"
+                          className="v2-btn ghost"
+                          title="还原"
+                          aria-label="还原此音效"
+                          onClick={() =>
+                            post({
+                              type: 'cpRemoveAudio',
+                              packId,
+                              configId: item.id,
+                              eventName: item.eventName,
+                            })
+                          }
+                        >
+                          <TrashIcon />
+                        </button>
+                      ) : null}
+                    </div>
+                  </article>
                 </div>
-              </article>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
-
-      {filtered.length > visible.length ? (
-        <div style={{ textAlign: 'center', marginTop: 8 }}>
-          <button type="button" className="v2-btn line" onClick={() => setLimit((n) => n + 150)}>
-            加载更多（剩余 {filtered.length - visible.length}）
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }

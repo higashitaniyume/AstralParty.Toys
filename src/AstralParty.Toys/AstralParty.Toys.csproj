@@ -95,6 +95,11 @@
   <PropertyGroup>
     <FrontendDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\frontend'))</FrontendDir>
     <SkipWebUiBuild Condition="'$(SkipWebUiBuild)' == ''">false</SkipWebUiBuild>
+    <!-- Debug 默认只构建磁盘版（带 sourcemap，供 AllowDiskWebRoot 秒加载），避免 Debug 构建连续跑两次前端编译；
+         若首次拉库尚无 WebUI\index.html 或显式传 -p:BuildEmbeddedWebUiInDebug=true，则同样生成内嵌版。 -->
+    <BuildEmbeddedWebUiInDebug Condition="'$(BuildEmbeddedWebUiInDebug)' == ''">false</BuildEmbeddedWebUiInDebug>
+    <_ShouldBuildEmbeddedWebUi Condition="'$(Configuration)' != 'Debug' Or '$(BuildEmbeddedWebUiInDebug)' == 'true' Or !Exists('$(MSBuildProjectDirectory)\WebUI\index.html')">true</_ShouldBuildEmbeddedWebUi>
+    <_IsWpfTempProject Condition="$(MSBuildProjectName.EndsWith('_wpftmp'))">true</_IsWpfTempProject>
     <FrontendEmbedStampFile>$(MSBuildProjectDirectory)\obj\frontend-webui-$(Configuration).stamp</FrontendEmbedStampFile>
     <FrontendDebugStampFile>$(MSBuildProjectDirectory)\obj\frontend-webui-debug-$(Configuration)-$(Platform).stamp</FrontendDebugStampFile>
   </PropertyGroup>
@@ -107,7 +112,7 @@
           BeforeTargets="BeforeBuild;AssignTargetPaths"
           Inputs="@(FrontendInput)"
           Outputs="$(FrontendEmbedStampFile);$(MSBuildProjectDirectory)\WebUI\index.html"
-          Condition="'$(SkipWebUiBuild)' != 'true' And Exists('$(FrontendDir)\package.json')">
+          Condition="'$(SkipWebUiBuild)' != 'true' And '$(_IsWpfTempProject)' != 'true' And '$(_ShouldBuildEmbeddedWebUi)' == 'true' And Exists('$(FrontendDir)\package.json')">
     <Message Importance="High" Text="Building WebUI frontend with pnpm..." />
     <Exec Condition="!Exists('$(FrontendDir)\node_modules')"
           Command="pnpm install --frozen-lockfile"
@@ -128,15 +133,17 @@
   </Target>
 
   <Target Name="BuildFrontendWebUiDebug"
-          DependsOnTargets="BuildFrontendWebUi"
           BeforeTargets="BeforeBuild"
-          Inputs="@(FrontendInput);$(FrontendEmbedStampFile)"
+          Inputs="@(FrontendInput)"
           Outputs="$(FrontendDebugStampFile);$(TargetDir)WebUI\index.html"
-          Condition="'$(Configuration)' == 'Debug' And '$(SkipWebUiBuild)' != 'true' And Exists('$(FrontendDir)\package.json')">
+          Condition="'$(Configuration)' == 'Debug' And '$(SkipWebUiBuild)' != 'true' And '$(_IsWpfTempProject)' != 'true' And Exists('$(FrontendDir)\package.json')">
     <PropertyGroup>
       <_DebugWebUiDir>$([System.IO.Path]::GetFullPath('$(TargetDir)WebUI'))</_DebugWebUiDir>
     </PropertyGroup>
     <Message Importance="High" Text="Building Debug WebUI frontend to $(_DebugWebUiDir)..." />
+    <Exec Condition="!Exists('$(FrontendDir)\node_modules')"
+          Command="pnpm install --frozen-lockfile"
+          WorkingDirectory="$(FrontendDir)" />
     <Exec Command="pnpm build:debug"
           WorkingDirectory="$(FrontendDir)"
           EnvironmentVariables="WEBUI_OUTDIR=$(_DebugWebUiDir)" />

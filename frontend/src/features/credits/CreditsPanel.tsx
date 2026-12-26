@@ -2,7 +2,7 @@ import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { CopyIcon, ExternalLinkIcon, HeartIcon } from '@/ui/icons';
-import './credits.css';
+import styles from './CreditsPanel.module.css';
 
 interface CreditLink {
   platform?: string;
@@ -294,12 +294,12 @@ export function CreditsPanel() {
   };
 
   return (
-    <div className="v2-credits-stack">
+    <div className={styles.v2CreditsStack}>
       <section className="v2-card v2-credits-intro">
         <div className="v2-card-title">
           <span>{ts('鸣谢开发者与赞助者')}</span>
         </div>
-        <p className="v2-muted v2-credits-lead">
+        <p className={`v2-muted ${styles.v2CreditsLead}`}>
           {ts('感谢为 AstralParty.Toys 全平台工具链、加载器与社区建设付出时间的每一位开发者与赞助者。')}
         </p>
       </section>
@@ -309,12 +309,12 @@ export function CreditsPanel() {
           <div className="v2-card-title">
             <span>
               {ts(sec.title)}{' '}
-              {sec.subtitle ? <span className="v2-muted v2-credit-sub">{ts(sec.subtitle)}</span> : null}
+              {sec.subtitle ? <span className={`v2-muted ${styles.v2CreditSub}`}>{ts(sec.subtitle)}</span> : null}
             </span>
             {sec.actionUrl ? (
-              <span className="v2-credit-repo-actions">
+              <span className={styles.v2CreditRepoActions}>
                 <a
-                  className="v2-btn line v2-credit-sponsor-btn"
+                  className={`v2-btn line ${styles.v2CreditSponsorBtn}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   href={sec.actionUrl}
@@ -339,9 +339,9 @@ export function CreditsPanel() {
                 </button>
               </span>
             ) : sec.repoUrl ? (
-              <span className="v2-credit-repo-actions">
+              <span className={styles.v2CreditRepoActions}>
                 <a
-                  className="v2-btn ghost v2-credit-repo-btn"
+                  className={`v2-btn ghost ${styles.v2CreditRepoBtn}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   href={sec.repoUrl}
@@ -367,14 +367,14 @@ export function CreditsPanel() {
             ) : null}
           </div>
 
-          <div className="v2-credits-grid">
+          <div className={styles.v2CreditsGrid}>
             {sec.members.map((person) => {
               const initial = (person.name || '?').slice(0, 1).toUpperCase();
               return (
-                <article key={person.name} className="v2-credit-card">
+                <article key={person.name} className={styles.v2CreditCard}>
                   {person.avatar ? (
                     <img
-                      className="v2-credit-avatar"
+                      className={styles.v2CreditAvatar}
                       src={person.avatar}
                       alt={person.name}
                       width={48}
@@ -383,7 +383,7 @@ export function CreditsPanel() {
                       decoding="async"
                     />
                   ) : (
-                    <span className="v2-credit-avatar v2-credit-avatar-fallback" aria-hidden="true">
+                    <span className={`${styles.v2CreditAvatar} ${styles.v2CreditAvatarFallback}`} aria-hidden="true">
                       {initial}
                     </span>
                   )}
@@ -391,7 +391,7 @@ export function CreditsPanel() {
                     <b>{person.name}</b>
                     {person.badge ? <span className="v2-tag">{ts(person.badge)}</span> : null}
                   </header>
-                  {person.note ? <p className="v2-credit-note">{ts(person.note)}</p> : null}
+                  {person.note ? <p className={styles.v2CreditNote}>{ts(person.note)}</p> : null}
                   {person.links && person.links.length > 0 ? (
                     <footer>
                       {person.links.map((link) => {
@@ -399,7 +399,7 @@ export function CreditsPanel() {
                         return link.url ? (
                           <a
                             key={text}
-                            className="v2-credit-link"
+                            className={styles.v2CreditLink}
                             target="_blank"
                             rel="noopener noreferrer"
                             href={link.url}
@@ -412,7 +412,7 @@ export function CreditsPanel() {
                             {ts(text)}
                           </a>
                         ) : (
-                          <span key={text} className="v2-credit-handle">
+                          <span key={text} className={styles.v2CreditHandle}>
                             {text}
                           </span>
                         );

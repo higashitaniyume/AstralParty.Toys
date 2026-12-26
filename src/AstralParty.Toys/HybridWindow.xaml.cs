@@ -131,6 +131,7 @@ public partial class HybridWindow : Window
             _report = null;
             _libraryService.Dispose();
             DisposeCpBundleImportSession();
+            DisposeCutinResources();
             DisposeHub();
         };
     }

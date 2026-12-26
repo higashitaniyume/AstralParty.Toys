@@ -2,6 +2,7 @@ import { useI18n } from '@/i18n/context';
 import { AwardIcon, UsersIcon } from '@/ui/icons';
 import { fmtNum } from './replayHelpers';
 import type { ReplayReportPayload } from './replaysStore';
+import styles from './ReplaysReport.module.css';
 
 export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
   const { ts } = useI18n();
@@ -58,13 +59,13 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
     .filter((row) => row.names.length > 0);
 
   return (
-    <div className="replay-view">
-      <div className="summary-grid">
-        <article className="map-banner-card">
-          <div className="map-img-box">
+    <div className={styles.replayView}>
+      <div className={styles.summaryGrid}>
+        <article className={styles.mapBannerCard}>
+          <div className={styles.mapImgBox}>
             {m.mapImage ? <img src={m.mapImage} alt="" /> : null}
           </div>
-          <div className="map-info">
+          <div className={styles.mapInfo}>
             <small>{ts('本局地图')}</small>
             <h3>{m.mapName || '—'}</h3>
             <p>
@@ -73,14 +74,14 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
           </div>
         </article>
 
-        <article className="result-banner-card">
-          <div className="result-top-bar">
+        <article className={styles.resultBannerCard}>
+          <div className={styles.resultTopBar}>
             <div>
               <small style={{ fontSize: 11, color: 'var(--gp-text-muted)', fontWeight: 600 }}>
                 {ts('对局结果')}
               </small>
-              <div className="result-outcome">{m.resultText || '—'}</div>
-              <div className="result-winner">{m.winnerText || '—'}</div>
+              <div className={styles.resultOutcome}>{m.resultText || '—'}</div>
+              <div className={styles.resultWinner}>{m.winnerText || '—'}</div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <small style={{ fontSize: 11, color: 'var(--gp-text-muted)', fontWeight: 600 }}>
@@ -92,20 +93,20 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
             </div>
           </div>
 
-          <div className="metrics-row">
-            <div className="metric-cell">
+          <div className={styles.metricsRow}>
+            <div className={styles.metricCell}>
               <small>{ts('时长')}</small>
               <strong>{m.durationText || '—'}</strong>
             </div>
-            <div className="metric-cell">
+            <div className={styles.metricCell}>
               <small>{ts('回合')}</small>
               <strong>{m.roundCount ?? 0}</strong>
             </div>
-            <div className="metric-cell">
+            <div className={styles.metricCell}>
               <small>{ts('关卡进度')}</small>
               <strong>{m.progressText || '—'}</strong>
             </div>
-            <div className="metric-cell">
+            <div className={styles.metricCell}>
               <small>{ts('死亡计数')}</small>
               <strong>{m.playerDeaths ?? 0}</strong>
             </div>
@@ -114,7 +115,7 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
       </div>
 
       {/* Transfer Summary */}
-      <section className="transfer-summary">
+      <section className={styles.transferSummary}>
         <header>
           <div>
             <h3>{ts('玩家转账贡献')}</h3>
@@ -124,7 +125,7 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
             {ts('合计')} <strong>{fmtNum(totalTransfer)}</strong> {ts('星币')}
           </span>
         </header>
-        <div className="transfer-player-grid">
+        <div className={styles.transferPlayerGrid}>
           {players.map((p) => (
             <article
               key={p.id}
@@ -145,7 +146,7 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
 
       {/* Monster Tile Summary */}
       {tileMonsters.length || steps.length ? (
-        <section className="transfer-summary monster-summary">
+        <section className={`${styles.transferSummary} monster-summary`}>
           <header>
             <div>
               <h3>{ts('刷怪地块记录')}</h3>
@@ -155,11 +156,11 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
               {ts('踩中并触发刷新')} <strong>{fmtNum(monsterSummary.steps)}</strong> {ts('次')}
             </span>
           </header>
-          <div className="monster-summary-grid">
-            <article className="monster-step-card">
+          <div className={styles.monsterSummaryGrid}>
+            <article className={styles.monsterStepCard}>
               <small>{ts('触发刷新的踩中')}</small>
-              <strong className="monster-step-total">{fmtNum(monsterSummary.steps)}</strong>
-              <div className="monster-step-players">
+              <strong className={styles.monsterStepTotal}>{fmtNum(monsterSummary.steps)}</strong>
+              <div className={styles.monsterStepPlayers}>
                 {stepsByPlayer.size ? (
                   [...stepsByPlayer.values()].map((item, idx) => (
                     <span key={idx}>
@@ -167,27 +168,27 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
                     </span>
                   ))
                 ) : (
-                  <span className="muted">{ts('本局未记录到踩中并触发刷新的情况')}</span>
+                  <span className={styles.muted}>{ts('本局未记录到踩中并触发刷新的情况')}</span>
                 )}
               </div>
             </article>
-            <article className="monster-spawn-card">
+            <article className={styles.monsterSpawnCard}>
               <small>
                 {ts('刷怪地块刷出')} {fmtNum(monsterSummary.tileSpawned)} {ts('只')} · {ts('已击败')}{' '}
                 {fmtNum(monsterSummary.tileDefeated)}
               </small>
-              <div className="monster-spawn-grid">
+              <div className={styles.monsterSpawnGrid}>
                 {monsterGroups.size ? (
                   [...monsterGroups.values()].map((item, idx) => (
                     <div
                       key={idx}
-                      className="monster-spawn-item"
+                      className={styles.monsterSpawnItem}
                       title={`${item.name} · 刷出 ${item.count} 只 · 已击败 ${item.defeated} 只`}
                     >
                       {item.image ? (
                         <img src={item.image} alt="" />
                       ) : (
-                        <span className="monster-spawn-placeholder">?</span>
+                        <span className={styles.monsterSpawnPlaceholder}>?</span>
                       )}
                       <div>
                         <strong>{item.name}</strong>
@@ -199,19 +200,19 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
                     </div>
                   ))
                 ) : (
-                  <span className="muted">{ts('本局未记录到刷怪地块刷出的怪物')}</span>
+                  <span className={styles.muted}>{ts('本局未记录到刷怪地块刷出的怪物')}</span>
                 )}
               </div>
             </article>
           </div>
           {stepRows.length ? (
-            <div className="monster-step-list">
+            <div className={styles.monsterStepList}>
               {stepRows.map(({ step, names }, idx) => (
-                <div key={idx} className="monster-step-row">
-                  <span className="monster-step-meta">
+                <div key={idx} className={styles.monsterStepRow}>
+                  <span className={styles.monsterStepMeta}>
                     第 {step.round} 回合 · {step.playerName} · 节点 {step.nodeId}
                   </span>
-                  <span className="monster-step-result">{names.join('、')}</span>
+                  <span className={styles.monsterStepResult}>{names.join('、')}</span>
                 </div>
               ))}
             </div>
@@ -224,11 +225,11 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
           {ts('参战玩家')} ({players.length} {ts('名')})
         </h3>
       </div>
-      <div className="players-cards-grid">
+      <div className={styles.playersCardsGrid}>
         {players.map((p) => (
-          <article key={p.id} className="player-card">
-            <div className="player-head">
-              <div className="player-avatar-box">
+          <article key={p.id} className={styles.playerCard}>
+            <div className={styles.playerHead}>
+              <div className={styles.playerAvatarBox}>
                 {p.avatar ? (
                   <img src={p.avatar} alt="" />
                 ) : (
@@ -237,7 +238,7 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
                   </div>
                 )}
               </div>
-              <div className="player-titles">
+              <div className={styles.playerTitles}>
                 <h4>
                   {p.nickname}
                   {p.finalBossKill ? (
@@ -252,25 +253,25 @@ export function ReplaysSummaryTab({ report }: { report: ReplayReportPayload }) {
                 </small>
               </div>
             </div>
-            <div className="player-stat-badges">
-              <div className="stat-badge-item">
+            <div className={styles.playerStatBadges}>
+              <div className={styles.statBadgeItem}>
                 <small>{ts('伤害')}</small>
                 <b>{fmtNum(p.damage)}</b>
               </div>
-              <div className="stat-badge-item">
+              <div className={styles.statBadgeItem}>
                 <small>{ts('有效伤害')}</small>
                 <b>{fmtNum(p.effectiveDamage ?? 0)}</b>
               </div>
-              <div className="stat-badge-item">
+              <div className={styles.statBadgeItem}>
                 <small>{ts('击杀')}</small>
                 <b>{fmtNum(p.kills)}</b>
               </div>
-              <div className="stat-badge-item">
+              <div className={styles.statBadgeItem}>
                 <small>{ts('筹码')}</small>
                 <b>{fmtNum(p.selectedRelicCount)}</b>
               </div>
             </div>
-            <p className="player-transfer-line">
+            <p className={styles.playerTransferLine}>
               {ts('转出')} <b>{fmtNum(p.transferGold ?? 0)}</b> · {ts('收到')}{' '}
               <b>{fmtNum(p.receivedTransferGold ?? 0)}</b> {ts('星币')}
             </p>

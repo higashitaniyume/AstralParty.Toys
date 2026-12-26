@@ -15,6 +15,7 @@ import {
 } from '@/ui/icons';
 import { fmtBytes, SkinsFrameHead } from './skinsHelpers';
 import { useSkinsStore, type SkinsTabId } from './skinsStore';
+import styles from './SkinsLayout.module.css';
 
 const TARGET_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string; tab: SkinsTabId }> = [
   { value: 'content_pack', label: 'Content Patcher 内容包', tab: 'contentPatcher' },
@@ -547,7 +548,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
               key={card.tab}
               type="button"
               onClick={() => setTab(card.tab)}
-              className="cp-overview-card"
+              className={styles.cpOverviewCard}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {card.icon}
@@ -577,7 +578,7 @@ export function SkinsOverviewTab({ onManageGames }: { onManageGames: () => void 
                 key={card.tab}
                 type="button"
                 onClick={() => setTab(card.tab)}
-                className="cp-overview-card is-compact"
+                className={`${styles.cpOverviewCard} ${styles.isCompact}`}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {card.icon}

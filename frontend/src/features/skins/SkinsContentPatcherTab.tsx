@@ -29,6 +29,8 @@ import { CpCustomRulesPanel } from './SkinsCpCustomTab';
 import { CpVideosPanel } from './SkinsCpVideosTab';
 import { fmtBytes, SkinsFrameHead, SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore, type CpSubTabId } from './skinsStore';
+import styles from './SkinsContentPatcher.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const LEGACY_KIND_LABELS: Record<string, string> = {
   card_skin: '卡面',
@@ -87,7 +89,7 @@ function CpPackCreateModal({
       </div>
       <form onSubmit={handleSubmit} className="cp-modal-form">
         <div className="v2-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label className="cp-field">
+          <label className={sharedStyles.cpField}>
             <span>内容包 ID</span>
             <input
               type="text"
@@ -100,7 +102,7 @@ function CpPackCreateModal({
               autoFocus
             />
           </label>
-          <label className="cp-field">
+          <label className={sharedStyles.cpField}>
             <span>名称</span>
             <input
               type="text"
@@ -111,7 +113,7 @@ function CpPackCreateModal({
             />
           </label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px', gap: 10 }}>
-            <label className="cp-field">
+            <label className={sharedStyles.cpField}>
               <span>作者</span>
               <input
                 type="text"
@@ -120,7 +122,7 @@ function CpPackCreateModal({
                 onChange={(e) => setAuthor(e.target.value)}
               />
             </label>
-            <label className="cp-field">
+            <label className={sharedStyles.cpField}>
               <span>版本</span>
               <input
                 type="text"
@@ -130,7 +132,7 @@ function CpPackCreateModal({
               />
             </label>
           </div>
-          <label className="cp-field">
+          <label className={sharedStyles.cpField}>
             <span>许可证</span>
             <select
               className="v2-select"
@@ -145,7 +147,7 @@ function CpPackCreateModal({
               <option value="">暂不指定</option>
             </select>
           </label>
-          <label className="cp-field">
+          <label className={sharedStyles.cpField}>
             <span>简介</span>
             <textarea
               className="v2-input"
@@ -253,8 +255,8 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
           }
         />
 
-        <div className="v2-card cp-editor-head">
-          <nav className="cp-breadcrumb" aria-label="内容包路径">
+        <div className={`v2-card ${styles.cpEditorHead}`}>
+          <nav className={styles.cpBreadcrumb} aria-label="内容包路径">
             <ol>
               <li>
                 <button type="button" onClick={() => openCpPack(null)}>
@@ -273,7 +275,7 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
             </ol>
           </nav>
 
-          <div className="cp-editor-head-right">
+          <div className={styles.cpEditorHeadRight}>
             {packs.length > 1 ? (
               <select
                 className="v2-select"
@@ -304,7 +306,7 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
           </div>
         </div>
 
-        <div className="cp-module-tabs" role="tablist" aria-label="内容包编辑模块">
+        <div className={styles.cpModuleTabs} role="tablist" aria-label="内容包编辑模块">
           {moduleTabs.map((t) => (
             <button
               key={t.id}
@@ -312,17 +314,17 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
               type="button"
               role="tab"
               aria-selected={subTab === t.id}
-              className="cp-module-tab"
+              className={styles.cpModuleTab}
               onClick={() => setCpSubTab(t.id)}
             >
               {t.icon}
               <span>{t.label}</span>
-              {t.count > 0 ? <span className="cp-module-count">{t.count}</span> : null}
+              {t.count > 0 ? <span className={styles.cpModuleCount}>{t.count}</span> : null}
             </button>
           ))}
         </div>
 
-        <div role="tabpanel" aria-labelledby={`cp-mod-tab-${subTab}`} className="cp-module-panel">
+        <div role="tabpanel" aria-labelledby={`cp-mod-tab-${subTab}`} className={styles.cpModulePanel}>
           {subTab === 'cards' ? (
             <CpCardsPanel packId={activePack.id} />
           ) : subTab === 'videos' ? (
@@ -394,7 +396,7 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
 
       {transitionNotice ? (
         <section
-          className={`v2-card cp-transition-notice${transitionNotice.severity === 'warn' ? ' is-warn' : ''}`}
+          className={`v2-card ${styles.cpTransitionNotice}${transitionNotice.severity === 'warn' ? ` ${styles.isWarn}` : ''}`}
           role="status"
           aria-live="polite"
         >
@@ -413,8 +415,8 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
       ) : null}
 
       {settings ? (
-        <section className="v2-card cp-status-bar">
-          <div className="cp-status-bar-main">
+        <section className={`v2-card ${styles.cpStatusBar}`}>
+          <div className={styles.cpStatusBarMain}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 14 }}>Content Patcher</strong>
               <span className={`v2-tag ${settings.modInstalled && settings.modEnabledInLoader ? 'green' : 'warn'}`}>
@@ -456,10 +458,10 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
             </div>
           </div>
 
-          <details className="cp-disclosure-subtle">
+          <details className={sharedStyles.cpDisclosureSubtle}>
             <summary>高级选项</summary>
-            <div className="cp-settings-toggles" style={{ paddingTop: 10 }}>
-              <label className="cp-toggle-pill">
+            <div className={styles.cpSettingsToggles} style={{ paddingTop: 10 }}>
+              <label className={sharedStyles.cpTogglePill}>
                 <input
                   type="checkbox"
                   checked={settings.fixCharacterFlicker}
@@ -467,7 +469,7 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
                 />
                 <span>角色动画防闪回</span>
               </label>
-              <label className="cp-toggle-pill">
+              <label className={sharedStyles.cpTogglePill}>
                 <input
                   type="checkbox"
                   checked={settings.enableUsmCardVideos}
@@ -475,7 +477,7 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
                 />
                 <span>允许 .usm 动态卡面</span>
               </label>
-              <label className="cp-toggle-pill">
+              <label className={sharedStyles.cpTogglePill}>
                 <input
                   type="checkbox"
                   checked={settings.debugLogging}
@@ -489,22 +491,22 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
       ) : null}
 
       {migrateProgress?.active ? (
-        <section className="v2-card cp-migrate-bar">
-          <div className="cp-migrate-bar-head" role="status" aria-live="polite">
-            <div className="cp-migrate-bar-title">
+        <section className={`v2-card ${styles.cpMigrateBar}`}>
+          <div className={styles.cpMigrateBarHead} role="status" aria-live="polite">
+            <div className={styles.cpMigrateBarTitle}>
               <strong>正在迁移「{migrateProgress.name || migrateProgress.sourceId}」</strong>
               {migrateProgress.stage ? (
                 <span className="v2-muted">{migrateProgress.stage}</span>
               ) : null}
             </div>
-            <span className="cp-migrate-bar-pct">
+            <span className={styles.cpMigrateBarPct}>
               {migrateProgress.total > 0
                 ? `${migrateProgress.current} / ${migrateProgress.total} · ${migrateProgress.percent ?? 0}%`
                 : '准备中…'}
             </span>
           </div>
           <progress
-            className="cp-progress"
+            className={sharedStyles.cpProgress}
             max={100}
             value={migrateProgress.percent ?? undefined}
             aria-label={`迁移 ${migrateProgress.name || migrateProgress.sourceId}`}
@@ -524,20 +526,20 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
             <div className="v2-muted">暂无内容包，点击右上角「新建内容包」或「导入」</div>
           </div>
         ) : (
-          <div className="v2-card cp-packs-list">
+          <div className={`v2-card ${styles.cpPacksList}`}>
             {packs.map((pack) => {
               const optionEntries = Object.entries(pack.configSchema || {});
               return (
                 <div
                   key={pack.id}
-                  className={`cp-pack-row ${pack.enabled ? '' : 'off'}`}
+                  className={`${styles.cpPackRow} ${pack.enabled ? '' : 'off'}`}
                 >
-                  <div className="cp-pack-row-main">
-                    <div className="cp-pack-row-body">
-                      <div className="cp-pack-row-title">
+                  <div className={styles.cpPackRowMain}>
+                    <div className={styles.cpPackRowBody}>
+                      <div className={styles.cpPackRowTitle}>
                         <button
                           type="button"
-                          className="cp-pack-name-btn"
+                          className={styles.cpPackNameBtn}
                           onClick={() => openCpPack(pack.id, defaultSubTabForPack(pack))}
                         >
                           {pack.name || pack.id}
@@ -565,13 +567,13 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
                         )}
                       </div>
 
-                      <div className="cp-pack-row-meta v2-muted" title={pack.description || pack.id}>
+                      <div className={`${styles.cpPackRowMeta} v2-muted`} title={pack.description || pack.id}>
                         {pack.author ? `${pack.author} · ` : ''}
                         {pack.description ? pack.description : pack.id}
                       </div>
                     </div>
 
-                    <div className="cp-pack-row-actions">
+                    <div className={styles.cpPackRowActions}>
                       <button
                         type="button"
                         className="v2-btn line"
@@ -641,7 +643,7 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
                   </div>
 
                   {optionEntries.length > 0 ? (
-                    <div className="cp-pack-options">
+                    <div className={styles.cpPackOptions}>
                       {optionEntries.map(([optKey, schema]) => {
                         const opts = (schema.allowValues || '')
                           .split(',')
@@ -649,7 +651,7 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
                           .filter(Boolean);
                         const curVal = pack.selectedOptions?.[optKey] ?? schema.default ?? opts[0] ?? '';
                         return (
-                          <label key={optKey} className="cp-opt-row">
+                          <label key={optKey} className={styles.cpOptRow}>
                             <span title={schema.description || optKey}>{optKey}</span>
                             {opts.length > 0 ? (
                               <select
@@ -700,16 +702,16 @@ export function SkinsContentPatcherTab({ onManageGames }: { onManageGames: () =>
       </section>
 
       {legacyCandidates.length > 0 ? (
-        <details className="v2-card cp-disclosure">
+        <details className={`v2-card ${styles.cpDisclosure}`}>
           <summary>迁移旧版皮肤 ({legacyCandidates.length})</summary>
-          <div className="cp-legacy-list" style={{ paddingTop: 10 }}>
+          <div className={styles.cpLegacyList} style={{ paddingTop: 10 }}>
             {legacyCandidates.map((item) => {
               const isThisMigrating =
                 migrating &&
                 migrateProgress?.kind === item.kind &&
                 migrateProgress?.sourceId === item.id;
               return (
-                <div key={`${item.kind}:${item.id}`} className="cp-legacy-row">
+                <div key={`${item.kind}:${item.id}`} className={styles.cpLegacyRow}>
                   <div style={{ minWidth: 0 }}>
                     <span className="v2-tag">{LEGACY_KIND_LABELS[item.kind] || item.kind}</span>{' '}
                     <strong>{item.name}</strong>

@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { ensureVoterId } from './workshopHelpers';
 import { useWorkshopStore } from './workshopStore';
+import styles from './WorkshopDetail.module.css';
 
 const NICKNAME_KEY = 'forge.comment.nickname.v1';
 const MAX_NICKNAME = 40;
@@ -82,15 +83,15 @@ export function WorkshopCommentForm({
   };
 
   return (
-    <form className="workshop-comment-form" onSubmit={handleSubmit}>
-      <div className="workshop-comment-head">
+    <form className={styles.workshopCommentForm} onSubmit={handleSubmit}>
+      <div className={styles.workshopCommentHead}>
         <div>
           <h4>{t('workshop.comments')}</h4>
-          <p className="workshop-comment-privacy">{t('workshop.comment_privacy')}</p>
+          <p className={styles.workshopCommentPrivacy}>{t('workshop.comment_privacy')}</p>
         </div>
       </div>
 
-      <div className="workshop-comment-field">
+      <div className={styles.workshopCommentField}>
         <label htmlFor="workshopCommentNick">{t('workshop.comment_nickname_label')}</label>
         <input
           id="workshopCommentNick"
@@ -103,10 +104,10 @@ export function WorkshopCommentForm({
         />
       </div>
 
-      <div className="workshop-comment-field">
-        <div className="workshop-comment-label-row">
+      <div className={styles.workshopCommentField}>
+        <div className={styles.workshopCommentLabelRow}>
           <label htmlFor="workshopCommentBody">{t('workshop.comment_body_label')}</label>
-          <span className="workshop-comment-counter">
+          <span className={styles.workshopCommentCounter}>
             {content.length} / {MAX_CONTENT}
           </span>
         </div>
@@ -125,18 +126,18 @@ export function WorkshopCommentForm({
       </div>
 
       {commentStatus === 'success' ? (
-        <div className="workshop-comment-feedback is-ok" role="status">
+        <div className={`${styles.workshopCommentFeedback} ${styles.isOk}`} role="status">
           {t('workshop.comment_sent')}
         </div>
       ) : null}
 
       {commentStatus === 'error' && commentMessage ? (
-        <div className="workshop-comment-feedback is-err" role="alert">
+        <div className={`${styles.workshopCommentFeedback} ${styles.isErr}`} role="alert">
           {commentMessage}
         </div>
       ) : null}
 
-      <div className="workshop-comment-actions">
+      <div className={styles.workshopCommentActions}>
         <button
           type="submit"
           className="v2-btn primary"

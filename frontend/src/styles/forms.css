@@ -1,64 +1,6 @@
-/* Unified Modern Desktop Forms, Modals, Segmented Controls, Tooltips & Toast Styles */
+/* Unified Modern Desktop Forms, Segmented Controls, Tooltips, Progress Bars & Corner HUD */
 
-/* ---------- Modal Polish ---------- */
-.v2-modal-box {
-  border-radius: var(--ui-radius-lg);
-  box-shadow: var(--ui-float-shadow);
-  border: 1px solid var(--v2-border-strong);
-}
-
-.v2-modal-head {
-  padding: 16px 20px;
-  background: transparent;
-}
-
-.v2-modal-head b,
-.v2-modal-head h1,
-.v2-modal-head h2 {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--v2-text);
-}
-
-.v2-modal-head-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.v2-modal-sub {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--gp-text-muted);
-  line-height: 1.45;
-  white-space: normal;
-}
-
-.v2-modal-body {
-  padding: 18px 20px;
-}
-
-.v2-modal-form-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
-}
-
-.v2-modal-body > .v2-field + .v2-field {
-  margin-top: 14px;
-}
-
-.v2-modal-foot {
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 13px 20px;
-  background: color-mix(in srgb, var(--v2-panel-2-solid) 65%, transparent);
-}
-
+@layer primitives {
 /* ---------- Unified Field Container ---------- */
 .v2-field {
   display: flex;
@@ -120,11 +62,6 @@
 /* ---------- Unified Input / Textarea / Select Primitives ---------- */
 .v2-input,
 .v2-textarea,
-.hub-input,
-.dv-input,
-.profiles-input,
-.speed-input-number,
-.table-search-input,
 .v2-field :where(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
   textarea
@@ -132,13 +69,7 @@
 .v2-modal-body :where(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
   textarea
-),
-.hub-dialog-form :where(
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
-  textarea
-),
-.cfg-row :where(input[type="text"], input[type="number"], input[type="password"], input[type="url"]),
-.cfg-form > :where(input[type="text"], input[type="number"], textarea) {
+) {
   width: 100%;
   min-width: 0;
   height: 36px;
@@ -159,8 +90,7 @@
 .v2-textarea,
 .v2-code,
 .v2-field textarea,
-.v2-modal-body textarea,
-.cfg-form textarea {
+.v2-modal-body textarea {
   height: auto;
   min-height: 82px;
   padding: 9px 12px;
@@ -187,46 +117,13 @@
   outline: none;
 }
 
-.cfg-row :is(input[type="text"], input[type="number"]) {
-  width: auto;
-  height: 32px;
-  padding: 0 10px;
-  font-size: 13px;
-}
-
-.speed-input-number {
-  width: 96px;
-}
-
-.profiles-input {
-  flex: 1;
-  min-width: 220px;
-  width: auto;
-}
-
-.table-search-input {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 12.5px;
-}
-
 :is(
   .v2-input,
   .v2-textarea,
-  .hub-input,
-  .dv-input,
-  .profiles-input,
-  .speed-input-number,
-  .table-search-input,
   .v2-field input,
   .v2-field textarea,
   .v2-modal-body input,
-  .v2-modal-body textarea,
-  .hub-dialog-form input,
-  .hub-dialog-form textarea,
-  .cfg-row input,
-  .cfg-form > input,
-  .cfg-form > textarea
+  .v2-modal-body textarea
 )::placeholder {
   color: var(--gp-text-muted);
   opacity: 0.78;
@@ -235,20 +132,10 @@
 :is(
   .v2-input,
   .v2-textarea,
-  .hub-input,
-  .dv-input,
-  .profiles-input,
-  .speed-input-number,
-  .table-search-input,
   .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   .v2-field textarea,
   .v2-modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  .v2-modal-body textarea,
-  .hub-dialog-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  .hub-dialog-form textarea,
-  .cfg-row input:not([type="checkbox"]),
-  .cfg-form > input:not([type="checkbox"]),
-  .cfg-form > textarea
+  .v2-modal-body textarea
 ):hover:not(:disabled):not(:focus):not(:read-only) {
   border-color: var(--ui-input-border-hover);
   background: var(--ui-input-bg-hover);
@@ -257,38 +144,18 @@
 :is(
   .v2-input,
   .v2-textarea,
-  .hub-input,
-  .dv-input,
-  .profiles-input,
-  .speed-input-number,
-  .table-search-input,
   .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   .v2-field textarea,
   .v2-modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  .v2-modal-body textarea,
-  .hub-dialog-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  .hub-dialog-form textarea,
-  .cfg-row input:not([type="checkbox"]),
-  .cfg-form > input:not([type="checkbox"]),
-  .cfg-form > textarea
+  .v2-modal-body textarea
 ):focus-visible,
 :is(
   .v2-input,
   .v2-textarea,
-  .hub-input,
-  .dv-input,
-  .profiles-input,
-  .speed-input-number,
-  .table-search-input,
   .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   .v2-field textarea,
   .v2-modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  .v2-modal-body textarea,
-  .hub-dialog-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  .hub-dialog-form textarea,
-  .cfg-row input:not([type="checkbox"]),
-  .cfg-form > input:not([type="checkbox"]),
-  .cfg-form > textarea
+  .v2-modal-body textarea
 ):focus {
   border-color: var(--gp-pink);
   box-shadow: 0 0 0 3px var(--ui-pink-ring);
@@ -298,10 +165,6 @@
 :is(
   .v2-input,
   .v2-textarea,
-  .hub-input,
-  .dv-input,
-  .profiles-input,
-  .speed-input-number,
   .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   .v2-field textarea
 ):is(:user-invalid, [aria-invalid="true"]) {
@@ -312,21 +175,13 @@
 :is(
   .v2-input,
   .v2-textarea,
-  .hub-input,
-  .dv-input,
-  .profiles-input,
-  .speed-input-number,
   .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  .v2-field textarea,
-  .cfg-row input:not([type="checkbox"])
+  .v2-field textarea
 ):disabled,
 :is(
   .v2-input,
   .v2-textarea,
-  .hub-input,
-  .dv-input,
-  .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  .cfg-row input:not([type="checkbox"])
+  .v2-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"])
 ):read-only {
   opacity: 0.65;
   cursor: default;
@@ -334,8 +189,6 @@
 
 /* ---------- Unified Select Controls ---------- */
 .v2-select,
-.workshop-select,
-.profiles-mode-select,
 .v2-field select,
 .v2-modal-body select {
   height: 36px;
@@ -360,25 +213,25 @@
     box-shadow var(--ui-motion-fast) ease;
 }
 
-:root[data-theme="light"] :is(.v2-select, .workshop-select, .profiles-mode-select, .v2-field select, .v2-modal-body select) {
+:root[data-theme="light"] :is(.v2-select, .v2-field select, .v2-modal-body select) {
   background-color: #ffffff;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   color: #111827;
   color-scheme: light;
 }
 
-:is(.v2-select, .workshop-select, .profiles-mode-select, .v2-field select, .v2-modal-body select):hover:not(:disabled) {
+:is(.v2-select, .v2-field select, .v2-modal-body select):hover:not(:disabled) {
   border-color: var(--ui-input-border-hover);
   background-color: var(--ui-input-bg-hover);
 }
 
-:is(.v2-select, .workshop-select, .profiles-mode-select, .v2-field select, .v2-modal-body select):focus-visible {
+:is(.v2-select, .v2-field select, .v2-modal-body select):focus-visible {
   border-color: var(--gp-pink);
   box-shadow: 0 0 0 3px var(--ui-pink-ring);
   outline: none;
 }
 
-:is(.v2-select, .workshop-select, .profiles-mode-select, .v2-field select, .v2-modal-body select):disabled {
+:is(.v2-select, .v2-field select, .v2-modal-body select):disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
@@ -1005,4 +858,6 @@
 .key-clear:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
 }

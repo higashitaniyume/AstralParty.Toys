@@ -1,0 +1,97 @@
+/* Scoped feature module: skins/SkinsLegacy.module.css */
+@layer features {
+.v2-packstrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.v2-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 124px), 1fr));
+  gap: 12px;
+}
+
+.v2-cards > :global(.v2-tcard):nth-child(n + 9) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 168px;
+}
+
+:global(.v2-tcard) .cap {
+  display: block;
+  padding: 6px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:global(.v2-tcard) .cap small {
+  color: var(--gp-text-muted);
+  margin-left: 4px;
+}
+
+.v2-cardmodal {
+  display: flex;
+  gap: 18px;
+  padding: 18px;
+  align-items: flex-start;
+}
+
+.v2-cardmodal img {
+  width: 180px;
+  border-radius: 10px;
+  background: var(--v2-well);
+  flex: none;
+}
+
+.v2-cardmodal .side {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-cardmodal .side :global(.v2-btn) {
+  width: 100%;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.v2-log {
+  margin: 0 18px 16px;
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--v2-well);
+  border: 1px solid var(--v2-border);
+  border-radius: 8px;
+  font-family: var(--v2-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--gp-text-sub);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.v2-badge-btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color var(--ui-motion-fast) ease, filter var(--ui-motion-fast) ease;
+}
+
+.v2-badge-btn:hover {
+  border-color: currentColor;
+  filter: brightness(1.08);
+}
+
+.v2-badge-btn:focus-visible {
+  outline: 2px solid var(--gp-pink);
+  outline-offset: 2px;
+}
+}

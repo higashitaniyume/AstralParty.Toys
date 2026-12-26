@@ -1,0 +1,2 @@
+/* Global CSS Cascade Layer Order — declared once upfront to guarantee deterministic specificity */
+@layer tokens, base, primitives, features, overrides;

@@ -4,8 +4,9 @@ import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
 import { countUpdatableMods, getModWorkshopUpdate } from '@/features/mods/modUpdateHelpers';
 import { useModsStore } from '@/features/mods/modsStore';
+import modsStyles from '@/features/mods/ModsPage.module.css';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('Mod workshop update indicators, pinning, and Home launch hint', () => {
   const posted = useWebViewTestHarness();
@@ -51,7 +52,7 @@ describe('Mod workshop update indicators, pinning, and Home launch hint', () => 
     ).toBe(0);
   });
 
-  it('requests workshopModVersions, shows update badges, and pins updatable mods into a top group on ModsPage', () => {
+  it('requests workshopModVersions, shows update badges, and pins updatable mods into a top group on ModsPage', async () => {
     useModsStore.setState({
       workshopSource: 'https://forge.hiynet.com',
       workshopVersions: {
@@ -104,19 +105,20 @@ describe('Mod workshop update indicators, pinning, and Home launch hint', () => 
     });
 
     render(<App />);
+    await waitForLazyReady();
 
     expect(posted).toContainEqual({ type: 'workshopModVersions' });
     expect(screen.getByRole('button', { name: '查看 Outdated Mod 的市场更新' })).toBeInTheDocument();
 
-    const groups = Array.from(document.querySelectorAll('.v2-mod-group'));
+    const groups = Array.from(document.querySelectorAll(`.${modsStyles.v2ModGroup}`));
     expect(groups.length).toBeGreaterThanOrEqual(3);
-    expect(groups[0]).toHaveClass('is-updatable');
+    expect(groups[0]).toHaveClass(modsStyles.isUpdatable!);
     expect(within(groups[0] as HTMLElement).getByText('可更新')).toBeInTheDocument();
     expect(within(groups[0] as HTMLElement).getByText('Outdated Mod')).toBeInTheDocument();
     expect(within(groups[1] as HTMLElement).getByText('UpToDate Mod')).toBeInTheDocument();
   });
 
-  it('shows updatable mods hint next to Launch Game on HomePage and navigates to ModsPage on click', () => {
+  it('shows updatable mods hint next to Launch Game on HomePage and navigates to ModsPage on click', async () => {
     useModsStore.setState({
       workshopSource: 'https://forge.hiynet.com',
       workshopVersions: {
@@ -163,6 +165,7 @@ describe('Mod workshop update indicators, pinning, and Home launch hint', () => 
     });
 
     render(<App />);
+    await waitForLazyReady();
 
     expect(posted).toContainEqual({ type: 'workshopModVersions' });
     const hintBtn = screen.getByRole('button', { name: '有 2 个模组可更新至最新版本' });
@@ -233,7 +236,7 @@ describe('Mod workshop update indicators, pinning, and Home launch hint', () => 
     expect(posted).not.toContainEqual({ type: 'workshopModVersions' });
   });
 
-  it('supports checking mod updates and one-click batch updating from the installed mods header bar', () => {
+  it('supports checking mod updates and one-click batch updating from the installed mods header bar', async () => {
     useModsStore.setState({
       workshopSource: 'https://forge.hiynet.com',
       workshopVersions: {
@@ -297,8 +300,9 @@ describe('Mod workshop update indicators, pinning, and Home launch hint', () => 
     });
 
     render(<App />);
+    await waitForLazyReady();
 
-    const header = document.querySelector('.v2-mods-list-head') as HTMLElement;
+    const header = document.querySelector(`.${modsStyles.v2ModsListHead}`) as HTMLElement;
     expect(header).toBeInTheDocument();
 
     // 1. Clicking "检查 Mod 更新" forces a fresh interactive workshop version check

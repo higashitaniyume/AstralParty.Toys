@@ -13,13 +13,38 @@ import { ChangelogModal } from './ChangelogModal';
 import { LoaderGameRunningDialog } from '@/features/mods/LoaderGameRunningDialog';
 import { DevicesCornerHud } from '@/features/devices/DevicesModals';
 import { HubGlobalModals } from '@/features/hub/HubDialogs';
+import { useDevicesStore } from '@/features/devices/devicesStore';
 import { HubGlobalRoomBar } from '@/features/hub/HubGlobalRoomBar';
+import { useHubStore } from '@/features/hub/hubStore';
 import { ReplayGlobalModals } from '@/features/replays/ReplayGlobalModals';
 import { BackgroundEffectSync } from '@/features/skins/BackgroundEffectSync';
 import { SkinsGlobalModals } from '@/features/skins/SkinsGlobalModals';
 import { WorkshopGlobalModals } from '@/features/workshop/WorkshopGlobalModals';
 import { Sidebar } from './Sidebar';
 import { TitleBar } from './TitleBar';
+
+function AppGlobalModals() {
+  const showDevicesHud = useDevicesStore((s) => Boolean(s.busy.active || s.cornerToast));
+  const showHubModals = useHubStore((s) =>
+    Boolean(
+      s.createRoomOpen ||
+        s.joinPrompt?.open ||
+        s.authDialog.open ||
+        s.oauthOverlay?.active ||
+        s.securityDialog.open ||
+        s.privacyOpen ||
+        s.serverDialogOpen ||
+        s.disbandOpen ||
+        s.inspectDialog?.open,
+    ),
+  );
+  return (
+    <>
+      {showDevicesHud ? <DevicesCornerHud /> : null}
+      {showHubModals ? <HubGlobalModals /> : null}
+    </>
+  );
+}
 
 const RESIZE_EDGES: readonly ResizeEdge[] = [
   'left',
@@ -86,8 +111,7 @@ export function AppShell({
       <ReplayGlobalModals />
       <WorkshopGlobalModals />
       <SkinsGlobalModals />
-      <DevicesCornerHud />
-      <HubGlobalModals />
+      <AppGlobalModals />
       <BackgroundEffectSync />
 
       {restart ? (

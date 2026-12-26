@@ -15,16 +15,19 @@
   "dependencies": {
     "@radix-ui/react-slider": "^1.6.1",
     "@radix-ui/react-tooltip": "^1.4.1",
+    "@tanstack/react-virtual": "^3.15.4",
+    "hast-util-to-text": "^4.0.5",
     "highlight.js": "^11.11.1",
+    "lowlight": "^3.3.0",
     "lucide-react": "^1.84.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-easy-crop": "^6.2.5",
     "react-markdown": "^10.1.0",
     "recharts": "^3.11.3",
-    "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
+    "unist-util-visit": "^5.2.0",
     "zustand": "^5.0.5"
   },
   "devDependencies": {
@@ -34,6 +37,7 @@
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.5.0",
+    "babel-plugin-react-compiler": "^1.0.0",
     "jsdom": "^26.1.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

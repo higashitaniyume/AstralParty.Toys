@@ -34,7 +34,8 @@ import {
   useReplaysStore,
 } from './replaysStore';
 import { makeLibrarySearch, orderReplays, type LibraryFilter, type LibrarySort } from './replaySearch';
-import './replays.css';
+import styles from './ReplaysList.module.css';
+import sharedStyles from './ReplaysReport.module.css';
 
 const NO_ENTRIES: ReplayLibraryEntry[] = [];
 
@@ -208,14 +209,14 @@ export function ReplaysPage() {
         return (
           <div
             key={entry.token}
-            className={`v2-card v2-replay${entry.healthy ? '' : ' bad'}`}
+            className={`v2-card ${sharedStyles.v2Replay}${entry.healthy ? '' : ' bad'}`}
             onClick={() => openEntry(entry)}
           >
-            <div className="v2-map">
+            <div className={sharedStyles.v2Map}>
               {entry.healthy && isShown(entry.mapName) ? entry.mapName.slice(0, 1) : '?'}
             </div>
             <div className="body">
-              <div className="title">
+              <div className={sharedStyles.title}>
                 <span>{title}</span>
                 {entry.inGame ? <span className="v2-tag">{t('replay.badge_game') || '游戏内'}</span> : null}
                 {entry.inLibrary ? <span className="v2-tag">{t('replay.badge_library') || '回放库'}</span> : null}
@@ -233,7 +234,7 @@ export function ReplaysPage() {
                 ) : null}
               </div>
 
-              <div className="meta">
+              <div className={sharedStyles.meta}>
                 {entry.healthy ? (
                   [
                     isShown(entry.finishText) ? entry.finishText : '',
@@ -254,11 +255,11 @@ export function ReplaysPage() {
               </div>
 
               {players.length ? (
-                <div className="players">
+                <div className={sharedStyles.players}>
                   {players.map((p, idx) => (
                     <span
                       key={`${p}-${idx}`}
-                      className={`v2-player${p === entry.winnerText ? ' winner' : ''}`}
+                      className={`${styles.v2Player}${p === entry.winnerText ? ` ${styles.winner}` : ''}`}
                       title={p === entry.winnerText ? ts('获胜方') : undefined}
                     >
                       {p}
@@ -269,7 +270,7 @@ export function ReplaysPage() {
               ) : null}
             </div>
 
-            <div className="v2-replay-acts" onClick={(e) => e.stopPropagation()}>
+            <div className={styles.v2ReplayActs} onClick={(e) => e.stopPropagation()}>
               {entry.canUpgrade ? (
                 <button
                   type="button"
@@ -339,8 +340,8 @@ export function ReplaysPage() {
     const fileMeta = [report.file?.fileSizeText, frameCountText].filter(Boolean).join(' · ');
 
     return (
-      <div className="v2-replays-root">
-        <div className="v2-detail-head">
+      <div className={styles.v2ReplaysRoot}>
+        <div className={styles.v2DetailHead}>
           <div className="v2-head" style={{ marginBottom: 12 }}>
             <button
               type="button"
@@ -386,13 +387,13 @@ export function ReplaysPage() {
           </div>
         </div>
 
-        <div className="tools-workspace">
+        <div className={styles.toolsWorkspace}>
           {activeTab === 'summary' ? <ReplaysSummaryTab report={report} /> : null}
-          {activeTab === 'performance' ? <ReplaysPerformanceTab report={report} /> : null}
           {activeTab === 'players' ? <ReplaysPlayersTab report={report} /> : null}
-          {activeTab === 'timeline' ? <ReplaysTimelineTab report={report} /> : null}
           {activeTab === 'relics' ? <ReplaysRelicsTab report={report} /> : null}
           {activeTab === 'shops' ? <ReplaysShopsTab report={report} /> : null}
+          {activeTab === 'performance' ? <ReplaysPerformanceTab report={report} /> : null}
+          {activeTab === 'timeline' ? <ReplaysTimelineTab report={report} /> : null}
           {activeTab === 'technical' ? <ReplaysTechnicalTab report={report} /> : null}
         </div>
       </div>
@@ -419,7 +420,7 @@ export function ReplaysPage() {
     : ts('没有符合条件的回放');
 
   return (
-    <div className="v2-replays-list-scroll">
+    <div className={styles.v2ReplaysListScroll}>
       <div className="v2-page">
         <div className="v2-head">
           <h1>{ts('回放')}</h1>
@@ -474,7 +475,7 @@ export function ReplaysPage() {
 
               <div className="v2-row">
                 <span className="k">{ts('回放库')}</span>
-                <span className="v v2-replay-lib-summary">
+                <span className={`v ${styles.v2ReplayLibSummary}`}>
                   {library.libraryAvailable ? (
                     <span>
                       {fmtNum(library.libraryCount)} {ts('局')} · {library.librarySizeText || ''}
@@ -564,7 +565,7 @@ export function ReplaysPage() {
               </button>
             </div>
 
-            <div className="v2-replay-list">
+            <div className={styles.v2ReplayList}>
               {filteredEntries.length ? (
                 cards
               ) : (

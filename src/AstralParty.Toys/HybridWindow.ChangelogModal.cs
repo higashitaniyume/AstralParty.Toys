@@ -179,21 +179,24 @@ public partial class HybridWindow
     {
         if (isAutoPopup && !_libraryService.Settings.AutoChangelogPopup) return;
 
-        string? installedLoaderVersion = null;
-        try
+        var (installedLoaderVersion, localApp, localLoader) = await Task.Run(() =>
         {
-            installedLoaderVersion = await Task.Run(() => _modManager.GetStatus().InstalledVersion).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            _appUpdateLogger.LogDebug(ex, "弹窗读取加载器版本状态失败：{Message}", ex.Message);
-        }
+            string? ver = null;
+            try
+            {
+                ver = _modManager.GetStatus().InstalledVersion;
+            }
+            catch (Exception ex)
+            {
+                _appUpdateLogger.LogDebug(ex, "弹窗读取加载器版本状态失败：{Message}", ex.Message);
+            }
+            var appMd = CachedNormalizedAppChangelog.Value;
+            var loaderMd = !string.IsNullOrWhiteSpace(extractedLoaderChangelog)
+                ? UpdateChangelogService.NormalizeHeader(extractedLoaderChangelog, isLoader: true)
+                : CachedNormalizedLoaderChangelog.Value;
+            return (ver, appMd, loaderMd);
+        }).ConfigureAwait(true);
 
-        var localApp = UpdateChangelogService.NormalizeHeader(BundledAppChangelog(), isLoader: false);
-        var localLoaderRaw = !string.IsNullOrWhiteSpace(extractedLoaderChangelog)
-            ? extractedLoaderChangelog
-            : ModManager.BundledLoaderChangelog;
-        var localLoader = UpdateChangelogService.NormalizeHeader(localLoaderRaw, isLoader: true);
         var localLoaderSource = !string.IsNullOrWhiteSpace(extractedLoaderChangelog)
             ? "package"
             : (!string.IsNullOrWhiteSpace(localLoader) ? "bundled" : "none");

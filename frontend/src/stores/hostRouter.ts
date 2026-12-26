@@ -535,7 +535,7 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       }
       case 'workshopList': {
         const ws = useWorkshopStore.getState();
-        ws.setListResult('mods', msg.payload);
+        if (!ws.setListResult('mods', msg.payload)) break;
         const modIds = ((msg.payload.items as WorkshopItem[] | undefined) ?? []).map((x) => x.id);
         if (modIds.length) {
           let voterId = 'anon';
@@ -557,7 +557,7 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       }
       case 'workshopResourceList': {
         const ws = useWorkshopStore.getState();
-        ws.setListResult('resources', msg.payload);
+        if (!ws.setListResult('resources', msg.payload)) break;
         const resourceIds = ((msg.payload.items as WorkshopItem[] | undefined) ?? []).map((x) => x.id);
         if (resourceIds.length) {
           let voterId = 'anon';
@@ -738,7 +738,7 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
           ws.setConsent('granted');
           ws.closeConsentModal(false);
           store.showToast('已开启市场功能');
-          ws.setLoading(true, 1);
+          const requestId = ws.beginListRequest(1);
           post(
             ws.catalog === 'resources'
               ? {
@@ -748,14 +748,18 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
                   tag: ws.tag,
                   rating: ws.rating || '',
                   sort: ws.sort,
+                  status: ws.statusFilter,
                   page: 1,
+                  requestId,
                 }
               : {
                   type: 'workshopList',
                   query: ws.query,
                   tag: ws.tag,
                   sort: ws.sort,
+                  status: ws.statusFilter,
                   page: 1,
+                  requestId,
                 },
           );
         }
@@ -851,6 +855,9 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         break;
       case 'toysLog':
         useSettingsStore.getState().appendLog(msg.payload);
+        break;
+      case 'toysLogsBatch':
+        useSettingsStore.getState().appendLogsBatch(msg.payload?.lines ?? []);
         break;
       case 'toysLogHistory':
         useSettingsStore.getState().mergeLogHistory(msg.payload?.lines ?? []);

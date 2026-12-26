@@ -4,13 +4,15 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '@/App';
 import { useDevicesStore } from '@/features/devices/devicesStore';
+import devicesModalStyles from '@/features/devices/DevicesModals.module.css';
+import devicesStyles from '@/features/devices/DevicesPage.module.css';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('DevicesPage workbench and mobile Content Patcher flows', () => {
   const posted = useWebViewTestHarness();
 
-  it('renders DevicesPage workbench, switches tabs, and triggers inspect action', () => {
+  it('renders DevicesPage workbench, switches tabs, and triggers inspect action', async () => {
     useDevicesStore.setState({
       initialized: true,
       selectedId: 'android:px8',
@@ -32,7 +34,8 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     });
     useAppStore.setState({ currentPage: 'devices' });
     render(<App />);
-    expect(document.querySelector('.dv-page.v2-page-wide')).toBeInTheDocument();
+    await waitForLazyReady();
+    expect(document.querySelector(`.${devicesStyles.dvPage}.v2-page-wide`)).toBeInTheDocument();
     expect(screen.getAllByText('Pixel 8').length).toBeGreaterThan(0);
     const modsTab = screen.getByRole('tab', { name: /模组管理/ });
     act(() => {
@@ -111,6 +114,7 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     });
     useAppStore.setState({ currentPage: 'devices' });
     render(<App />);
+    await waitForLazyReady();
 
     expect(await screen.findByText('手机测试内容包')).toBeInTheDocument();
     expect(screen.getByText('旧手机卡面')).toBeInTheDocument();
@@ -148,7 +152,7 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     );
   });
 
-  it('uses container-relative CesiumLoader shortcuts on Android without duplicating files/', () => {
+  it('uses container-relative CesiumLoader shortcuts on Android without duplicating files/', async () => {
     useDevicesStore.setState({
       initialized: true,
       selectedId: 'android:px8',
@@ -175,6 +179,7 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     });
     useAppStore.setState({ currentPage: 'devices' });
     render(<App />);
+    await waitForLazyReady();
 
     expect(screen.queryByRole('button', { name: 'files' })).not.toBeInTheDocument();
 
@@ -197,7 +202,7 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     );
   });
 
-  it('supports adding, guiding, opening, and exporting offline Android directories', () => {
+  it('supports adding, guiding, opening, and exporting offline Android directories', async () => {
     useDevicesStore.setState({
       initialized: true,
       selectedId: 'android-offline:C:\\Huawei\\files',
@@ -221,6 +226,7 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     });
     useAppStore.setState({ currentPage: 'devices' });
     render(<App />);
+    await waitForLazyReady();
 
     expect(screen.getAllByText('目录就绪').length).toBeGreaterThan(0);
     expect(screen.getByText(/离线安卓 \/ 鸿蒙使用步骤/)).toBeInTheDocument();
@@ -252,6 +258,7 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /查看完整教程/ }));
+    await waitForLazyReady();
     expect(screen.getByText('华为鸿蒙 / 无 ADB 离线安装教程')).toBeInTheDocument();
     expect(screen.getByText(/第 1 步：把热更目录弄到电脑上/)).toBeInTheDocument();
     expect(screen.getByText(/AstralPartyReplays\\mobile\\offline-android/)).toBeInTheDocument();
@@ -261,11 +268,11 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     expect(posted.filter((m) => m.type === 'deviceAddOfflineDir' && m.mode === 'default').length).toBe(2);
   });
 
-  it('keeps offline guide dialog hidden when closed and lets scanned packages switch via deviceSetApp', () => {
+  it('keeps offline guide dialog hidden when closed and lets scanned packages switch via deviceSetApp', async () => {
     // Setting display unconditionally on a <dialog> overrides UA `dialog:not([open]) { display: none }`
     // and leaves an invisible clickable overlay covering the package picker underneath.
     const devicesCss = readFileSync(
-      resolve(process.cwd(), 'src/features/devices/devices.css'),
+      resolve(process.cwd(), 'src/features/devices/DevicesModals.module.css'),
       'utf8',
     );
     const guideRules = [...devicesCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
@@ -322,8 +329,9 @@ describe('DevicesPage workbench and mobile Content Patcher flows', () => {
     });
     useAppStore.setState({ currentPage: 'devices' });
     render(<App />);
+    await waitForLazyReady();
 
-    const guideDialog = document.querySelector('dialog.dv-guide-dialog');
+    const guideDialog = document.querySelector(`dialog.${devicesModalStyles.dvGuideDialog}`);
     expect(guideDialog).not.toBeNull();
     expect(guideDialog).not.toHaveAttribute('open');
 

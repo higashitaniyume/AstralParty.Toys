@@ -4,6 +4,7 @@ import type { HostMessage } from '@/bridge/protocol';
 import { useReplaysStore } from '@/features/replays/replaysStore';
 import { useI18n } from '@/i18n/context';
 import { RefreshIcon } from '@/ui/icons';
+import styles from './AccountPage.module.css';
 
 export interface LookupRelicItem {
   id: number;
@@ -134,9 +135,9 @@ function fmtNumber(value?: number | null): string {
 
 function relicQualityClass(quality?: string): string {
   if (!quality) return '';
-  if (/传说|傳說|legendary|レジェンド/i.test(quality)) return 'is-orange';
-  if (/稀有|rare|レア/i.test(quality)) return 'is-purple';
-  if (/普通|common|通常/i.test(quality)) return 'is-blue';
+  if (/传说|傳說|legendary|レジェンド/i.test(quality)) return styles.isOrange ?? '';
+  if (/稀有|rare|レア/i.test(quality)) return styles.isPurple ?? '';
+  if (/普通|common|通常/i.test(quality)) return styles.isBlue ?? '';
   return '';
 }
 
@@ -293,9 +294,9 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
   const statusKey = profile?.status && FRIEND_STATUSES.has(profile.status) ? profile.status : 'unknown';
 
   return (
-    <div className="lookup-panel">
-      <form ref={formRef} className="account-toolbar lookup-search-form" onSubmit={handleSubmit}>
-        <label htmlFor={inputId} className="sr-only">
+    <div className={styles.lookupPanel}>
+      <form ref={formRef} className={`${styles.accountToolbar} ${styles.lookupSearchForm}`} onSubmit={handleSubmit}>
+        <label htmlFor={inputId} className={styles.srOnly}>
           {ts('玩家 UID')}
         </label>
         <input
@@ -337,7 +338,7 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
           </button>
         ) : null}
         {profile && progressStats.total > 0 ? (
-          <span className="account-muted lookup-progress-text" role="status" aria-live="polite">
+          <span className={`${styles.accountMuted} ${styles.lookupProgressText}`} role="status" aria-live="polite">
             {progressStats.active > 0
               ? ts(`并发解析中：${progressStats.done} / ${progressStats.total} 局`)
               : ts(`已解析 ${progressStats.done} / ${progressStats.total} 局`)}
@@ -346,51 +347,51 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
       </form>
 
       {errorMessage ? (
-        <p className="lookup-error" role="alert">
+        <p className={styles.lookupError} role="alert">
           {errorMessage}
         </p>
       ) : null}
 
       {localSourceHint ? (
-        <p className="lookup-source-note" role="status">
+        <p className={styles.lookupSourceNote} role="status">
           {localSourceHint}
         </p>
       ) : null}
 
       {/* Target player basic profile */}
       {profile ? (
-        <section className="lookup-profile-card">
-          <div className="lookup-profile-head">
-            <div className="lookup-profile-identity">
+        <section className={styles.lookupProfileCard}>
+          <div className={styles.lookupProfileHead}>
+            <div className={styles.lookupProfileIdentity}>
               {isSafeImageUrl(profile.headImage) ? (
-                <img className="lookup-avatar" src={profile.headImage} alt="" loading="lazy" />
+                <img className={styles.lookupAvatar} src={profile.headImage} alt="" loading="lazy" />
               ) : (
-                <div className="lookup-avatar placeholder" aria-hidden="true" />
+                <div className={`${styles.lookupAvatar} ${styles.placeholder}`} aria-hidden="true" />
               )}
-              <div className="lookup-profile-title-wrap">
-                <div className="account-profile-title">
+              <div className={styles.lookupProfileTitleWrap}>
+                <div className={styles.accountProfileTitle}>
                   <strong>{profile.name}</strong>
-                  <span className="account-uid">UID {profile.uid}</span>
+                  <span className={styles.accountUid}>UID {profile.uid}</span>
                   {profile.source !== 'local' ? (
-                    <span className={`account-badge ${statusKey}`}>{t(`account.friend.${statusKey}`)}</span>
+                    <span className={`${styles.accountBadge} ${statusKey}`}>{t(`account.friend.${statusKey}`)}</span>
                   ) : (
-                    <span className="account-badge">{ts('本地回放库')}</span>
+                    <span className={styles.accountBadge}>{ts('本地回放库')}</span>
                   )}
                 </div>
-                <div className="lookup-profile-sub">
+                <div className={styles.lookupProfileSub}>
                   {profile.level > 0 ? (
                     <span>
                       {t('account.level')} {profile.level}
                     </span>
                   ) : null}
                   {profile.guild?.name ? (
-                    <span className="lookup-guild-tag">
+                    <span className={styles.lookupGuildTag}>
                       {ts('公会')} · {profile.guild.name}
                       {profile.guild.memberCount > 0 ? ` (${profile.guild.memberCount}人)` : ''}
                     </span>
                   ) : null}
                   {profile.roomId ? (
-                    <span className="lookup-room-tag">
+                    <span className={styles.lookupRoomTag}>
                       {ts('房间')} #{profile.roomId}
                       {profile.roomPlayerCount ? ` · ${profile.roomPlayerCount}人` : ''}
                     </span>
@@ -408,13 +409,13 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
               </div>
             </div>
 
-            <div className="account-profile-meta">
+            <div className={styles.accountProfileMeta}>
               {profile.source !== 'local' ? (
                 <>
-                  <span className="account-badge">
+                  <span className={styles.accountBadge}>
                     {t('account.privacyStats')} · {t(profile.privacy?.stats ? 'account.privacyYes' : 'account.privacyNo')}
                   </span>
-                  <span className="account-badge">
+                  <span className={styles.accountBadge}>
                     {t('account.privacyMatches')} · {t(profile.privacy?.matches ? 'account.privacyYes' : 'account.privacyNo')}
                   </span>
                 </>
@@ -432,36 +433,36 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
           </div>
 
           {profile.source !== 'local' ? (
-            <div className="account-stat-grid lookup-stat-grid">
-              <article className="account-stat">
+            <div className={`${styles.accountStatGrid} ${styles.lookupStatGrid}`}>
+              <article className={styles.accountStat}>
                 <span>{t('account.totalFights')}</span>
                 <strong>{s?.fightCount != null ? fmtNumber(s.fightCount) : '—'}</strong>
               </article>
-              <article className="account-stat">
+              <article className={styles.accountStat}>
                 <span>{t('account.wins')}</span>
                 <strong>{s?.winCount != null ? fmtNumber(s.winCount) : '—'}</strong>
               </article>
-              <article className="account-stat">
+              <article className={styles.accountStat}>
                 <span>{t('account.winRate')}</span>
                 <strong>{winRate}</strong>
               </article>
-              <article className="account-stat">
+              <article className={styles.accountStat}>
                 <span>{t('account.mostUsed')}</span>
                 <strong>{s?.useHeroName || '—'}</strong>
               </article>
-              <article className="account-stat">
+              <article className={styles.accountStat}>
                 <span>{t('account.roleCards')}</span>
                 <strong>{s?.roleCardCount != null ? fmtNumber(s.roleCardCount) : '—'}</strong>
               </article>
-              <article className="account-stat">
+              <article className={styles.accountStat}>
                 <span>{t('account.skins')}</span>
                 <strong>{s?.skinCount != null ? fmtNumber(s.skinCount) : '—'}</strong>
               </article>
-              <article className="account-stat">
+              <article className={styles.accountStat}>
                 <span>{t('account.adorns')}</span>
                 <strong>{s?.adornCount != null ? fmtNumber(s.adornCount) : '—'}</strong>
               </article>
-              <article className="account-stat">
+              <article className={styles.accountStat}>
                 <span>{t('account.praise')}</span>
                 <strong>{fmtNumber(profile.praiseNum)}</strong>
               </article>
@@ -469,17 +470,17 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
           ) : null}
 
           {profile.source !== 'local' && !profile.privacy?.stats && !s ? (
-            <p className="account-muted" style={{ marginTop: 10 }}>
+            <p className={styles.accountMuted} style={{ marginTop: 10 }}>
               {ts('对方未公开生涯统计数据。')}
             </p>
           ) : null}
 
           {profile.achievements?.length ? (
-            <div className="account-achievements">
-              <span className="account-section-label">{t('account.achievements')}</span>
-              <div className="account-chips">
+            <div className={styles.accountAchievements}>
+              <span className={styles.accountSectionLabel}>{t('account.achievements')}</span>
+              <div className={styles.accountChips}>
                 {profile.achievements.map((a, idx) => (
-                  <span key={`${a.id}-${idx}`} className="account-chip">
+                  <span key={`${a.id}-${idx}`} className={styles.accountChip}>
                     {a.name}
                   </span>
                 ))}
@@ -491,26 +492,26 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
 
       {/* Match replay analysis cards */}
       {profile ? (
-        <section className="lookup-matches-section">
-          <div className="account-panel-heading">
+        <section className={styles.lookupMatchesSection}>
+          <div className={styles.accountPanelHeading}>
             <h3>
               {profile.source === 'local' ? ts('本地回放库匹配对局') : ts('公开对局回放解析')} · {profile.matches.length}
             </h3>
             {profile.capturedAt ? (
-              <span className="account-muted">
+              <span className={styles.accountMuted}>
                 {t('account.updated')} · {fmtMinute(profile.capturedAt)}
               </span>
             ) : null}
           </div>
 
           {!profile.matches.length ? (
-            <p className="account-empty">
+            <p className={styles.accountEmpty}>
               {profile.privacy?.matches === false
                 ? ts('对方未公开近期战绩记录。')
                 : ts('暂无可见的对局记录。')}
             </p>
           ) : (
-            <div className="lookup-match-grid">
+            <div className={styles.lookupMatchGrid}>
               {profile.matches.map((m) => {
                 const key = m.replayId || `i${m.index}`;
                 const a = m.analysis;
@@ -532,46 +533,46 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
                 const mapImage = a?.mapImage || m.mapImage || '';
                 const outcomeClass =
                   a?.outcome === 'win'
-                    ? 'is-win'
+                    ? styles.isWin
                     : a?.outcome === 'loss'
-                      ? 'is-loss'
+                      ? styles.isLoss
                       : m.rank === 1
-                        ? 'is-win'
+                        ? styles.isWin
                         : '';
                 const outcomeText =
                   a?.outcomeText || (m.rank && m.rank > 0 ? `${t('account.rank')} #${m.rank}` : '—');
                 const difficultyClass =
                   a?.isPve && a.difficulty >= 4
-                    ? 'is-extreme'
+                    ? styles.isExtreme
                     : a?.isPve && a.difficulty === 3
-                      ? 'is-crazy'
+                      ? styles.isCrazy
                       : '';
 
                 return (
                   <article
                     key={key}
-                    className={`lookup-match-card ${outcomeClass}${isBusy ? ' is-busy' : ''}`}
+                    className={`${styles.lookupMatchCard} ${outcomeClass}${isBusy ? ' is-busy' : ''}`}
                     aria-busy={isBusy}
                   >
                     {/* Header: Map + Difficulty + Win/Loss */}
-                    <div className="lookup-match-head">
-                      <div className="lookup-match-map">
+                    <div className={styles.lookupMatchHead}>
+                      <div className={styles.lookupMatchMap}>
                         {isSafeImageUrl(mapImage) ? (
-                          <img className="account-match-map" src={mapImage} alt="" loading="lazy" />
+                          <img className={styles.accountMatchMap} src={mapImage} alt="" loading="lazy" />
                         ) : (
-                          <span className="lookup-map-fallback" aria-hidden="true">
+                          <span className={styles.lookupMapFallback} aria-hidden="true">
                             {mapName.slice(0, 1)}
                           </span>
                         )}
-                        <div className="lookup-match-map-info">
-                          <div className="lookup-match-title-row">
+                        <div className={styles.lookupMatchMapInfo}>
+                          <div className={styles.lookupMatchTitleRow}>
                             <strong>{mapName}</strong>
                             {a?.isPve && a.difficultyLabel ? (
-                              <span className={`lookup-diff-badge ${difficultyClass}`}>
+                              <span className={`${styles.lookupDiffBadge} ${difficultyClass}`}>
                                 {a.difficultyLabel}
                               </span>
                             ) : (
-                              <span className="lookup-mode-badge">{modeText}</span>
+                              <span className={styles.lookupModeBadge}>{modeText}</span>
                             )}
                           </div>
                           <small>
@@ -582,43 +583,43 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
                           </small>
                         </div>
                       </div>
-                      <span className={`lookup-outcome-badge ${outcomeClass}`}>
+                      <span className={`${styles.lookupOutcomeBadge} ${outcomeClass}`}>
                         {outcomeText}
                         {m.rank && m.rank > 0 && !a?.isPve ? ` · #${m.rank}` : ''}
                       </span>
                     </div>
 
                     {/* Key Metrics: Hero / Total Damage / Earned Gold */}
-                    <div className="lookup-metrics-row">
-                      <div className="lookup-metric hero">
-                        <span className="lookup-metric-label">{ts('使用角色')}</span>
-                        <div className="lookup-hero-cell">
+                    <div className={styles.lookupMetricsRow}>
+                      <div className={`${styles.lookupMetric} ${styles.hero}`}>
+                        <span className={styles.lookupMetricLabel}>{ts('使用角色')}</span>
+                        <div className={styles.lookupHeroCell}>
                           {isSafeImageUrl(targetHeroAvatar) ? (
-                            <img className="lookup-hero-avatar" src={targetHeroAvatar} alt="" loading="lazy" />
+                            <img className={styles.lookupHeroAvatar} src={targetHeroAvatar} alt="" loading="lazy" />
                           ) : null}
                           <strong>{targetHeroName}</strong>
                         </div>
                       </div>
-                      <div className="lookup-metric">
-                        <span className="lookup-metric-label">{ts('总造成伤害')}</span>
-                        <strong className="lookup-metric-num">
+                      <div className={styles.lookupMetric}>
+                        <span className={styles.lookupMetricLabel}>{ts('总造成伤害')}</span>
+                        <strong className={styles.lookupMetricNum}>
                           {a?.targetPlayer ? fmtNumber(a.targetPlayer.damage) : '—'}
                         </strong>
                         {a?.targetPlayer &&
                         a.targetPlayer.effectiveDamage > 0 &&
                         a.targetPlayer.effectiveDamage !== a.targetPlayer.damage ? (
-                          <small className="lookup-metric-sub">
+                          <small className={styles.lookupMetricSub}>
                             {ts('有效')} {fmtNumber(a.targetPlayer.effectiveDamage)}
                           </small>
                         ) : null}
                       </div>
-                      <div className="lookup-metric">
-                        <span className="lookup-metric-label">{ts('共赚星币')}</span>
-                        <strong className="lookup-metric-num gold">
+                      <div className={styles.lookupMetric}>
+                        <span className={styles.lookupMetricLabel}>{ts('共赚星币')}</span>
+                        <strong className={`${styles.lookupMetricNum} ${styles.gold}`}>
                           {a?.targetPlayer ? fmtNumber(a.targetPlayer.earnedGold) : '—'}
                         </strong>
                         {a?.targetPlayer && a.targetPlayer.finalGold !== a.targetPlayer.earnedGold ? (
-                          <small className="lookup-metric-sub">
+                          <small className={styles.lookupMetricSub}>
                             {ts('剩余')} {fmtNumber(a.targetPlayer.finalGold)}
                           </small>
                         ) : null}
@@ -627,22 +628,22 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
 
                     {/* Relics picked by target player (icon-only badges with hover tooltip) */}
                     {targetRelics.length > 0 ? (
-                      <div className="lookup-relics">
-                        <span className="lookup-metric-label">
+                      <div className={styles.lookupRelics}>
+                        <span className={styles.lookupMetricLabel}>
                           {ts('选用筹码')} ({targetRelics.length})
                         </span>
-                        <div className="lookup-relic-list">
+                        <div className={styles.lookupRelicList}>
                           {targetRelics.map((r, idx) => (
                             <span
                               key={`${r.id}-${idx}`}
-                              className={`lookup-relic-badge ${relicQualityClass(r.quality)}`}
+                              className={`${styles.lookupRelicBadge} ${relicQualityClass(r.quality)}`}
                               title={r.quality ? `${r.name} · ${r.quality}` : r.name}
                               aria-label={r.name}
                             >
                               {isSafeImageUrl(r.image) ? (
-                                <img className="lookup-relic-icon" src={r.image} alt={r.name} loading="lazy" />
+                                <img className={styles.lookupRelicIcon} src={r.image} alt={r.name} loading="lazy" />
                               ) : (
-                                <span className="lookup-relic-fallback" aria-hidden="true">
+                                <span className={styles.lookupRelicFallback} aria-hidden="true">
                                   {r.name.slice(0, 1)}
                                 </span>
                               )}
@@ -654,26 +655,26 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
 
                     {/* Remaining characters / teammates in this match */}
                     {a?.otherPlayers?.length ? (
-                      <div className="lookup-others">
-                        <span className="lookup-metric-label">
+                      <div className={styles.lookupOthers}>
+                        <span className={styles.lookupMetricLabel}>
                           {ts('同局其他角色')} ({a.otherPlayers.length})
                         </span>
-                        <div className="lookup-others-list">
+                        <div className={styles.lookupOthersList}>
                           {a.otherPlayers.map((op) => (
                             <button
                               key={`${op.playerId}-${op.heroId}`}
                               type="button"
-                              className="lookup-other-chip"
+                              className={styles.lookupOtherChip}
                               title={ts(
                                 `${op.nickname} (UID ${op.playerId}) · ${op.heroName} · 伤害 ${fmtNumber(op.damage)} · 星币 ${fmtNumber(op.earnedGold)} · 筹码 ${op.relics?.length ?? 0} 个（点击查询该玩家）`,
                               )}
                               onClick={() => startLookup(op.playerId)}
                             >
                               {isSafeImageUrl(op.avatar) ? (
-                                <img className="lookup-other-avatar" src={op.avatar} alt="" loading="lazy" />
+                                <img className={styles.lookupOtherAvatar} src={op.avatar} alt="" loading="lazy" />
                               ) : null}
-                              <span className="lookup-other-hero">{op.heroName}</span>
-                              <small className="lookup-other-name">{op.nickname}</small>
+                              <span className={styles.lookupOtherHero}>{op.heroName}</span>
+                              <small className={styles.lookupOtherName}>{op.nickname}</small>
                             </button>
                           ))}
                         </div>
@@ -682,7 +683,7 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
 
                     {/* Error state */}
                     {m.analysisState === 'error' ? (
-                      <div className="lookup-match-error">
+                      <div className={styles.lookupMatchError}>
                         <span>{m.analysisError || ts('回放解析失败')}</span>
                         {m.replayId ? (
                           <button
@@ -705,8 +706,8 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
                     ) : null}
 
                     {/* Footer: Replay ID & Download */}
-                    <div className="lookup-match-foot">
-                      <small className="account-replay-id">
+                    <div className={styles.lookupMatchFoot}>
+                      <small className={styles.accountReplayId}>
                         {t('account.replayId')} {m.replayId || '—'}
                         {m.version ? ` · ${m.version}` : ''}
                       </small>
@@ -725,14 +726,14 @@ export function PlayerLookupPanel({ externalUid, externalSeq = 0 }: PlayerLookup
                           {t('account.download')}
                         </button>
                       ) : (
-                        <span className="account-muted">{t('account.noReplay')}</span>
+                        <span className={styles.accountMuted}>{t('account.noReplay')}</span>
                       )}
                     </div>
 
                     {/* Parsing spinner overlay per card */}
                     {isBusy ? (
-                      <div className="lookup-card-overlay" role="status" aria-live="polite">
-                        <span className="lookup-spinner" role="progressbar" aria-label={stageLabel} />
+                      <div className={styles.lookupCardOverlay} role="status" aria-live="polite">
+                        <span className={styles.lookupSpinner} role="progressbar" aria-label={stageLabel} />
                         <span>{stageLabel}</span>
                       </div>
                     ) : null}

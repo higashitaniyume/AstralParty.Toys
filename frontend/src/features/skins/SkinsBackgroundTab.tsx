@@ -6,6 +6,8 @@ import { useAppStore } from '@/stores/appStore';
 import { TrashIcon, UploadIcon } from '@/ui/icons';
 import { SkinsFrameHead } from './skinsHelpers';
 import { BG_DEFAULTS, BG_UI_MIN, useSkinsStore } from './skinsStore';
+import styles from './SkinsAppearance.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => void }) {
   const { ts } = useI18n();
@@ -75,7 +77,7 @@ export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => voi
             {ts('重置')}
           </button>
         </div>
-        <div className="v2-row v2-bg-slider">
+        <div className={`v2-row ${styles.v2BgSlider}`}>
           <span className="k">{ts('模糊度')}</span>
           <input
             type="range"
@@ -90,9 +92,9 @@ export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => voi
             onPointerUp={saveBgToStorage}
             onKeyUp={saveBgToStorage}
           />
-          <span className="v2-bg-val">{bgBlur}</span>
+          <span className={styles.v2BgVal}>{bgBlur}</span>
         </div>
-        <div className="v2-row v2-bg-slider">
+        <div className={`v2-row ${styles.v2BgSlider}`}>
           <span className="k">{ts('界面不透明度')}</span>
           <input
             type="range"
@@ -107,7 +109,7 @@ export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => voi
             onPointerUp={saveBgToStorage}
             onKeyUp={saveBgToStorage}
           />
-          <span className="v2-bg-val">{bgUi}</span>
+          <span className={styles.v2BgVal}>{bgUi}</span>
         </div>
         <p className="v2-muted" style={{ margin: 0, padding: '10px 18px 12px' }}>
           {ts('只改变这个工具的外观，不影响游戏。支持 PNG、JPG、WebP、BMP；WebM 动图会截取中间一帧存成图片。')}
@@ -116,9 +118,9 @@ export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => voi
 
       {bgExtracting ? <p className="v2-muted">{ts('正在截取 WebM 的画面…')}</p> : null}
 
-      <div className="v2-grid">
+      <div className={sharedStyles.v2Grid}>
         <div
-          className={`v2-scheme v2-bg-tile ${bgFile ? '' : 'active'}`}
+          className={`v2-scheme ${sharedStyles.v2BgTile} ${bgFile ? '' : 'active'}`}
           role="button"
           tabIndex={0}
           onClick={() => setBgFile(null)}
@@ -129,10 +131,10 @@ export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => voi
             }
           }}
         >
-          <div className="thumb v2-bg-none">
+          <div className={`${sharedStyles.thumb} ${sharedStyles.v2BgNone}`}>
             {bgFile ? null : <span className="v2-badge pink">{ts('使用中')}</span>}{ts('无背景')}
           </div>
-          <div className="info">
+          <div className={sharedStyles.info}>
             <b>{ts('默认外观')}</b>
           </div>
         </div>
@@ -142,7 +144,7 @@ export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => voi
           return (
             <div
               key={it.file}
-              className={`v2-scheme v2-bg-tile ${isUsing ? 'active' : ''}`}
+              className={`v2-scheme ${sharedStyles.v2BgTile} ${isUsing ? 'active' : ''}`}
               role="button"
               tabIndex={0}
               onClick={() => setBgFile(it.file)}
@@ -153,12 +155,12 @@ export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => voi
                 }
               }}
             >
-              <div className="thumb">
+              <div className={sharedStyles.thumb}>
                 <img src={backgroundUrl(it.file)} alt="" loading="lazy" />
                 {isUsing ? <span className="v2-badge pink">{ts('使用中')}</span> : null}
                 <button
                   type="button"
-                  className="v2-icon-btn v2-bg-del"
+                  className={`v2-icon-btn ${sharedStyles.v2BgDel}`}
                   title={ts('删除')}
                   aria-label={ts(`删除 ${it.name}`)}
                   onClick={(e) => {
@@ -169,7 +171,7 @@ export function SkinsBackgroundTab({ onManageGames }: { onManageGames: () => voi
                   <TrashIcon />
                 </button>
               </div>
-              <div className="info">
+              <div className={sharedStyles.info}>
                 <b title={it.name}>{it.name}</b>
               </div>
             </div>

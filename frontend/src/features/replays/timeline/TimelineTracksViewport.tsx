@@ -12,6 +12,8 @@ import {
   getCategoryMeta,
   resolveEventIcon,
 } from './timelineModel';
+import styles from '../ReplaysTimeline.module.css';
+import sharedStyles from '../ReplaysReport.module.css';
 
 interface TimelineTracksViewportProps {
   frameCount: number;
@@ -597,7 +599,7 @@ export function TimelineTracksViewport({
         <button
           key={span.id}
           type="button"
-          className={`tl-span-bar level-${span.level}${isSelected ? ' selected' : ''}`}
+          className={`${sharedStyles.tlSpanBar}${span.level === 0 ? ` ${sharedStyles.level0}` : ''}${isSelected ? ` ${sharedStyles.selected}` : ''}`}
           style={{
             left: `${left}%`,
             width: `${wPct}%`,
@@ -623,20 +625,20 @@ export function TimelineTracksViewport({
           title={`${span.title} (#${span.startFrame}~#${span.endFrame} · ${durationFrames}帧${timeTag})${span.subtitle ? ` | ${span.subtitle}` : ''}`}
         >
           {approxPx >= 42 ? (
-            <span className="tl-span-inner">
+            <span className={styles.tlSpanInner}>
               {(span.targetAvatar || span.icon) && approxPx >= 86 ? (
                 <img
                   src={span.targetAvatar || span.icon}
                   alt=""
-                  className="tl-span-mini-icon"
+                  className={styles.tlSpanMiniIcon}
                   onError={(e) => {
                     e.currentTarget.hidden = true;
                   }}
                 />
               ) : null}
-              <span className="tl-span-title">{span.title}</span>
+              <span className={styles.tlSpanTitle}>{span.title}</span>
               {approxPx >= 115 ? (
-                <span className="tl-span-dur">
+                <span className={styles.tlSpanDur}>
                   {durationFrames}帧{timeTag}
                 </span>
               ) : null}
@@ -648,10 +650,10 @@ export function TimelineTracksViewport({
   }), [laneLayout.rows, viewStart, viewEnd, frameToPct, plotWidth, selectedSpanId, onSelectSpan, onViewportChange, frameCount]);
 
   return (
-    <div className="tl-tracks-shell" role="region" aria-label={ts('多玩家帧级时间轴轨道')}>
+    <div className={styles.tlTracksShell} role="region" aria-label={ts('多玩家帧级时间轴轨道')}>
       {/* Left sticky lane labels */}
-      <div className="tl-lane-headers" style={{ height: laneLayout.totalHeight }}>
-        <div className="tl-lane-ruler-stub" style={{ height: laneLayout.rulerHeight }}>
+      <div className={styles.tlLaneHeaders} style={{ height: laneLayout.totalHeight }}>
+        <div className={styles.tlLaneRulerStub} style={{ height: laneLayout.rulerHeight }}>
           <span>{ts('泳道 / 单位')}</span>
         </div>
         {laneLayout.rows.map(({ lane, isCollapsed, height }) => {
@@ -660,33 +662,33 @@ export function TimelineTracksViewport({
             <button
               key={lane.key}
               type="button"
-              className={`tl-lane-header-row kind-${lane.kind}${isCollapsed ? ' collapsed' : ''}`}
+              className={`${styles.tlLaneHeaderRow} kind-${lane.kind}${isCollapsed ? ` ${styles.collapsed}` : ''}`}
               style={{ height }}
               onClick={() =>
                 setCollapsed((prev) => ({ ...prev, [lane.key]: !prev[lane.key] }))
               }
               title={ts('点击折叠或展开该泳道')}
             >
-              <span className="tl-lane-chevron">{isCollapsed ? '▸' : '▾'}</span>
+              <span className={styles.tlLaneChevron}>{isCollapsed ? '▸' : '▾'}</span>
               {lane.avatar ? (
                 <img
                   src={lane.avatar}
                   alt=""
-                  className="tl-lane-avatar"
+                  className={styles.tlLaneAvatar}
                   onError={(e) => {
                     e.currentTarget.hidden = true;
                   }}
                 />
               ) : (
-                <span className="tl-lane-avatar-fallback">{lane.title.slice(0, 1)}</span>
+                <span className={styles.tlLaneAvatarFallback}>{lane.title.slice(0, 1)}</span>
               )}
-              <div className="tl-lane-header-text">
-                <div className="tl-lane-title-line">
+              <div className={styles.tlLaneHeaderText}>
+                <div className={styles.tlLaneTitleLine}>
                   <strong>{lane.title}</strong>
-                  {lane.badge ? <span className="tl-lane-mvp">{lane.badge}</span> : null}
+                  {lane.badge ? <span className={styles.tlLaneMvp}>{lane.badge}</span> : null}
                 </div>
                 {!isCollapsed && lane.subtitle ? (
-                  <span className="tl-lane-sub">{lane.subtitle} · {evCount}</span>
+                  <span className={styles.tlLaneSub}>{lane.subtitle} · {evCount}</span>
                 ) : null}
               </div>
             </button>
@@ -697,7 +699,7 @@ export function TimelineTracksViewport({
       {/* Right synchronized trace plot */}
       <div
         ref={plotRef}
-        className={`tl-tracks-plot mode-${dragTool}${isDraggingPan ? ' is-grabbing' : ''}`}
+        className={`${styles.tlTracksPlot} ${dragTool === 'select' ? styles.modeSelect : styles.modePan}${isDraggingPan ? ` ${styles.isGrabbing}` : ''}`}
         style={{ height: laneLayout.totalHeight }}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
@@ -707,55 +709,55 @@ export function TimelineTracksViewport({
       >
         <canvas
           ref={canvasRef}
-          className="tl-tracks-canvas"
+          className={styles.tlTracksCanvas}
           style={{ height: laneLayout.totalHeight }}
         />
 
         {/* Visible Spans layer (Phase bars) */}
-        <div className="tl-spans-layer" style={{ height: laneLayout.totalHeight }}>
+        <div className={styles.tlSpansLayer} style={{ height: laneLayout.totalHeight }}>
           {spanNodes}
         </div>
 
         {/* Live brush overlay while sweeping range */}
         {liveBrush && liveBrush.end > liveBrush.start ? (
           <div
-            className="tl-live-brush"
+            className={styles.tlLiveBrush}
             style={{
               left: `${Math.max(0, frameToPct(liveBrush.start))}%`,
               width: `${Math.max(0.4, frameToPct(liveBrush.end) - Math.max(0, frameToPct(liveBrush.start)))}%`,
             }}
           >
-            <span className="tl-live-brush-label">
+            <span className={styles.tlLiveBrushLabel}>
               #{liveBrush.start} ~ #{liveBrush.end} ({liveBrush.end - liveBrush.start + 1} 帧)
             </span>
           </div>
         ) : null}
 
         {/* GPU vertical crosshair */}
-        <div ref={crosshairRef} className="tl-crosshair" style={{ opacity: 0 }} />
+        <div ref={crosshairRef} className={styles.tlCrosshair} style={{ opacity: 0 }} />
 
         {/* Lightweight floating hover preview */}
         {hoverTip ? (
           <div
-            className="tl-hover-tooltip"
+            className={styles.tlHoverTooltip}
             style={{
               left: Math.min(Math.max(8, hoverTip.x + 14), Math.max(8, plotWidth - 280)),
               top: Math.max(34, Math.min(hoverTip.y + 10, laneLayout.totalHeight - 108)),
             }}
           >
-            <div className="tl-hover-head">
-              <span className="tl-hover-frame">#{hoverTip.frameIndex}</span>
-              {hoverTip.round > 0 ? <span className="tl-hover-round">R{hoverTip.round}</span> : null}
+            <div className={styles.tlHoverHead}>
+              <span className={styles.tlHoverFrame}>#{hoverTip.frameIndex}</span>
+              {hoverTip.round > 0 ? <span className={styles.tlHoverRound}>R{hoverTip.round}</span> : null}
               {hoverTip.event ? (
                 <span
-                  className="tl-hover-cat"
+                  className={styles.tlHoverCat}
                   style={{ color: getCategoryMeta(hoverTip.event.category).color }}
                 >
                   {getCategoryMeta(hoverTip.event.category).label}
                 </span>
               ) : hoverTip.span ? (
                 <span
-                  className="tl-hover-cat"
+                  className={styles.tlHoverCat}
                   style={{ color: getCategoryMeta(hoverTip.span.category).color }}
                 >
                   {hoverTip.span.title}
@@ -763,13 +765,13 @@ export function TimelineTracksViewport({
               ) : null}
             </div>
             {hoverTip.event ? (
-              <div className="tl-hover-body">
-                <div className="tl-hover-title-row">
+              <div className={styles.tlHoverBody}>
+                <div className={styles.tlHoverTitleRow}>
                   {resolveEventIcon(hoverTip.event, assetLookup) ? (
                     <img
                       src={resolveEventIcon(hoverTip.event, assetLookup)}
                       alt=""
-                      className="tl-hover-icon"
+                      className={styles.tlHoverIcon}
                       onError={(e) => {
                         e.currentTarget.hidden = true;
                       }}
@@ -780,7 +782,7 @@ export function TimelineTracksViewport({
                 <p>{hoverTip.event.detail}</p>
               </div>
             ) : hoverTip.span ? (
-              <div className="tl-hover-body">
+              <div className={styles.tlHoverBody}>
                 <strong>
                   #{hoverTip.span.startFrame} ~ #{hoverTip.span.endFrame}（
                   {hoverTip.span.endFrame - hoverTip.span.startFrame + 1} 帧
@@ -789,7 +791,7 @@ export function TimelineTracksViewport({
                 {hoverTip.span.subtitle ? <p>{hoverTip.span.subtitle}</p> : null}
               </div>
             ) : (
-              <div className="tl-hover-body">
+              <div className={styles.tlHoverBody}>
                 <p>{ts('Shift+拖拽可框选任意帧片段，在顶部总览曲线图内滚动鼠标滚轮可缩放')}</p>
               </div>
             )}

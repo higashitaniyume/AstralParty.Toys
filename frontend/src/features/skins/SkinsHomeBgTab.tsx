@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/context';
 import { ChevronDownIcon, InfoIcon, NavHomeIcon, PlayIcon, UploadIcon } from '@/ui/icons';
 import { SkinsFrameHead } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
+import styles from './SkinsAppearance.module.css';
 
 const formatMb = (bytes?: number) => {
   const n = Number(bytes) || 0;
@@ -119,22 +120,22 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
         </div>
       ) : null}
 
-      <div className="v2-card v2-homebg-card">
-        <div className="v2-homebg-stage">
-          <div className="v2-homebg-frame">
+      <div className={`v2-card ${styles.v2HomebgCard}`}>
+        <div className={styles.v2HomebgStage}>
+          <div className={styles.v2HomebgFrame}>
             {mode === 'image' || ((mode === 'off' || mode === 'none') && s.imagePreview) ? (
               <img
                 src={s.imagePreview}
                 alt=""
-                className={mode === 'image' ? 'v2-homebg-img' : 'v2-homebg-img is-dim'}
+                className={mode === 'image' ? styles.v2HomebgImg : `${styles.v2HomebgImg} ${styles.isDim}`}
               />
             ) : mode === 'video' ? (
               <>
                 {s.imagePreview ? (
-                  <img src={s.imagePreview} alt="" className="v2-homebg-img is-backdrop" />
+                  <img src={s.imagePreview} alt="" className={`${styles.v2HomebgImg} ${styles.isBackdrop}`} />
                 ) : null}
-                <div className="v2-homebg-placeholder">
-                  <span className="v2-homebg-play">
+                <div className={styles.v2HomebgPlaceholder}>
+                  <span className={styles.v2HomebgPlay}>
                     <PlayIcon size={20} />
                   </span>
                   <b>{s.videoFile || ts('视频背景')}</b>
@@ -146,17 +147,17 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
                 </div>
               </>
             ) : (
-              <div className="v2-homebg-placeholder">
-                <span className="v2-homebg-empty-icon">
+              <div className={styles.v2HomebgPlaceholder}>
+                <span className={styles.v2HomebgEmptyIcon}>
                   <NavHomeIcon size={24} />
                 </span>
                 <b>{ts('游戏默认背景')}</b>
                 <small>{ts('点击右上角「选择图片 / 视频…」即可自定义主页背景')}</small>
               </div>
             )}
-            <span className={`${pill.cls} v2-homebg-pill`}>{pill.text}</span>
+            <span className={`${pill.cls} ${styles.v2HomebgPill}`}>{pill.text}</span>
             {busy ? (
-              <div className="v2-homebg-busy" role="status" aria-live="polite">
+              <div className={styles.v2HomebgBusy} role="status" aria-live="polite">
                 {busyMsg ? ts(busyMsg) : ts('处理中…')}
               </div>
             ) : null}
@@ -185,14 +186,14 @@ export function SkinsHomeBgTab({ onManageGames }: { onManageGames: () => void })
         </div>
       </div>
 
-      <div className="v2-card v2-homebg-notes">
-        <div className="v2-homebg-note">
+      <div className={`v2-card ${styles.v2HomebgNotes}`}>
+        <div className={styles.v2HomebgNote}>
           <span className="v2-tag">{ts('图片')}</span>
           <span>
             {ts('支持 jpg、png、webp 等常见格式，会自动裁成 16:9 铺满屏幕；游戏开着也能直接换。')}
           </span>
         </div>
-        <div className="v2-homebg-note">
+        <div className={styles.v2HomebgNote}>
           <span className="v2-tag">{ts('视频')}</span>
           <span>
             {ts('支持 H.264 编码的 mp4 或 VP8 编码的 webm（VP9 / AV1 / H.265 游戏放不了，选的时候会拦下）；静音循环播放，重启游戏后生效，设置了视频会优先使用视频。')}

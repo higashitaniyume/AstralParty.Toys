@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeVirtualizer } from '@/ui/useSafeVirtualizer';
 import { post } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { useTargetGuard } from '@/hooks/useTargetGuard';
@@ -33,6 +34,7 @@ import {
   type MetaFieldSpec,
 } from './skinsHelpers';
 import { useSkinsStore, type AudioBatchPreviewPayload, type AudioSkinItem } from './skinsStore';
+import sharedStyles from './SkinsLayout.module.css';
 
 const AUDIO_CATS: ReadonlyArray<readonly [string, string]> = [
   ['UI', '界面交互'],
@@ -61,7 +63,6 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
   const aStatus = useSkinsStore((s) => s.audioStatus);
   const aChar = useSkinsStore((s) => s.audioChar);
   const aQ = useSkinsStore((s) => s.audioQuery);
-  const aLimit = useSkinsStore((s) => s.audioLimit);
   const extractProgress = useSkinsStore((s) => s.audioExtractProgress);
   const extractEmpty = useSkinsStore((s) => s.audioExtractEmpty);
   const extractProblem = useSkinsStore((s) => s.audioExtractProblem);
@@ -72,7 +73,6 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
   const setAudioStatus = useSkinsStore((s) => s.setAudioStatus);
   const setAudioChar = useSkinsStore((s) => s.setAudioChar);
   const setAudioQuery = useSkinsStore((s) => s.setAudioQuery);
-  const showMoreAudio = useSkinsStore((s) => s.showMoreAudio);
   const clearBatchPreview = useSkinsStore((s) => s.clearAudioBatchPreview);
   const openExportMetaModal = useSkinsStore((s) => s.openExportMetaModal);
 
@@ -80,6 +80,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
   const [volumes, setVolumes] = useState<Record<number, number>>({});
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioScrollRef = useRef<HTMLDivElement | null>(null);
 
   const [metaModal, setMetaModal] = useState<{
     open: boolean;
@@ -139,6 +140,25 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
       ),
     [items, aCat, isVoice, aChar, aStatus, q],
   );
+
+  const {
+    virtualItems: virtualRows,
+    totalSize,
+    measureRow,
+  } = useSafeVirtualizer({
+    count: filteredItems.length,
+    getScrollElement: () => audioScrollRef.current,
+    estimateSize: () => 62,
+    overscan: 6,
+    initialRect: { width: 920, height: 600 },
+    getItemKey: (idx) => filteredItems[idx]?.id ?? idx,
+  });
+
+  useEffect(() => {
+    if (audioScrollRef.current) {
+      audioScrollRef.current.scrollTop = 0;
+    }
+  }, [aCat, aChar, aStatus, q, audioScheme]);
 
   const togglePlay = (url: string) => {
     if (!url) return;
@@ -266,7 +286,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
         {!profilesLoaded || !profiles.length ? (
           <SkinsSkeletonGrid count={6} />
         ) : (
-          <div className="v2-grid">
+          <div className={sharedStyles.v2Grid}>
             {profiles.map((p) => {
               const on = p.id === activeScheme;
               return (
@@ -277,7 +297,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
                   onClick={() => openAudioScheme(p.id)}
                 >
                   <div
-                    className="thumb"
+                    className={sharedStyles.thumb}
                     style={{
                       background:
                         p.id === 'default'
@@ -288,7 +308,7 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
                     <SlidersIcon />
                     {on ? <span className="v2-badge pink">使用中</span> : null}
                   </div>
-                  <div className="info">
+                  <div className={sharedStyles.info}>
                     <b title={p.name || p.id}>{p.name || p.id}</b>
                     <small>
                       {p.id === 'default'
@@ -635,120 +655,128 @@ export function SkinsAudioTab({ onManageGames }: { onManageGames: () => void }) 
 
           <div className="v2-card">
             {filteredItems.length ? (
-              filteredItems.slice(0, aLimit).map((item) => {
-                const vol = volumes[item.id] ?? item.volume ?? 1;
-                return (
-                  <div
-                    key={item.id}
-                    className={`v2-mod v2-audio ${item.action === 'mute' ? 'off' : ''}`}
-                  >
-                    <span className="aid">#{item.id}</span>
-                    <div className="body">
-                      <div className="name">
-                        {item.label || item.name}{' '}
-                        {item.action === 'replace' ? (
-                          <span className="v2-badge">
-                            已替换：{item.customFile || '自定义音频'}
-                          </span>
-                        ) : item.action === 'mute' ? (
-                          <span className="v2-badge off">已静音</span>
-                        ) : item.action === 'redirect' ? (
-                          <span className="v2-tag">重定向 #{item.redirectId}</span>
-                        ) : null}
-                        {item.category === 'Voice' && item.characterName ? (
-                          <>
-                            <span className="v2-tag">{item.characterName}</span>
-                            <span className="v2-tag">{item.skinName || '常规默认'}</span>
-                            {item.slotName ? (
-                              <span className="v2-tag">{item.slotName}</span>
+              <div ref={audioScrollRef} className={sharedStyles.v2AudioScroll} role="region" aria-label="音效列表">
+                <div style={{ height: totalSize, position: 'relative' }}>
+                  {virtualRows.map((vRow) => {
+                    const item = filteredItems[vRow.index]!;
+                    const vol = volumes[item.id] ?? item.volume ?? 1;
+                    return (
+                      <div
+                        key={vRow.key}
+                        data-index={vRow.index}
+                        ref={measureRow}
+                        className={`v2-mod ${sharedStyles.v2Audio} ${item.action === 'mute' ? 'off' : ''}`}
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          transform: `translateY(${vRow.start}px)`,
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        <span className={sharedStyles.aid}>#{item.id}</span>
+                        <div className="body">
+                          <div className="name">
+                            {item.label || item.name}{' '}
+                            {item.action === 'replace' ? (
+                              <span className="v2-badge">
+                                已替换：{item.customFile || '自定义音频'}
+                              </span>
+                            ) : item.action === 'mute' ? (
+                              <span className="v2-badge off">已静音</span>
+                            ) : item.action === 'redirect' ? (
+                              <span className="v2-tag">重定向 #{item.redirectId}</span>
                             ) : null}
-                          </>
+                            {item.category === 'Voice' && item.characterName ? (
+                              <>
+                                <span className="v2-tag">{item.characterName}</span>
+                                <span className="v2-tag">{item.skinName || '常规默认'}</span>
+                                {item.slotName ? (
+                                  <span className="v2-tag">{item.slotName}</span>
+                                ) : null}
+                              </>
+                            ) : null}
+                          </div>
+                          <div className="desc" style={{ fontFamily: 'var(--v2-mono)', fontSize: 11 }}>
+                            {item.name}
+                          </div>
+                        </div>
+                        {item.action === 'replace' ? (
+                          <label className={`v2-muted ${sharedStyles.vol}`} title="这一条的音量倍率">
+                            音量{' '}
+                            <input
+                              type="range"
+                              min={0}
+                              max={2}
+                              step={0.05}
+                              value={vol}
+                              aria-label={`${item.label || item.name} 音量`}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setVolumes((prev) => ({ ...prev, [item.id]: val }));
+                              }}
+                              onPointerUp={(e) => {
+                                post({
+                                  type: 'audioSkinsSetVolume',
+                                  schemeId: p.id,
+                                  configId: item.id,
+                                  eventName: item.name,
+                                  volume: Number(e.currentTarget.value),
+                                });
+                              }}
+                              onKeyUp={(e) => {
+                                post({
+                                  type: 'audioSkinsSetVolume',
+                                  schemeId: p.id,
+                                  configId: item.id,
+                                  eventName: item.name,
+                                  volume: Number(e.currentTarget.value),
+                                });
+                              }}
+                            />
+                            <span>{Math.round(vol * 100)}%</span>
+                          </label>
+                        ) : null}
+                        <button
+                          type="button"
+                          className={`v2-btn ghost ${sharedStyles.play}${playingUrl === item.originalPreviewUrl ? ' on' : ''}`}
+                          disabled={!item.hasOriginal}
+                          title={item.hasOriginal ? undefined : '先「准备原版音频」才能试听'}
+                          onClick={() => togglePlay(item.originalPreviewUrl || '')}
+                        >
+                          {playingUrl === item.originalPreviewUrl ? <StopIcon size={13} /> : <PlayIcon />}
+                          {playingUrl === item.originalPreviewUrl ? '暂停' : '原版'}
+                        </button>
+                        {item.action === 'replace' && item.previewUrl ? (
+                          <button
+                            type="button"
+                            className={`v2-btn ghost ${sharedStyles.play}${playingUrl === item.previewUrl ? ' on' : ''}`}
+                            onClick={() => togglePlay(item.previewUrl ?? '')}
+                          >
+                            {playingUrl === item.previewUrl ? <StopIcon size={13} /> : <PlayIcon />}
+                            {playingUrl === item.previewUrl ? '暂停' : '新的'}
+                          </button>
+                        ) : null}
+                        {!isDefault ? (
+                          <button
+                            type="button"
+                            className="v2-icon-btn"
+                            title="更多"
+                            aria-label="音效更多操作"
+                            onClick={(e) => openItemMenu(e, item)}
+                          >
+                            <MoreHorizontalIcon />
+                          </button>
                         ) : null}
                       </div>
-                      <div className="desc" style={{ fontFamily: 'var(--v2-mono)', fontSize: 11 }}>
-                        {item.name}
-                      </div>
-                    </div>
-                    {item.action === 'replace' ? (
-                      <label className="v2-muted vol" title="这一条的音量倍率">
-                        音量{' '}
-                        <input
-                          type="range"
-                          min={0}
-                          max={2}
-                          step={0.05}
-                          value={vol}
-                          aria-label={`${item.label || item.name} 音量`}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setVolumes((prev) => ({ ...prev, [item.id]: val }));
-                          }}
-                          onPointerUp={(e) => {
-                            post({
-                              type: 'audioSkinsSetVolume',
-                              schemeId: p.id,
-                              configId: item.id,
-                              eventName: item.name,
-                              volume: Number(e.currentTarget.value),
-                            });
-                          }}
-                          onKeyUp={(e) => {
-                            post({
-                              type: 'audioSkinsSetVolume',
-                              schemeId: p.id,
-                              configId: item.id,
-                              eventName: item.name,
-                              volume: Number(e.currentTarget.value),
-                            });
-                          }}
-                        />
-                        <span>{Math.round(vol * 100)}%</span>
-                      </label>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={`v2-btn ghost play${playingUrl === item.originalPreviewUrl ? ' on' : ''}`}
-                      disabled={!item.hasOriginal}
-                      title={item.hasOriginal ? undefined : '先「准备原版音频」才能试听'}
-                      onClick={() => togglePlay(item.originalPreviewUrl || '')}
-                    >
-                      {playingUrl === item.originalPreviewUrl ? <StopIcon size={13} /> : <PlayIcon />}
-                      {playingUrl === item.originalPreviewUrl ? '暂停' : '原版'}
-                    </button>
-                    {item.action === 'replace' && item.previewUrl ? (
-                      <button
-                        type="button"
-                        className={`v2-btn ghost play${playingUrl === item.previewUrl ? ' on' : ''}`}
-                        onClick={() => togglePlay(item.previewUrl ?? '')}
-                      >
-                        {playingUrl === item.previewUrl ? <StopIcon size={13} /> : <PlayIcon />}
-                        {playingUrl === item.previewUrl ? '暂停' : '新的'}
-                      </button>
-                    ) : null}
-                    {!isDefault ? (
-                      <button
-                        type="button"
-                        className="v2-icon-btn"
-                        title="更多"
-                        aria-label="音效更多操作"
-                        onClick={(e) => openItemMenu(e, item)}
-                      >
-                        <MoreHorizontalIcon />
-                      </button>
-                    ) : null}
-                  </div>
-                );
-              })
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
               <div className="v2-empty">没有符合条件的音效</div>
             )}
-            {filteredItems.length > aLimit ? (
-              <div className="v2-row" style={{ justifyContent: 'center' }}>
-                <button type="button" className="v2-btn ghost" onClick={showMoreAudio}>
-                  再显示 200 条（共 {filteredItems.length} 条）
-                </button>
-              </div>
-            ) : null}
           </div>
         </>
       )}

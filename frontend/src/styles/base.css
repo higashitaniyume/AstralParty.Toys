@@ -1,5 +1,6 @@
 /* Base reset, typography, scrollbars, native top-layer dialogs, and reduced motion */
 
+@layer base {
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -217,7 +218,9 @@ details > summary {
 ::view-transition-new(root) {
   animation-duration: 0.42s;
 }
+}
 
+@layer overrides {
 /* Reduced Motion (both in-app toggle and OS preference) */
 body.reduce-motion {
   --ui-motion-fast: 0s;
@@ -281,4 +284,5 @@ body.reduce-motion :is(button, [role="button"], .v2-scheme, .v2-tcard, .v2-slot,
 
 .hidden {
   display: none !important;
+}
 }

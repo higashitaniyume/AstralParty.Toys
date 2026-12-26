@@ -19,6 +19,7 @@ import {
   type ReplayStatItem,
   useReplaysStore,
 } from './replaysStore';
+import styles from './ReplaysReport.module.css';
 
 const QUALITY_CHART_COLORS: Record<string, string> = {
   blue: '#38bdf8',
@@ -45,7 +46,7 @@ function HorizontalStatChartCard({
 
   if (!list.length) {
     return (
-      <div className="data-table-card" style={{ padding: 18 }}>
+      <div className={styles.dataTableCard} style={{ padding: 18 }}>
         <h4 style={{ margin: '0 0 10px', fontSize: 15 }}>{title}</h4>
         <p style={{ color: 'var(--gp-text-muted)', fontSize: 12, margin: 0 }}>{ts('暂无统计数据')}</p>
       </div>
@@ -55,8 +56,8 @@ function HorizontalStatChartCard({
   const chartHeight = Math.max(220, list.length * 28 + 24);
 
   return (
-    <div className="data-table-card" style={{ padding: 18 }}>
-      <div className="tech-stat-head">
+    <div className={styles.dataTableCard} style={{ padding: 18 }}>
+      <div className={styles.techStatHead}>
         <h4>{title}</h4>
         <span>
           {ts('合计')} {fmtNum(totalCount)}
@@ -107,7 +108,7 @@ function HorizontalStatChartCard({
                 const item = payload[0]?.payload as ReplayStatItem | undefined;
                 if (!item) return null;
                 return (
-                  <div className="performance-tooltip" style={{ marginTop: 0 }}>
+                  <div className={styles.performanceTooltip} style={{ marginTop: 0 }}>
                     <strong>{item.name}</strong>
                     <span>
                       {fmtNum(item.count)} 次（{((item.percent || 0) * 100).toFixed(1)}%）
@@ -147,7 +148,7 @@ function QualityPieStatCard({
 
   if (!list.length) {
     return (
-      <div className="data-table-card" style={{ padding: 18 }}>
+      <div className={styles.dataTableCard} style={{ padding: 18 }}>
         <h4 style={{ margin: '0 0 10px', fontSize: 15 }}>{title}</h4>
         <p style={{ color: 'var(--gp-text-muted)', fontSize: 12, margin: 0 }}>{ts('暂无统计数据')}</p>
       </div>
@@ -155,8 +156,8 @@ function QualityPieStatCard({
   }
 
   return (
-    <div className="data-table-card" style={{ padding: 18 }}>
-      <div className="tech-stat-head">
+    <div className={styles.dataTableCard} style={{ padding: 18 }}>
+      <div className={styles.techStatHead}>
         <h4>{title}</h4>
         <span>
           {ts('共选')} {fmtNum(totalCount)} {ts('枚')}
@@ -197,7 +198,7 @@ function QualityPieStatCard({
                 const item = payload[0]?.payload as ReplayStatItem | undefined;
                 if (!item) return null;
                 return (
-                  <div className="performance-tooltip" style={{ marginTop: 0 }}>
+                  <div className={styles.performanceTooltip} style={{ marginTop: 0 }}>
                     <strong>{item.name}</strong>
                     <span>
                       {fmtNum(item.count)} 枚（{((item.percent || 0) * 100).toFixed(1)}%）
@@ -209,12 +210,12 @@ function QualityPieStatCard({
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <div className="tech-quality-legend">
+      <div className={styles.techQualityLegend}>
         {list.map((entry) => {
           const tone = qualityTone(entry.name);
           const color = QUALITY_CHART_COLORS[tone] ?? QUALITY_CHART_COLORS.unknown;
           return (
-            <div key={entry.name} className="tech-quality-item">
+            <div key={entry.name} className={styles.techQualityItem}>
               <i style={{ background: color }} aria-hidden="true" />
               <span>{entry.name}</span>
               <b>
@@ -252,7 +253,7 @@ export function ReplaysTechnicalTab({ report }: { report: ReplayReportPayload })
     () => slice.map((f) => (
       <tr
         key={f.index}
-        className={`proto-frame-row${selectedFrame === f.index ? ' selected' : ''}`}
+        className={`${styles.protoFrameRow}${selectedFrame === f.index ? ` ${styles.selected}` : ''}`}
         onClick={() => requestFrame(f.index)}
       >
         <td>{f.index}</td>
@@ -278,13 +279,13 @@ export function ReplaysTechnicalTab({ report }: { report: ReplayReportPayload })
   }, [frameDetail, frameLoading, ts]);
 
   return (
-    <div className="replay-view replay-view-flex">
-      <div className="tech-pane-tabs" role="tablist" aria-label={ts('技术细节')}>
+    <div className={`${styles.replayView} ${styles.replayViewFlex}`}>
+      <div className={styles.techPaneTabs} role="tablist" aria-label={ts('技术细节')}>
         <button
           type="button"
           role="tab"
           aria-selected={techPane === 'stats'}
-          className={`subnav-tab${techPane === 'stats' ? ' active' : ''}`}
+          className={`${styles.subnavTab}${techPane === 'stats' ? ' active' : ''}`}
           onClick={() => setTechPane('stats')}
         >
           {ts('数据统计')}
@@ -293,7 +294,7 @@ export function ReplaysTechnicalTab({ report }: { report: ReplayReportPayload })
           type="button"
           role="tab"
           aria-selected={techPane === 'proto'}
-          className={`subnav-tab${techPane === 'proto' ? ' active' : ''}`}
+          className={`${styles.subnavTab}${techPane === 'proto' ? ' active' : ''}`}
           onClick={() => setTechPane('proto')}
         >
           {ts('原始协议帧')}
@@ -301,8 +302,8 @@ export function ReplaysTechnicalTab({ report }: { report: ReplayReportPayload })
       </div>
 
       {techPane === 'stats' ? (
-        <div className="tech-pane-scroll">
-          <div className="tech-stats-grid">
+        <div className={styles.techPaneScroll}>
+          <div className={styles.techStatsGrid}>
             <HorizontalStatChartCard
               title={ts('协议命令统计')}
               items={stats.commands}
@@ -322,15 +323,15 @@ export function ReplaysTechnicalTab({ report }: { report: ReplayReportPayload })
         </div>
       ) : (
         <div style={{ flex: '1 1 auto', minHeight: 0, overflow: 'hidden' }}>
-          <div className="protocol-split-layout">
-            <div className="data-table-card">
-              <div className="table-filter-bar">
+          <div className={styles.protocolSplitLayout}>
+            <div className={styles.dataTableCard}>
+              <div className={styles.tableFilterBar}>
                 <span style={{ fontSize: 13, color: 'var(--gp-text-sub)' }}>
                   显示 {slice.length.toLocaleString()} / {total.toLocaleString()} 帧
                 </span>
                 <input
                   type="search"
-                  className="table-search-input"
+                  className={`v2-input ${styles.tableSearchInput}`}
                   value={protoQuery}
                   onChange={(e) => setProtoQuery(e.target.value)}
                   placeholder={ts('搜索帧号、CMD、消息名...')}
@@ -338,12 +339,12 @@ export function ReplaysTechnicalTab({ report }: { report: ReplayReportPayload })
                 />
               </div>
               <div
-                className="table-scroll-wrap"
+                className={styles.tableScrollWrap}
                 tabIndex={0}
                 role="region"
                 aria-label={ts('原始协议帧')}
               >
-                <table className="light-table">
+                <table className={styles.lightTable}>
                   <thead>
                     <tr>
                       <th scope="col">{ts('帧')}</th>
@@ -358,9 +359,9 @@ export function ReplaysTechnicalTab({ report }: { report: ReplayReportPayload })
               </div>
             </div>
 
-            <div className="frame-detail-box">
+            <div className={styles.frameDetailBox}>
               <h4>{ts('协议载荷解码详情')}</h4>
-              <pre className="proto-frame-pre">{detailText}</pre>
+              <pre className={styles.protoFramePre}>{detailText}</pre>
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeVirtualizer } from '@/ui/useSafeVirtualizer';
 import { frameWindow } from './timelineIndex';
 import { useI18n } from '@/i18n/context';
 import { CheckIcon } from '@/ui/icons';
@@ -19,6 +20,8 @@ import {
   resolveEventIcon,
   resolveLegacyRelicsForEvent,
 } from './timelineModel';
+import styles from '../ReplaysTimeline.module.css';
+import sharedStyles from '../ReplaysReport.module.css';
 
 export type InspectorTabId = 'summary' | 'events' | 'snapshot' | 'frames';
 
@@ -70,7 +73,8 @@ export function TimelineInspector({
   const { ts } = useI18n();
   const [activeTab, setActiveTab] = useState<InspectorTabId>('events');
   const [frameQuery, setFrameQuery] = useState('');
-  const eventRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const eventsScrollRef = useRef<HTMLDivElement | null>(null);
+  const framesScrollRef = useRef<HTMLDivElement | null>(null);
 
   const selectedFrame = useReplaysStore((s) => s.selectedFrame);
   const frameDetail = useReplaysStore((s) => s.frameDetail);
@@ -84,20 +88,38 @@ export function TimelineInspector({
     }
   }, [selectedEvent]);
 
-  // Scroll selected event row into view smoothly inside drawer
-  useEffect(() => {
-    if (!selectedEvent || activeTab !== 'events') return;
-    const node = eventRowRefs.current.get(selectedEvent.id);
-    if (node && typeof node.scrollIntoView === 'function') {
-      node.scrollIntoView({ block: 'nearest', container: 'nearest' } as ScrollIntoViewOptions);
-    }
-  }, [activeTab, selectedEvent]);
-
   const eventWindow = useMemo(() => frameWindow(allEvents, (ev) => ev.frameIndex), [allEvents]);
   const eventsInFocus = useMemo(
     () => eventWindow(focusStart, focusEnd, (ev) => showAllFrames || !ev.isRoutine || ev.id === selectedEvent?.id),
     [eventWindow, focusEnd, focusStart, selectedEvent?.id, showAllFrames],
   );
+
+  const {
+    virtualizer: eventVirtualizer,
+    virtualItems: virtualEvents,
+    totalSize: eventsTotalSize,
+    measureRow: measureEventRow,
+  } = useSafeVirtualizer({
+    count: eventsInFocus.length,
+    getScrollElement: () => eventsScrollRef.current,
+    estimateSize: () => 88,
+    overscan: 6,
+    initialRect: { width: 800, height: 600 },
+    getItemKey: (idx) => eventsInFocus[idx]?.id ?? idx,
+  });
+
+  // Scroll selected event row into view inside virtualized event stream
+  useEffect(() => {
+    if (!selectedEvent || activeTab !== 'events') return;
+    const idx = eventsInFocus.findIndex((ev) => ev.id === selectedEvent.id);
+    if (idx >= 0) {
+      try {
+        eventVirtualizer.scrollToIndex(idx, { align: 'auto' });
+      } catch {
+        // jsdom scroll element may omit scrollTo
+      }
+    }
+  }, [activeTab, eventVirtualizer, eventsInFocus, selectedEvent]);
 
   const summary = useMemo(() => {
     const counts = new Map<string, number>();
@@ -212,10 +234,33 @@ export function TimelineInspector({
   const rawWindow = useMemo(() => frameWindow(rawFrames, (f) => f.index), [rawFrames]);
   const framesInFocus = useMemo(() => {
     const q = frameQuery.trim().toLowerCase();
-    return rawWindow(focusStart, focusEnd,
-      (f) => f.index >= focusStart && f.index <= focusEnd &&
-        (!q || `${f.index} ${f.cmdId} ${f.messageName}`.toLowerCase().includes(q)), 500);
+    return rawWindow(
+      focusStart,
+      focusEnd,
+      (f) =>
+        f.index >= focusStart &&
+        f.index <= focusEnd &&
+        (!q || `${f.index} ${f.cmdId} ${f.messageName}`.toLowerCase().includes(q)),
+    );
   }, [focusEnd, focusStart, frameQuery, rawWindow]);
+
+  const {
+    virtualItems: virtualFrames,
+    totalSize: framesTotalSize,
+  } = useSafeVirtualizer({
+    count: framesInFocus.length,
+    getScrollElement: () => framesScrollRef.current,
+    estimateSize: () => 31,
+    overscan: 8,
+    initialRect: { width: 520, height: 420 },
+    getItemKey: (idx) => framesInFocus[idx]?.index ?? idx,
+  });
+
+  const framePadTop = virtualFrames.length > 0 ? virtualFrames[0]!.start : 0;
+  const framePadBottom =
+    virtualFrames.length > 0
+      ? Math.max(0, framesTotalSize - virtualFrames[virtualFrames.length - 1]!.end)
+      : 0;
 
   const spanFrames = Math.max(1, focusEnd - focusStart + 1);
   const ownerPlayer = selectedSpan
@@ -233,41 +278,43 @@ export function TimelineInspector({
 
   return (
     <section
-      className={`tl-inspector${collapsed ? ' collapsed' : ''}`}
+      className={`${styles.tlInspector}${collapsed ? ` ${styles.collapsed}` : ''}`}
       aria-label={ts('选中片段详情面板')}
     >
-      <div className="tl-inspector-head">
-        <div className="tl-inspector-context">
+      <div className={styles.tlInspectorHead}>
+        <div className={styles.tlInspectorContext}>
           {ownerPlayer?.avatar ? (
             <img
               src={ownerPlayer.avatar}
               alt=""
-              className="tl-inspector-avatar"
+              loading="lazy"
+              decoding="async"
+              className={styles.tlInspectorAvatar}
               onError={(e) => {
                 e.currentTarget.hidden = true;
               }}
             />
           ) : null}
-          <div className="tl-inspector-title-wrap">
-            <div className="tl-inspector-title-row">
+          <div className={styles.tlInspectorTitleWrap}>
+            <div className={styles.tlInspectorTitleRow}>
               <strong>{focusLabel}</strong>
-              <span className="tl-focus-range-badge">
+              <span className={styles.tlFocusRangeBadge}>
                 #{focusStart} ~ #{focusEnd} · {spanFrames.toLocaleString()} {ts('帧')}
               </span>
               {selectedSpan?.timerSeconds ? (
-                <span className="tl-timer-badge">⏱ {selectedSpan.timerSeconds}s</span>
+                <span className={styles.tlTimerBadge}>⏱ {selectedSpan.timerSeconds}s</span>
               ) : null}
             </div>
             {!collapsed && selectedSpan?.subtitle ? (
-              <span className="tl-inspector-sub">{selectedSpan.subtitle}</span>
+              <span className={styles.tlInspectorSub}>{selectedSpan.subtitle}</span>
             ) : null}
           </div>
         </div>
 
-        <div className="tl-inspector-actions">
+        <div className={styles.tlInspectorActions}>
           <button
             type="button"
-            className="tl-mini-btn"
+            className={styles.tlMiniBtn}
             disabled={!canPrevSpan}
             onClick={onPrevSpan}
             title={ts('上一个行动片段')}
@@ -276,22 +323,22 @@ export function TimelineInspector({
           </button>
           <button
             type="button"
-            className="tl-mini-btn"
+            className={styles.tlMiniBtn}
             disabled={!canNextSpan}
             onClick={onNextSpan}
             title={ts('下一个行动片段')}
           >
             {ts('下一段')} ›
           </button>
-          <button type="button" className="tl-mini-btn" onClick={onZoomToFocus}>
+          <button type="button" className={styles.tlMiniBtn} onClick={onZoomToFocus}>
             {ts('视野定位到此段')}
           </button>
-          <button type="button" className="tl-mini-btn" onClick={onClearFocus}>
+          <button type="button" className={styles.tlMiniBtn} onClick={onClearFocus}>
             {ts('全盘整局')}
           </button>
           <button
             type="button"
-            className="tl-mini-btn tl-collapse-btn"
+            className={`${styles.tlMiniBtn} ${styles.tlCollapseBtn}`}
             aria-expanded={!collapsed}
             onClick={onToggleCollapse}
             title={collapsed ? ts('展开底部详情面板') : ts('收起底部详情面板')}
@@ -303,504 +350,546 @@ export function TimelineInspector({
 
       {!collapsed ? (
         <>
-          <div className="tl-inspector-tabs-bar" role="tablist" aria-label={ts('详情视图切换')}>
-        {tabs.map((tab) => {
-          const isSelected = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              id={`tl-tab-${tab.id}`}
-              aria-selected={isSelected}
-              className="tl-inspector-tab"
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <span>{tab.label}</span>
-              {typeof tab.count === 'number' ? (
-                <span className="tl-tab-count">{tab.count}</span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Tab Panel 1: Chronological Game-Term Event Stream */}
-      <div
-        role="tabpanel"
-        aria-labelledby="tl-tab-events"
-        hidden={activeTab !== 'events'}
-        className="tl-inspector-panel"
-      >
-        <div className="tl-inspector-scroll">
-          {eventsInFocus.length ? (
-            <div className="tl-event-stream">
-              {eventsInFocus.map((ev) => {
-                const meta = getCategoryMeta(ev.category);
-                const actor = assetLookup.playerById.get(String(ev.playerId));
-                const targetPlayer = ev.targetId
-                  ? assetLookup.playerById.get(String(ev.targetId))
-                  : undefined;
-                const iconUrl = resolveEventIcon(ev, assetLookup);
-                const isSelected = selectedEvent?.id === ev.id;
-                const legacyChoice = assetLookup.legacyEventSelectionByFrame.get(ev.frameIndex)?.eventSelection;
-                const legacyRelics = resolveLegacyRelicsForEvent(ev, assetLookup);
-
-                return (
-                  <div
-                    key={ev.id}
-                    ref={(node) => {
-                      if (node) eventRowRefs.current.set(ev.id, node);
-                      else eventRowRefs.current.delete(ev.id);
-                    }}
-                    className={`tl-event-card${isSelected ? ' selected' : ''}${ev.isRoutine ? ' routine' : ''}`}
-                    style={{ borderLeftColor: meta.color }}
-                    onClick={() => onSelectEvent(ev)}
-                  >
-                    <div className="tl-event-meta-col">
-                      <span className="tl-event-frame">#{ev.frameIndex}</span>
-                      {ev.round > 0 ? <span className="tl-event-round">R{ev.round}</span> : null}
-                      <span
-                        className="tl-event-cat-pill"
-                        style={{ color: meta.color, background: meta.bg, borderColor: meta.border }}
-                      >
-                        {meta.label}
-                      </span>
-                    </div>
-
-                    {actor?.avatar ? (
-                      <img
-                        src={actor.avatar}
-                        alt=""
-                        className="tl-event-actor-avatar"
-                        onError={(e) => {
-                          e.currentTarget.hidden = true;
-                        }}
-                      />
-                    ) : (
-                      <div className="tl-event-actor-avatar fallback">
-                        {(ev.playerName || '系').slice(0, 1)}
-                      </div>
-                    )}
-
-                    <div className="tl-event-content">
-                      <div className="tl-event-title-line">
-                        <strong className="tl-event-actor">{ev.playerName || ts('系统')}</strong>
-                        <span className="tl-event-title">{ev.title}</span>
-
-                        {(ev.damageDealt ?? 0) > 0 ? (
-                          <span className="tl-delta-pill dmg">
-                            -{ev.damageDealt} 伤
-                            {(ev.effectiveDamageDealt ?? 0) > 0 &&
-                            ev.effectiveDamageDealt !== ev.damageDealt
-                              ? `（有效 ${ev.effectiveDamageDealt}）`
-                              : ''}
-                          </span>
-                        ) : null}
-                        {(ev.healAmount ?? 0) > 0 ? (
-                          <span className="tl-delta-pill heal">+{ev.healAmount} HP</span>
-                        ) : null}
-                        {(ev.transferAmount ?? 0) > 0 ? (
-                          <span className="tl-delta-pill gold">收到转账 +{ev.transferAmount}</span>
-                        ) : (ev.goldDelta ?? 0) !== 0 ? (
-                          <span className="tl-delta-pill gold">
-                            {(ev.goldDelta ?? 0) > 0 ? `+${ev.goldDelta}` : ev.goldDelta} 星币
-                          </span>
-                        ) : null}
-                        {ev.diceValues?.length ? (
-                          <span className="tl-delta-pill dice">
-                            🎲 [{ev.diceValues.join(' + ')}]
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <p className="tl-event-detail">{ev.detail}</p>
-
-                      {ev.category === 'relic' && legacyRelics?.length ? (
-                        <div className="tl-event-inline-relics">
-                          <RelicList relics={legacyRelics} />
-                        </div>
-                      ) : null}
-
-                      {legacyChoice?.options?.length ? (
-                        <div className="timeline-event-choice-grid" style={{ marginTop: 8 }}>
-                          {legacyChoice.options.map((opt, idx) => {
-                            const chosen =
-                              Boolean(opt.selected) ||
-                              (legacyChoice.selectedId > 0 && opt.id === legacyChoice.selectedId);
-                            return (
-                              <div
-                                key={`${opt.id}-${idx}`}
-                                className={`timeline-event-choice-card${chosen ? ' selected' : ''}`}
-                              >
-                                {opt.image ? (
-                                  <img
-                                    src={opt.image}
-                                    alt=""
-                                    className="timeline-event-choice-img"
-                                    loading="lazy"
-                                    onError={(e) => {
-                                      e.currentTarget.hidden = true;
-                                    }}
-                                  />
-                                ) : null}
-                                <div className="timeline-event-choice-info">
-                                  <div className="timeline-event-choice-head">
-                                    <strong>{opt.name}</strong>
-                                    <span className={`timeline-choice-tag${chosen ? ' chosen' : ''}`}>
-                                      {chosen ? (
-                                        <>
-                                          <CheckIcon style={{ width: 12, height: 12 }} />
-                                          {ts('已选择触发')}
-                                        </>
-                                      ) : (
-                                        ts('未选择')
-                                      )}
-                                    </span>
-                                  </div>
-                                  {opt.description ? (
-                                    <p className="timeline-event-choice-desc">{opt.description}</p>
-                                  ) : null}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="tl-event-assets-col">
-                      {targetPlayer?.avatar ? (
-                        <img
-                          src={targetPlayer.avatar}
-                          alt=""
-                          className="tl-event-target-img"
-                          title={targetPlayer.heroName || targetPlayer.nickname}
-                          onError={(e) => {
-                            e.currentTarget.hidden = true;
-                          }}
-                        />
-                      ) : iconUrl ? (
-                        <img
-                          src={iconUrl}
-                          alt=""
-                          className="tl-event-target-img"
-                          onError={(e) => {
-                            e.currentTarget.hidden = true;
-                          }}
-                        />
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="tl-empty-hint">{ts('该帧区间内暂无匹配事件（可勾选「显示系统同步帧」或放宽筛选）')}</div>
-          )}
-        </div>
-      </div>
-
-      {/* Tab Panel 2: Summary Breakdown & Match Deltas */}
-      <div
-        role="tabpanel"
-        aria-labelledby="tl-tab-summary"
-        hidden={activeTab !== 'summary'}
-        className="tl-inspector-panel"
-      >
-        <div className="tl-inspector-scroll">
-          <div className="tl-summary-grid">
-            <div className="tl-summary-card">
-              <h4>{ts('片段行为占比分布')}</h4>
-              {summary.breakdown.length ? (
-                <>
-                  <div className="tl-stacked-bar">
-                    {summary.breakdown.map((b) => (
-                      <span
-                        key={b.category}
-                        style={{ width: `${Math.max(2, b.pct)}%`, background: b.meta.color }}
-                        title={`${b.meta.label}: ${b.count} 次 (${b.pct.toFixed(1)}%)`}
-                      />
-                    ))}
-                  </div>
-                  <div className="tl-breakdown-list">
-                    {summary.breakdown.map((b) => (
-                      <div key={b.category} className="tl-breakdown-row">
-                        <span className="tl-breakdown-dot" style={{ background: b.meta.color }} />
-                        <span className="tl-breakdown-name">{b.meta.label}</span>
-                        <strong>{b.count} 次</strong>
-                        <span className="tl-breakdown-pct">{b.pct.toFixed(1)}%</span>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <p className="tl-empty-inline">{ts('当前区间无核心行为')}</p>
-              )}
-            </div>
-
-            <div className="tl-summary-card">
-              <h4>{ts('片段战果与收支汇总')}</h4>
-              {summary.impacts.length ? (
-                <div className="tl-impact-list">
-                  {summary.impacts.map((imp) => (
-                    <div key={String(imp.player.id)} className="tl-impact-row">
-                      {imp.player.avatar ? (
-                        <img
-                          src={imp.player.avatar}
-                          alt=""
-                          className="tl-impact-avatar"
-                          onError={(e) => {
-                            e.currentTarget.hidden = true;
-                          }}
-                        />
-                      ) : null}
-                      <div className="tl-impact-info">
-                        <strong>{imp.player.heroName || imp.player.nickname}</strong>
-                        <div className="tl-impact-pills">
-                          {imp.damage > 0 ? (
-                            <span className="tl-delta-pill dmg">
-                              输出 {imp.damage}（有效 {imp.effectiveDamage}）
-                            </span>
-                          ) : null}
-                          {imp.taken > 0 ? (
-                            <span className="tl-delta-pill dmg">承伤 {imp.taken}</span>
-                          ) : null}
-                          {imp.heal > 0 ? (
-                            <span className="tl-delta-pill heal">治疗 +{imp.heal}</span>
-                          ) : null}
-                          {imp.transferIn > 0 ? (
-                            <span className="tl-delta-pill gold">收转账 +{imp.transferIn}</span>
-                          ) : null}
-                          {imp.goldDelta !== 0 ? (
-                            <span className="tl-delta-pill gold">
-                              星币 {imp.goldDelta > 0 ? `+${imp.goldDelta}` : imp.goldDelta}
-                            </span>
-                          ) : null}
-                          {imp.kills > 0 ? (
-                            <span className="tl-delta-pill dmg">击败 ×{imp.kills}</span>
-                          ) : null}
-                          {imp.deaths > 0 ? (
-                            <span className="tl-delta-pill dmg">倒地 ×{imp.deaths}</span>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="tl-empty-inline">{ts('本区间未产生直接伤害或经济变动')}</p>
-              )}
-            </div>
-
-            {(summary.involvedRelics.length > 0 || summary.involvedMonsters.length > 0) ? (
-              <div className="tl-summary-card">
-                <h4>{ts('本片段出场素材（筹码 / 敌对单位）')}</h4>
-                {summary.involvedRelics.length ? (
-                  <div style={{ marginBottom: 10 }}>
-                    <RelicList relics={summary.involvedRelics} />
-                  </div>
-                ) : null}
-                {summary.involvedMonsters.length ? (
-                  <div className="tl-monster-strip">
-                    {summary.involvedMonsters.map((m) => (
-                      <span key={m.heroId} className="tl-monster-chip">
-                        {m.image ? (
-                          <img
-                            src={m.image}
-                            alt=""
-                            onError={(e) => {
-                              e.currentTarget.hidden = true;
-                            }}
-                          />
-                        ) : null}
-                        <span>{m.name}</span>
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+          <div className={styles.tlInspectorTabsBar} role="tablist" aria-label={ts('详情视图切换')}>
+            {tabs.map((tab) => {
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  id={`tl-tab-${tab.id}`}
+                  aria-selected={isSelected}
+                  className={styles.tlInspectorTab}
+                  onClick={() => setActiveTab(tab.id)}
+                >
+                  <span>{tab.label}</span>
+                  {typeof tab.count === 'number' ? (
+                    <span className={styles.tlTabCount}>{tab.count}</span>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
-        </div>
-      </div>
 
-      {/* Tab Panel 3: Turn Snapshot State Diff */}
-      <div
-        role="tabpanel"
-        aria-labelledby="tl-tab-snapshot"
-        hidden={activeTab !== 'snapshot'}
-        className="tl-inspector-panel"
-      >
-        <div className="tl-inspector-scroll">
-          {snapshotDiff.rows.length ? (
-            <div className="tl-snapshot-wrap">
-              <div className="tl-snapshot-banner">
-                <span>
-                  {ts('对比快照')}：<strong>#{snapshotDiff.beforeFrame}</strong> →{' '}
-                  <strong>#{snapshotDiff.afterFrame}</strong>
-                </span>
-              </div>
-              <table className="light-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{ts('玩家 / 角色')}</th>
-                    <th scope="col">{ts('生命值')}</th>
-                    <th scope="col">{ts('攻击 (含筹码)')}</th>
-                    <th scope="col">{ts('防御')}</th>
-                    <th scope="col">{ts('星币')}</th>
-                    <th scope="col">{ts('手牌 / 筹码')}</th>
-                    <th scope="col">{ts('当前落点地块')}</th>
-                    <th scope="col">{ts('携带状态')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshotDiff.rows.map(({ player, before, after }) => {
-                    const b = before;
-                    const a = after ?? before;
-                    const hpDiff = (a?.hp ?? 0) - (b?.hp ?? 0);
-                    const goldDiff = (a?.gold ?? 0) - (b?.gold ?? 0);
-                    const atkDiff = (a?.attack ?? 0) - (b?.attack ?? 0);
+          {/* Tab Panel 1: Chronological Game-Term Event Stream (Virtualized) */}
+          <div
+            role="tabpanel"
+            aria-labelledby="tl-tab-events"
+            hidden={activeTab !== 'events'}
+            className={styles.tlInspectorPanel}
+          >
+            <div ref={eventsScrollRef} className={styles.tlInspectorScroll}>
+              {eventsInFocus.length ? (
+                <div
+                  className={styles.tlEventStream}
+                  style={{ height: eventsTotalSize, position: 'relative' }}
+                >
+                  {virtualEvents.map((vRow) => {
+                    const ev = eventsInFocus[vRow.index]!;
+                    const meta = getCategoryMeta(ev.category);
+                    const actor = assetLookup.playerById.get(String(ev.playerId));
+                    const targetPlayer = ev.targetId
+                      ? assetLookup.playerById.get(String(ev.targetId))
+                      : undefined;
+                    const iconUrl = resolveEventIcon(ev, assetLookup);
+                    const isSelected = selectedEvent?.id === ev.id;
+                    const legacyChoice = assetLookup.legacyEventSelectionByFrame.get(ev.frameIndex)?.eventSelection;
+                    const legacyRelics = resolveLegacyRelicsForEvent(ev, assetLookup);
+
                     return (
-                      <tr key={String(player.id)}>
-                        <td>
-                          <div className="player-cell">
-                            {player.avatar ? (
+                      <div
+                        key={vRow.key}
+                        data-index={vRow.index}
+                        ref={measureEventRow}
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          transform: `translateY(${vRow.start}px)`,
+                          paddingBottom: 7,
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        <div
+                          className={`${sharedStyles.tlEventCard}${isSelected ? ` ${sharedStyles.selected}` : ''}${ev.isRoutine ? ` ${sharedStyles.routine}` : ''}`}
+                          style={{ borderLeftColor: meta.color }}
+                          onClick={() => onSelectEvent(ev)}
+                        >
+                          <div className={styles.tlEventMetaCol}>
+                            <span className={styles.tlEventFrame}>#{ev.frameIndex}</span>
+                            {ev.round > 0 ? <span className={styles.tlEventRound}>R{ev.round}</span> : null}
+                            <span
+                              className={styles.tlEventCatPill}
+                              style={{ color: meta.color, background: meta.bg, borderColor: meta.border }}
+                            >
+                              {meta.label}
+                            </span>
+                          </div>
+
+                          {actor?.avatar ? (
+                            <img
+                              src={actor.avatar}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              className={sharedStyles.tlEventActorAvatar}
+                              onError={(e) => {
+                                e.currentTarget.hidden = true;
+                              }}
+                            />
+                          ) : (
+                            <div className={`${sharedStyles.tlEventActorAvatar} ${sharedStyles.fallback}`}>
+                              {(ev.playerName || '系').slice(0, 1)}
+                            </div>
+                          )}
+
+                          <div className={styles.tlEventContent}>
+                            <div className={styles.tlEventTitleLine}>
+                              <strong className={styles.tlEventActor}>{ev.playerName || ts('系统')}</strong>
+                              <span className={styles.tlEventTitle}>{ev.title}</span>
+
+                              {(ev.damageDealt ?? 0) > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.dmg}`}>
+                                  -{ev.damageDealt} 伤
+                                  {(ev.effectiveDamageDealt ?? 0) > 0 &&
+                                  ev.effectiveDamageDealt !== ev.damageDealt
+                                    ? `（有效 ${ev.effectiveDamageDealt}）`
+                                    : ''}
+                                </span>
+                              ) : null}
+                              {(ev.healAmount ?? 0) > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.heal}`}>+{ev.healAmount} HP</span>
+                              ) : null}
+                              {(ev.transferAmount ?? 0) > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.gold}`}>收到转账 +{ev.transferAmount}</span>
+                              ) : (ev.goldDelta ?? 0) !== 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.gold}`}>
+                                  {(ev.goldDelta ?? 0) > 0 ? `+${ev.goldDelta}` : ev.goldDelta} 星币
+                                </span>
+                              ) : null}
+                              {ev.diceValues?.length ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.dice}`}>
+                                  🎲 [{ev.diceValues.join(' + ')}]
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <p className={styles.tlEventDetail}>{ev.detail}</p>
+
+                            {ev.category === 'relic' && legacyRelics?.length ? (
+                              <div className={styles.tlEventInlineRelics}>
+                                <RelicList relics={legacyRelics} />
+                              </div>
+                            ) : null}
+
+                            {legacyChoice?.options?.length ? (
+                              <div className={styles.timelineEventChoiceGrid} style={{ marginTop: 8 }}>
+                                {legacyChoice.options.map((opt, idx) => {
+                                  const chosen =
+                                    Boolean(opt.selected) ||
+                                    (legacyChoice.selectedId > 0 && opt.id === legacyChoice.selectedId);
+                                  return (
+                                    <div
+                                      key={`${opt.id}-${idx}`}
+                                      className={`${sharedStyles.timelineEventChoiceCard}${chosen ? ` ${sharedStyles.selected}` : ''}`}
+                                    >
+                                      {opt.image ? (
+                                        <img
+                                          src={opt.image}
+                                          alt=""
+                                          className={styles.timelineEventChoiceImg}
+                                          loading="lazy"
+                                          decoding="async"
+                                          onError={(e) => {
+                                            e.currentTarget.hidden = true;
+                                          }}
+                                        />
+                                      ) : null}
+                                      <div className={styles.timelineEventChoiceInfo}>
+                                        <div className={sharedStyles.timelineEventChoiceHead}>
+                                          <strong>{opt.name}</strong>
+                                          <span className={`${styles.timelineChoiceTag}${chosen ? ` ${styles.chosen}` : ''}`}>
+                                            {chosen ? (
+                                              <>
+                                                <CheckIcon style={{ width: 12, height: 12 }} />
+                                                {ts('已选择触发')}
+                                              </>
+                                            ) : (
+                                              ts('未选择')
+                                            )}
+                                          </span>
+                                        </div>
+                                        {opt.description ? (
+                                          <p className={styles.timelineEventChoiceDesc}>{opt.description}</p>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+
+                          <div className={styles.tlEventAssetsCol}>
+                            {targetPlayer?.avatar ? (
                               <img
-                                src={player.avatar}
+                                src={targetPlayer.avatar}
                                 alt=""
-                                className="player-avatar"
+                                loading="lazy"
+                                decoding="async"
+                                className={styles.tlEventTargetImg}
+                                title={targetPlayer.heroName || targetPlayer.nickname}
+                                onError={(e) => {
+                                  e.currentTarget.hidden = true;
+                                }}
+                              />
+                            ) : iconUrl ? (
+                              <img
+                                src={iconUrl}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                className={styles.tlEventTargetImg}
                                 onError={(e) => {
                                   e.currentTarget.hidden = true;
                                 }}
                               />
                             ) : null}
-                            <div>
-                              <strong>{player.heroName}</strong>
-                              <span style={{ display: 'block', fontSize: 11, color: 'var(--gp-text-muted)' }}>
-                                {player.nickname}
-                              </span>
-                            </div>
                           </div>
-                        </td>
-                        <td>
-                          {b?.hp ?? 0} → <strong>{a?.hp ?? 0}</strong>/{a?.maxHp ?? 0}
-                          {hpDiff !== 0 ? (
-                            <span className={`tl-snap-delta ${hpDiff > 0 ? 'pos' : 'neg'}`}>
-                              {hpDiff > 0 ? `+${hpDiff}` : hpDiff}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td>
-                          <strong>{a?.attack ?? 0}</strong>
-                          {(a?.relicAttackBonus ?? 0) > 0 ? (
-                            <span style={{ fontSize: 11, color: 'var(--gp-gold)', marginLeft: 4 }}>
-                              ({a?.baseAttack}+{a?.relicAttackBonus})
-                            </span>
-                          ) : null}
-                          {atkDiff !== 0 ? (
-                            <span className={`tl-snap-delta ${atkDiff > 0 ? 'pos' : 'neg'}`}>
-                              {atkDiff > 0 ? `+${atkDiff}` : atkDiff}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td>{a?.defense ?? 0}</td>
-                        <td>
-                          {b?.gold ?? 0} → <strong>{a?.gold ?? 0}</strong>
-                          {goldDiff !== 0 ? (
-                            <span className={`tl-snap-delta ${goldDiff > 0 ? 'pos' : 'neg'}`}>
-                              {goldDiff > 0 ? `+${goldDiff}` : goldDiff}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td>
-                          {a?.handCardCount ?? 0} 张 · {a?.relicCount ?? 0} 筹码
-                        </td>
-                        <td>{a?.landName || (a?.nodeId ? `#${a.nodeId}` : '—')}</td>
-                        <td>
-                          {a?.buffNames?.length ? (
-                            <div className="tl-buff-pills">
-                              {a.buffNames.slice(0, 4).map((name, i) => (
-                                <span key={`${name}-${i}`} className="tl-buff-pill">
-                                  {name}
-                                </span>
-                              ))}
-                              {a.buffNames.length > 4 ? (
-                                <span className="tl-buff-pill">+{a.buffNames.length - 4}</span>
-                              ) : null}
-                            </div>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                      </tr>
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+              ) : (
+                <div className={styles.tlEmptyHint}>{ts('该帧区间内暂无匹配事件（可勾选「显示系统同步帧」或放宽筛选）')}</div>
+              )}
             </div>
-          ) : (
-            <div className="tl-empty-hint">{ts('当前回放未包含回合快照状态数据')}</div>
-          )}
-        </div>
-      </div>
+          </div>
 
-      {/* Tab Panel 4: Raw Frames inside Selection */}
-      <div
-        role="tabpanel"
-        aria-labelledby="tl-tab-frames"
-        hidden={activeTab !== 'frames'}
-        className="tl-inspector-panel"
-      >
-        <div className="tl-raw-frames-split">
-          <div className="tl-raw-list-col">
-            <div className="tl-raw-search">
-              <input
-                type="search"
-                className="table-search-input"
-                value={frameQuery}
-                onChange={(e) => setFrameQuery(e.target.value)}
-                placeholder={ts('筛选区间内 CMD / 消息名...')}
-              />
-            </div>
-            <div className="tl-raw-table-scroll">
-              <table className="light-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{ts('帧')}</th>
-                    <th scope="col">CMD</th>
-                    <th scope="col">{ts('消息类型')}</th>
-                    <th scope="col">{ts('大小')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {framesInFocus.map((f) => (
-                    <tr
-                      key={f.index}
-                      className={`proto-frame-row${selectedFrame === f.index ? ' selected' : ''}`}
-                      onClick={() => requestFrame(f.index)}
-                    >
-                      <td>#{f.index}</td>
-                      <td>{f.cmdId}</td>
-                      <td><strong>{f.messageName}</strong></td>
-                      <td>{fmtNum(f.payloadLength)} B</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {/* Tab Panel 2: Summary Breakdown & Match Deltas */}
+          <div
+            role="tabpanel"
+            aria-labelledby="tl-tab-summary"
+            hidden={activeTab !== 'summary'}
+            className={styles.tlInspectorPanel}
+          >
+            <div className={styles.tlInspectorScroll}>
+              <div className={styles.tlSummaryGrid}>
+                <div className={styles.tlSummaryCard}>
+                  <h4>{ts('片段行为占比分布')}</h4>
+                  {summary.breakdown.length ? (
+                    <>
+                      <div className={styles.tlStackedBar}>
+                        {summary.breakdown.map((b) => (
+                          <span
+                            key={b.category}
+                            style={{ width: `${Math.max(2, b.pct)}%`, background: b.meta.color }}
+                            title={`${b.meta.label}: ${b.count} 次 (${b.pct.toFixed(1)}%)`}
+                          />
+                        ))}
+                      </div>
+                      <div className={styles.tlBreakdownList}>
+                        {summary.breakdown.map((b) => (
+                          <div key={b.category} className={styles.tlBreakdownRow}>
+                            <span className={styles.tlBreakdownDot} style={{ background: b.meta.color }} />
+                            <span className={styles.tlBreakdownName}>{b.meta.label}</span>
+                            <strong>{b.count} 次</strong>
+                            <span className={styles.tlBreakdownPct}>{b.pct.toFixed(1)}%</span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className={styles.tlEmptyInline}>{ts('当前区间无核心行为')}</p>
+                  )}
+                </div>
+
+                <div className={styles.tlSummaryCard}>
+                  <h4>{ts('片段战果与收支汇总')}</h4>
+                  {summary.impacts.length ? (
+                    <div className={styles.tlImpactList}>
+                      {summary.impacts.map((imp) => (
+                        <div key={String(imp.player.id)} className={styles.tlImpactRow}>
+                          {imp.player.avatar ? (
+                            <img
+                              src={imp.player.avatar}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              className={styles.tlImpactAvatar}
+                              onError={(e) => {
+                                e.currentTarget.hidden = true;
+                              }}
+                            />
+                          ) : null}
+                          <div className={styles.tlImpactInfo}>
+                            <strong>{imp.player.heroName || imp.player.nickname}</strong>
+                            <div className={styles.tlImpactPills}>
+                              {imp.damage > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.dmg}`}>
+                                  输出 {imp.damage}（有效 {imp.effectiveDamage}）
+                                </span>
+                              ) : null}
+                              {imp.taken > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.dmg}`}>承伤 {imp.taken}</span>
+                              ) : null}
+                              {imp.heal > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.heal}`}>治疗 +{imp.heal}</span>
+                              ) : null}
+                              {imp.transferIn > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.gold}`}>收转账 +{imp.transferIn}</span>
+                              ) : null}
+                              {imp.goldDelta !== 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.gold}`}>
+                                  星币 {imp.goldDelta > 0 ? `+${imp.goldDelta}` : imp.goldDelta}
+                                </span>
+                              ) : null}
+                              {imp.kills > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.dmg}`}>击败 ×{imp.kills}</span>
+                              ) : null}
+                              {imp.deaths > 0 ? (
+                                <span className={`${sharedStyles.tlDeltaPill} ${sharedStyles.dmg}`}>倒地 ×{imp.deaths}</span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className={styles.tlEmptyInline}>{ts('本区间未产生直接伤害或经济变动')}</p>
+                  )}
+                </div>
+
+                {(summary.involvedRelics.length > 0 || summary.involvedMonsters.length > 0) ? (
+                  <div className={styles.tlSummaryCard}>
+                    <h4>{ts('本片段出场素材（筹码 / 敌对单位）')}</h4>
+                    {summary.involvedRelics.length ? (
+                      <div style={{ marginBottom: 10 }}>
+                        <RelicList relics={summary.involvedRelics} />
+                      </div>
+                    ) : null}
+                    {summary.involvedMonsters.length ? (
+                      <div className={styles.tlMonsterStrip}>
+                        {summary.involvedMonsters.map((m) => (
+                          <span key={m.heroId} className={styles.tlMonsterChip}>
+                            {m.image ? (
+                              <img
+                                src={m.image}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => {
+                                  e.currentTarget.hidden = true;
+                                }}
+                              />
+                            ) : null}
+                            <span>{m.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
-          <div className="tl-raw-detail-col">
-            <pre className="proto-detail-pre">
-              {frameLoading
-                ? ts('正在解码 Protobuf 载荷…')
-                : frameDetail
-                  ? `#${frameDetail.index} · CMD ${frameDetail.cmdId} (${frameDetail.messageName})\n\n${frameDetail.detail}`
-                  : ts('点击左侧任意帧查看完整协议解码内容')}
-            </pre>
+
+          {/* Tab Panel 3: Turn Snapshot State Diff */}
+          <div
+            role="tabpanel"
+            aria-labelledby="tl-tab-snapshot"
+            hidden={activeTab !== 'snapshot'}
+            className={styles.tlInspectorPanel}
+          >
+            <div className={styles.tlInspectorScroll}>
+              {snapshotDiff.rows.length ? (
+                <div className="tl-snapshot-wrap">
+                  <div className={styles.tlSnapshotBanner}>
+                    <span>
+                      {ts('对比快照')}：<strong>#{snapshotDiff.beforeFrame}</strong> →{' '}
+                      <strong>#{snapshotDiff.afterFrame}</strong>
+                    </span>
+                  </div>
+                  <table className={sharedStyles.lightTable}>
+                    <thead>
+                      <tr>
+                        <th scope="col">{ts('玩家 / 角色')}</th>
+                        <th scope="col">{ts('生命值')}</th>
+                        <th scope="col">{ts('攻击 (含筹码)')}</th>
+                        <th scope="col">{ts('防御')}</th>
+                        <th scope="col">{ts('星币')}</th>
+                        <th scope="col">{ts('手牌 / 筹码')}</th>
+                        <th scope="col">{ts('当前落点地块')}</th>
+                        <th scope="col">{ts('携带状态')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {snapshotDiff.rows.map(({ player, before, after }) => {
+                        const b = before;
+                        const a = after ?? before;
+                        const hpDiff = (a?.hp ?? 0) - (b?.hp ?? 0);
+                        const goldDiff = (a?.gold ?? 0) - (b?.gold ?? 0);
+                        const atkDiff = (a?.attack ?? 0) - (b?.attack ?? 0);
+                        return (
+                          <tr key={String(player.id)}>
+                            <td>
+                              <div className="player-cell">
+                                {player.avatar ? (
+                                  <img
+                                    src={player.avatar}
+                                    alt=""
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="player-avatar"
+                                    onError={(e) => {
+                                      e.currentTarget.hidden = true;
+                                    }}
+                                  />
+                                ) : null}
+                                <div>
+                                  <strong>{player.heroName}</strong>
+                                  <span style={{ display: 'block', fontSize: 11, color: 'var(--gp-text-muted)' }}>
+                                    {player.nickname}
+                                  </span>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              {b?.hp ?? 0} → <strong>{a?.hp ?? 0}</strong>/{a?.maxHp ?? 0}
+                              {hpDiff !== 0 ? (
+                                <span className={`${styles.tlSnapDelta} ${hpDiff > 0 ? styles.pos : styles.neg}`}>
+                                  {hpDiff > 0 ? `+${hpDiff}` : hpDiff}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td>
+                              <strong>{a?.attack ?? 0}</strong>
+                              {(a?.relicAttackBonus ?? 0) > 0 ? (
+                                <span style={{ fontSize: 11, color: 'var(--gp-gold)', marginLeft: 4 }}>
+                                  ({a?.baseAttack}+{a?.relicAttackBonus})
+                                </span>
+                              ) : null}
+                              {atkDiff !== 0 ? (
+                                <span className={`${styles.tlSnapDelta} ${atkDiff > 0 ? styles.pos : styles.neg}`}>
+                                  {atkDiff > 0 ? `+${atkDiff}` : atkDiff}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td>{a?.defense ?? 0}</td>
+                            <td>
+                              {b?.gold ?? 0} → <strong>{a?.gold ?? 0}</strong>
+                              {goldDiff !== 0 ? (
+                                <span className={`${styles.tlSnapDelta} ${goldDiff > 0 ? styles.pos : styles.neg}`}>
+                                  {goldDiff > 0 ? `+${goldDiff}` : goldDiff}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td>
+                              {a?.handCardCount ?? 0} 张 · {a?.relicCount ?? 0} 筹码
+                            </td>
+                            <td>{a?.landName || (a?.nodeId ? `#${a.nodeId}` : '—')}</td>
+                            <td>
+                              {a?.buffNames?.length ? (
+                                <div className={styles.tlBuffPills}>
+                                  {a.buffNames.slice(0, 4).map((name, i) => (
+                                    <span key={`${name}-${i}`} className={styles.tlBuffPill}>
+                                      {name}
+                                    </span>
+                                  ))}
+                                  {a.buffNames.length > 4 ? (
+                                    <span className={styles.tlBuffPill}>+{a.buffNames.length - 4}</span>
+                                  ) : null}
+                                </div>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className={styles.tlEmptyHint}>{ts('当前回放未包含回合快照状态数据')}</div>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+
+          {/* Tab Panel 4: Raw Frames inside Selection (Virtualized Table) */}
+          <div
+            role="tabpanel"
+            aria-labelledby="tl-tab-frames"
+            hidden={activeTab !== 'frames'}
+            className={styles.tlInspectorPanel}
+          >
+            <div className={styles.tlRawFramesSplit}>
+              <div className={styles.tlRawListCol}>
+                <div className={styles.tlRawSearch}>
+                  <input
+                    type="search"
+                    className={`v2-input ${sharedStyles.tableSearchInput}`}
+                    value={frameQuery}
+                    onChange={(e) => setFrameQuery(e.target.value)}
+                    placeholder={ts('筛选区间内 CMD / 消息名...')}
+                  />
+                </div>
+                <div ref={framesScrollRef} className={styles.tlRawTableScroll}>
+                  <table className={sharedStyles.lightTable}>
+                    <thead>
+                      <tr>
+                        <th scope="col">{ts('帧')}</th>
+                        <th scope="col">CMD</th>
+                        <th scope="col">{ts('消息类型')}</th>
+                        <th scope="col">{ts('大小')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {framePadTop > 0 ? (
+                        <tr aria-hidden="true">
+                          <td colSpan={4} style={{ height: framePadTop, padding: 0, border: 0 }} />
+                        </tr>
+                      ) : null}
+                      {virtualFrames.map((vRow) => {
+                        const f = framesInFocus[vRow.index]!;
+                        return (
+                          <tr
+                            key={vRow.key}
+                            className={`${sharedStyles.protoFrameRow}${selectedFrame === f.index ? ` ${sharedStyles.selected}` : ''}`}
+                            onClick={() => requestFrame(f.index)}
+                          >
+                            <td>#{f.index}</td>
+                            <td>{f.cmdId}</td>
+                            <td>
+                              <strong>{f.messageName}</strong>
+                            </td>
+                            <td>{fmtNum(f.payloadLength)} B</td>
+                          </tr>
+                        );
+                      })}
+                      {framePadBottom > 0 ? (
+                        <tr aria-hidden="true">
+                          <td colSpan={4} style={{ height: framePadBottom, padding: 0, border: 0 }} />
+                        </tr>
+                      ) : null}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div className={styles.tlRawDetailCol}>
+                <pre className={styles.protoDetailPre}>
+                  {frameLoading
+                    ? ts('正在解码 Protobuf 载荷…')
+                    : frameDetail
+                      ? `#${frameDetail.index} · CMD ${frameDetail.cmdId} (${frameDetail.messageName})\n\n${frameDetail.detail}`
+                      : ts('点击左侧任意帧查看完整协议解码内容')}
+                </pre>
+              </div>
+            </div>
+          </div>
         </>
       ) : null}
     </section>

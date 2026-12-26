@@ -18,7 +18,7 @@ export interface ExtendedMod extends ModEntry {
   dependencies?: Array<{ id: string; minVersion?: string }>;
 }
 
-interface ModRow {
+export interface ModRow {
   mod: ExtendedMod;
   name: string;
   modified: number;

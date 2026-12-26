@@ -32,6 +32,12 @@ export interface CutinTransform {
   y: number;
 }
 
+/** 2D canvas surface supported on both the main thread and Worker OffscreenCanvas. */
+export type CutinCanvas = HTMLCanvasElement | OffscreenCanvas;
+
+/** 2D rendering context shared across HTMLCanvasElement and OffscreenCanvas. */
+export type Cutin2DContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 export const CUTIN_META = {
   width: 1504,
   height: 1080,
@@ -237,7 +243,7 @@ function isWebpSignature(data: Uint8Array): boolean {
   );
 }
 
-async function readBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+export async function readBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
   if (typeof blob.arrayBuffer === 'function') {
     return blob.arrayBuffer();
   }
@@ -286,8 +292,8 @@ export async function loadValidatedPortrait(
 }
 
 export function refreshSlotCanvases(
-  slotCtx: CanvasRenderingContext2D,
-  tintCtx: CanvasRenderingContext2D,
+  slotCtx: Cutin2DContext,
+  tintCtx: Cutin2DContext,
   art: CanvasImageSource & { width: number; height: number },
   transform: CutinTransform,
   echoColor: string,
@@ -311,7 +317,7 @@ export function refreshSlotCanvases(
 }
 
 function drawTransformedLayer(
-  g: CanvasRenderingContext2D,
+  g: Cutin2DContext,
   source: CanvasImageSource,
   key: CutinKeyframe,
   anchor: readonly [number, number],
@@ -327,10 +333,10 @@ function drawTransformedLayer(
 }
 
 export function renderCutinFrame(
-  g: CanvasRenderingContext2D,
+  g: Cutin2DContext,
   frameIndex: number,
-  slotCanvas: HTMLCanvasElement,
-  tintCanvas: HTMLCanvasElement,
+  slotCanvas: CutinCanvas,
+  tintCanvas: CutinCanvas,
   effectImage: (CanvasImageSource & { width?: number }) | null,
   options?: { showGuides?: boolean },
 ): void {
@@ -632,12 +638,13 @@ function makeAlphaWebm(
 
 export async function encodeTransparentWebm(
   choice: CutinWebmChoice,
-  drawFrame: (ctx: CanvasRenderingContext2D, frameIndex: number) => Promise<void>,
+  drawFrame: (ctx: Cutin2DContext, frameIndex: number) => Promise<void>,
   onProgress: (frameIndex: number) => void,
+  createSurface: (width: number, height: number) => CutinCanvas = createOffscreenCanvas,
 ): Promise<Blob> {
   const { width, height, fps, frameCount } = CUTIN_META;
-  const canvas = createOffscreenCanvas(width, height);
-  const ctx = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
+  const canvas = createSurface(width, height);
+  const ctx = canvas.getContext('2d', { alpha: true, willReadFrequently: true }) as Cutin2DContext | null;
   if (!ctx) throw new Error('无法创建 2D 导出画布。');
 
   const lumaSize = width * height;
@@ -762,19 +769,26 @@ function pngParts(buf: ArrayBuffer): { header: Uint8Array; parts: Uint8Array[] }
   return { header, parts };
 }
 
-function encodeCanvasPng(surface: HTMLCanvasElement): Promise<Blob> {
+function encodeCanvasPng(surface: CutinCanvas): Promise<Blob> {
+  if ('convertToBlob' in surface && typeof surface.convertToBlob === 'function') {
+    return surface.convertToBlob({ type: 'image/png' });
+  }
   return new Promise((resolve, reject) => {
-    surface.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('无法编码 PNG 帧。'))), 'image/png');
+    (surface as HTMLCanvasElement).toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('无法编码 PNG 帧。'))),
+      'image/png',
+    );
   });
 }
 
 export async function encodeTransparentApng(
-  drawFrame: (ctx: CanvasRenderingContext2D, frameIndex: number) => Promise<void>,
+  drawFrame: (ctx: Cutin2DContext, frameIndex: number) => Promise<void>,
   onProgress: (frameIndex: number) => void,
+  createSurface: (width: number, height: number) => CutinCanvas = createOffscreenCanvas,
 ): Promise<Blob> {
   const { width, height, fps, frameCount } = CUTIN_META;
-  const output = createOffscreenCanvas(width, height);
-  const renderCtx = output.getContext('2d', { alpha: true });
+  const output = createSurface(width, height);
+  const renderCtx = output.getContext('2d', { alpha: true }) as Cutin2DContext | null;
   if (!renderCtx) throw new Error('无法创建 APNG 导出画布。');
 
   const outputBlocks: Uint8Array[] = [new Uint8Array(PNG_SIGNATURE)];

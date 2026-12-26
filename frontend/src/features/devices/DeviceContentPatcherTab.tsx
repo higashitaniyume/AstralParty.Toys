@@ -16,6 +16,7 @@ import type {
   MobileSkinStateDto,
   MobileTargetDto,
 } from './devicesStore';
+import styles from './DevicesPage.module.css';
 
 const LEGACY_KIND_LABELS: Record<string, string> = {
   card_skin: '旧版卡面',
@@ -61,13 +62,13 @@ export function DeviceContentPatcherTab({
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       {/* Content Patcher 主面板 */}
-      <div className="v2-card dv-card">
-        <div className="dv-panel-toolbar">
-          <h3 className="dv-card-title">
+      <div className={`v2-card ${styles.dvCard}`}>
+        <div className={styles.dvPanelToolbar}>
+          <h3 className={styles.dvCardTitle}>
             <LayersIcon />
             <span>{ts('设备 Content Patcher 内容包')}</span>
           </h3>
-          <div className="dv-panel-toolbar-right">
+          <div className={styles.dvPanelToolbarRight}>
             <button
               type="button"
               className="v2-btn line sm"
@@ -97,18 +98,16 @@ export function DeviceContentPatcherTab({
 
         {cpState ? (
           <>
-            <div className="dv-device-badges">
-              <span className="dv-pill">
+            <div className={styles.dvDeviceBadges}>
+              <span className={styles.dvPill}>
                 {ts('目录')}: {cpState.packsRoot || '—'}
               </span>
               <span
-                className={`dv-pill ${
-                  settings?.modInstalled
+                className={`${styles.dvPill} ${settings?.modInstalled
                     ? settings.modEnabledInLoader
                       ? 'ok'
                       : 'warn'
-                    : 'warn'
-                }`}
+                    : 'warn'}`}
               >
                 {settings?.modInstalled
                   ? settings.modEnabledInLoader
@@ -116,15 +115,15 @@ export function DeviceContentPatcherTab({
                     : ts('ContentPatcherMod 已停用')
                   : ts('未检测到 ContentPatcherMod')}
               </span>
-              <span className="dv-pill">
+              <span className={styles.dvPill}>
                 {ts('内容包')}: {cpState.packs.length}
               </span>
             </div>
 
             {settings && settings.activeLegacyMods.length > 0 ? (
-              <div className="dv-alert warn">
+              <div className={`${styles.dvAlert} warn`}>
                 <AlertTriangleIcon />
-                <div className="dv-alert-content" style={{ display: 'grid', gap: 8 }}>
+                <div className={styles.dvAlertContent} style={{ display: 'grid', gap: 8 }}>
                   <div>
                     {ts('检测到旧版皮肤模组仍在启用：')}
                     <strong>{settings.activeLegacyMods.join('、')}</strong>
@@ -148,9 +147,9 @@ export function DeviceContentPatcherTab({
             ) : null}
 
             {cpState.issues && cpState.issues.length > 0 ? (
-              <div className="dv-alert warn">
+              <div className={`${styles.dvAlert} warn`}>
                 <AlertTriangleIcon />
-                <div className="dv-alert-content">
+                <div className={styles.dvAlertContent}>
                   {cpState.issues.map((iss, idx) => (
                     <div key={idx}>{iss}</div>
                   ))}
@@ -218,11 +217,11 @@ export function DeviceContentPatcherTab({
             ) : null}
 
             {cpState.packs.length === 0 ? (
-              <p className="dv-muted">
+              <p className={styles.dvMuted}>
                 {ts('设备上暂无 Content Patcher 内容包。可从上方导入内容包或旧版皮肤 ZIP（将自动转换），或在「资源市场」直接安装到设备。')}
               </p>
             ) : (
-              <div className="dv-list">
+              <div className={styles.dvList}>
                 {cpState.packs.map((pack) => {
                   const schemaKeys = Object.keys(pack.configSchema || {});
                   const isOptsOpen = expandedOptionsPack === pack.id;
@@ -236,39 +235,39 @@ export function DeviceContentPatcherTab({
                   return (
                     <div
                       key={pack.folderName}
-                      className={`dv-item-row${!pack.enabled ? ' is-disabled' : ''}`}
+                      className={`${styles.dvItemRow}${!pack.enabled ? ` ${styles.isDisabled}` : ''}`}
                       style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                        <div className="dv-item-main">
-                          <div className="dv-item-title">
+                        <div className={styles.dvItemMain}>
+                          <div className={styles.dvItemTitle}>
                             <NavSkinsIcon style={{ width: 15, height: 15 }} />
                             <span>{pack.name || pack.id}</span>
-                            <span className="dv-pill">v{pack.version || '1.0.0'}</span>
-                            <span className={`dv-pill ${pack.enabled ? 'ok' : ''}`}>
+                            <span className={styles.dvPill}>v{pack.version || '1.0.0'}</span>
+                            <span className={`${styles.dvPill} ${pack.enabled ? 'ok' : ''}`}>
                               {pack.enabled ? ts('已启用') : ts('已停用')}
                             </span>
-                            <span className="dv-pill">
+                            <span className={styles.dvPill}>
                               {pack.totalRules} {ts('条规则')}
                             </span>
-                            {pack.license ? <span className="dv-pill">{pack.license}</span> : null}
+                            {pack.license ? <span className={styles.dvPill}>{pack.license}</span> : null}
                           </div>
                           {pack.description ? (
-                            <div className="dv-item-desc">{pack.description}</div>
+                            <div className={styles.dvItemDesc}>{pack.description}</div>
                           ) : null}
                           {pack.parseError ? (
-                            <div className="dv-item-desc" style={{ color: 'var(--gp-danger, #e55353)' }}>
+                            <div className={styles.dvItemDesc} style={{ color: 'var(--gp-danger, #e55353)' }}>
                               {pack.parseError}
                             </div>
                           ) : null}
-                          <div className="dv-item-sub">
+                          <div className={styles.dvItemSub}>
                             {pack.id}
                             {pack.author ? ` · ${pack.author}` : ''}
                             {ruleTags.length > 0 ? ` · ${ruleTags.join(' / ')}` : ''}
                           </div>
                         </div>
 
-                        <div className="dv-item-actions">
+                        <div className={styles.dvItemActions}>
                           {schemaKeys.length > 0 ? (
                             <button
                               type="button"
@@ -308,7 +307,7 @@ export function DeviceContentPatcherTab({
                           </label>
                           <button
                             type="button"
-                            className="v2-btn ghost sm dv-danger-btn"
+                            className={`v2-btn ghost sm ${styles.dvDangerBtn}`}
                             disabled={disabledOps}
                             onClick={() => {
                               openConfirmDelete({
@@ -363,7 +362,7 @@ export function DeviceContentPatcherTab({
                                 <div style={{ minWidth: 0 }}>
                                   <div style={{ fontWeight: 500, fontSize: 13 }}>{optKey}</div>
                                   {entry?.description ? (
-                                    <div className="dv-muted" style={{ fontSize: 12 }}>
+                                    <div className={styles.dvMuted} style={{ fontSize: 12 }}>
                                       {entry.description}
                                     </div>
                                   ) : null}
@@ -394,7 +393,7 @@ export function DeviceContentPatcherTab({
                                 ) : (
                                   <input
                                     type="text"
-                                    className="dv-input"
+                                    className={`v2-input ${styles.dvInput}`}
                                     style={{ maxWidth: 180 }}
                                     defaultValue={currentVal}
                                     disabled={disabledOps}
@@ -423,37 +422,37 @@ export function DeviceContentPatcherTab({
             )}
           </>
         ) : (
-          <p className="dv-muted">{ts('请点击「刷新列表」读取设备上的 Content Patcher 内容包。')}</p>
+          <p className={styles.dvMuted}>{ts('请点击「刷新列表」读取设备上的 Content Patcher 内容包。')}</p>
         )}
       </div>
 
       {/* 设备内旧版皮肤一键迁移 */}
       {cpState && cpState.legacyCandidates.length > 0 ? (
-        <div className="v2-card dv-card">
-          <div className="dv-panel-toolbar">
-            <h3 className="dv-card-title">
+        <div className={`v2-card ${styles.dvCard}`}>
+          <div className={styles.dvPanelToolbar}>
+            <h3 className={styles.dvCardTitle}>
               <PlayingCardsIcon />
               <span>{ts('检测到设备上的旧版皮肤（可一键迁移至 Content Patcher）')}</span>
             </h3>
           </div>
-          <p className="dv-muted" style={{ marginTop: 0 }}>
+          <p className={styles.dvMuted} style={{ marginTop: 0 }}>
             {ts('迁移会将设备上的旧版卡面、音效或角色皮肤转换为标准 Content Patcher 内容包并自动停用旧皮肤模组，原旧目录保持不动。')}
           </p>
-          <div className="dv-list">
+          <div className={styles.dvList}>
             {cpState.legacyCandidates.map((cand) => (
-              <div key={`${cand.kind}:${cand.id}`} className="dv-item-row">
-                <div className="dv-item-main">
-                  <div className="dv-item-title">
-                    <span className="dv-pill">
+              <div key={`${cand.kind}:${cand.id}`} className={styles.dvItemRow}>
+                <div className={styles.dvItemMain}>
+                  <div className={styles.dvItemTitle}>
+                    <span className={styles.dvPill}>
                       {ts(LEGACY_KIND_LABELS[cand.kind] ?? cand.kind)}
                     </span>
                     <span>{cand.name || cand.id}</span>
                   </div>
-                  <div className="dv-item-sub">
+                  <div className={styles.dvItemSub}>
                     {cand.id} · {cand.detail}
                   </div>
                 </div>
-                <div className="dv-item-actions">
+                <div className={styles.dvItemActions}>
                   <button
                     type="button"
                     className="v2-btn primary sm"
@@ -479,7 +478,7 @@ export function DeviceContentPatcherTab({
 
       {/* 旧版卡面方案兼容折叠面板 */}
       <details
-        className="v2-card dv-card"
+        className={`v2-card ${styles.dvCard}`}
         open={legacyPanelOpen}
         onToggle={(e) => {
           const isOpen = (e.currentTarget as HTMLDetailsElement).open;
@@ -494,11 +493,11 @@ export function DeviceContentPatcherTab({
           {ts('旧版卡面方案管理（兼容 CardSkinMod）')}
         </summary>
         <div style={{ marginTop: 12, display: 'grid', gap: 10 }}>
-          <div className="dv-panel-toolbar">
-            <span className="dv-muted">
+          <div className={styles.dvPanelToolbar}>
+            <span className={styles.dvMuted}>
               {ts('仅供仍使用旧版 CardSkinMod 的设备兼容维护；新加载器请优先使用上方 Content Patcher。')}
             </span>
-            <div className="dv-panel-toolbar-right">
+            <div className={styles.dvPanelToolbarRight}>
               <button
                 type="button"
                 className="v2-btn line sm"
@@ -528,46 +527,46 @@ export function DeviceContentPatcherTab({
 
           {legacySkins ? (
             <>
-              <div className="dv-device-badges">
-                <span className="dv-pill">
+              <div className={styles.dvDeviceBadges}>
+                <span className={styles.dvPill}>
                   {ts('目录')}: {legacySkins.skinsRoot || '—'}
                 </span>
-                <span className={`dv-pill ${legacySkins.cardSkinModPresent ? 'ok' : 'warn'}`}>
+                <span className={`${styles.dvPill} ${legacySkins.cardSkinModPresent ? 'ok' : 'warn'}`}>
                   {legacySkins.cardSkinModPresent
                     ? ts('CardSkinMod 已安装')
                     : ts('未检测到 CardSkinMod')}
                 </span>
-                <span className={`dv-pill ${legacySkins.hasDefaultPool ? 'ok' : ''}`}>
+                <span className={`${styles.dvPill} ${legacySkins.hasDefaultPool ? 'ok' : ''}`}>
                   {legacySkins.hasDefaultPool ? ts('含默认卡面底池') : ts('无默认卡面底池')}
                 </span>
               </div>
 
               {legacySkins.profiles.length === 0 ? (
-                <p className="dv-muted">{ts('设备上暂无旧版卡面方案。')}</p>
+                <p className={styles.dvMuted}>{ts('设备上暂无旧版卡面方案。')}</p>
               ) : (
-                <div className="dv-list">
+                <div className={styles.dvList}>
                   {legacySkins.profiles.map((prof) => (
-                    <div key={prof.name} className="dv-item-row">
-                      <div className="dv-item-main">
-                        <div className="dv-item-title">
+                    <div key={prof.name} className={styles.dvItemRow}>
+                      <div className={styles.dvItemMain}>
+                        <div className={styles.dvItemTitle}>
                           <NavSkinsIcon style={{ width: 15, height: 15 }} />
                           <span>{prof.displayName || prof.name}</span>
-                          <span className="dv-pill">
+                          <span className={styles.dvPill}>
                             {prof.cardCount} {ts('张')}
                           </span>
                           {prof.active ? (
-                            <span className="dv-pill ok">{ts('当前生效')}</span>
+                            <span className={`${styles.dvPill} ok`}>{ts('当前生效')}</span>
                           ) : null}
                           {prof.isDefault ? (
-                            <span className="dv-pill">{ts('默认底池')}</span>
+                            <span className={styles.dvPill}>{ts('默认底池')}</span>
                           ) : null}
                         </div>
-                        <div className="dv-item-sub">
+                        <div className={styles.dvItemSub}>
                           {prof.name}
                           {prof.author ? ` · ${prof.author}` : ''}
                         </div>
                       </div>
-                      <div className="dv-item-actions">
+                      <div className={styles.dvItemActions}>
                         {!prof.isDefault ? (
                           <>
                             <button
@@ -613,7 +612,7 @@ export function DeviceContentPatcherTab({
                             </label>
                             <button
                               type="button"
-                              className="v2-btn ghost sm dv-danger-btn"
+                              className={`v2-btn ghost sm ${styles.dvDangerBtn}`}
                               disabled={disabledOps}
                               onClick={() => {
                                 openConfirmDelete({
@@ -644,7 +643,7 @@ export function DeviceContentPatcherTab({
               )}
             </>
           ) : (
-            <p className="dv-muted">{ts('展开后自动加载设备旧版卡面方案。')}</p>
+            <p className={styles.dvMuted}>{ts('展开后自动加载设备旧版卡面方案。')}</p>
           )}
         </div>
       </details>

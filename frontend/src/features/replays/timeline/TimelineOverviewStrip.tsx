@@ -3,6 +3,8 @@ import { useI18n } from '@/i18n/context';
 import type { ReplayTimelineEvent, ReplayTimelineRound } from '../replaysStore';
 import { intervalIndex } from './timelineIndex';
 import { getCategoryMeta } from './timelineModel';
+import styles from '../ReplaysTimeline.module.css';
+import sharedStyles from '../ReplaysReport.module.css';
 
 interface TimelineOverviewStripProps {
   frameCount: number;
@@ -337,11 +339,11 @@ export function TimelineOverviewStrip({
   const rightPct = (viewEnd / maxIdx) * 100;
 
   return (
-    <div className="tl-overview-shell">
-      <div className="tl-overview-rounds" aria-label={ts('回合快速定位')}>
+    <div className={styles.tlOverviewShell}>
+      <div className={styles.tlOverviewRounds} aria-label={ts('回合快速定位')}>
         <button
           type="button"
-          className={`tl-round-pill${viewStart === 0 && viewEnd >= safeTotal - 1 ? ' active' : ''}`}
+          className={`${styles.tlRoundPill}${viewStart === 0 && viewEnd >= safeTotal - 1 ? ' active' : ''}`}
           onClick={onResetZoom}
           title={ts('查看整局全览')}
         >
@@ -355,7 +357,7 @@ export function TimelineOverviewStrip({
               <button
                 key={r.round}
                 type="button"
-                className={`tl-round-pill${isActive ? ' active' : ''}`}
+                className={`${styles.tlRoundPill}${isActive ? ' active' : ''}`}
                 onClick={() => {
                   onViewportChange(r.startFrame, Math.max(r.startFrame + 1, r.endFrame));
                   onSelectRange(r.startFrame, r.endFrame, `第 ${r.round} 回合`);
@@ -363,7 +365,7 @@ export function TimelineOverviewStrip({
                 title={`R${r.round}: #${r.startFrame} ~ #${r.endFrame} (${r.endFrame - r.startFrame + 1} 帧)`}
               >
                 <span>R{r.round}</span>
-                {r.battleCount > 0 ? <em className="tl-round-pill-dot" /> : null}
+                {r.battleCount > 0 ? <em className={styles.tlRoundPillDot} /> : null}
               </button>
             );
           })}
@@ -371,7 +373,7 @@ export function TimelineOverviewStrip({
 
       <div
         ref={trackRef}
-        className="tl-overview-track"
+        className={styles.tlOverviewTrack}
         onPointerDown={(e) => beginDrag(e, 'new')}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
@@ -380,48 +382,48 @@ export function TimelineOverviewStrip({
         role="region"
         aria-label={ts('全局帧时间轴总览')}
       >
-        <canvas ref={canvasRef} className="tl-overview-canvas" />
+        <canvas ref={canvasRef} className={styles.tlOverviewCanvas} />
         {hoverInfo ? (
           <>
-            <div className="tl-overview-hover-line" style={{ left: `${hoverInfo.pct}%` }} />
+            <div className={styles.tlOverviewHoverLine} style={{ left: `${hoverInfo.pct}%` }} />
             <div
-              className="tl-overview-hover-badge"
+              className={styles.tlOverviewHoverBadge}
               style={{ left: `${Math.min(88, Math.max(2, hoverInfo.pct))}%` }}
             >
               {hoverInfo.round > 0 ? `R${hoverInfo.round} · ` : ''}#{hoverInfo.frame}
             </div>
           </>
         ) : null}
-        <div className="tl-overview-curtain-left" style={{ width: `${leftPct}%` }} />
+        <div className={styles.tlOverviewCurtainLeft} style={{ width: `${leftPct}%` }} />
         <div
-          className="tl-overview-curtain-right"
+          className={styles.tlOverviewCurtainRight}
           style={{ left: `${rightPct}%`, width: `${Math.max(0, 100 - rightPct)}%` }}
         />
         <div
-          className="tl-overview-brush"
+          className={styles.tlOverviewBrush}
           style={{ left: `${leftPct}%`, width: `${Math.max(0.8, rightPct - leftPct)}%` }}
         >
           {rightPct - leftPct < 99.5 ? (
             <div
-              className="tl-overview-brush-mover"
+              className={styles.tlOverviewBrushMover}
               onPointerDown={(e) => beginDrag(e, 'move')}
               title={ts('拖动顶部条平移视野；在曲线主体长按拖拽可重新框选视野范围')}
             />
           ) : null}
           <div
-            className="tl-overview-handle left"
+            className={`${sharedStyles.tlOverviewHandle} ${sharedStyles.left}`}
             onPointerDown={(e) => beginDrag(e, 'left')}
             title={ts('拖动调整起始帧')}
           />
           <div
-            className="tl-overview-handle right"
+            className={`${sharedStyles.tlOverviewHandle} ${sharedStyles.right}`}
             onPointerDown={(e) => beginDrag(e, 'right')}
             title={ts('拖动调整结束帧')}
           />
         </div>
         {newSelection && newSelection.end > newSelection.start ? (
           <div
-            className="tl-overview-new-badge"
+            className={styles.tlOverviewNewBadge}
             style={{
               left: `${Math.min(82, Math.max(2, (((newSelection.start + newSelection.end) / 2) / maxIdx) * 100))}%`,
             }}

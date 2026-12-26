@@ -1,11 +1,25 @@
 import type { ClientMessage, HostMessage } from './protocol';
-import { handleMockMessage } from './mockHost';
+
+/** Event dispatched by WebView2 when the host posts a CoreWebView2SharedBuffer to script. */
+export interface WebViewSharedBufferEvent {
+  getBuffer(): ArrayBuffer;
+  additionalData?: unknown;
+}
 
 interface WebViewBridge {
   postMessage(message: unknown): void;
   postMessageWithAdditionalObjects?(message: unknown, additionalObjects: unknown[]): void;
+  releaseBuffer?(buffer: ArrayBuffer): void;
   addEventListener(type: 'message', listener: (event: MessageEvent<HostMessage>) => void): void;
+  addEventListener(
+    type: 'sharedbufferreceived',
+    listener: (event: WebViewSharedBufferEvent) => void,
+  ): void;
   removeEventListener(type: 'message', listener: (event: MessageEvent<HostMessage>) => void): void;
+  removeEventListener(
+    type: 'sharedbufferreceived',
+    listener: (event: WebViewSharedBufferEvent) => void,
+  ): void;
 }
 
 declare global {
@@ -17,9 +31,12 @@ declare global {
 }
 
 export type HostMessageListener = (msg: HostMessage) => void;
+export type SharedBufferListener = (buffer: ArrayBuffer, additionalData: Record<string, unknown>) => void;
 
 const listeners = new Set<HostMessageListener>();
+const sharedBufferListeners = new Set<SharedBufferListener>();
 let initialized = false;
+let boundSharedBufferBridge: WebViewBridge | null = null;
 
 const TOAST_REWRITES: ReadonlyArray<[RegExp, string]> = [
   [/^加载器已安装到游戏目录[\s\S]*/, '加载器和内置模组装好了，启动游戏后生效。'],
@@ -42,6 +59,52 @@ export function isWebViewHost(): boolean {
   return Boolean(window.chrome?.webview);
 }
 
+/**
+ * Returns true when running inside a WebView2 host that supports `CoreWebView2SharedBuffer`
+ * zero-copy binary transfers (`sharedbufferreceived` + `releaseBuffer`).
+ */
+export function supportsSharedBufferTransfer(): boolean {
+  const webview = window.chrome?.webview;
+  return Boolean(
+    webview &&
+      typeof webview.addEventListener === 'function' &&
+      typeof webview.releaseBuffer === 'function',
+  );
+}
+
+function parseAdditionalData(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+const handleSharedBufferEvent = (event: WebViewSharedBufferEvent): void => {
+  const buffer = event.getBuffer();
+  const meta = parseAdditionalData(event.additionalData);
+  for (const listener of sharedBufferListeners) {
+    listener(buffer, meta);
+  }
+};
+
+function ensureSharedBufferBridgeBound(): void {
+  const webview = window.chrome?.webview;
+  if (!webview || webview === boundSharedBufferBridge) return;
+  if (typeof webview.addEventListener !== 'function') return;
+  boundSharedBufferBridge = webview;
+  webview.addEventListener('sharedbufferreceived', handleSharedBufferEvent);
+}
+
 export function dispatchHostMessage(msg: HostMessage): void {
   for (const listener of listeners) {
     listener(msg);
@@ -53,6 +116,24 @@ export function subscribeHostMessage(listener: HostMessageListener): () => void 
   return () => {
     listeners.delete(listener);
   };
+}
+
+/**
+ * Subscribes to `CoreWebView2SharedBuffer` buffers delivered from the WPF host.
+ */
+export function subscribeSharedBuffer(listener: SharedBufferListener): () => void {
+  ensureSharedBufferBridgeBound();
+  sharedBufferListeners.add(listener);
+  return () => {
+    sharedBufferListeners.delete(listener);
+  };
+}
+
+/**
+ * Releases the script-side mapping of a WebView2 shared memory buffer once writing is complete.
+ */
+export function releaseSharedBuffer(buffer: ArrayBuffer): void {
+  window.chrome?.webview?.releaseBuffer?.(buffer);
 }
 
 export function initializeHostBridge(): void {
@@ -67,6 +148,7 @@ export function initializeHostBridge(): void {
         dispatchHostMessage(msg);
       }
     });
+    ensureSharedBufferBridgeBound();
   }
 }
 
@@ -76,7 +158,13 @@ export function post(message: ClientMessage): void {
     webview.postMessage(message);
     return;
   }
-  handleMockMessage(message, dispatchHostMessage);
+  if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
+    void import('./mockHost').then(({ handleMockMessage }) => {
+      if (typeof window !== 'undefined') {
+        handleMockMessage(message, dispatchHostMessage);
+      }
+    });
+  }
 }
 
 export function postWithFiles(message: ClientMessage, files: File[]): void {

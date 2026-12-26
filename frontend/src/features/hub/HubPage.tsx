@@ -16,7 +16,7 @@ import {
 } from './hubHelpers';
 import { HubProfileView } from './HubProfileView';
 import { useHubStore, type HubTabId } from './hubStore';
-import './hub.css';
+import styles from './Hub.module.css';
 
 export function HubPage() {
   const { ts } = useI18n();
@@ -108,24 +108,24 @@ export function HubPage() {
   const myBindings = me?.bindings ?? [];
 
   return (
-    <div className="hub-page">
+    <div className={styles.hubPage}>
       {/* Header */}
-      <header className="hub-header">
-        <div className="hub-header-title">
+      <header className={styles.hubHeader}>
+        <div className={styles.hubHeaderTitle}>
           <h2>
             <span>{ts('组队大厅')}</span>
-            <span className="hub-beta-badge">BETA</span>
+            <span className={styles.hubBetaBadge}>BETA</span>
           </h2>
-          <p className="hub-sub">
+          <p className={styles.hubSub}>
             {ts('跨服招募、房间暗号一键自动进房、玩家名片查成分与实时两阶段结算战报')}
           </p>
         </div>
 
-        <div className="hub-header-controls">
-          <div className="hub-region-switch" role="group" aria-label={ts('区服切换')}>
+        <div className={styles.hubHeaderControls}>
+          <div className={styles.hubRegionSwitch} role="group" aria-label={ts('区服切换')}>
             <button
               type="button"
-              className={`hub-region-btn${region === 'cn' ? ' is-active' : ''}`}
+              className={`${styles.hubRegionBtn}${region === 'cn' ? ' is-active' : ''}`}
               onClick={() => {
                 setRoomsLoading(true);
                 post({ type: 'hubSetRegion', region: 'cn', query: filterQuery, status: filterStatus });
@@ -135,7 +135,7 @@ export function HubPage() {
             </button>
             <button
               type="button"
-              className={`hub-region-btn${region === 'int' ? ' is-active' : ''}`}
+              className={`${styles.hubRegionBtn}${region === 'int' ? ' is-active' : ''}`}
               onClick={() => {
                 setRoomsLoading(true);
                 post({ type: 'hubSetRegion', region: 'int', query: filterQuery, status: filterStatus });
@@ -150,7 +150,7 @@ export function HubPage() {
             className="v2-btn line sm"
             onClick={openServerDialog}
           >
-            <span className={`hub-dot ${bridgeOnlineCount > 0 ? 'online' : bridge?.running ? 'warn' : ''}`} />
+            <span className={`${styles.hubDot} ${bridgeOnlineCount > 0 ? styles.online : bridge?.running ? 'warn' : ''}`} />
             <span>
               {bridgeOnlineCount > 0
                 ? `${ts('游戏已连接')} (${bridgeOnlineCount})`
@@ -161,23 +161,23 @@ export function HubPage() {
             <SlidersIcon style={{ width: 13, height: 13 }} />
           </button>
 
-          <div className="hub-auth-control">
+          <div className={styles.hubAuthControl}>
             {auth.restoring ? (
-              <span className="hub-auth-loading-pill">
-                <progress className="hub-spinner" />
+              <span className={styles.hubAuthLoadingPill}>
+                <progress className={styles.hubSpinner} />
                 <span>{ts('正在恢复登录…')}</span>
               </span>
             ) : auth.signedIn ? (
               <>
                 <button
                   type="button"
-                  className="hub-user-chip is-clickable"
+                  className={`${styles.hubUserChip} ${styles.isClickable}`}
                   onClick={() => setTab('profile')}
                 >
                   <HubAvatar
                     src={me?.avatarUrl}
                     name={me?.displayName || auth.displayName}
-                    className="hub-ms-avatar"
+                    className={styles.hubMsAvatar}
                   />
                   <strong>{me?.displayName || auth.displayName || auth.userId}</strong>
                 </button>
@@ -204,7 +204,7 @@ export function HubPage() {
       </header>
 
       {/* Main Tabs */}
-      <div className="hub-tablist" role="tablist" aria-label={ts('组队大厅分区')} onKeyDown={handleTabKeyDown}>
+      <div className={styles.hubTablist} role="tablist" aria-label={ts('组队大厅分区')} onKeyDown={handleTabKeyDown}>
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -215,7 +215,7 @@ export function HubPage() {
           >
             <span>{item.label}</span>
             {typeof item.count === 'number' ? (
-              <span className="hub-tab-count">{item.count}</span>
+              <span className={styles.hubTabCount}>{item.count}</span>
             ) : null}
           </button>
         ))}
@@ -223,15 +223,15 @@ export function HubPage() {
 
       {/* TAB 1: Lobby */}
       {tab === 'lobby' ? (
-        <div className="hub-tabpanel hub-tabpanel-inner" role="tabpanel">
-          {auth.error ? <div className="hub-notice-warn">{auth.error}</div> : null}
+        <div className={`hub-tabpanel ${styles.hubTabpanelInner}`} role="tabpanel">
+          {auth.error ? <div className={styles.hubNoticeWarn}>{auth.error}</div> : null}
 
-          <div className="hub-card">
-            <div className="hub-card-head" style={{ marginBottom: 0 }}>
-              <div className="hub-toolbar" style={{ flex: 1 }}>
+          <div className={styles.hubCard}>
+            <div className={styles.hubCardHead} style={{ marginBottom: 0 }}>
+              <div className={styles.hubToolbar} style={{ flex: 1 }}>
                 <input
                   type="text"
-                  className="hub-input"
+                  className={`v2-input ${styles.hubInput}`}
                   value={filterQuery}
                   placeholder={ts('搜索房间标题、房主或备注…')}
                   onChange={(e) => setFilterQuery(e.target.value)}
@@ -271,51 +271,51 @@ export function HubPage() {
             </div>
           </div>
 
-          {roomsError ? <div className="dv-alert bad">{roomsError}</div> : null}
+          {roomsError ? <div className="v2-alert bad">{roomsError}</div> : null}
 
           {roomsLoading ? (
-            <div className="hub-lobby-loading">
-              <progress className="hub-spinner hub-spinner-md" />
+            <div className={styles.hubLobbyLoading}>
+              <progress className={`${styles.hubSpinner} ${styles.hubSpinnerMd}`} />
               <span>{ts('正在刷新车队列表…')}</span>
             </div>
           ) : rooms.length === 0 ? (
-            <div className="hub-card">
-              <p className="hub-muted" style={{ textAlign: 'center', padding: '18px 0' }}>
+            <div className={styles.hubCard}>
+              <p className={styles.hubMuted} style={{ textAlign: 'center', padding: '18px 0' }}>
                 {ts('当前区服暂无公开招募的车队，你可以点击右上角「创建房间」发起车队！')}
               </p>
             </div>
           ) : (
-            <div className="hub-rooms-grid">
+            <div className={styles.hubRoomsGrid}>
               {rooms.map((rm) => {
                 const badge = roomStatusBadge(rm.status, ts);
                 const isMine = activeRoom?.roomId === rm.roomId;
                 return (
                   <article
                     key={rm.roomId}
-                    className={`hub-room-card${isMine ? ' is-mine' : ''}`}
+                    className={`${styles.hubRoomCard}${isMine ? ` ${styles.isMine}` : ''}`}
                   >
-                    <div className="hub-room-card-top">
+                    <div className={styles.hubRoomCardTop}>
                       <h4>{rm.title}</h4>
-                      <span className={`hub-pill ${badge.cls}`}>{badge.label}</span>
+                      <span className={`${styles.hubPill} ${badge.cls}`}>{badge.label}</span>
                     </div>
 
-                    <div className="hub-room-note">{rm.note || ts('无附加说明')}</div>
+                    <div className={styles.hubRoomNote}>{rm.note || ts('无附加说明')}</div>
 
-                    <div className="hub-room-meta">
+                    <div className={styles.hubRoomMeta}>
                       <span>{regionDisplayLabel(rm.region, ts)}</span>
                       <span>
                         · {rm.memberCount}/{rm.capacity} {ts('人')} ({rm.onlineCount} {ts('在线')})
                       </span>
-                      {rm.hasPassword ? <span className="hub-pill gold">{ts('需密码')}</span> : null}
+                      {rm.hasPassword ? <span className={`${styles.hubPill} ${styles.gold}`}>{ts('需密码')}</span> : null}
                     </div>
 
-                    <div className="hub-lobby-members">
-                      <div className="hub-lobby-member-strip">
+                    <div className={styles.hubLobbyMembers}>
+                      <div className={styles.hubLobbyMemberStrip}>
                         {rm.members.map((m) => (
                           <button
                             key={m.userId}
                             type="button"
-                            className={`hub-lobby-member-chip${m.isHost ? ' is-host' : ''}`}
+                            className={`${styles.hubLobbyMemberChip}${m.isHost ? ` ${styles.isHost}` : ''}`}
                             title={ts('点击查成分，右键更多操作')}
                             onClick={() =>
                               triggerInspectPlayer({
@@ -344,16 +344,16 @@ export function HubPage() {
                             <HubAvatar
                               src={m.avatarUrl}
                               name={m.displayName}
-                              className="hub-ms-avatar"
+                              className={styles.hubMsAvatar}
                             />
-                            <span className="hub-chip-name">{m.displayName}</span>
+                            <span className={styles.hubChipName}>{m.displayName}</span>
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <div className="hub-room-foot">
-                      <span className="hub-muted">
+                    <div className={styles.hubRoomFoot}>
+                      <span className={styles.hubMuted}>
                         {ts('房主')}: {rm.hostDisplayName}
                       </span>
                       {isMine ? (
@@ -396,14 +396,14 @@ export function HubPage() {
 
       {/* TAB 2: Room */}
       {tab === 'room' ? (
-        <div className="hub-tabpanel hub-tabpanel-inner" role="tabpanel">
+        <div className={`hub-tabpanel ${styles.hubTabpanelInner}`} role="tabpanel">
           {!activeRoom ? (
-            <div className="hub-card">
+            <div className={styles.hubCard}>
               <h3>{ts('当前未加入任何组队房间')}</h3>
-              <p className="hub-muted" style={{ marginTop: 8 }}>
+              <p className={styles.hubMuted} style={{ marginTop: 8 }}>
                 {ts('请前往「大厅车队」加入一个房间，或点击创建你自己的车队房间。')}
               </p>
-              <div className="hub-toolbar" style={{ marginTop: 14 }}>
+              <div className={styles.hubToolbar} style={{ marginTop: 14 }}>
                 <button type="button" className="v2-btn line sm" onClick={() => setTab('lobby')}>
                   {ts('浏览大厅')}
                 </button>
@@ -420,23 +420,23 @@ export function HubPage() {
           ) : (
             <>
               {/* Room Banner & Game Bridge Controls */}
-              <div className="hub-card">
-                <div className="hub-card-head">
+              <div className={styles.hubCard}>
+                <div className={styles.hubCardHead}>
                   <div>
                     <h3>
                       <span>{activeRoom.title}</span>
-                      <span className="hub-pill pink">{regionDisplayLabel(activeRoom.region, ts)}</span>
-                      <span className={`hub-pill ${roomStatusBadge(activeRoom.status, ts).cls}`}>
+                      <span className={`${styles.hubPill} pink`}>{regionDisplayLabel(activeRoom.region, ts)}</span>
+                      <span className={`${styles.hubPill} ${roomStatusBadge(activeRoom.status, ts).cls}`}>
                         {roomStatusBadge(activeRoom.status, ts).label}
                       </span>
                     </h3>
                     {activeRoom.note ? (
-                      <p className="hub-muted" style={{ marginTop: 4 }}>
+                      <p className={styles.hubMuted} style={{ marginTop: 4 }}>
                         {activeRoom.note}
                       </p>
                     ) : null}
                   </div>
-                  <div className="hub-toolbar">
+                  <div className={styles.hubToolbar}>
                     {isHost && activeRoom.status !== 'recruiting' ? (
                       <button
                         type="button"
@@ -456,7 +456,7 @@ export function HubPage() {
                     {isHost ? (
                       <button
                         type="button"
-                        className="v2-btn ghost sm hub-btn-danger"
+                        className={`v2-btn ghost sm ${styles.hubBtnDanger}`}
                         onClick={openDisbandDialog}
                       >
                         {ts('解散房间')}
@@ -474,8 +474,8 @@ export function HubPage() {
                 </div>
 
                 {/* Game Room Sync Banner */}
-                <div className="hub-gameroom-banner">
-                  <div className="hub-gameroom-codes">
+                <div className={styles.hubGameroomBanner}>
+                  <div className={styles.hubGameroomCodes}>
                     {activeRoom.gameRoom && activeRoom.gameRoom.gameRoomId > 0 ? (
                       <>
                         <div>
@@ -490,7 +490,7 @@ export function HubPage() {
                         ) : null}
                       </>
                     ) : (
-                      <span className="hub-muted">
+                      <span className={styles.hubMuted}>
                         {isHost
                           ? ts('你可以直接用左侧控制条通知游戏自动建房，或在游戏内建房后自动广播房号。')
                           : ts('等待房主建立游戏房间后将显示房号并触发自动进房。')}
@@ -498,7 +498,7 @@ export function HubPage() {
                     )}
                   </div>
 
-                  <div className="hub-toolbar">
+                  <div className={styles.hubToolbar}>
                     <label
                       style={{
                         display: 'inline-flex',
@@ -563,7 +563,7 @@ export function HubPage() {
                         </select>
                         <input
                           type="text"
-                          className="hub-input"
+                          className={`v2-input ${styles.hubInput}`}
                           style={{ minWidth: 110, width: 110 }}
                           value={hostGamePwd}
                           placeholder={ts('密码(可空)')}
@@ -589,9 +589,9 @@ export function HubPage() {
               </div>
 
               {/* Members + Chat */}
-              <div className="hub-stage-grid">
-                <div className="hub-card">
-                  <div className="hub-card-head">
+              <div className={styles.hubStageGrid}>
+                <div className={styles.hubCard}>
+                  <div className={styles.hubCardHead}>
                     <h3>
                       {ts('房间成员')} ({activeRoom.onlineCount}/{activeRoom.capacity})
                     </h3>
@@ -613,14 +613,14 @@ export function HubPage() {
                     ) : null}
                   </div>
 
-                  <div className="hub-members-grid">
+                  <div className={styles.hubMembersGrid}>
                     {activeRoom.members.map((m) => (
-                      <div key={m.userId} className={`hub-member-card${m.self ? ' is-self' : ''}`}>
-                        <div className="hub-member-top">
+                      <div key={m.userId} className={`${styles.hubMemberCard}${m.self ? ` ${styles.isSelf}` : ''}`}>
+                        <div className={styles.hubMemberTop}>
                           <HubAvatar
                             src={m.avatarUrl}
                             name={m.displayName}
-                            className="hub-avatar round hub-inspectable-avatar"
+                            className={`${styles.hubAvatar} ${styles.round} ${styles.hubInspectableAvatar}`}
                             title={ts('点击查成分')}
                             onClick={() =>
                               triggerInspectPlayer({
@@ -632,11 +632,11 @@ export function HubPage() {
                               })
                             }
                           />
-                          <div className="hub-member-info">
+                          <div className={styles.hubMemberInfo}>
                             <strong>
                               <span>{m.displayName}</span>
-                              {m.isHost ? <span className="hub-pill pink">{ts('房主')}</span> : null}
-                              {m.self ? <span className="hub-pill">{ts('我')}</span> : null}
+                              {m.isHost ? <span className={`${styles.hubPill} pink`}>{ts('房主')}</span> : null}
+                              {m.self ? <span className={styles.hubPill}>{ts('我')}</span> : null}
                             </strong>
                             <small>
                               {m.activeNick ? `${m.activeNick} · ` : ''}
@@ -646,16 +646,16 @@ export function HubPage() {
                           </div>
                         </div>
 
-                        <div className="hub-room-meta">
-                          <span className={`hub-pill ${m.online ? 'green' : ''}`}>
+                        <div className={styles.hubRoomMeta}>
+                          <span className={`${styles.hubPill} ${m.online ? styles.green : ''}`}>
                             {m.online ? ts('在线') : ts('离线')}
                           </span>
-                          <span className="hub-pill">{memberGameStateText(m.gameState, ts)}</span>
+                          <span className={styles.hubPill}>{memberGameStateText(m.gameState, ts)}</span>
                         </div>
 
-                        {m.joinError ? <div className="dv-alert bad">{m.joinError}</div> : null}
+                        {m.joinError ? <div className="v2-alert bad">{m.joinError}</div> : null}
 
-                        <div className="hub-member-actions">
+                        <div className={styles.hubMemberActions}>
                           <button
                             type="button"
                             className="v2-btn line sm"
@@ -674,7 +674,7 @@ export function HubPage() {
                           {isHost && !m.self ? (
                             <button
                               type="button"
-                              className="v2-btn ghost sm hub-btn-danger"
+                              className={`v2-btn ghost sm ${styles.hubBtnDanger}`}
                               onClick={() =>
                                 post({ type: 'hubKickMember', targetUserId: m.userId })
                               }
@@ -689,20 +689,20 @@ export function HubPage() {
                 </div>
 
                 {/* Chat */}
-                <div className="hub-card hub-chat-box">
-                  <div className="hub-card-head">
+                <div className={`${styles.hubCard} ${styles.hubChatBox}`}>
+                  <div className={styles.hubCardHead}>
                     <h3>{ts('队伍频道')}</h3>
                   </div>
-                  <div ref={chatLogRef} className="hub-chat-log">
+                  <div ref={chatLogRef} className={styles.hubChatLog}>
                     {roomEvents.length === 0 ? (
-                      <div className="hub-muted">{ts('暂无消息，打个招呼吧…')}</div>
+                      <div className={styles.hubMuted}>{ts('暂无消息，打个招呼吧…')}</div>
                     ) : (
                       roomEvents.map((ev) => {
                         const isSys = ev.kind !== 'chat';
                         return (
-                          <div key={ev.id || ev.seq} className={`hub-chat-item${isSys ? ' sys' : ''}`}>
-                            <span className="at">{formatShortClock(ev.at)}</span>
-                            {ev.displayName ? <span className="who">{ev.displayName}</span> : null}
+                          <div key={ev.id || ev.seq} className={`${styles.hubChatItem}${isSys ? ` ${styles.sys}` : ''}`}>
+                            <span className={styles.at}>{formatShortClock(ev.at)}</span>
+                            {ev.displayName ? <span className={styles.who}>{ev.displayName}</span> : null}
                             <span>{ev.text}</span>
                           </div>
                         );
@@ -710,7 +710,7 @@ export function HubPage() {
                     )}
                   </div>
                   <form
-                    className="hub-chat-compose"
+                    className={styles.hubChatCompose}
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!chatText.trim()) return;
@@ -720,7 +720,7 @@ export function HubPage() {
                   >
                     <input
                       type="text"
-                      className="hub-input"
+                      className={`v2-input ${styles.hubInput}`}
                       value={chatText}
                       maxLength={300}
                       placeholder={ts('发送队伍聊天消息…')}
@@ -746,19 +746,19 @@ export function HubPage() {
 
       {/* TAB 4: Settlement */}
       {tab === 'settlement' ? (
-        <div className="hub-tabpanel hub-tabpanel-inner" role="tabpanel">
+        <div className={`hub-tabpanel ${styles.hubTabpanelInner}`} role="tabpanel">
           {!settlementStage1 && !settlementStage2Report ? (
-            <div className="hub-card">
+            <div className={styles.hubCard}>
               <h3>{ts('两阶段对局战报')}</h3>
-              <p className="hub-muted" style={{ marginTop: 8 }}>
+              <p className={styles.hubMuted} style={{ marginTop: 8 }}>
                 {ts('完成一局通过 HubBridgeMod 记录的游戏后，这里会立刻展示第一阶段即时结算，并自动后台轮询官方回放 CDN 下载完整第二阶段战报。')}
               </p>
             </div>
           ) : (
             <>
               {settlementStage1 ? (
-                <div className="hub-settle-hero">
-                  <div className="hub-settle-map">
+                <div className={styles.hubSettleHero}>
+                  <div className={styles.hubSettleMap}>
                     {resolveSafeHubImage(settlementStage1.mapImage) ? (
                       <img src={resolveSafeHubImage(settlementStage1.mapImage)} alt="" />
                     ) : null}
@@ -766,13 +766,13 @@ export function HubPage() {
                       <h3 style={{ margin: 0, fontSize: 18 }}>
                         {settlementStage1.mapName} · {settlementStage1.round} {ts('回合')}
                       </h3>
-                      <p className="hub-muted" style={{ marginTop: 4 }}>
+                      <p className={styles.hubMuted} style={{ marginTop: 4 }}>
                         {regionDisplayLabel(settlementStage1.region, ts)} · Replay ID:{' '}
                         <code>{settlementStage1.replayId || '—'}</code> · {formatHubTime(settlementStage1.finishTime)}
                       </p>
                     </div>
                   </div>
-                  <div className="hub-toolbar">
+                  <div className={styles.hubToolbar}>
                     {settlementStage1.canPollReplay && settlementStage1.replayId ? (
                       <button
                         type="button"
@@ -809,13 +809,11 @@ export function HubPage() {
 
               {settlementStage2Status ? (
                 <div
-                  className={`dv-alert ${
-                    settlementStage2Status.status === 'ready'
+                  className={`v2-alert ${settlementStage2Status.status === 'ready'
                       ? 'ok'
                       : settlementStage2Status.status === 'failed'
                         ? 'bad'
-                        : 'warn'
-                  }`}
+                        : 'warn'}`}
                 >
                   <span>{settlementStage2Status.message}</span>
                 </div>
@@ -823,23 +821,23 @@ export function HubPage() {
 
               {/* Stage 2 Detailed Report or Stage 1 Fallback */}
               {settlementStage2Report ? (
-                <div className="hub-settle-players">
+                <div className={styles.hubSettlePlayers}>
                   {settlementStage2Report.players.map((p) => (
                     <div
                       key={`${p.slot}_${p.playerId}`}
-                      className={`hub-settle-player${p.slot === 1 ? ' winner' : ''}`}
+                      className={`${styles.hubSettlePlayer}${p.slot === 1 ? ` ${styles.winner}` : ''}`}
                     >
-                      <div className="hub-member-top">
+                      <div className={styles.hubMemberTop}>
                         {resolveSafeHubImage(p.heroImage) ? (
                           <img
                             src={resolveSafeHubImage(p.heroImage)}
                             alt={p.heroName}
-                            className="hub-avatar"
+                            className={styles.hubAvatar}
                           />
                         ) : (
-                          <div className="hub-avatar">{p.slot}</div>
+                          <div className={styles.hubAvatar}>{p.slot}</div>
                         )}
-                        <div className="hub-member-info">
+                        <div className={styles.hubMemberInfo}>
                           <strong>
                             #{p.slot} {p.nickname}
                           </strong>
@@ -848,38 +846,38 @@ export function HubPage() {
                           </small>
                         </div>
                       </div>
-                      <div className="hub-settle-kpis">
-                        <div className="hub-kpi">
+                      <div className={styles.hubSettleKpis}>
+                        <div className={styles.hubKpi}>
                           <span>{ts('造成伤害')}</span>
                           <strong>{p.damage}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('击杀')}</span>
                           <strong>{p.kills}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('均骰 / 次数')}</span>
                           <strong>
                             {p.avgDice} ({p.diceCount})
                           </strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('持有金币')}</span>
                           <strong>{p.gold}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('使用手牌')}</span>
                           <strong>{p.usedCards}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('治疗')}</span>
                           <strong>{p.healing}</strong>
                         </div>
                       </div>
                       {p.selectedRelics?.length > 0 ? (
-                        <div className="hub-relic-chips">
+                        <div className={styles.hubRelicChips}>
                           {p.selectedRelics.map((r) => (
-                            <span key={r.relicId} className="hub-relic-chip">
+                            <span key={r.relicId} className={styles.hubRelicChip}>
                               {resolveSafeHubImage(r.icon) ? (
                                 <img src={resolveSafeHubImage(r.icon)} alt="" />
                               ) : null}
@@ -892,23 +890,23 @@ export function HubPage() {
                   ))}
                 </div>
               ) : settlementStage1 ? (
-                <div className="hub-settle-players">
+                <div className={styles.hubSettlePlayers}>
                   {settlementStage1.players.map((p) => (
                     <div
                       key={`${p.slot}_${p.playerId}`}
-                      className={`hub-settle-player${p.rank === 1 ? ' winner' : ''}`}
+                      className={`${styles.hubSettlePlayer}${p.rank === 1 ? ` ${styles.winner}` : ''}`}
                     >
-                      <div className="hub-member-top">
+                      <div className={styles.hubMemberTop}>
                         {resolveSafeHubImage(p.heroImage) ? (
                           <img
                             src={resolveSafeHubImage(p.heroImage)}
                             alt={p.heroName}
-                            className="hub-avatar"
+                            className={styles.hubAvatar}
                           />
                         ) : (
-                          <div className="hub-avatar">{p.rank || p.slot}</div>
+                          <div className={styles.hubAvatar}>{p.rank || p.slot}</div>
                         )}
-                        <div className="hub-member-info">
+                        <div className={styles.hubMemberInfo}>
                           <strong>
                             #{p.rank || p.slot} {p.name}
                           </strong>
@@ -917,28 +915,28 @@ export function HubPage() {
                           </small>
                         </div>
                       </div>
-                      <div className="hub-settle-kpis">
-                        <div className="hub-kpi">
+                      <div className={styles.hubSettleKpis}>
+                        <div className={styles.hubKpi}>
                           <span>{ts('伤害')}</span>
                           <strong>{p.totalDamage}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('承伤')}</span>
                           <strong>{p.totalInjured}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('击杀')}</span>
                           <strong>{p.killCount}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('总金币')}</span>
                           <strong>{p.totalGold}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('阵亡')}</span>
                           <strong>{p.totalDie}</strong>
                         </div>
-                        <div className="hub-kpi">
+                        <div className={styles.hubKpi}>
                           <span>{ts('治疗量')}</span>
                           <strong>{p.treatmentScore}</strong>
                         </div>

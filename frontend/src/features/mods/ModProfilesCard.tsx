@@ -6,6 +6,7 @@ import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { CloseIcon, DownloadIcon, InfoIcon, RefreshIcon, SlidersIcon, TrashIcon, UpgradeIcon } from '@/ui/icons';
 import { useModsStore } from './modsStore';
+import styles from './ModsPage.module.css';
 
 function fmtTime(iso?: string): string {
   const t = Date.parse(iso ?? '');
@@ -496,11 +497,11 @@ export function ModProfilesCard() {
               />
             </div>
 
-            <label className="util-check-row">
+            <label className={styles.utilCheckRow}>
               <input type="checkbox" checked={capCfg} onChange={(e) => setCapCfg(e.target.checked)} />
               <span>{ts('包含每个模组的配置文件')}</span>
             </label>
-            <label className="util-check-row">
+            <label className={styles.utilCheckRow}>
               <input type="checkbox" checked={capLdr} onChange={(e) => setCapLdr(e.target.checked)} />
               <span>{ts('包含加载器设置（倍速、控制台、绕过、日志等）')}</span>
             </label>
@@ -1138,7 +1139,7 @@ export function ModProfilesCard() {
               </>
             )}
 
-            <label className="util-check-row">
+            <label className={styles.utilCheckRow}>
               <input
                 type="checkbox"
                 checked={exportIncludeBuiltIn}
@@ -1247,7 +1248,7 @@ export function ModProfilesCard() {
                     <UpgradeIcon />
                     <span>{ts('当前游戏目录尚未安装 CesiumLoader 加载器')}</span>
                   </div>
-                  <label className="util-check-row" style={{ marginTop: 6 }}>
+                  <label className={styles.utilCheckRow} style={{ marginTop: 6 }}>
                     <input
                       type="checkbox"
                       checked={impInstallLoader}
@@ -1259,7 +1260,7 @@ export function ModProfilesCard() {
                     </span>
                   </label>
                   {profilePackageInspectionModal.hasUnmanagedVersionDll ? (
-                    <label className="util-check-row" style={{ marginTop: 4 }}>
+                    <label className={styles.utilCheckRow} style={{ marginTop: 4 }}>
                       <input
                         type="checkbox"
                         checked={impOverwriteDll}
@@ -1335,7 +1336,7 @@ export function ModProfilesCard() {
                 })}
               </div>
 
-              <label className="util-check-row">
+              <label className={styles.utilCheckRow}>
                 <input
                   type="checkbox"
                   checked={impOverwriteConfigs}
@@ -1345,7 +1346,7 @@ export function ModProfilesCard() {
               </label>
 
               {profilePackageInspectionModal.includesLoader ? (
-                <label className="util-check-row">
+                <label className={styles.utilCheckRow}>
                   <input
                     type="checkbox"
                     checked={impApplyLoader}
@@ -1356,7 +1357,7 @@ export function ModProfilesCard() {
               ) : null}
 
               {profilePackageInspectionModal.includesBootOverlay ? (
-                <label className="util-check-row">
+                <label className={styles.utilCheckRow}>
                   <input
                     type="checkbox"
                     checked={impApplyBootOverlay}
@@ -1368,7 +1369,7 @@ export function ModProfilesCard() {
 
               {(profilePackageInspectionModal.extraLocalMods ?? []).length > 0 ? (
                 <div>
-                  <label className="util-check-row">
+                  <label className={styles.utilCheckRow}>
                     <input
                       type="checkbox"
                       checked={impDisableExtra}
@@ -1388,7 +1389,7 @@ export function ModProfilesCard() {
               ) : null}
 
               {profilePackageInspectionModal.hasDowngrade ? (
-                <label className="util-check-row" style={{ color: 'var(--gp-gold)' }}>
+                <label className={styles.utilCheckRow} style={{ color: 'var(--gp-gold)' }}>
                   <input
                     type="checkbox"
                     checked={impAllowDowngrade}

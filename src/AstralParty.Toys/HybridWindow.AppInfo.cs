@@ -41,8 +41,16 @@ public partial class HybridWindow
         PostAppVersion(status);
     }
 
-    /// <summary>内嵌的工具箱 CHANGELOG.md（离线兜底；随程序集编译进来的版本）。</summary>
-    private static string BundledAppChangelog()
+    private static readonly Lazy<string> CachedBundledAppChangelog = new(ReadBundledAppChangelog);
+    private static readonly Lazy<string> CachedNormalizedAppChangelog = new(() =>
+        UpdateChangelogService.NormalizeHeader(CachedBundledAppChangelog.Value, isLoader: false));
+    private static readonly Lazy<string> CachedNormalizedLoaderChangelog = new(() =>
+        UpdateChangelogService.NormalizeHeader(ModManager.BundledLoaderChangelog, isLoader: true));
+
+    /// <summary>内嵌的工具箱 CHANGELOG.md（离线兜底；随程序集编译进来的版本，进程内只读取一次）。</summary>
+    private static string BundledAppChangelog() => CachedBundledAppChangelog.Value;
+
+    private static string ReadBundledAppChangelog()
     {
         try
         {

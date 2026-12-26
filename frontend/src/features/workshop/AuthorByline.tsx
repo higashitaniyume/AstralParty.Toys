@@ -8,6 +8,7 @@ import {
   type WorkshopAuthorReturnPage,
   useWorkshopStore,
 } from './workshopStore';
+import styles from './Workshop.module.css';
 
 export function AuthorByline({
   owner,
@@ -51,15 +52,15 @@ export function AuthorByline({
   }
 
   return (
-    <span className="workshop-author-byline">
+    <span className={styles.workshopAuthorByline}>
       <button
         type="button"
-        className="workshop-author-link"
+        className={styles.workshopAuthorLink}
         title={t('workshop.author_open_profile', { name: primary })}
         onClick={handleOpenAuthor}
       >
         {showAvatar ? (
-          <span className="workshop-avatar workshop-avatar-xs" aria-hidden="true">
+          <span className={`${styles.workshopAvatar} ${styles.workshopAvatarXs}`} aria-hidden="true">
             {owner?.avatarUrl ? (
               <img src={owner.avatarUrl} alt="" loading="lazy" />
             ) : (
@@ -67,10 +68,10 @@ export function AuthorByline({
             )}
           </span>
         ) : null}
-        <span className="workshop-author-name">{primary}</span>
+        <span className={styles.workshopAuthorName}>{primary}</span>
       </button>
       {secondary ? (
-        <span className="workshop-author-declared" title={t('workshop.author_declared_hint')}>
+        <span className={styles.workshopAuthorDeclared} title={t('workshop.author_declared_hint')}>
           · {secondary}
         </span>
       ) : null}

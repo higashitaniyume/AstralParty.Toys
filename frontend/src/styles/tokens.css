@@ -1,7 +1,25 @@
 /* Design Tokens — Lightweight Modern Desktop Theme (dark default + light override) */
 
+@layer tokens {
 :root {
   color-scheme: dark;
+
+  /* Unified Z-Index Elevation Scale */
+  --z-sticky: 10;
+  --z-popover: 20;
+  --z-hub-bar: 45;
+  --hub-global-bar-height: 48px;
+  --z-nav: 90;
+  --z-header: 100;
+  --z-jump: 200;
+  --z-floatbar: 250;
+  --z-export: 410;
+  --z-edges: 450;
+  --z-menu: 600;
+  --z-overlay: 950;
+  --z-toast: 1000;
+  --z-picker: 1050;
+  --z-tooltip: 1200;
 
   /* Core Brand & Neutral Desktop Palette */
   --gp-bg: #0f1117;
@@ -176,4 +194,5 @@
   --ui-input-bg-hover: #fafbff;
   --ui-input-border: rgba(15, 23, 42, 0.16);
   --ui-input-border-hover: rgba(15, 23, 42, 0.28);
+}
 }

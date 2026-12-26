@@ -207,6 +207,7 @@ export interface ModBatchUpdateResult {
   error?: string;
 }
 
+export interface SpeedSyncPayload { gameDirectory?: string; config?: { speedhackBaseSpeed?: number; [key: string]: unknown }; settings?: SpeedhackStatusPayload; error?: string; }
 interface ModsState {
   updateInfo: ModUpdateInfo;
   progress: ModLoaderProgress | null;

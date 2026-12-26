@@ -16,9 +16,9 @@ public partial class HybridWindow
     {
         var uri = new Uri(e.Request.Uri);
         if (_webRootIsEmbedded && uri.Host.Equals("app.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
-            e.Response = CreatePageResponse(uri);
+            e.Response = CreatePageResponse(e.Request, uri);
         else if (uri.Host.Equals("assets.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
-            e.Response = CreateAssetResponse(uri);
+            e.Response = CreateAssetResponse(e.Request, uri);
         else if (uri.Host.Equals("characters.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
             e.Response = CreateCharacterSkinResponse(uri);
         else if (uri.Host.Equals("skins.aspatoys.hiynet.localhost", StringComparison.OrdinalIgnoreCase))
@@ -275,22 +275,137 @@ public partial class HybridWindow
         }
     }
 
-    /// <summary>提供页面本体（Document、CSS、JS、图片、fetch 的 JSON）——全部来自程序集资源。</summary>
-    private CoreWebView2WebResourceResponse CreatePageResponse(Uri uri)
+    /// <summary>
+    /// 按资源路径决定 HTTP 缓存策略：
+    /// - Vite 内容哈希打包产物（assets/*）：长效 immutable，激活 WebView2 V8 字节码缓存；
+    /// - 入口 HTML 与可外部覆写的 i18n JSON：no-cache，确保每次拿到最新壳层与热覆盖翻译；
+    /// - 其余内嵌静态资源（图片、特效包等）：配合程序集 MVID ETag 做 304 校验。
+    /// </summary>
+    internal static string ResolvePageCacheControl(string relativePath)
     {
-        var relativePath = uri.AbsolutePath.TrimStart('/');
-        var stream = EmbeddedWebStore.Open(relativePath);
-        return stream is null
-            ? WebView.CoreWebView2.Environment.CreateWebResourceResponse(
-                null, 404, "Not Found", "Content-Type: text/plain")
-            : WebView.CoreWebView2.Environment.CreateWebResourceResponse(
-                new WebResourceStream(stream), 200, "OK",
-                $"Content-Type: {EmbeddedWebStore.ContentType(relativePath)}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
+        var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+        if (normalized.StartsWith("assets/", StringComparison.OrdinalIgnoreCase))
+            return "public, max-age=31536000, immutable";
+        if (normalized.Length == 0
+            || normalized.Equals("index.html", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("i18n/", StringComparison.OrdinalIgnoreCase))
+            return "no-cache";
+        return "public, max-age=0, must-revalidate";
     }
 
-    /// <summary>提供内嵌素材（PackedAssets）。</summary>
-    private CoreWebView2WebResourceResponse CreateAssetResponse(Uri uri)
+    private static bool RequestMatchesETag(CoreWebView2WebResourceRequest request, string etag)
     {
+        try
+        {
+            if (!request.Headers.Contains("If-None-Match")) return false;
+            var header = request.Headers.GetHeader("If-None-Match");
+            if (string.IsNullOrWhiteSpace(header)) return false;
+            foreach (var part in header.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part == "*" || string.Equals(part, etag, StringComparison.Ordinal))
+                    return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static readonly HashSet<string> AllowedI18nFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "zh-Hans.json",
+        "zh-Hant.json",
+        "en.json",
+        "ja.json"
+    };
+
+    /// <summary>
+    /// 优先从数据目录（<c>DataRoot\i18n\&lt;lang&gt;.json</c>）和程序目录（<c>AppDir\i18n\&lt;lang&gt;.json</c>）
+    /// 解析外置多语言覆盖文件；仅允许白名单内的语言文件名，杜绝路径穿越。
+    /// </summary>
+    internal static string? TryResolveExternalI18nPath(string relativePath, string dataRoot, string appDirectory)
+    {
+        var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+        if (!normalized.StartsWith("i18n/", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var fileName = normalized["i18n/".Length..];
+        if (fileName.Contains('/') || fileName.Contains('\\') || !AllowedI18nFiles.Contains(fileName))
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(dataRoot))
+        {
+            var dataCandidate = Path.Combine(dataRoot, ToysPaths.I18nFolderName, fileName);
+            if (File.Exists(dataCandidate))
+                return dataCandidate;
+        }
+
+        if (!string.IsNullOrWhiteSpace(appDirectory))
+        {
+            var appCandidate = Path.Combine(appDirectory, ToysPaths.I18nFolderName, fileName);
+            if (File.Exists(appCandidate))
+                return appCandidate;
+        }
+
+        return null;
+    }
+
+    /// <summary>提供页面本体（Document、CSS、JS、图片、fetch 的 JSON）——支持外置 i18n 热覆盖，其余来自程序集资源。</summary>
+    private CoreWebView2WebResourceResponse CreatePageResponse(CoreWebView2WebResourceRequest request, Uri uri)
+    {
+        var relativePath = uri.AbsolutePath.TrimStart('/');
+        var externalI18nPath = TryResolveExternalI18nPath(relativePath, ToysPaths.Root, _appDirectory);
+        if (externalI18nPath is not null)
+        {
+            try
+            {
+                var overrideStream = File.OpenRead(externalI18nPath);
+                _logger.LogDebug("使用外置多语言覆盖文件：{Path}", externalI18nPath);
+                return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                    new WebResourceStream(overrideStream), 200, "OK",
+                    "Content-Type: application/json; charset=utf-8\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "读取外置多语言覆盖文件失败，回退内置语言包：{Path}", externalI18nPath);
+            }
+        }
+
+        var cacheControl = ResolvePageCacheControl(relativePath);
+        var useEtag = !cacheControl.Equals("no-cache", StringComparison.Ordinal);
+        var etag = EmbeddedWebStore.ETag;
+
+        if (useEtag && RequestMatchesETag(request, etag))
+        {
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                Stream.Null, 304, "Not Modified",
+                $"Cache-Control: {cacheControl}\r\nETag: {etag}\r\nAccess-Control-Allow-Origin: *");
+        }
+
+        var stream = EmbeddedWebStore.Open(relativePath);
+        if (stream is null)
+        {
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                null, 404, "Not Found", "Content-Type: text/plain");
+        }
+
+        var headers = useEtag
+            ? $"Content-Type: {EmbeddedWebStore.ContentType(relativePath)}\r\nCache-Control: {cacheControl}\r\nETag: {etag}\r\nAccess-Control-Allow-Origin: *"
+            : $"Content-Type: {EmbeddedWebStore.ContentType(relativePath)}\r\nCache-Control: {cacheControl}\r\nAccess-Control-Allow-Origin: *";
+        return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+            new WebResourceStream(stream), 200, "OK", headers);
+    }
+
+    /// <summary>提供内嵌素材（PackedAssets），借助程序集 ETag 支持 304 复用已解码图片缓存。</summary>
+    private CoreWebView2WebResourceResponse CreateAssetResponse(CoreWebView2WebResourceRequest request, Uri uri)
+    {
+        var etag = EmbeddedWebStore.ETag;
+        if (RequestMatchesETag(request, etag))
+        {
+            return WebView.CoreWebView2.Environment.CreateWebResourceResponse(
+                Stream.Null, 304, "Not Modified",
+                $"Cache-Control: public, max-age=0, must-revalidate\r\nETag: {etag}\r\nAccess-Control-Allow-Origin: *");
+        }
+
         var stream = EmbeddedAssetStore.OpenWebPath(uri.AbsolutePath);
         var contentType = Path.GetExtension(uri.AbsolutePath).Equals(".png", StringComparison.OrdinalIgnoreCase)
             ? "image/png"
@@ -300,7 +415,7 @@ public partial class HybridWindow
                 Stream.Null, 404, "Not Found", "Content-Type: text/plain")
             : WebView.CoreWebView2.Environment.CreateWebResourceResponse(
                 new WebResourceStream(stream), 200, "OK",
-                $"Content-Type: {contentType}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
+                $"Content-Type: {contentType}\r\nCache-Control: public, max-age=0, must-revalidate\r\nETag: {etag}\r\nAccess-Control-Allow-Origin: *");
     }
 
 

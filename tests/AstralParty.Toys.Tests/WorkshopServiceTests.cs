@@ -422,6 +422,88 @@ public sealed class WorkshopServiceTests
         Assert.StartsWith(Forge + "/api/mods?", harness.Handler.Requests[1]);
     }
 
+    [Theory]
+    [InlineData("all", false, "", "1.0.0", true)]
+    [InlineData("installed", false, "1.0.0", "1.0.0", true)]
+    [InlineData("installed", false, "", "1.0.0", false)]
+    [InlineData("installed", true, "1.0.0", "1.0.0", false)]
+    [InlineData("updatable", false, "1.2.0", "1.10.0", true)]
+    [InlineData("updatable", false, "2.0.0", "1.9.0", false)]
+    [InlineData("updatable", false, "1.0.0", "1.0.0", false)]
+    [InlineData("updatable", true, "1.0.0", "2.0.0", false)]
+    [InlineData("not_installed", false, "", "1.0.0", true)]
+    [InlineData("not_installed", false, "1.0.0", "1.0.0", false)]
+    [InlineData("not_installed", true, "", "1.0.0", false)]
+    [InlineData("builtin", true, "", "1.0.0", true)]
+    [InlineData("builtin", false, "1.0.0", "1.0.0", false)]
+    public void MatchesStatusFilter_EvaluatesAllModesConsistently(
+        string status, bool builtIn, string installedVersion, string latestVersion, bool expected)
+        => Assert.Equal(expected, WorkshopService.MatchesStatusFilter(status, builtIn, installedVersion, latestVersion));
+
+    [Fact]
+    public async Task GetCatalogListAsync_StatusFilterCollectsInstalledItemsAcrossAllPages()
+    {
+        using var harness = new Harness();
+        var itemsJson = string.Join(",", Enumerable.Range(1, 30).Select(i =>
+            $$"""{"id":"Mod{{i:D2}}","name":"Mod {{i:D2}}","summary":"","author":"dev","tags":[],"latestVersion":"2.0.0","updatedAt":"2026-12-{{Math.Min(28, 31 - i):D2}}T00:00:00Z","downloads":{{100 - i}},"featured":false,"locales":{} }"""));
+        harness.Handler.Payload = Encoding.UTF8.GetBytes(
+            $$"""{"apiVersion":2,"generatedAt":"2026-12-26T00:00:00Z","total":30,"tags":[],"items":[{{itemsJson}}]}""");
+
+        // Mod02 在第 1 页，Mod28 在第 2 页（按 24/页）
+        var installed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Mod02"] = "2.0.0",
+            ["Mod28"] = "1.0.0"
+        };
+
+        var onlyInstalled = await harness.Service.GetCatalogListAsync(
+            Forge, "zh-Hans", null, null, "downloads", page: 1, pageSize: 24,
+            itemFilter: (id, lat) => WorkshopService.MatchesStatusFilter(
+                "installed", builtIn: false, installed.GetValueOrDefault(id), lat));
+
+        Assert.Equal(2, onlyInstalled.Total);
+        Assert.Equal(1, onlyInstalled.Page);
+        Assert.Equal(["Mod02", "Mod28"], onlyInstalled.Items.Select(x => x.Id));
+
+        var onlyUpdatable = await harness.Service.GetCatalogListAsync(
+            Forge, "zh-Hans", null, null, "downloads", page: 1, pageSize: 24,
+            itemFilter: (id, lat) => WorkshopService.MatchesStatusFilter(
+                "updatable", builtIn: false, installed.GetValueOrDefault(id), lat));
+
+        Assert.Equal(1, onlyUpdatable.Total);
+        Assert.Equal("Mod28", Assert.Single(onlyUpdatable.Items).Id);
+        // 复用快照，仅发 1 次网络请求
+        Assert.Single(harness.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task GetCatalogListAsync_FallbackStatusFilterScansAllPagedModPages()
+    {
+        using var harness = new Harness();
+        harness.Handler.StatusFor = uri => uri.AbsolutePath == "/api/mod-catalog"
+            ? HttpStatusCode.NotFound
+            : HttpStatusCode.OK;
+        harness.Handler.PayloadFor = uri => Encoding.UTF8.GetBytes(
+            uri.Query.Contains("page=1&", StringComparison.Ordinal)
+                ? """{"apiVersion":1,"total":3,"page":1,"pageSize":2,"tags":["UI"],"items":[{"id":"ModA","name":"A","latestVersion":"1.0.0"},{"id":"ModB","name":"B","latestVersion":"1.0.0"}]}"""
+                : """{"apiVersion":1,"total":3,"page":2,"pageSize":2,"tags":["UI"],"items":[{"id":"ModC","name":"C","latestVersion":"2.0.0"}]}""");
+
+        var installed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ModA"] = "1.0.0",
+            ["ModC"] = "1.0.0"
+        };
+
+        var result = await harness.Service.GetCatalogListAsync(
+            Forge, "zh-Hans", null, null, "updated", page: 1, pageSize: 24,
+            itemFilter: (id, lat) => WorkshopService.MatchesStatusFilter(
+                "installed", builtIn: false, installed.GetValueOrDefault(id), lat));
+
+        Assert.Equal(2, result.Total);
+        Assert.Equal(1, result.Page);
+        Assert.Equal(["ModA", "ModC"], result.Items.Select(x => x.Id));
+    }
+
     [Fact]
     public async Task GetDetailAsync_ParsesVersionsAndKeepsRelativeUrls()
     {

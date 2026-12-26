@@ -14,7 +14,7 @@ import {
 } from '@/features/mods/modList';
 import { useModsStore } from '@/features/mods/modsStore';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 const source = 'https://forge.hiynet.com';
 const versions = {
@@ -87,7 +87,7 @@ describe('Indexed mod lists', () => {
 
 describe('Mods page selection and host messages', () => {
   const posted = useWebViewTestHarness();
-  it('retains hidden selections during filtering and posts files in original order after a progress update', () => {
+  it('retains hidden selections during filtering and posts files in original order after a progress update', async () => {
     useAppStore.setState({
       currentPage: 'mods',
       modStatus: {
@@ -99,6 +99,7 @@ describe('Mods page selection and host messages', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
     const search = screen.getByRole('searchbox', { name: '搜索模组' });
     const selectVisible = () => fireEvent.click(screen.getByRole('checkbox', { name: '全选' }));
     fireEvent.change(search, { target: { value: 'z.dll' } });

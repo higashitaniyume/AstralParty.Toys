@@ -3,6 +3,8 @@ import { post } from '@/bridge/host';
 import { FilmIcon, RefreshIcon, SearchIcon, TrashIcon, UploadIcon } from '@/ui/icons';
 import { SkinsSkeletonGrid } from './skinsHelpers';
 import { useSkinsStore } from './skinsStore';
+import styles from './SkinsContentPatcher.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const CARD_CATS = ['全部', '手牌卡', '命运卡', '事件卡', '地图事件', '异画道具', '其它卡面'] as const;
 
@@ -38,7 +40,7 @@ export function CpCardsPanel({ packId }: { packId: string }) {
   const visible = filtered.slice(0, limit);
 
   return (
-    <div className="cp-panel-stack">
+    <div className={styles.cpPanelStack}>
       <div className="v2-toolbar">
         <div className="v2-chips" role="tablist" aria-label="卡牌分类筛选">
           {CARD_CATS.map((c) => (
@@ -47,7 +49,7 @@ export function CpCardsPanel({ packId }: { packId: string }) {
               type="button"
               role="tab"
               aria-selected={cat === c}
-              className={`v2-chip ${cat === c ? 'on' : ''}`}
+              className={`${sharedStyles.v2Chip} ${cat === c ? 'on' : ''}`}
               onClick={() => {
                 setCat(c);
                 setLimit(120);
@@ -59,7 +61,7 @@ export function CpCardsPanel({ packId }: { packId: string }) {
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <label className="cp-toggle-pill">
+          <label className={sharedStyles.cpTogglePill}>
             <input
               type="checkbox"
               checked={onlyCustom}
@@ -100,14 +102,14 @@ export function CpCardsPanel({ packId }: { packId: string }) {
           <span className="v2-muted">没有匹配的卡牌</span>
         </div>
       ) : (
-        <div className="cp-cards-grid">
+        <div className={styles.cpCardsGrid}>
           {visible.map((c) => {
             const imgSrc = c.isCustomized && c.previewUrl ? c.previewUrl : c.defaultPreviewUrl;
             return (
-              <article key={c.assetKey} className={`v2-card cp-card-tile ${c.isCustomized ? 'is-custom' : ''}`}>
-                <div className="cp-card-thumb">
+              <article key={c.assetKey} className={`v2-card ${styles.cpCardTile} ${c.isCustomized ? styles.isCustom : ''}`}>
+                <div className={styles.cpCardThumb}>
                   {imgSrc ? (
-                    <img src={imgSrc} alt={c.cardName} loading="lazy" />
+                    <img src={imgSrc} alt={c.cardName} loading="lazy" decoding="async" />
                   ) : (
                     <span className="v2-muted" style={{ fontSize: 11 }}>
                       暂无预览
@@ -121,8 +123,8 @@ export function CpCardsPanel({ packId }: { packId: string }) {
                   {c.isSfw ? <span className="v2-badge" style={{ top: 6, left: 6 }}>SFW</span> : null}
                 </div>
 
-                <div className="cp-card-body">
-                  <div className="cp-card-title" title={c.cardName}>
+                <div className={styles.cpCardBody}>
+                  <div className={styles.cpCardTitle} title={c.cardName}>
                     {c.cardName}
                   </div>
                   <div className="v2-muted" style={{ fontSize: 11 }} title={c.assetKey}>
@@ -130,7 +132,7 @@ export function CpCardsPanel({ packId }: { packId: string }) {
                     {c.cardId > 0 ? ` · #${c.cardId}` : ''}
                   </div>
 
-                  <div className="cp-card-actions">
+                  <div className={styles.cpCardActions}>
                     <button
                       type="button"
                       className="v2-btn line"

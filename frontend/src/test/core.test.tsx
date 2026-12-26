@@ -3,11 +3,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import dictsJson from '@/i18n/catalogs/dicts.json';
-import sourcesJson from '@/i18n/catalogs/sources.json';
-import templatesJson from '@/i18n/catalogs/templates.json';
-import { translateKey, translateSource } from '@/i18n/engine';
-import { rewriteHostToast } from '@/bridge/host';
+import {
+  clearI18nCaches,
+  loadLanguageCatalog,
+  registerLanguageCatalog,
+  translateKey,
+  translateSource,
+  type LanguageCatalogData,
+} from '@/i18n/engine';
+import { dispatchHostMessage, rewriteHostToast } from '@/bridge/host';
+import { registerCoreHostHandlers } from '@/stores/hostRouter';
+import { useSettingsStore } from '@/features/settings/settingsStore';
 import { useAppStore } from '@/stores/appStore';
 import { App } from '@/App';
 import { RelicBadge } from '@/features/replays/replayHelpers';
@@ -17,31 +23,94 @@ import { I18nProvider } from '@/i18n/context';
 import { Tooltip, TooltipProvider } from '@/ui/Tooltip';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
+const publicI18nDir = path.resolve(testDir, '../../public/i18n');
+const readCatalog = (lang: string): LanguageCatalogData =>
+  JSON.parse(readFileSync(path.join(publicI18nDir, `${lang}.json`), 'utf8')) as LanguageCatalogData;
 const baseCss = readFileSync(path.resolve(testDir, '../styles/base.css'), 'utf8').replace(/\r\n/g, '\n');
 const formsCss = readFileSync(path.resolve(testDir, '../styles/forms.css'), 'utf8').replace(/\r\n/g, '\n');
 
 describe('i18n catalogs and engine', () => {
-  it('keeps identical key sets across all 4 dict languages', () => {
-    const baseKeys = Object.keys(dictsJson['zh-Hans']).sort();
+  it('keeps identical key sets across all 4 externalized language JSON files', () => {
+    const zhHans = readCatalog('zh-Hans');
+    const baseKeys = Object.keys(zhHans.dicts).sort();
     expect(baseKeys.length).toBeGreaterThan(800);
+    expect(zhHans.sources).toBeUndefined();
+    expect(zhHans.templates).toBeUndefined();
     for (const lang of ['zh-Hant', 'en', 'ja'] as const) {
-      expect(Object.keys(dictsJson[lang]).sort()).toEqual(baseKeys);
+      const cat = readCatalog(lang);
+      expect(Object.keys(cat.dicts).sort()).toEqual(baseKeys);
     }
   });
 
-  it('keeps identical key sets across source catalogs and translates templates', () => {
-    const enKeys = Object.keys(sourcesJson.en).sort();
+  it('keeps identical key sets across source catalogs and translates templates with LRU caching', () => {
+    const en = readCatalog('en');
+    const zhHant = readCatalog('zh-Hant');
+    const ja = readCatalog('ja');
+    const enKeys = Object.keys(en.sources ?? {}).sort();
     expect(enKeys.length).toBeGreaterThan(1500);
-    expect(Object.keys(sourcesJson['zh-Hant']).sort()).toEqual(enKeys);
-    expect(Object.keys(sourcesJson.ja).sort()).toEqual(enKeys);
-    expect(templatesJson.en.length).toBeGreaterThan(500);
+    expect(Object.keys(zhHant.sources ?? {}).sort()).toEqual(enKeys);
+    expect(Object.keys(ja.sources ?? {}).sort()).toEqual(enKeys);
+    expect((en.templates ?? []).length).toBeGreaterThan(500);
 
     expect(translateKey('en', 'nav.mods')).not.toBe('nav.mods');
     expect(translateKey('en', 'workshop.reinstall_version', { version: '$&$$1.0' })).toContain(
       'v$&$$1.0',
     );
     expect(translateSource('en', '战损立绘')).toBeTruthy();
-    expect(translateSource('en', '市场最新版本：1.2.3')).toContain('1.2.3');
+    const first = translateSource('en', '市场最新版本：1.2.3');
+    expect(first).toContain('1.2.3');
+    // Second call hits bounded LRU cache and returns identical result
+    expect(translateSource('en', '市场最新版本：1.2.3')).toBe(first);
+    clearI18nCaches();
+    expect(translateSource('en', '市场最新版本：1.2.3')).toBe(first);
+  });
+
+  it('loads externalized JSON catalog via fetch when forced and deduplicates in-flight requests', async () => {
+    const originalEn = readCatalog('en');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ dicts: { 'nav.mods': 'Custom Mods' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    try {
+      const loaded = await loadLanguageCatalog('en', { force: true });
+      expect(fetchSpy).toHaveBeenCalledWith('./i18n/en.json', { cache: 'no-cache' });
+      expect(loaded.dicts['nav.mods']).toBe('Custom Mods');
+      expect(translateKey('en', 'nav.mods')).toBe('Custom Mods');
+    } finally {
+      fetchSpy.mockRestore();
+      registerLanguageCatalog('en', originalEn);
+    }
+  });
+
+  it('batches toysLogsBatch host messages into settingsStore in a single update', () => {
+    useSettingsStore.getState().clearLogs();
+    const unsubRouter = registerCoreHostHandlers(() => {});
+    const sub = vi.fn();
+    const unsub = useSettingsStore.subscribe(sub);
+    try {
+      act(() => {
+        dispatchHostMessage({
+          type: 'toysLogsBatch',
+          payload: {
+            lines: [
+              { level: 'info', message: 'batch line 1' },
+              { level: 'warn', message: 'batch line 2' },
+            ],
+          },
+        });
+      });
+      expect(sub).toHaveBeenCalledTimes(1);
+      expect(useSettingsStore.getState().logs.map((l) => l.message)).toEqual([
+        'batch line 1',
+        'batch line 2',
+      ]);
+    } finally {
+      unsub();
+      unsubRouter();
+      useSettingsStore.getState().clearLogs();
+    }
   });
 
   it('renders localized copy in SettingsMediaTab, RelicBadge, and SkinsPage', () => {

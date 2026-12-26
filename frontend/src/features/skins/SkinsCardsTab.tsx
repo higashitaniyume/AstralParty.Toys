@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
@@ -28,6 +28,9 @@ import {
   type MetaFieldSpec,
 } from './skinsHelpers';
 import { useSkinsStore, type SkinCardItem, type SkinProfile } from './skinsStore';
+import { subscribeCardAnimation } from './cardAnimationClock';
+import styles from './SkinsLegacy.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const CARD_CATS = ['手牌卡', '命运卡', '事件卡', '地图事件', '异画道具'] as const;
 
@@ -48,7 +51,7 @@ function SchemeCoverThumb({ profile, active }: { profile: SkinProfile; active: b
   const showCover = Boolean(coverUrl) && !failed;
   return (
     <div
-      className="thumb"
+      className={sharedStyles.thumb}
       style={{
         background:
           profile.name === '__game_default__'
@@ -57,7 +60,7 @@ function SchemeCoverThumb({ profile, active }: { profile: SkinProfile; active: b
       }}
     >
       {showCover ? (
-        <img src={coverUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
       ) : (
         profileDisplayName(profile).slice(0, 1)
       )}
@@ -66,7 +69,11 @@ function SchemeCoverThumb({ profile, active }: { profile: SkinProfile; active: b
   );
 }
 
-function CardPreviewImage({ card }: { card: SkinCardItem }) {
+/**
+ * Animated or static card artwork preview backed by a shared rAF clock with visibility gating.
+ */
+export function CardPreviewImage({ card }: { card: SkinCardItem }) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [frameSrc, setFrameSrc] = useState(card.previewUrl || '');
 
   useEffect(() => {
@@ -79,32 +86,26 @@ function CardPreviewImage({ card }: { card: SkinCardItem }) {
     ) {
       return;
     }
-    const interval = 1000 / card.animationFps;
-    const start = performance.now();
-    let timer = 0;
-    let lastFrame = -1;
 
-    const tick = () => {
-      if (!document.hidden) {
-        const elapsed = performance.now() - start;
-        const frame = Math.floor(elapsed / interval) % card.animationFrameCount!;
-        if (frame !== lastFrame) {
-          lastFrame = frame;
-          setFrameSrc(
-            `${card.animationFrameUrlPrefix}${String(frame).padStart(6, '0')}.png?v=${encodeURIComponent(card.lastModified || '')}`,
-          );
-        }
-        const rem = interval - (elapsed % interval);
-        timer = window.setTimeout(tick, Math.max(16, rem));
-      } else {
-        timer = window.setTimeout(tick, 250);
-      }
-    };
-    tick();
-    return () => window.clearTimeout(timer);
-  }, [card]);
+    const prefix = card.animationFrameUrlPrefix;
+    const version = encodeURIComponent(card.lastModified || '');
+    return subscribeCardAnimation(imgRef.current, {
+      fps: card.animationFps,
+      frameCount: card.animationFrameCount,
+      onFrame: (frame) => {
+        setFrameSrc(`${prefix}${String(frame).padStart(6, '0')}.png?v=${version}`);
+      },
+    });
+  }, [
+    card.previewUrl,
+    card.isAnimated,
+    card.animationFrameUrlPrefix,
+    card.animationFrameCount,
+    card.animationFps,
+    card.lastModified,
+  ]);
 
-  return <img src={frameSrc} alt={card.cardName || card.fileName} />;
+  return <img ref={imgRef} src={frameSrc} alt={card.cardName || card.fileName} decoding="async" />;
 }
 
 export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) {
@@ -194,7 +195,7 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
   };
 
   const packStrip = cardPackDownload ? (
-    <div className="v2-card v2-packstrip">
+    <div className={`v2-card ${styles.v2Packstrip}`}>
       <span className="v2-muted">
         {cardPackDownload.phase === 'check'
           ? '正在确认 GitHub 上的最新默认包…'
@@ -241,7 +242,7 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
         {!profilesLoaded || !profiles.length ? (
           <SkinsSkeletonGrid count={6} />
         ) : (
-          <div className="v2-grid">
+          <div className={sharedStyles.v2Grid}>
             {profiles.map((p) => {
               const on = p.name.toLowerCase() === activeSkin.toLowerCase();
               const sub =
@@ -256,7 +257,7 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
                   onClick={() => openCardScheme(p.name)}
                 >
                   <SchemeCoverThumb profile={p} active={on} />
-                  <div className="info">
+                  <div className={sharedStyles.info}>
                     <b title={profileDisplayName(p)}>{profileDisplayName(p)}</b>
                     <small>{sub}</small>
                   </div>
@@ -474,7 +475,7 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
           游戏默认方案只使用游戏内部卡面，不需要外部图片。
         </div>
       ) : !isLoaded ? (
-        <div className="v2-cards" aria-hidden="true">
+        <div className={styles.v2Cards} aria-hidden="true">
           {Array.from({ length: 12 }).map((_, i) => (
             <div className="v2-skel-card" key={i}>
               <div className="v2-skel" style={{ aspectRatio: '404 / 400', borderRadius: 0 }} />
@@ -524,7 +525,7 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
             已自定义 {customCount} 张　点卡牌可以更换或恢复
           </p>
           {filteredCards.length ? (
-            <div className="v2-cards">
+            <div className={styles.v2Cards}>
               {filteredCards.map((c) => (
                 <button
                   key={c.fileName}
@@ -536,14 +537,15 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
                   <img
                     src={c.previewUrl}
                     loading="lazy"
+                    decoding="async"
                     alt=""
                     onError={(e) => {
                       e.currentTarget.style.opacity = '0.15';
                     }}
                   />
                   {c.isCustomized ? <span className="v2-dot" /> : null}
-                  {c.isAnimated ? <span className="v2-tag anim">动态</span> : null}
-                  <span className="cap">
+                  {c.isAnimated ? <span className={`v2-tag ${sharedStyles.anim}`}>动态</span> : null}
+                  <span className={styles.cap}>
                     {c.cardName || c.assetKey || c.fileName}
                     {c.cardId && c.cardId > 0 ? <small>#{c.cardId}</small> : null}
                   </span>
@@ -578,9 +580,9 @@ export function SkinsCardsTab({ onManageGames }: { onManageGames: () => void }) 
                 <CloseIcon />
               </button>
             </div>
-            <div className="v2-cardmodal">
+            <div className={styles.v2Cardmodal}>
               <CardPreviewImage card={detailCard} />
-              <div className="side">
+              <div className={styles.side}>
                 <p className="v2-muted" style={{ margin: '0 0 6px' }}>
                   {detailCard.category || ''} · {fmtBytes(detailCard.fileSizeBytes)}
                   <br />

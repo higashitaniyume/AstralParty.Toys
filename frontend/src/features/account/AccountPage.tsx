@@ -8,7 +8,7 @@ import { useAppStore } from '@/stores/appStore';
 import { Dialog } from '@/ui/Dialog';
 import { CloseIcon, RefreshIcon, ShieldIcon } from '@/ui/icons';
 import { PlayerLookupPanel } from './PlayerLookupPanel';
-import './account.css';
+import styles from './AccountPage.module.css';
 
 interface AccountEntry {
   uid: string;
@@ -543,13 +543,13 @@ export function AccountPage() {
   const achievements = (stats?.achievements ?? player?.achievements ?? []).filter((a) => a && a.name);
 
   return (
-    <div className="v2-page-wrap account-page">
-      <div className="account-heading">
+    <div className={`v2-page-wrap ${styles.accountPage}`}>
+      <div className={styles.accountHeading}>
         <div>
           <h2>{t('nav.account')}</h2>
           <p>{t('account.subtitle')}</p>
         </div>
-        <div className="account-heading-actions">
+        <div className={styles.accountHeadingActions}>
           <button type="button" className="v2-btn" onClick={() => openTutorial(true)}>
             {t('account.tutorial')}
           </button>
@@ -561,8 +561,8 @@ export function AccountPage() {
 
       {/* Consent Gate */}
       {!consentGranted ? (
-        <section className="account-panel workshop-consent account-consent">
-          <div className="account-safety">
+        <section className={`${styles.accountPanel} workshop-consent account-consent`}>
+          <div className={styles.accountSafety}>
             <ShieldIcon style={{ width: 42, height: 42 }} />
             <h3>{t('account.warning')}</h3>
           </div>
@@ -572,9 +572,9 @@ export function AccountPage() {
             <li>{t('account.conflict')}</li>
           </ul>
           <p className="workshop-consent-url">{t('account.savedLocation')}</p>
-          <p className="workshop-consent-url account-consent-path">{credentialLocation}</p>
+          <p className={`workshop-consent-url ${styles.accountConsentPath}`}>{credentialLocation}</p>
           <p className="workshop-consent-url-note">{t('account.exportLocationNote')}</p>
-          <div className="workshop-consent-actions account-actions">
+          <div className={`workshop-consent-actions ${styles.accountActions}`}>
             <button
               type="button"
               className="v2-btn ghost"
@@ -593,8 +593,8 @@ export function AccountPage() {
         </section>
       ) : (
         /* Connection / Controls Panel */
-        <section className="account-panel">
-          <div className="account-toolbar">
+        <section className={styles.accountPanel}>
+          <div className={styles.accountToolbar}>
             <select
               className="v2-select"
               aria-label={t('account.select')}
@@ -662,7 +662,7 @@ export function AccountPage() {
 
             <button
               type="button"
-              className="v2-btn account-danger"
+              className={`v2-btn ${styles.accountDanger}`}
               disabled={!selectedUid}
               onClick={() =>
                 selectedUid &&
@@ -674,10 +674,10 @@ export function AccountPage() {
           </div>
 
           {noticeText ? (
-            <div className="account-notice" style={{ marginTop: 12 }}>
-              <p className="account-muted">{noticeText}</p>
+            <div className={styles.accountNotice} style={{ marginTop: 12 }}>
+              <p className={styles.accountMuted}>{noticeText}</p>
               {!availability.installed && !availability.gameRunning ? (
-                <div className="account-actions">
+                <div className={styles.accountActions}>
                   <button
                     type="button"
                     className="v2-btn primary"
@@ -690,26 +690,26 @@ export function AccountPage() {
             </div>
           ) : null}
 
-          <p className="account-path">{credentialLocation}</p>
-          <p className="account-status">{statusText}</p>
+          <p className={styles.accountPath}>{credentialLocation}</p>
+          <p className={styles.accountStatus}>{statusText}</p>
         </section>
       )}
 
       {/* Overview Panel */}
       {player ? (
-        <section className="account-panel account-overview">
-          <div className="account-profile-main">
-            <div className="account-profile-title">
+        <section className={`${styles.accountPanel} ${styles.accountOverview}`}>
+          <div className={styles.accountProfileMain}>
+            <div className={styles.accountProfileTitle}>
               <strong>{player.name}</strong>
-              <span className="account-uid">UID {player.uid}</span>
+              <span className={styles.accountUid}>UID {player.uid}</span>
             </div>
-            <div className="account-profile-level">
+            <div className={styles.accountProfileLevel}>
               <span>
                 {t('account.level')} {player.level}
               </span>
               {expNeed > 0 ? (
                 <>
-                  <div className="account-exp" role="img" aria-label={`${expVal} / ${expNeed}`}>
+                  <div className={styles.accountExp} role="img" aria-label={`${expVal} / ${expNeed}`}>
                     <i style={{ width: `${expPercent.toFixed(1)}%` }} />
                   </div>
                   <small>
@@ -721,11 +721,11 @@ export function AccountPage() {
               )}
             </div>
           </div>
-          <div className="account-profile-meta">
-            <span className="account-badge">
+          <div className={styles.accountProfileMeta}>
+            <span className={styles.accountBadge}>
               {t('account.privacyStats')} · {t(player.privacy?.stats ? 'account.privacyYes' : 'account.privacyNo')}
             </span>
-            <span className="account-badge">
+            <span className={styles.accountBadge}>
               {t('account.privacyMatches')} · {t(player.privacy?.matches ? 'account.privacyYes' : 'account.privacyNo')}
             </span>
           </div>
@@ -734,11 +734,11 @@ export function AccountPage() {
 
       {/* Stats Panel */}
       {player ? (
-        <section className="account-panel">
-          <div className="account-panel-heading">
+        <section className={styles.accountPanel}>
+          <div className={styles.accountPanelHeading}>
             <h3>{t('account.statsTitle')}</h3>
-            <div className="account-panel-actions">
-              <span className="account-muted">
+            <div className={styles.accountPanelActions}>
+              <span className={styles.accountMuted}>
                 {stats?.capturedAt ? `${t('account.updated')} · ${fmtMinute(stats.capturedAt)}` : ''}
               </span>
               <button
@@ -758,82 +758,82 @@ export function AccountPage() {
             </div>
           </div>
 
-          <div className="account-stat-grid">
-            <article className="account-stat">
+          <div className={styles.accountStatGrid}>
+            <article className={styles.accountStat}>
               <span>{t('account.totalFights')}</span>
               <strong>{totalFights ?? '—'}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.wins')}</span>
               <strong>{totalWins ?? '—'}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.winRate')}</span>
               <strong>{winRate}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.praise')}</span>
               <strong>{stats?.praiseNum ?? player.praiseNum ?? '—'}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.roleCards')}</span>
               <strong>{s?.roleCardCount ?? player.characters?.length ?? 0}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.skins')}</span>
               <strong>{s?.skinCount ?? '—'}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.adorns')}</span>
               <strong>{s?.adornCount ?? '—'}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.clearedMaps')}</span>
               <strong>{winMaps.length}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.mostUsed')}</span>
               <strong>{s?.useHeroName || topChar?.name || '—'}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.credit')}</span>
               <strong>{player.creditScore ?? '—'}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.createdAt')}</span>
               <strong>{fmtMinute(player.createdAt)}</strong>
             </article>
-            <article className="account-stat">
+            <article className={styles.accountStat}>
               <span>{t('account.lastLogin')}</span>
               <strong>{fmtMinute(player.lastLoginAt)}</strong>
             </article>
           </div>
 
-          <div className="account-achievements">
-            <span className="account-section-label">{t('account.achievements')}</span>
+          <div className={styles.accountAchievements}>
+            <span className={styles.accountSectionLabel}>{t('account.achievements')}</span>
             {achievements.length ? (
-              <div className="account-chips">
+              <div className={styles.accountChips}>
                 {achievements.map((a, idx) => (
-                  <span key={`${a.name}-${idx}`} className="account-chip">
+                  <span key={`${a.name}-${idx}`} className={styles.accountChip}>
                     {a.name}
                   </span>
                 ))}
               </div>
             ) : (
-              <span className="account-muted">{t('account.noAchievements')}</span>
+              <span className={styles.accountMuted}>{t('account.noAchievements')}</span>
             )}
           </div>
 
-          <div className="account-winmaps">
-            <span className="account-section-label">
+          <div className={styles.accountWinmaps}>
+            <span className={styles.accountSectionLabel}>
               {t('account.clearedMaps')} · {winMaps.length}
             </span>
             {winMaps.length ? (
-              <div className="account-chips">
+              <div className={styles.accountChips}>
                 {winMaps.map((m, idx) => (
-                  <span key={`${m.name ?? idx}-${idx}`} className="account-chip">
+                  <span key={`${m.name ?? idx}-${idx}`} className={styles.accountChip}>
                     {isSafeImageUrl(m.image) ? (
-                      <img className="account-map-thumb" src={m.image} alt="" loading="lazy" />
+                      <img className={styles.accountMapThumb} src={m.image} alt="" loading="lazy" />
                     ) : null}
                     {m.name || t('account.unknownMap')}
                     <b>{m.wins ?? 0}</b>
@@ -842,7 +842,7 @@ export function AccountPage() {
                 ))}
               </div>
             ) : (
-              <span className="account-muted">{t('account.noStats')}</span>
+              <span className={styles.accountMuted}>{t('account.noStats')}</span>
             )}
           </div>
         </section>
@@ -850,8 +850,8 @@ export function AccountPage() {
 
       {/* Tabs */}
       {consentGranted ? (
-        <section className="account-panel">
-          <div className="account-tabs" role="tablist" aria-label={t('nav.account')}>
+        <section className={styles.accountPanel}>
+          <div className={styles.accountTabs} role="tablist" aria-label={t('nav.account')}>
             {(
               [
                 ['accountCharacters', t('account.characters')],
@@ -877,7 +877,7 @@ export function AccountPage() {
 
           {/* Characters TabPanel */}
           <div role="tabpanel" aria-labelledby="accountCharactersTab" hidden={activeTab !== 'accountCharacters'}>
-            <div className="account-toolbar">
+            <div className={styles.accountToolbar}>
               <input
                 type="search"
                 value={characterSearch}
@@ -894,7 +894,7 @@ export function AccountPage() {
                 {t('account.playedOnly')}
               </label>
             </div>
-            <div className="account-character-grid">
+            <div className={styles.accountCharacterGrid}>
               {filteredCharacters.length ? (
                 filteredCharacters.map((c, idx) => {
                   const matchCount = characterMatchCount(c);
@@ -907,21 +907,21 @@ export function AccountPage() {
                       ? `${t('account.winRate')} ${charWinRate} (${winCount}/${winBase})`
                       : undefined;
                   return (
-                    <article key={`${c.id ?? c.name ?? idx}`} className="account-character">
+                    <article key={`${c.id ?? c.name ?? idx}`} className={styles.accountCharacter}>
                       {isSafeImageUrl(c.image) ? (
                         <img src={c.image} alt="" loading="lazy" />
                       ) : (
-                        <div className="account-avatar" aria-hidden="true" />
+                        <div className={styles.accountAvatar} aria-hidden="true" />
                       )}
-                      <div className="account-character-body">
+                      <div className={styles.accountCharacterBody}>
                         <strong>{c.name || String(c.id ?? '')}</strong>
-                        <div className="account-character-metrics">
-                          <span className="account-character-count" title={t('account.count')}>
+                        <div className={styles.accountCharacterMetrics}>
+                          <span className={styles.accountCharacterCount} title={t('account.count')}>
                             <b>{matchCount == null ? '—' : matchCount}</b>
                             {t('account.countShort')}
                           </span>
                           {charWinRate != null ? (
-                            <span className="account-character-winrate" title={winTooltip}>
+                            <span className={styles.accountCharacterWinrate} title={winTooltip}>
                               <em>{charWinRate}</em>
                               {t('account.winRateShort')}
                             </span>
@@ -932,7 +932,7 @@ export function AccountPage() {
                   );
                 })
               ) : (
-                <p className="account-empty">
+                <p className={styles.accountEmpty}>
                   {t(player ? 'account.empty' : 'account.noSelection')}
                 </p>
               )}
@@ -941,7 +941,7 @@ export function AccountPage() {
 
           {/* Friends TabPanel */}
           <div role="tabpanel" aria-labelledby="accountFriendsTab" hidden={activeTab !== 'accountFriends'}>
-            <div className="account-toolbar">
+            <div className={styles.accountToolbar}>
               <input
                 type="search"
                 value={friendSearch}
@@ -966,23 +966,23 @@ export function AccountPage() {
                 <RefreshIcon style={{ width: 15, height: 15 }} />
                 {t('account.refresh')}
               </button>
-              <span className={`account-muted${stale ? ' account-stale' : ''}`}>
+              <span className={`${styles.accountMuted}${stale ? ` ${styles.accountStale}` : ''}`}>
                 {stale ? `${t('account.stale')} ` : ''}
                 {friendsCapturedAt ? `${t('account.updated')} · ${fmtMinute(friendsCapturedAt)}` : ''}
               </span>
             </div>
-            <div className="account-friends">
+            <div className={styles.accountFriends}>
               {filteredFriends.length ? (
                 filteredFriends.map((f) => {
                   const fStatus = f.status && FRIEND_STATUSES.has(f.status) ? f.status : 'unknown';
                   return (
-                    <article key={f.uid} className="account-friend">
+                    <article key={f.uid} className={styles.accountFriend}>
                       {isSafeImageUrl(f.image) ? (
-                        <img className="account-avatar" src={f.image} alt="" loading="lazy" />
+                        <img className={styles.accountAvatar} src={f.image} alt="" loading="lazy" />
                       ) : (
-                        <div className="account-avatar" aria-hidden="true" />
+                        <div className={styles.accountAvatar} aria-hidden="true" />
                       )}
-                      <div className="account-friend-main">
+                      <div className={styles.accountFriendMain}>
                         <strong>{f.name}</strong>
                         {f.note ? <small>{f.note}</small> : null}
                         <small>
@@ -994,11 +994,11 @@ export function AccountPage() {
                           </small>
                         ) : null}
                       </div>
-                      <div className="account-friend-actions">
-                        <span className={`account-badge ${fStatus}`}>{t(`account.friend.${fStatus}`)}</span>
+                      <div className={styles.accountFriendActions}>
+                        <span className={`${styles.accountBadge} ${fStatus}`}>{t(`account.friend.${fStatus}`)}</span>
                         <button
                           type="button"
-                          className="v2-btn lookup-inline-btn"
+                          className={`v2-btn ${styles.lookupInlineBtn}`}
                           onClick={() => jumpToPlayerLookup(f.uid)}
                         >
                           {t('account.lookup')}
@@ -1008,7 +1008,7 @@ export function AccountPage() {
                   );
                 })
               ) : (
-                <p className="account-empty">
+                <p className={styles.accountEmpty}>
                   {t(friends ? 'account.empty' : 'account.noSelection')}
                 </p>
               )}
@@ -1017,7 +1017,7 @@ export function AccountPage() {
 
           {/* Recent Matches TabPanel */}
           <div role="tabpanel" aria-labelledby="accountRecentTab" hidden={activeTab !== 'accountRecent'}>
-            <div className="account-toolbar">
+            <div className={styles.accountToolbar}>
               <button
                 type="button"
                 className="v2-btn"
@@ -1032,7 +1032,7 @@ export function AccountPage() {
                 <RefreshIcon style={{ width: 15, height: 15 }} />
                 {t('account.refresh')}
               </button>
-              <span className={`account-muted${!isActive || matchesFailed ? ' account-stale' : ''}`}>
+              <span className={`${styles.accountMuted}${!isActive || matchesFailed ? ` ${styles.accountStale}` : ''}`}>
                 {[
                   matchesLoading ? t('account.loading') : matchesFailed ? t('account.recentFailed') : '',
                   !isActive && matchesCapturedAt ? t('account.stale') : '',
@@ -1043,7 +1043,7 @@ export function AccountPage() {
               </span>
             </div>
 
-            <div className="account-recent">
+            <div className={styles.accountRecent}>
               {matches?.length ? (
                 matches.map((m) => {
                   const dKey = matchDetailKey(m);
@@ -1057,11 +1057,11 @@ export function AccountPage() {
                       : `${t('account.mode')} ${m.mapType ?? '—'}`;
 
                   return (
-                    <article key={dKey} className="account-match">
-                      <div className="account-match-main">
+                    <article key={dKey} className={styles.accountMatch}>
+                      <div className={styles.accountMatchMain}>
                         <strong>
                           {isSafeImageUrl(m.mapImage) ? (
-                            <img className="account-match-map" src={m.mapImage} alt="" loading="lazy" />
+                            <img className={styles.accountMatchMap} src={m.mapImage} alt="" loading="lazy" />
                           ) : null}
                           <span>
                             {m.mapName || t(m.mapLoading ? 'account.mapLoading' : 'account.unknownMap')}
@@ -1074,12 +1074,12 @@ export function AccountPage() {
                           {mode} · {fmtMinute(m.playedAt)}
                           {m.version ? ` · ${m.version}` : ''}
                         </small>
-                        <small className="account-replay-id">
+                        <small className={styles.accountReplayId}>
                           {t('account.replayId')} {m.replayId || '—'}
                         </small>
                       </div>
 
-                      <div className="account-match-actions">
+                      <div className={styles.accountMatchActions}>
                         {downloadable ? (
                           <button
                             type="button"
@@ -1096,7 +1096,7 @@ export function AccountPage() {
                             {t('account.download')}
                           </button>
                         ) : (
-                          <span className="account-muted">{t('account.noReplay')}</span>
+                          <span className={styles.accountMuted}>{t('account.noReplay')}</span>
                         )}
                         <button
                           type="button"
@@ -1125,21 +1125,21 @@ export function AccountPage() {
                       </div>
 
                       {isDetailLoading ? (
-                        <div className="account-match-detail">
-                          <p className="account-muted">{t('account.matchDetailLoading')}</p>
+                        <div className={styles.accountMatchDetail}>
+                          <p className={styles.accountMuted}>{t('account.matchDetailLoading')}</p>
                         </div>
                       ) : detail ? (
                         detail.failed ? (
-                          <div className="account-match-detail">
-                            <p className="account-muted">{t('account.matchDetailFailed')}</p>
+                          <div className={styles.accountMatchDetail}>
+                            <p className={styles.accountMuted}>{t('account.matchDetailFailed')}</p>
                           </div>
                         ) : !(detail.players ?? []).length ? (
-                          <div className="account-match-detail">
-                            <p className="account-muted">{t('account.noStats')}</p>
+                          <div className={styles.accountMatchDetail}>
+                            <p className={styles.accountMuted}>{t('account.noStats')}</p>
                           </div>
                         ) : (
-                          <div className="account-match-detail">
-                            <table className="account-detail-table">
+                          <div className={styles.accountMatchDetail}>
+                            <table className={styles.accountDetailTable}>
                               <thead>
                                 <tr>
                                   <th scope="col">{t('account.rankInMatch')}</th>
@@ -1152,18 +1152,18 @@ export function AccountPage() {
                               </thead>
                               <tbody>
                                 {(detail.players ?? []).map((p, idx) => (
-                                  <tr key={`${p.playerId ?? idx}-${idx}`} className={p.isSelf ? 'self' : ''}>
+                                  <tr key={`${p.playerId ?? idx}-${idx}`} className={p.isSelf ? styles.self : ''}>
                                     <td>{(p.rank ?? 0) > 0 ? p.rank : '—'}</td>
                                     <td>
-                                      <div className="account-detail-player">
+                                      <div className={styles.accountDetailPlayer}>
                                         {isSafeImageUrl(p.image) ? (
-                                          <img className="account-detail-avatar" src={p.image} alt="" loading="lazy" />
+                                          <img className={styles.accountDetailAvatar} src={p.image} alt="" loading="lazy" />
                                         ) : (
-                                          <span className="account-detail-avatar placeholder" aria-hidden="true" />
+                                          <span className={`${styles.accountDetailAvatar} ${styles.placeholder}`} aria-hidden="true" />
                                         )}
                                         <div>
                                           <strong>{p.name || p.playerId}</strong>
-                                          {p.isSelf ? <em className="account-tag">{t('account.self')}</em> : null}
+                                          {p.isSelf ? <em className={styles.accountTag}>{t('account.self')}</em> : null}
                                           <small>
                                             {t('account.level')} {p.playerLevel ?? '—'}
                                           </small>
@@ -1185,7 +1185,7 @@ export function AccountPage() {
                   );
                 })
               ) : (
-                <p className="account-empty">
+                <p className={styles.accountEmpty}>
                   {t(matchesLoading ? 'account.loading' : matches ? 'account.noRecent' : 'account.noSelection')}
                 </p>
               )}
@@ -1201,8 +1201,8 @@ export function AccountPage() {
           </div>
         </section>
       ) : (
-        <section className="account-panel">
-          <div className="account-panel-heading">
+        <section className={styles.accountPanel}>
+          <div className={styles.accountPanelHeading}>
             <h3>{t('account.lookup')}</h3>
           </div>
           <PlayerLookupPanel
@@ -1239,7 +1239,7 @@ export function AccountPage() {
             <li>{t('account.conflict')}</li>
           </ul>
           <p className="workshop-consent-url">{t('account.savedLocation')}</p>
-          <p className="workshop-consent-url account-consent-path">{credentialLocation}</p>
+          <p className={`workshop-consent-url ${styles.accountConsentPath}`}>{credentialLocation}</p>
           <p className="workshop-consent-url-note">{t('account.exportLocationNote')}</p>
         </div>
         <div className="v2-modal-foot">
@@ -1285,8 +1285,8 @@ export function AccountPage() {
             <CloseIcon />
           </button>
         </div>
-        <div className="account-tutorial">
-          <div className="account-tutorial-status" role="status" aria-live="polite">
+        <div className={styles.accountTutorial}>
+          <div className={styles.accountTutorialStatus} role="status" aria-live="polite">
             <p>
               <span>{t('account.modName')}</span>
               <strong>
@@ -1309,7 +1309,7 @@ export function AccountPage() {
             <li>{t('account.tutorialExport')}</li>
             <li>{t('account.tutorialConnect')}</li>
           </ol>
-          <p className="account-tutorial-path">
+          <p className={styles.accountTutorialPath}>
             {t('account.savedLocation')}
             <br />
             {credentialLocation}
@@ -1353,13 +1353,13 @@ export function AccountPage() {
             <CloseIcon />
           </button>
         </div>
-        <div className="account-tutorial">
+        <div className={styles.accountTutorial}>
           <p>{t('account.deleteConfirm')}</p>
           <p>{t('account.deleteScope')}</p>
-          <p className="account-tutorial-path">
+          <p className={styles.accountTutorialPath}>
             {deleteConfirm?.path ?? credentialLocation}
           </p>
-          <p className="account-muted">{t('account.deleteRegenerate')}</p>
+          <p className={styles.accountMuted}>{t('account.deleteRegenerate')}</p>
         </div>
         <div className="v2-modal-foot">
           <span className="v2-top-spacer" />

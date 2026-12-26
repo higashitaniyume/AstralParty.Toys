@@ -3,25 +3,29 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
 import { useSkinsStore } from '@/features/skins/skinsStore';
+import cutinStyles from '@/features/skins/SkinsCutin.module.css';
+import skinsLayoutStyles from '@/features/skins/SkinsLayout.module.css';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('SkinsPage overview, package metadata, home background, cut-in and SkinChance', () => {
   const posted = useWebViewTestHarness();
 
-  it('switches between all Skins sub-tabs cleanly', () => {
+  it('switches between all Skins sub-tabs cleanly', async () => {
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
     for (const tab of ['overview', 'contentPatcher', 'audio', 'resource', 'fonts', 'homebg', 'skinchance', 'characters', 'background', 'cards'] as const) {
       act(() => {
         useSkinsStore.getState().setTab(tab);
       });
+      await waitForLazyReady();
       expect(useSkinsStore.getState().tab).toBe(tab);
-      expect(document.querySelector('.v2-skins-page.v2-page-wide')).toBeInTheDocument();
+      expect(document.querySelector(`.${skinsLayoutStyles.v2SkinsPage}.v2-page-wide`)).toBeInTheDocument();
     }
   });
 
-  it('renders restored Skins overview with Content Patcher & legacy cards, inspects zip, and triggers import', () => {
+  it('renders restored Skins overview with Content Patcher & legacy cards, inspects zip, and triggers import', async () => {
     useSkinsStore.getState().clearOverviewInspection();
     useSkinsStore.setState({
       tab: 'overview',
@@ -50,6 +54,7 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     expect(screen.getByText('1 个内容包 · 1 启用')).toBeInTheDocument();
     expect(screen.getAllByText('旧版卡面').length).toBeGreaterThan(0);
@@ -96,10 +101,11 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
     });
   });
 
-  it('opens ResourcePackageMetaModal for bundle metadata editing and saves resourceModsSaveMeta', () => {
+  it('opens ResourcePackageMetaModal for bundle metadata editing and saves resourceModsSaveMeta', async () => {
     useSkinsStore.setState({ tab: 'resource' });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       useSkinsStore.getState().openExportMetaModal('rml_bundle', 'bundle-1', '编辑 Bundle 包信息', 'edit_bundle');
@@ -140,7 +146,7 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
       });
     });
 
-    fireEvent.change(screen.getByLabelText('选择常用协议模板'), { target: { value: 'MIT' } });
+    fireEvent.change(await screen.findByLabelText('选择常用协议模板'), { target: { value: 'MIT' } });
     fireEvent.click(screen.getByRole('button', { name: '保存包信息' }));
 
     const saveCall = posted.find((m) => m.type === 'resourceModsSaveMeta');
@@ -149,10 +155,11 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
     expect((saveCall as { metadata: Record<string, unknown> }).metadata.licenseText).toBe('MIT FULL TEXT EXAMPLE');
   });
 
-  it('opens ResourcePackageMetaModal for content_pack license editing and saves cpSavePackageMeta', () => {
+  it('opens ResourcePackageMetaModal for content_pack license editing and saves cpSavePackageMeta', async () => {
     useSkinsStore.setState({ tab: 'contentPatcher', cpLoaded: true, cpPacks: [] });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       useSkinsStore.getState().openExportMetaModal('content_pack', 'My.Pack', '编辑「My.Pack」', 'edit_content_pack');
@@ -193,7 +200,7 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
       });
     });
 
-    fireEvent.change(screen.getByLabelText('选择常用协议模板'), { target: { value: 'CC-BY-NC-4.0' } });
+    fireEvent.change(await screen.findByLabelText('选择常用协议模板'), { target: { value: 'CC-BY-NC-4.0' } });
     fireEvent.click(screen.getByRole('button', { name: '保存包信息' }));
 
     const saveCall = posted.find((m) => m.type === 'cpSavePackageMeta') as unknown as
@@ -204,10 +211,11 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
     expect(saveCall!.metadata.license).toBe('CC-BY-NC-4.0');
   });
 
-  it('shows step progress bar and detailed timestamped logs when disabling or restoring Bundle packs', () => {
+  it('shows step progress bar and detailed timestamped logs when disabling or restoring Bundle packs', async () => {
     useSkinsStore.setState({ tab: 'resource', resourceLogs: [], resourceProgress: null, resourceOp: null });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       dispatchHostMessage({
@@ -230,7 +238,7 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
     expect(logBox.value).toContain('[45%] 正在写回官方纯净 Catalog 备份…');
   });
 
-  it('triggers unified homeBgPickMedia from top-right button and confirms replacing video with image', () => {
+  it('triggers unified homeBgPickMedia from top-right button and confirms replacing video with image', async () => {
     useSkinsStore.setState({
       tab: 'homebg',
       homeBgAsked: true,
@@ -247,6 +255,7 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     const pickBtn = screen.getByRole('button', { name: /选择图片 \/ 视频/ });
     fireEvent.click(pickBtn);
@@ -341,9 +350,11 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
       useSkinsStore.setState({ tab: 'overview' });
       useAppStore.setState({ currentPage: 'skins' });
       render(<App />);
+      await waitForLazyReady();
 
       const cutinTab = screen.getByRole('tab', { name: /技能切入生成/ });
       fireEvent.click(cutinTab);
+      await waitForLazyReady();
 
       expect(screen.getByText('技能切入动画生成器')).toBeInTheDocument();
       expect(screen.getByText('1504 × 1080 · 30 fps · 40 帧')).toBeInTheDocument();
@@ -357,7 +368,7 @@ describe('SkinsPage overview, package metadata, home background, cut-in and Skin
         8, 6, 0, 0, 0,
       ]);
       const pngFile = new File([pngBytes], 'custom-hero.png', { type: 'image/png' });
-      const fileInput = document.querySelector('.cutin-dropzone input[type="file"]') as HTMLInputElement;
+      const fileInput = document.querySelector(`.${cutinStyles.cutinDropzone} input[type="file"]`) as HTMLInputElement;
       Object.defineProperty(fileInput, 'files', { value: [pngFile], configurable: true });
       fireEvent.change(fileInput);
 

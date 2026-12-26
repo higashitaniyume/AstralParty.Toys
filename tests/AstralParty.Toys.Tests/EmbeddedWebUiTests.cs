@@ -57,7 +57,7 @@ public sealed class EmbeddedWebUiTests
                  {
                      "images/UT_AccountHeadShot_70902.ico",
                      "images/UT_AccountHeadShot_70902.webp",
-                     "images/astral-party-logo.png",
+                     "images/astralparty-game-icon.webp",
                      "images/credits/aperfish.webp",
                  })
         {
@@ -73,11 +73,65 @@ public sealed class EmbeddedWebUiTests
     [InlineData("assets/index.css", "text/css")]
     [InlineData("assets/index.js", "application/javascript")]
     [InlineData("manifest.json", "application/json")]
-    [InlineData("images/astral-party-logo.png", "image/png")]
+    [InlineData("images/astralparty-game-icon.webp", "image/webp")]
     [InlineData("images/UT_AccountHeadShot_70902.ico", "image/x-icon")]
     public void ContentTypes_MatchExtension(string relativePath, string expected)
     {
         Assert.StartsWith(expected, EmbeddedWebStore.ContentType(relativePath), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("assets/index-abc123.js", "public, max-age=31536000, immutable")]
+    [InlineData("/assets/charts-def456.css", "public, max-age=31536000, immutable")]
+    [InlineData("index.html", "no-cache")]
+    [InlineData("", "no-cache")]
+    [InlineData("i18n/zh-Hans.json", "no-cache")]
+    [InlineData("images/astralparty-game-icon.webp", "public, max-age=0, must-revalidate")]
+    public void PageCacheControl_MatchesAssetImmutability(string relativePath, string expected)
+    {
+        Assert.Equal(expected, HybridWindow.ResolvePageCacheControl(relativePath));
+        Assert.StartsWith("\"", EmbeddedWebStore.ETag, StringComparison.Ordinal);
+        Assert.EndsWith("\"", EmbeddedWebStore.ETag, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExternalizedI18nCatalogs_AreEmbeddedAndOverrideable()
+    {
+        foreach (var lang in new[] { "zh-Hans", "zh-Hant", "en", "ja" })
+        {
+            var rel = $"i18n/{lang}.json";
+            Assert.True(EmbeddedWebStore.Paths.Contains(rel), $"缺少内置语言包：{rel}");
+            using var stream = EmbeddedWebStore.Open(rel);
+            Assert.NotNull(stream);
+            using var doc = System.Text.Json.JsonDocument.Parse(stream!);
+            Assert.True(doc.RootElement.TryGetProperty("dicts", out var dicts));
+            Assert.Equal(System.Text.Json.JsonValueKind.Object, dicts.ValueKind);
+        }
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ToysI18nOverrideTest-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var dataRoot = Path.Combine(tempRoot, "data");
+            var appRoot = Path.Combine(tempRoot, "app");
+            Directory.CreateDirectory(Path.Combine(dataRoot, "i18n"));
+            Directory.CreateDirectory(Path.Combine(appRoot, "i18n"));
+
+            var appEn = Path.Combine(appRoot, "i18n", "en.json");
+            File.WriteAllText(appEn, "{}");
+            Assert.Equal(appEn, HybridWindow.TryResolveExternalI18nPath("i18n/en.json", dataRoot, appRoot));
+
+            var dataEn = Path.Combine(dataRoot, "i18n", "en.json");
+            File.WriteAllText(dataEn, "{}");
+            Assert.Equal(dataEn, HybridWindow.TryResolveExternalI18nPath("i18n/en.json", dataRoot, appRoot));
+
+            Assert.Null(HybridWindow.TryResolveExternalI18nPath("i18n/ja.json", dataRoot, appRoot));
+            Assert.Null(HybridWindow.TryResolveExternalI18nPath("i18n/../appsettings.json", dataRoot, appRoot));
+            Assert.Null(HybridWindow.TryResolveExternalI18nPath("i18n/unknown.json", dataRoot, appRoot));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
     }
 
     [Fact]

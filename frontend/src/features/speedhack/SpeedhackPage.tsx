@@ -4,7 +4,7 @@ import { useWorkshopStore } from '@/features/workshop/workshopStore';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { KeyBindButton, useUnityKeyCapture } from '@/ui/KeyBindButton';
-import './speedhack.css';
+import styles from './SpeedhackPage.module.css';
 
 type SpeedHotkeyField = 'toggleKey' | 'speedUpKey' | 'speedDownKey';
 
@@ -394,8 +394,8 @@ export function SpeedhackPage() {
   ];
 
   return (
-    <div className="v2-page speedhack-body">
-      <header className="v2-card v2-head speedhack-header">
+    <div className={`v2-page ${styles.speedhackBody}`}>
+      <header className={`v2-card v2-head ${styles.speedhackHeader}`}>
         <h1>{t('speedhack.title')}</h1>
         <button
           type="button"
@@ -406,43 +406,43 @@ export function SpeedhackPage() {
         </button>
       </header>
 
-      <div className="v2-card speedhack-status-card">
+      <div className={`v2-card ${styles.speedhackStatusCard}`}>
         <div className="v2-row">
           <div className="k">{t('speedhack.current_mode')}</div>
-          <div className="status-value" title={gameDirectory}>
+          <div className={styles.statusValue} title={gameDirectory}>
             {statusLabel}
           </div>
         </div>
       </div>
 
-      <section className="v2-card speedhack-section">
-        <h2 className="speedhack-section-title" id={modeTitleId}>
+      <section className={`v2-card ${styles.speedhackSection}`}>
+        <h2 className={styles.speedhackSectionTitle} id={modeTitleId}>
           {t('speedhack.select_mode')}
         </h2>
-        <div className="speedhack-mode-cards" role="group" aria-labelledby={modeTitleId}>
+        <div className={styles.speedhackModeCards} role="group" aria-labelledby={modeTitleId}>
           <article
-            className={`speedhack-mode-card${mode === 'unity' ? ' speedhack-mode-card-selected' : ''}`}
+            className={`${styles.speedhackModeCard}${mode === 'unity' ? ` ${styles.speedhackModeCardSelected}` : ''}`}
             onClick={() => handleSelectMode('unity')}
           >
-            <div className="mode-card-header">
-              <h3 className="mode-card-title" id={unityTitleId}>
+            <div className={styles.modeCardHeader}>
+              <h3 className={styles.modeCardTitle} id={unityTitleId}>
                 {t('speedhack.unity_title')}
               </h3>
-              <span className="mode-card-badge">{t('speedhack.recommended')}</span>
+              <span className={styles.modeCardBadge}>{t('speedhack.recommended')}</span>
             </div>
-            <p className="mode-card-description">{t('speedhack.unity_desc')}</p>
-            <ul className="mode-card-features">
+            <p className={styles.modeCardDescription}>{t('speedhack.unity_desc')}</p>
+            <ul className={styles.modeCardFeatures}>
               <li>{t('speedhack.unity_pros')}</li>
               <li>{t('speedhack.unity_performance')}</li>
-              <li className="mode-card-tradeoff">{t('speedhack.unity_cons')}</li>
+              <li className={styles.modeCardTradeoff}>{t('speedhack.unity_cons')}</li>
             </ul>
             {unityUnavailable ? (
-              <p className="mode-card-description">{t('speedhack.unity_unavailable')}</p>
+              <p className={styles.modeCardDescription}>{t('speedhack.unity_unavailable')}</p>
             ) : null}
             {!unityUnavailable ? (
               <button
                 type="button"
-                className="mode-card-button"
+                className={styles.modeCardButton}
                 aria-labelledby={unityTitleId}
                 aria-pressed={mode === 'unity'}
                 disabled={disabled}
@@ -457,29 +457,29 @@ export function SpeedhackPage() {
           </article>
 
           <article
-            className={`speedhack-mode-card${mode === 'native' ? ' speedhack-mode-card-selected' : ''}`}
+            className={`${styles.speedhackModeCard}${mode === 'native' ? ` ${styles.speedhackModeCardSelected}` : ''}`}
             onClick={() => handleSelectMode('native')}
           >
-            <div className="mode-card-header">
-              <h3 className="mode-card-title" id={nativeTitleId}>
+            <div className={styles.modeCardHeader}>
+              <h3 className={styles.modeCardTitle} id={nativeTitleId}>
                 {t('speedhack.native_title')}
               </h3>
             </div>
-            <p className="mode-card-description">{t('speedhack.native_desc')}</p>
+            <p className={styles.modeCardDescription}>{t('speedhack.native_desc')}</p>
             {saved && !nativeUnavailable ? (
-              <p className="mode-card-description">
+              <p className={styles.modeCardDescription}>
                 {t('speedhack.native_hotkey', { key: saved.toggleKey || 'Delete' })}
               </p>
             ) : null}
-            <ul className="mode-card-features">
+            <ul className={styles.modeCardFeatures}>
               <li>{t('speedhack.native_pros')}</li>
-              <li className="mode-card-tradeoff">{t('speedhack.native_cons')}</li>
-              <li className="mode-card-tradeoff">{t('speedhack.native_performance')}</li>
+              <li className={styles.modeCardTradeoff}>{t('speedhack.native_cons')}</li>
+              <li className={styles.modeCardTradeoff}>{t('speedhack.native_performance')}</li>
             </ul>
             {!nativeUnavailable ? (
               <button
                 type="button"
-                className="mode-card-button"
+                className={styles.modeCardButton}
                 aria-labelledby={nativeTitleId}
                 aria-pressed={mode === 'native'}
                 disabled={disabled}
@@ -493,7 +493,7 @@ export function SpeedhackPage() {
             ) : (
               <button
                 type="button"
-                className="mode-card-button"
+                className={styles.modeCardButton}
                 onClick={(e) => {
                   e.stopPropagation();
                   useWorkshopStore.getState().openDetailState('NativeSpeedMod', 'mod');
@@ -508,10 +508,10 @@ export function SpeedhackPage() {
         </div>
       </section>
 
-      <section className="v2-card speedhack-section">
-        <div className="speedhack-settings-heading">
-          <h2 className="speedhack-section-title">{t('speedhack.speed_title')}</h2>
-          <label className="speedhack-switch">
+      <section className={`v2-card ${styles.speedhackSection}`}>
+        <div className={styles.speedhackSettingsHeading}>
+          <h2 className={styles.speedhackSectionTitle}>{t('speedhack.speed_title')}</h2>
+          <label className={styles.speedhackSwitch}>
             <span id={enabledLabelId}>{t('speedhack.enabled')}</span>
             <span className="v2-switch">
               <input
@@ -533,15 +533,15 @@ export function SpeedhackPage() {
           </label>
         </div>
 
-        <div className="speed-control-row">
-          <label htmlFor="speedhackSpeedInput" className="speed-label">
+        <div className={styles.speedControlRow}>
+          <label htmlFor="speedhackSpeedInput" className={styles.speedLabel}>
             {t('speedhack.speed_value')}
           </label>
-          <div className="speed-display">
+          <div className={styles.speedDisplay}>
             <input
               id="speedhackSpeedInput"
               type="text"
-              className="speed-input-number"
+              className={`v2-input ${styles.speedInputNumber}`}
               inputMode="decimal"
               autoComplete="off"
               value={speedText}
@@ -581,35 +581,35 @@ export function SpeedhackPage() {
                 }
               }}
             />
-            <span className="speed-unit" aria-hidden="true">
+            <span className={styles.speedUnit} aria-hidden="true">
               x
             </span>
-            <span className="speed-range">{saved ? t('speedhack.range', { min, max }) : ''}</span>
+            <span className={styles.speedRange}>{saved ? t('speedhack.range', { min, max }) : ''}</span>
           </div>
         </div>
 
         <div>
-          <p className="speed-range">{t('speedhack.save_hint')}</p>
-          <p className="speedhack-feedback" data-kind={feedback.kind} role="status">
+          <p className={styles.speedRange}>{t('speedhack.save_hint')}</p>
+          <p className={styles.speedhackFeedback} data-kind={feedback.kind} role="status">
             {feedback.message}
           </p>
         </div>
       </section>
 
-      <section className="v2-card speedhack-section">
-        <div className="speedhack-settings-heading">
-          <h2 className="speedhack-section-title">{t('speedhack.hotkeys_title')}</h2>
+      <section className={`v2-card ${styles.speedhackSection}`}>
+        <div className={styles.speedhackSettingsHeading}>
+          <h2 className={styles.speedhackSectionTitle}>{t('speedhack.hotkeys_title')}</h2>
         </div>
-        <p className="speed-range">{t('speedhack.hotkeys_hint')}</p>
+        <p className={styles.speedRange}>{t('speedhack.hotkeys_hint')}</p>
 
-        <div className="speedhack-hotkey-list">
+        <div className={styles.speedhackHotkeyList}>
           {hotkeyRows.map((row) => (
-            <div key={row.field} className="speedhack-hotkey-row">
-              <div className="speedhack-hotkey-meta">
-                <span className="speedhack-hotkey-name">{t(row.labelKey)}</span>
-                <p className="speedhack-hotkey-desc">{t(row.descKey)}</p>
+            <div key={row.field} className={styles.speedhackHotkeyRow}>
+              <div className={styles.speedhackHotkeyMeta}>
+                <span className={styles.speedhackHotkeyName}>{t(row.labelKey)}</span>
+                <p className={styles.speedhackHotkeyDesc}>{t(row.descKey)}</p>
               </div>
-              <div className="speedhack-hotkey-control">
+              <div className={styles.speedhackHotkeyControl}>
                 <KeyBindButton
                   id={row.id}
                   value={row.value}
@@ -631,14 +631,14 @@ export function SpeedhackPage() {
             </div>
           ))}
 
-          <div className="speedhack-hotkey-row">
-            <div className="speedhack-hotkey-meta">
-              <label htmlFor="speedhackToggleRestoresSwitch" className="speedhack-hotkey-name" id={toggleRestoresLabelId}>
+          <div className={styles.speedhackHotkeyRow}>
+            <div className={styles.speedhackHotkeyMeta}>
+              <label htmlFor="speedhackToggleRestoresSwitch" className={styles.speedhackHotkeyName} id={toggleRestoresLabelId}>
                 {t('speedhack.hotkey_toggle_restores')}
               </label>
-              <p className="speedhack-hotkey-desc">{t('speedhack.hotkey_toggle_restores_desc')}</p>
+              <p className={styles.speedhackHotkeyDesc}>{t('speedhack.hotkey_toggle_restores_desc')}</p>
             </div>
-            <div className="speedhack-hotkey-control">
+            <div className={styles.speedhackHotkeyControl}>
               <label className="v2-switch">
                 <input
                   id="speedhackToggleRestoresSwitch"
@@ -653,14 +653,14 @@ export function SpeedhackPage() {
             </div>
           </div>
 
-          <div className="speedhack-hotkey-row">
-            <div className="speedhack-hotkey-meta">
-              <label htmlFor="speedhackUseNumpadSwitch" className="speedhack-hotkey-name" id={numpadLabelId}>
+          <div className={styles.speedhackHotkeyRow}>
+            <div className={styles.speedhackHotkeyMeta}>
+              <label htmlFor="speedhackUseNumpadSwitch" className={styles.speedhackHotkeyName} id={numpadLabelId}>
                 {t('speedhack.hotkey_numpad')}
               </label>
-              <p className="speedhack-hotkey-desc">{t('speedhack.hotkey_numpad_desc')}</p>
+              <p className={styles.speedhackHotkeyDesc}>{t('speedhack.hotkey_numpad_desc')}</p>
             </div>
-            <div className="speedhack-hotkey-control">
+            <div className={styles.speedhackHotkeyControl}>
               <label className="v2-switch">
                 <input
                   id="speedhackUseNumpadSwitch"
@@ -675,18 +675,18 @@ export function SpeedhackPage() {
             </div>
           </div>
 
-          <div className="speedhack-hotkey-row">
-            <div className="speedhack-hotkey-meta">
-              <label htmlFor="speedhackStepInput" className="speedhack-hotkey-name">
+          <div className={styles.speedhackHotkeyRow}>
+            <div className={styles.speedhackHotkeyMeta}>
+              <label htmlFor="speedhackStepInput" className={styles.speedhackHotkeyName}>
                 {t('speedhack.hotkey_step')}
               </label>
-              <p className="speedhack-hotkey-desc">{t('speedhack.hotkey_step_desc')}</p>
+              <p className={styles.speedhackHotkeyDesc}>{t('speedhack.hotkey_step_desc')}</p>
             </div>
-            <div className="speedhack-hotkey-control">
+            <div className={styles.speedhackHotkeyControl}>
               <input
                 id="speedhackStepInput"
                 type="text"
-                className="speed-input-number"
+                className={`v2-input ${styles.speedInputNumber}`}
                 inputMode="decimal"
                 autoComplete="off"
                 value={stepText}
@@ -727,7 +727,7 @@ export function SpeedhackPage() {
                   }
                 }}
               />
-              <span className="speed-unit" aria-hidden="true">
+              <span className={styles.speedUnit} aria-hidden="true">
                 x
               </span>
             </div>

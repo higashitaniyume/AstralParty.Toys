@@ -19,6 +19,8 @@ import type {
 } from './cpTypes';
 import { fmtBytes } from './skinsHelpers';
 import { useSkinsStore, type CpSubTabId } from './skinsStore';
+import styles from './SkinsBundleImport.module.css';
+import sharedStyles from './SkinsLayout.module.css';
 
 const LICENSE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'CC-BY-NC-4.0', label: 'CC-BY-NC-4.0（署名-非商用）' },
@@ -267,10 +269,10 @@ export function SkinsCpBundleImportModal() {
       labelledBy={titleId}
       size="wide"
       closedby={busy ? 'none' : 'closerequest'}
-      className="cp-bundle-dialog"
+      className={styles.cpBundleDialog}
     >
       <div className="v2-modal-head">
-        <h1 id={titleId} className="cp-bundle-dialog-title">
+        <h1 id={titleId} className={styles.cpBundleDialogTitle}>
           {headingText}
         </h1>
         {!busy ? (
@@ -287,9 +289,9 @@ export function SkinsCpBundleImportModal() {
 
       {modal.step === 'source' ? (
         <>
-          <div className="v2-modal-body cp-bundle-body">
-            <div className="cp-bundle-source-hero">
-              <div className="cp-bundle-source-icon">
+          <div className={`v2-modal-body ${styles.cpBundleBody}`}>
+            <div className={styles.cpBundleSourceHero}>
+              <div className={styles.cpBundleSourceIcon}>
                 <FolderZipIcon size={28} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -311,8 +313,8 @@ export function SkinsCpBundleImportModal() {
               </button>
             </div>
 
-            <section className="cp-bundle-section">
-              <div className="cp-bundle-section-head">
+            <section className={styles.cpBundleSection}>
+              <div className={styles.cpBundleSectionHead}>
                 <strong>或从「Bundle 包」已安装列表一键解析</strong>
                 <span className="v2-muted" style={{ fontSize: 12 }}>
                   不会修改原 Bundle 包的启停状态与文件
@@ -323,13 +325,13 @@ export function SkinsCpBundleImportModal() {
                   正在读取已安装的 Bundle 包列表…
                 </div>
               ) : modal.resourceMods.length === 0 ? (
-                <div className="v2-card cp-bundle-empty">
+                <div className={`v2-card ${styles.cpBundleEmpty}`}>
                   当前游戏目录尚未安装任何 Bundle 资源包。点击上方「选择文件…」可直接导入本地 .bundle 或 .zip。
                 </div>
               ) : (
-                <div className="cp-bundle-mod-list">
+                <div className={styles.cpBundleModList}>
                   {modal.resourceMods.map((m) => (
-                    <div key={m.id} className="cp-bundle-mod-row">
+                    <div key={m.id} className={styles.cpBundleModRow}>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <strong>{m.name}</strong>
@@ -376,21 +378,21 @@ export function SkinsCpBundleImportModal() {
 
       {modal.step === 'scanning' || modal.step === 'importing' ? (
         <>
-          <div className="v2-modal-body cp-bundle-body">
-            <div className="cp-bundle-progress-card" role="status" aria-live="polite">
-              <div className="cp-bundle-progress-head">
+          <div className={`v2-modal-body ${styles.cpBundleBody}`}>
+            <div className={styles.cpBundleProgressCard} role="status" aria-live="polite">
+              <div className={styles.cpBundleProgressHead}>
                 <strong>
                   {modal.step === 'scanning'
                     ? `正在扫描「${modal.progress?.sourceLabel || 'Bundle 包'}」`
                     : `正在写入内容包「${name || packId || '内容包'}」`}
                 </strong>
-                <span className="cp-bundle-progress-pct">{modal.progress?.percent ?? 0}%</span>
+                <span className={styles.cpBundleProgressPct}>{modal.progress?.percent ?? 0}%</span>
               </div>
               <div className="v2-muted" style={{ fontSize: 12.5 }}>
                 {modal.progress?.stage || '准备中…'}
               </div>
               <progress
-                className="cp-progress"
+                className={sharedStyles.cpProgress}
                 max={100}
                 value={modal.progress?.percent ?? 0}
                 aria-label={headingText}
@@ -417,16 +419,16 @@ export function SkinsCpBundleImportModal() {
 
       {modal.step === 'preview' && preview ? (
         <form onSubmit={handleSubmitImport} className="cp-modal-form">
-          <div className="v2-modal-body cp-bundle-body">
+          <div className={`v2-modal-body ${styles.cpBundleBody}`}>
             {modal.error ? (
-              <div className="v2-notice cp-bundle-error-bar" role="alert">
+              <div className={`v2-notice ${styles.cpBundleErrorBar}`} role="alert">
                 <InfoIcon />
                 <span>{modal.error}</span>
               </div>
             ) : null}
 
             {/* 状态条与原版比对开关 */}
-            <div className="cp-bundle-banner">
+            <div className={styles.cpBundleBanner}>
               <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 1.55 }}>
                 <strong>共扫描 {preview.bundleFileCount} 个 Bundle</strong>
                 {preview.vanillaCompareAvailable ? (
@@ -446,7 +448,7 @@ export function SkinsCpBundleImportModal() {
                 )}
               </div>
               {counts.totalUnchanged > 0 ? (
-                <label className="cp-toggle-pill" style={{ flexShrink: 0 }}>
+                <label className={sharedStyles.cpTogglePill} style={{ flexShrink: 0 }}>
                   <input
                     type="checkbox"
                     checked={includeUnchanged}
@@ -465,9 +467,9 @@ export function SkinsCpBundleImportModal() {
             ) : null}
 
             {/* 分类勾选卡片 */}
-            <div className="cp-bundle-cat-grid">
-              <label className={`cp-bundle-cat-card ${preview.textures.length === 0 ? 'is-empty' : ''} ${includeTextures && counts.texActive > 0 ? 'is-on' : ''}`}>
-                <div className="cp-bundle-cat-top">
+            <div className={styles.cpBundleCatGrid}>
+              <label className={`${sharedStyles.cpBundleCatCard} ${preview.textures.length === 0 ? sharedStyles.isEmpty : ''} ${includeTextures && counts.texActive > 0 ? sharedStyles.isOn : ''}`}>
+                <div className={styles.cpBundleCatTop}>
                   <input
                     type="checkbox"
                     checked={includeTextures}
@@ -477,7 +479,7 @@ export function SkinsCpBundleImportModal() {
                   <PlayingCardsIcon size={15} />
                   <span>贴图 / 卡面</span>
                 </div>
-                <div className="cp-bundle-cat-count">{counts.texActive} 项</div>
+                <div className={styles.cpBundleCatCount}>{counts.texActive} 项</div>
                 <div className="v2-muted" style={{ fontSize: 11.5 }}>
                   {counts.texUnchanged > 0 && !includeUnchanged
                     ? `过滤 ${counts.texUnchanged} 项原版`
@@ -485,8 +487,8 @@ export function SkinsCpBundleImportModal() {
                 </div>
               </label>
 
-              <label className={`cp-bundle-cat-card ${preview.animationGroups.length === 0 ? 'is-empty' : ''} ${includeAnimations && counts.animClipsActive > 0 ? 'is-on' : ''}`}>
-                <div className="cp-bundle-cat-top">
+              <label className={`${sharedStyles.cpBundleCatCard} ${preview.animationGroups.length === 0 ? sharedStyles.isEmpty : ''} ${includeAnimations && counts.animClipsActive > 0 ? sharedStyles.isOn : ''}`}>
+                <div className={styles.cpBundleCatTop}>
                   <input
                     type="checkbox"
                     checked={includeAnimations}
@@ -496,7 +498,7 @@ export function SkinsCpBundleImportModal() {
                   <NavAccountIcon size={15} />
                   <span>角色动作</span>
                 </div>
-                <div className="cp-bundle-cat-count">{counts.animClipsActive} 动作</div>
+                <div className={styles.cpBundleCatCount}>{counts.animClipsActive} 动作</div>
                 <div className="v2-muted" style={{ fontSize: 11.5 }}>
                   {counts.animUnassigned > 0
                     ? `${counts.animUnassigned} 组待指定角色`
@@ -504,8 +506,8 @@ export function SkinsCpBundleImportModal() {
                 </div>
               </label>
 
-              <label className={`cp-bundle-cat-card ${preview.videos.length === 0 ? 'is-empty' : ''} ${includeVideos && counts.vidActive > 0 ? 'is-on' : ''}`}>
-                <div className="cp-bundle-cat-top">
+              <label className={`${sharedStyles.cpBundleCatCard} ${preview.videos.length === 0 ? sharedStyles.isEmpty : ''} ${includeVideos && counts.vidActive > 0 ? sharedStyles.isOn : ''}`}>
+                <div className={styles.cpBundleCatTop}>
                   <input
                     type="checkbox"
                     checked={includeVideos}
@@ -515,7 +517,7 @@ export function SkinsCpBundleImportModal() {
                   <FilmIcon size={15} />
                   <span>CRI USM 视频</span>
                 </div>
-                <div className="cp-bundle-cat-count">{counts.vidActive} 项</div>
+                <div className={styles.cpBundleCatCount}>{counts.vidActive} 项</div>
                 <div className="v2-muted" style={{ fontSize: 11.5 }}>
                   {counts.vidUnchanged > 0 && !includeUnchanged
                     ? `过滤 ${counts.vidUnchanged} 项原版`
@@ -523,8 +525,8 @@ export function SkinsCpBundleImportModal() {
                 </div>
               </label>
 
-              <label className={`cp-bundle-cat-card ${preview.audioItems.length === 0 ? 'is-empty' : ''} ${includeAudio && counts.audActive > 0 ? 'is-on' : ''}`}>
-                <div className="cp-bundle-cat-top">
+              <label className={`${sharedStyles.cpBundleCatCard} ${preview.audioItems.length === 0 ? sharedStyles.isEmpty : ''} ${includeAudio && counts.audActive > 0 ? sharedStyles.isOn : ''}`}>
+                <div className={styles.cpBundleCatTop}>
                   <input
                     type="checkbox"
                     checked={includeAudio}
@@ -534,7 +536,7 @@ export function SkinsCpBundleImportModal() {
                   <GraphicEqIcon size={15} />
                   <span>Wwise 音频</span>
                 </div>
-                <div className="cp-bundle-cat-count">{counts.audActive} 项</div>
+                <div className={styles.cpBundleCatCount}>{counts.audActive} 项</div>
                 <div className="v2-muted" style={{ fontSize: 11.5 }}>
                   {counts.audUnchanged > 0 && !includeUnchanged
                     ? `过滤 ${counts.audUnchanged} 项原版`
@@ -545,14 +547,14 @@ export function SkinsCpBundleImportModal() {
 
             {/* 角色动画目标指派 */}
             {includeAnimations && preview.animationGroups.length > 0 ? (
-              <section className="cp-bundle-section">
-                <div className="cp-bundle-section-head">
+              <section className={styles.cpBundleSection}>
+                <div className={styles.cpBundleSectionHead}>
                   <strong>角色动画目标指派 ({preview.animationGroups.length})</strong>
                   <span className="v2-muted" style={{ fontSize: 12 }}>
                     未指定角色的动作组将被跳过；皮肤选「全部皮肤通用」可对该角色全皮肤生效
                   </span>
                 </div>
-                <div className="cp-bundle-anim-list">
+                <div className={styles.cpBundleAnimList}>
                   {preview.animationGroups.map((g) => {
                     const assign = animTargets[g.groupId] || {
                       enabled: true,
@@ -575,8 +577,8 @@ export function SkinsCpBundleImportModal() {
                           ? '多候选待确认'
                           : '需手动指定角色';
                     return (
-                      <div key={g.groupId} className={`cp-bundle-anim-row ${assign.enabled ? '' : 'is-off'}`}>
-                        <div className="cp-bundle-anim-meta">
+                      <div key={g.groupId} className={`${styles.cpBundleAnimRow} ${assign.enabled ? '' : styles.isOff}`}>
+                        <div className={styles.cpBundleAnimMeta}>
                           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
                             <input
                               type="checkbox"
@@ -598,7 +600,7 @@ export function SkinsCpBundleImportModal() {
                           </span>
                         </div>
 
-                        <div className="cp-bundle-anim-pickers">
+                        <div className={styles.cpBundleAnimPickers}>
                           <select
                             className="v2-select"
                             aria-label={`选择 ${g.sourceLabel} 对应的角色`}
@@ -653,14 +655,14 @@ export function SkinsCpBundleImportModal() {
 
             {/* 多语言 Wwise 音频冲突处理 */}
             {includeAudio && preview.multiLanguageConflictCount > 0 ? (
-              <section className="cp-bundle-section">
-                <div className="cp-bundle-section-head">
+              <section className={styles.cpBundleSection}>
+                <div className={styles.cpBundleSectionHead}>
                   <strong>多语言 Wwise 声音库策略</strong>
                   <span className="v2-tag blue">
                     {preview.multiLanguageConflictCount} 条事件含多语言版本
                   </span>
                 </div>
-                <label className="cp-field">
+                <label className={sharedStyles.cpField}>
                   <span className="v2-muted" style={{ fontSize: 12 }}>
                     同一音效事件在多个语言库（{preview.audioLanguages.join(' / ')}）中均存在不同改动，请选择导出方式：
                   </span>
@@ -684,10 +686,10 @@ export function SkinsCpBundleImportModal() {
             ) : null}
 
             {/* 目标内容包设置 */}
-            <section className="cp-bundle-section">
-              <div className="cp-bundle-section-head">
+            <section className={styles.cpBundleSection}>
+              <div className={styles.cpBundleSectionHead}>
                 <strong>写入目标</strong>
-                <div className="cp-bundle-mode-switch" role="radiogroup" aria-label="目标内容包模式">
+                <div className={styles.cpBundleModeSwitch} role="radiogroup" aria-label="目标内容包模式">
                   <button
                     type="button"
                     role="radio"
@@ -716,8 +718,8 @@ export function SkinsCpBundleImportModal() {
               </div>
 
               {targetMode === 'new' ? (
-                <div className="cp-bundle-meta-grid">
-                  <label className="cp-field">
+                <div className={styles.cpBundleMetaGrid}>
+                  <label className={sharedStyles.cpField}>
                     <span>内容包 ID</span>
                     <input
                       type="text"
@@ -728,7 +730,7 @@ export function SkinsCpBundleImportModal() {
                       required
                     />
                   </label>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>名称</span>
                     <input
                       type="text"
@@ -737,7 +739,7 @@ export function SkinsCpBundleImportModal() {
                       onChange={(e) => setName(e.target.value)}
                     />
                   </label>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>作者</span>
                     <input
                       type="text"
@@ -746,7 +748,7 @@ export function SkinsCpBundleImportModal() {
                       onChange={(e) => setAuthor(e.target.value)}
                     />
                   </label>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>版本</span>
                     <input
                       type="text"
@@ -755,7 +757,7 @@ export function SkinsCpBundleImportModal() {
                       onChange={(e) => setVersion(e.target.value)}
                     />
                   </label>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>许可证</span>
                     <select
                       className="v2-select"
@@ -772,7 +774,7 @@ export function SkinsCpBundleImportModal() {
                       ))}
                     </select>
                   </label>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>简介</span>
                     <input
                       type="text"
@@ -784,7 +786,7 @@ export function SkinsCpBundleImportModal() {
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <label className="cp-field">
+                  <label className={sharedStyles.cpField}>
                     <span>目标内容包</span>
                     <select
                       className="v2-select"
@@ -798,7 +800,7 @@ export function SkinsCpBundleImportModal() {
                       ))}
                     </select>
                   </label>
-                  <label className="cp-toggle-pill" style={{ alignSelf: 'flex-start' }}>
+                  <label className={sharedStyles.cpTogglePill} style={{ alignSelf: 'flex-start' }}>
                     <input
                       type="checkbox"
                       checked={overwriteExisting}
@@ -811,15 +813,15 @@ export function SkinsCpBundleImportModal() {
             </section>
 
             {/* 折叠明细与跳过清单 */}
-            <details className="cp-disclosure-subtle">
+            <details className={sharedStyles.cpDisclosureSubtle}>
               <summary>
                 查看扫描明细（{preview.textures.length} 贴图 · {preview.animationGroups.reduce((n, g) => n + g.clips.length, 0)} 动作 · {preview.videos.length} 视频 · {preview.audioItems.length} 音频）
               </summary>
-              <div className="cp-bundle-detail-list">
+              <div className={styles.cpBundleDetailList}>
                 {preview.textures.slice(0, 60).map((t) => (
-                  <div key={`t:${t.assetKey}`} className="cp-bundle-detail-row">
+                  <div key={`t:${t.assetKey}`} className={styles.cpBundleDetailRow}>
                     <span className="v2-tag">{t.isCard ? '卡面' : '贴图'}</span>
-                    <span className="cp-bundle-detail-key">{t.assetKey}</span>
+                    <span className={styles.cpBundleDetailKey}>{t.assetKey}</span>
                     <span className="v2-muted">
                       {t.width}×{t.height}
                     </span>
@@ -832,17 +834,17 @@ export function SkinsCpBundleImportModal() {
                   </div>
                 ) : null}
                 {preview.videos.map((v) => (
-                  <div key={`v:${v.videoKey}`} className="cp-bundle-detail-row">
+                  <div key={`v:${v.videoKey}`} className={styles.cpBundleDetailRow}>
                     <span className="v2-tag blue">视频</span>
-                    <span className="cp-bundle-detail-key">{v.videoKey}</span>
+                    <span className={styles.cpBundleDetailKey}>{v.videoKey}</span>
                     <span className="v2-muted">{fmtBytes(v.sizeBytes)}</span>
                     {v.isUnchanged ? <span className="v2-tag">原版未改动</span> : null}
                   </div>
                 ))}
                 {preview.audioItems.slice(0, 60).map((a) => (
-                  <div key={a.itemId} className="cp-bundle-detail-row">
+                  <div key={a.itemId} className={styles.cpBundleDetailRow}>
                     <span className="v2-tag">{a.channel}</span>
-                    <span className="cp-bundle-detail-key">
+                    <span className={styles.cpBundleDetailKey}>
                       {a.eventName || a.label}
                       {a.configId > 0 ? ` (#${a.configId})` : ''}
                     </span>
@@ -859,13 +861,13 @@ export function SkinsCpBundleImportModal() {
             </details>
 
             {preview.skipped.length > 0 ? (
-              <details className="cp-disclosure-subtle">
+              <details className={sharedStyles.cpDisclosureSubtle}>
                 <summary>
                   不支持 / 已跳过资产（{preview.skipped.reduce((n, s) => n + s.count, 0)} 项）
                 </summary>
-                <div className="cp-bundle-skip-list">
+                <div className={styles.cpBundleSkipList}>
                   {preview.skipped.map((s) => (
-                    <div key={s.category} className="cp-bundle-skip-row">
+                    <div key={s.category} className={styles.cpBundleSkipRow}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <strong>{s.category}</strong>
                         <span className="v2-tag warn">×{s.count}</span>
@@ -907,14 +909,14 @@ export function SkinsCpBundleImportModal() {
 
       {modal.step === 'done' && modal.result ? (
         <>
-          <div className="v2-modal-body cp-bundle-body">
-            <div className="cp-bundle-done-card">
+          <div className={`v2-modal-body ${styles.cpBundleBody}`}>
+            <div className={styles.cpBundleDoneCard}>
               <div style={{ fontSize: 15, fontWeight: 600 }}>
                 {modal.result.isMerged
                   ? `已合并到内容包「${modal.result.packName}」`
                   : `已创建并启用内容包「${modal.result.packName}」`}
               </div>
-              <div className="cp-bundle-done-stats">
+              <div className={styles.cpBundleDoneStats}>
                 <span className="v2-tag green">共写入 {modal.result.createdRules} 条规则</span>
                 {modal.result.textureRules > 0 ? (
                   <span className="v2-tag">贴图 {modal.result.textureRules}</span>
@@ -950,9 +952,9 @@ export function SkinsCpBundleImportModal() {
             ) : null}
 
             {modal.result.warnings.length > 0 ? (
-              <details className="cp-disclosure-subtle" open>
+              <details className={sharedStyles.cpDisclosureSubtle} open>
                 <summary>转换警告（{modal.result.warnings.length} 条）</summary>
-                <ul className="cp-bundle-warn-list">
+                <ul className={styles.cpBundleWarnList}>
                   {modal.result.warnings.map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}
@@ -961,13 +963,13 @@ export function SkinsCpBundleImportModal() {
             ) : null}
 
             {modal.result.skippedUnsupported.length > 0 ? (
-              <details className="cp-disclosure-subtle">
+              <details className={sharedStyles.cpDisclosureSubtle}>
                 <summary>
                   未纳入转换的不支持资产（{modal.result.skippedUnsupported.reduce((n, s) => n + s.count, 0)} 项）
                 </summary>
-                <div className="cp-bundle-skip-list">
+                <div className={styles.cpBundleSkipList}>
                   {modal.result.skippedUnsupported.map((s) => (
-                    <div key={s.category} className="cp-bundle-skip-row">
+                    <div key={s.category} className={styles.cpBundleSkipRow}>
                       <strong>{s.category} ×{s.count}</strong>
                       <span className="v2-muted" style={{ fontSize: 12 }}>{s.reason}</span>
                     </div>
@@ -996,8 +998,8 @@ export function SkinsCpBundleImportModal() {
 
       {modal.step === 'error' ? (
         <>
-          <div className="v2-modal-body cp-bundle-body">
-            <div className="v2-notice cp-bundle-error-bar" role="alert">
+          <div className={`v2-modal-body ${styles.cpBundleBody}`}>
+            <div className={`v2-notice ${styles.cpBundleErrorBar}`} role="alert">
               <InfoIcon />
               <span>{modal.error || '解析 Bundle 包失败。'}</span>
             </div>

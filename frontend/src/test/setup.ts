@@ -1,4 +1,21 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
+import type { ConcreteLanguage } from '@/bridge/protocol';
+import { registerLanguageCatalog, type LanguageCatalogData } from '@/i18n/engine';
+
+configure({ asyncUtilTimeout: 15000 });
+
+// Preload externalized public/i18n/<lang>.json catalogs synchronously so unit tests
+// read the exact same runtime JSON files without async fetch flakiness.
+const setupDir = path.dirname(fileURLToPath(import.meta.url));
+const publicI18nDir = path.resolve(setupDir, '../../public/i18n');
+for (const lang of ['zh-Hans', 'zh-Hant', 'en', 'ja'] as const satisfies readonly ConcreteLanguage[]) {
+  const raw = readFileSync(path.join(publicI18nDir, `${lang}.json`), 'utf8');
+  registerLanguageCatalog(lang, JSON.parse(raw) as LanguageCatalogData);
+}
 
 // Node 26 exposes an experimental global localStorage without --localstorage-file;
 // provide a clean in-memory Storage implementation for jsdom unit tests.

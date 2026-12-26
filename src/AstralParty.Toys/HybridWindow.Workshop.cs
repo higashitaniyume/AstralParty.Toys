@@ -138,27 +138,58 @@ public partial class HybridWindow
         var query = root.TryGetProperty("query", out var queryElement) ? queryElement.GetString() : null;
         var tag = root.TryGetProperty("tag", out var tagElement) ? tagElement.GetString() : null;
         var sort = root.TryGetProperty("sort", out var sortElement) ? sortElement.GetString() : null;
+        var status = WorkshopService.NormalizeStatusFilter(
+            root.TryGetProperty("status", out var statusElement) ? statusElement.GetString() : null);
         var page = root.TryGetProperty("page", out var pageElement) && pageElement.TryGetInt32(out var parsedPage)
             ? parsedPage
             : 1;
         var refresh = root.TryGetProperty("refresh", out var refreshElement)
             && refreshElement.ValueKind == JsonValueKind.True;
+        int? requestId = root.TryGetProperty("requestId", out var reqEl) && reqEl.TryGetInt32(out var parsedReqId)
+            ? parsedReqId
+            : null;
 
         var baseUrl = WorkshopBaseUrl;
         try
         {
-            var list = await _workshopService.GetCatalogListAsync(
-                baseUrl,
-                _libraryService.Settings.Language,
-                query,
-                tag,
-                string.IsNullOrWhiteSpace(sort) ? "updated" : sort!,
-                page,
-                24,
-                forceRefresh: refresh);
-
-            var installed = await BuildInstalledModMapForTargetAsync();
             var builtIn = new HashSet<string>(ModManager.BuiltInModIds, StringComparer.OrdinalIgnoreCase);
+            var installedTask = BuildInstalledModMapForTargetAsync();
+
+            WorkshopListResponse list;
+            Dictionary<string, ModEntryInfo> installed;
+            if (status is not null)
+            {
+                installed = await installedTask;
+                list = await _workshopService.GetCatalogListAsync(
+                    baseUrl,
+                    _libraryService.Settings.Language,
+                    query,
+                    tag,
+                    string.IsNullOrWhiteSpace(sort) ? "updated" : sort!,
+                    page,
+                    24,
+                    forceRefresh: refresh,
+                    itemFilter: (id, latestVersion) => WorkshopService.MatchesStatusFilter(
+                        status,
+                        builtIn.Contains(id),
+                        installed.TryGetValue(id, out var entry) ? entry.Version : null,
+                        latestVersion));
+            }
+            else
+            {
+                var listTask = _workshopService.GetCatalogListAsync(
+                    baseUrl,
+                    _libraryService.Settings.Language,
+                    query,
+                    tag,
+                    string.IsNullOrWhiteSpace(sort) ? "updated" : sort!,
+                    page,
+                    24,
+                    forceRefresh: refresh);
+                await Task.WhenAll(listTask, installedTask);
+                list = listTask.Result;
+                installed = installedTask.Result;
+            }
 
             var items = list.Items.Select(item => new
             {
@@ -190,6 +221,8 @@ public partial class HybridWindow
                 payload = new
                 {
                     baseUrl,
+                    requestId,
+                    status = status ?? "all",
                     target = DescribeWorkshopTarget(),
                     total = list.Total,
                     page = list.Page,
@@ -206,7 +239,7 @@ public partial class HybridWindow
         }
         catch (Exception ex)
         {
-            Post(new { type = "workshopList", payload = new { baseUrl, error = DescribeWorkshopError(ex) } });
+            Post(new { type = "workshopList", payload = new { baseUrl, requestId, error = DescribeWorkshopError(ex) } });
         }
     }
 

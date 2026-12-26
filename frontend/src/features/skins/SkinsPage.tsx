@@ -26,7 +26,7 @@ import { SkinsOverviewTab } from './SkinsOverviewTab';
 import { SkinsResourceTab } from './SkinsResourceTab';
 import { SkinsSkinChanceTab } from './SkinsSkinChanceTab';
 import { useSkinsStore, type SkinsTabId } from './skinsStore';
-import './skins.css';
+import styles from './SkinsLayout.module.css';
 
 const OVERVIEW_TABS: ReadonlyArray<readonly [SkinsTabId, string, () => ReactNode]> = [
   ['overview', '概览', () => <NavSkinsIcon />],
@@ -101,19 +101,19 @@ export function SkinsPage() {
   };
 
   return (
-    <div className="v2-page v2-page-wide v2-skins-page">
+    <div className={`v2-page v2-page-wide ${styles.v2SkinsPage}`}>
       <div className="v2-settings-layout">
         <nav className="v2-settings-side" role="tablist" aria-orientation="vertical" aria-label={ts('自定义分类')}>
           {OVERVIEW_TABS.map(renderTabButton)}
           <div className="v2-side-label">{ts('资源与皮肤')}</div>
           {RESOURCE_TABS.map(renderTabButton)}
           <details
-            className="v2-side-disclosure"
+            className={styles.v2SideDisclosure}
             open={legacyOpen}
             onToggle={(e) => setLegacyOpen((e.currentTarget as HTMLDetailsElement).open)}
           >
-            <summary className="v2-side-summary">{ts('旧版皮肤（兼容）')}</summary>
-            <div className="v2-side-disclosure-body">{LEGACY_TABS.map(renderTabButton)}</div>
+            <summary className={styles.v2SideSummary}>{ts('旧版皮肤（兼容）')}</summary>
+            <div className={styles.v2SideDisclosureBody}>{LEGACY_TABS.map(renderTabButton)}</div>
           </details>
           <div className="v2-side-label">{ts('游戏外观设置')}</div>
           {APPEARANCE_TABS.map(renderTabButton)}

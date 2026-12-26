@@ -8,6 +8,7 @@ import { ResourcePackageMetaModal } from './ResourcePackageMetaModal';
 import { SkinsCpBundleImportModal } from './SkinsCpBundleImportModal';
 import { UsmVideoModals } from './UsmVideoImportModal';
 import { useSkinsStore, type CharacterCropOpenPayload, type SkinCropSourcePayload } from './skinsStore';
+import styles from './SkinsLayout.module.css';
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const ANIM_RATIO = 404 / 400;
@@ -264,7 +265,7 @@ function SkinCropModal({ payload }: { payload: SkinCropSourcePayload }) {
         </button>
       </div>
       <div style={{ padding: '16px 18px' }}>
-        <div className="skin-crop-intro">
+        <div className={styles.skinCropIntro}>
           <div>
             <strong>选取你的卡面</strong>
             <p>
@@ -274,14 +275,14 @@ function SkinCropModal({ payload }: { payload: SkinCropSourcePayload }) {
                 : '选区始终为正方形。'}
             </p>
           </div>
-          <span className="skin-crop-ratio">{animated ? '404 : 400' : '1 : 1'}</span>
+          <span className={styles.skinCropRatio}>{animated ? '404 : 400' : '1 : 1'}</span>
         </div>
 
-        <div className="skin-crop-layout">
-          <div className="skin-crop-workspace">
+        <div className={styles.skinCropLayout}>
+          <div className={styles.skinCropWorkspace}>
             <canvas
               ref={canvasRef}
-              className="skin-crop-canvas"
+              className={styles.skinCropCanvas}
               tabIndex={0}
               aria-label="裁剪选区：拖动移动，拖动四角调整大小，方向键微调位置"
               onPointerDown={handlePointerDown}
@@ -311,22 +312,22 @@ function SkinCropModal({ payload }: { payload: SkinCropSourcePayload }) {
                 }
               }}
             />
-            <span className="skin-crop-source">
+            <span className={styles.skinCropSource}>
               {payload.fileName} · {payload.width} × {payload.height}
             </span>
           </div>
 
-          <aside className="skin-crop-controls">
-            <span className="skin-crop-label">裁剪预览</span>
+          <aside className={styles.skinCropControls}>
+            <span className={styles.skinCropLabel}>裁剪预览</span>
             <canvas
               ref={previewRef}
-              className="skin-crop-preview"
+              className={styles.skinCropPreview}
               width={animated ? 404 : 192}
               height={animated ? 400 : 192}
               style={animated ? { aspectRatio: '404 / 400' } : undefined}
               aria-label="裁剪结果预览"
             />
-            <div className="skin-crop-output">
+            <div className={styles.skinCropOutput}>
               <span>保存尺寸</span>
               <strong>{animated ? '404 × 400' : '512 × 512'}</strong>
             </div>
@@ -338,7 +339,7 @@ function SkinCropModal({ payload }: { payload: SkinCropSourcePayload }) {
             </label>
             <input
               id="skinCropRange"
-              className="skin-crop-range"
+              className={styles.skinCropRange}
               type="range"
               min={1}
               max={100}
@@ -362,7 +363,7 @@ function SkinCropModal({ payload }: { payload: SkinCropSourcePayload }) {
             <button type="button" className="v2-btn line" onClick={resetCenter}>
               居中重置
             </button>
-            <p className="skin-crop-help">
+            <p className={styles.skinCropHelp}>
               方向键微调位置，按住 Shift 每次移动 10 像素。原图不会被修改。
             </p>
           </aside>
@@ -660,23 +661,23 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
         </button>
       </div>
       <div style={{ padding: '16px 18px' }}>
-        <div className="skin-crop-intro">
+        <div className={styles.skinCropIntro}>
           <div>
             <strong>按资源比例裁剪，或保留完整图片</strong>
             <p>拖动选区移动位置，拖动四角或用滑块调整大小。透明背景会保留。</p>
           </div>
-          <span className="skin-crop-ratio">
+          <span className={styles.skinCropRatio}>
             {mode === 'free'
               ? `${displayRect.width} × ${displayRect.height}`
               : `${payload.targetWidth} × ${payload.targetHeight}`}
           </span>
         </div>
 
-        <div className="skin-crop-layout">
-          <div className="skin-crop-workspace">
+        <div className={styles.skinCropLayout}>
+          <div className={styles.skinCropWorkspace}>
             <canvas
               ref={canvasRef}
-              className="skin-crop-canvas"
+              className={styles.skinCropCanvas}
               style={{ cursor: canvasCursor }}
               tabIndex={0}
               aria-label="裁剪选区：拖动移动，拖动四角调整大小，方向键微调位置"
@@ -769,15 +770,15 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
                 }
               }}
             />
-            <span className="skin-crop-source">
+            <span className={styles.skinCropSource}>
               {payload.fileName ? `${payload.fileName} · ` : ''}原图 {payload.width} × {payload.height}
             </span>
           </div>
 
-          <aside className="skin-crop-controls">
-            <span className="skin-crop-label">输出预览</span>
-            <canvas ref={previewRef} className="skin-crop-preview-tall" width={192} height={240} />
-            <p className="skin-crop-help">
+          <aside className={styles.skinCropControls}>
+            <span className={styles.skinCropLabel}>输出预览</span>
+            <canvas ref={previewRef} className={styles.skinCropPreviewTall} width={192} height={240} />
+            <p className={styles.skinCropHelp}>
               保存为透明 PNG，尺寸{' '}
               <strong>
                 {mode === 'free'
@@ -786,7 +787,7 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
               </strong>
               {mode === 'free' ? '（按选区原像素）' : ''}
             </p>
-            <p className="skin-crop-help">
+            <p className={styles.skinCropHelp}>
               {payload.slot === 'frame'
                 ? '保持选中帧的画布尺寸；透明边缘和脚底位置会影响对齐。'
                 : payload.verified
@@ -843,7 +844,7 @@ function CharacterCropModal({ payload }: { payload: CharacterCropOpenPayload }) 
                 </label>
                 <input
                   id="charCropRange"
-                  className="skin-crop-range"
+                  className={styles.skinCropRange}
                   type="range"
                   min={1}
                   max={100}
@@ -987,22 +988,22 @@ function FloatingCharacterExportPanel() {
   ).length;
 
   return (
-    <aside className="character-export-panel" aria-label="后台皮肤任务">
+    <aside className={styles.characterExportPanel} aria-label="后台皮肤任务">
       <header>
         <strong>后台皮肤任务</strong>
         <span>{activeCount} 个进行中</span>
       </header>
-      <div className="character-export-list">
+      <div className={styles.characterExportList}>
         {tasks.map((t) => {
           const canCancel = ['queued', 'running'].includes(t.status);
           return (
-            <article key={t.taskId} className="character-export-task">
-              <div className="character-export-title">
+            <article key={t.taskId} className={styles.characterExportTask}>
+              <div className={styles.characterExportTitle}>
                 <strong>{t.name}</strong>
                 <span>{EXPORT_STATES[t.status] || t.status}</span>
               </div>
               <p role={t.status === 'failed' ? 'alert' : undefined}>{t.message}</p>
-              <div className="character-export-progress">
+              <div className={styles.characterExportProgress}>
                 <progress
                   max={100}
                   value={Number(t.percent) || 0}
@@ -1174,9 +1175,23 @@ export function SkinsGlobalModals() {
       </Dialog>
 
       <FloatingCharacterExportPanel />
-      <ResourcePackageMetaModal />
-      <SkinsCpBundleImportModal />
-      <UsmVideoModals />
+      <SkinDialogs />
+    </>
+  );
+}
+
+function SkinDialogs() {
+  const hasExportMeta = useSkinsStore((s) => Boolean(s.exportMetaModal));
+  const hasBundleModal = useSkinsStore((s) => Boolean(s.cpBundleModal.open));
+  const hasUsmModal = useSkinsStore((s) =>
+    Boolean(s.usmCropModal || s.usmPrepareProgress?.active || s.usmFfmpegMissingMsg),
+  );
+
+  return (
+    <>
+      {hasExportMeta ? <ResourcePackageMetaModal /> : null}
+      {hasBundleModal ? <SkinsCpBundleImportModal /> : null}
+      {hasUsmModal ? <UsmVideoModals /> : null}
     </>
   );
 }

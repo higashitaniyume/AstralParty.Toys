@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import type { LibrarySettingsPayload } from '@/bridge/protocol';
 import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { CopyIcon, FolderIcon, InfoIcon } from '@/ui/icons';
 import { useSettingsStore } from './settingsStore';
+import styles from './SettingsPage.module.css';
 
 const ALL_LOG_LEVELS = [
   ['trace', 'Trace', '追踪'],
@@ -91,16 +92,18 @@ export function SettingsLogsTab({ settings }: { settings: LibrarySettingsPayload
     });
   };
 
-  const filtered = logs.filter((entry) => {
-    const lv = String(entry.level ?? 'info').toLowerCase();
-    if (viewFilter === 'warn+' && !['warn', 'error', 'critical'].includes(lv)) return false;
-    if (viewFilter === 'error+' && !['error', 'critical'].includes(lv)) return false;
+  const filtered = useMemo(() => {
     const kw = searchQuery.trim().toLowerCase();
-    if (kw && !`${entry.area ?? ''} ${entry.message ?? ''}`.toLowerCase().includes(kw)) {
-      return false;
-    }
-    return true;
-  });
+    return logs.filter((entry) => {
+      const lv = String(entry.level ?? 'info').toLowerCase();
+      if (viewFilter === 'warn+' && !['warn', 'error', 'critical'].includes(lv)) return false;
+      if (viewFilter === 'error+' && !['error', 'critical'].includes(lv)) return false;
+      if (kw && !`${entry.area ?? ''} ${entry.message ?? ''}`.toLowerCase().includes(kw)) {
+        return false;
+      }
+      return true;
+    });
+  }, [logs, viewFilter, searchQuery]);
 
   return (
     <>
@@ -144,11 +147,11 @@ export function SettingsLogsTab({ settings }: { settings: LibrarySettingsPayload
             {ts('记录级别')}
           </span>
           <div className="v" style={{ flex: 1 }}>
-            <div className="v2-log-levels">
+            <div className={styles.v2LogLevels}>
               {ALL_LOG_LEVELS.map(([k, en, zh]) => {
                 const on = enabledLevels.has(k);
                 return (
-                  <label key={k} className={`v2-log-chip${on ? ' on' : ''}`}>
+                  <label key={k} className={`${styles.v2LogChip}${on ? ' on' : ''}`}>
                     <input
                       type="checkbox"
                       checked={on}
@@ -168,7 +171,7 @@ export function SettingsLogsTab({ settings }: { settings: LibrarySettingsPayload
                 );
               })}
             </div>
-            <div className="v2-log-presets">
+            <div className={styles.v2LogPresets}>
               {(
                 [
                   ['trace', '全部记录'],
@@ -239,18 +242,18 @@ export function SettingsLogsTab({ settings }: { settings: LibrarySettingsPayload
           />
         </div>
 
-        <details className="v2-log-modules">
+        <details className={styles.v2LogModules}>
           <summary>
             {ts('按功能模块独立覆盖级别')}
             {Object.keys(categoryLevels).length
               ? `（${ts('已覆盖')} ${Object.keys(categoryLevels).length} ${ts('项')}）`
               : ts('（可选，默认跟随上面勾选）')}
           </summary>
-          <div className="v2-log-module-grid">
+          <div className={styles.v2LogModuleGrid}>
             {modules.map((m) => {
               const cur = String(categoryLevels[m.key] ?? 'inherit').toLowerCase();
               return (
-                <div key={m.key} className="v2-log-module-item">
+                <div key={m.key} className={styles.v2LogModuleItem}>
                   <span>{ts(m.label)}</span>
                   <select
                     className="v2-select"
@@ -326,7 +329,7 @@ export function SettingsLogsTab({ settings }: { settings: LibrarySettingsPayload
           </span>
         </div>
 
-        <div className="v2-log-filterbar">
+        <div className={styles.v2LogFilterbar}>
           <select
             className="v2-select"
             value={viewFilter}
@@ -345,21 +348,21 @@ export function SettingsLogsTab({ settings }: { settings: LibrarySettingsPayload
           />
         </div>
 
-        <div ref={logBodyRef} className="v2-livelog" role="log" aria-live="polite">
+        <div ref={logBodyRef} className={styles.v2Livelog} role="log" aria-live="polite">
           {filtered.length ? (
             filtered.map((entry, idx) => {
               const lv = String(entry.level ?? 'info').toLowerCase();
               return (
-                <div key={idx} className={`v2-livelog-line lv-${lv}`}>
+                <div key={idx} className={`${styles.v2LivelogLine} ${({ trace: styles.lvTrace, debug: styles.lvDebug, warn: styles.lvWarn, error: styles.lvError, critical: styles.lvCritical }[lv] ?? '')}`}>
                   <span className="t">{entry.time ?? ''}</span>
-                  <span className="lv">{ts(LEVEL_NAMES[lv] ?? lv)}</span>
-                  <span className="a">{entry.area ?? 'app'}</span>
-                  <span className="m">{entry.message ?? ''}</span>
+                  <span className={styles.lv}>{ts(LEVEL_NAMES[lv] ?? lv)}</span>
+                  <span className={styles.a}>{entry.area ?? 'app'}</span>
+                  <span className={styles.m}>{entry.message ?? ''}</span>
                 </div>
               );
             })
           ) : (
-            <div className="v2-livelog-empty">
+            <div className={styles.v2LivelogEmpty}>
               {ts('还没有日志。启动环境、自动更新、市场下载、皮肤修改、加载器与模组操作都会显示在这里。')}
             </div>
           )}

@@ -6,6 +6,7 @@ import { Dialog } from '@/ui/Dialog';
 import { CloseIcon } from '@/ui/icons';
 import { fmtBytes } from './replayHelpers';
 import { type ReplayCdnOption, useReplaysStore } from './replaysStore';
+import styles from './ReplaysList.module.css';
 
 const CDN_OPTIONS: Array<{ value: ReplayCdnOption; label: string }> = [
   { value: 'CnProd', label: '国服（正式服）' },
@@ -109,13 +110,13 @@ export function ReplayGlobalModals() {
           </button>
         </div>
         <div className="v2-modal-body v2-modal-form-body">
-          <p className="download-intro" style={{ margin: 0 }}>
+          <p className={styles.downloadIntro} style={{ margin: 0 }}>
             {ts('回放由服务器录制后放在官方回放服务器上，游戏里点「保存回放」也是从那里拉的。填上回放 ID 就能直接下载进')}
             <strong>{ts('回放库')}</strong>
             {ts('：不用打开游戏，也不占游戏内的 10 个席位。')}
           </p>
 
-          <div className="download-form">
+          <div className={styles.downloadForm}>
             <div className="v2-field">
               <label htmlFor="replayDownloadIdInput">{ts('回放 ID')}</label>
               <input
@@ -157,8 +158,8 @@ export function ReplayGlobalModals() {
           </div>
 
           {isRunning ? (
-            <div className="download-progress">
-              <div className={`download-bar${percent == null ? ' indeterminate' : ''}`}>
+            <div className={styles.downloadProgress}>
+              <div className={`${styles.downloadBar}${percent == null ? ` ${styles.indeterminate}` : ''}`}>
                 <i style={percent != null ? { width: `${percent}%` } : undefined} />
               </div>
               <span>
@@ -170,7 +171,7 @@ export function ReplayGlobalModals() {
           ) : null}
 
           {finishStatusText ? (
-            <p className={`download-status${finishStatusOk ? ' ok' : ''}`}>{finishStatusText}</p>
+            <p className={`${styles.downloadStatus}${finishStatusOk ? ' ok' : ''}`}>{finishStatusText}</p>
           ) : null}
         </div>
         <div className="v2-modal-foot">

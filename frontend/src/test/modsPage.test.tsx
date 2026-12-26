@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
 import { useModsStore } from '@/features/mods/modsStore';
+import modsStyles from '@/features/mods/ModsPage.module.css';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('ModsPage, ModProfilesCard and log export flows', () => {
   const posted = useWebViewTestHarness();
 
-  it('renders mod items from store in ModsPage', () => {
+  it('renders mod items from store in ModsPage', async () => {
     useAppStore.setState({
       currentPage: 'mods',
       modStatus: {
@@ -46,18 +47,19 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
     expect(screen.getByText('Test Mod Alpha')).toBeInTheDocument();
-    const layout = document.querySelector('.v2-mods-layout');
+    const layout = document.querySelector(`.${modsStyles.v2ModsLayout}`);
     expect(layout).toBeInTheDocument();
-    expect(layout?.querySelector('.v2-mods-ops')).toContainElement(
+    expect(layout?.querySelector(`.${modsStyles.v2ModsOps}`)).toContainElement(
       screen.getByText('CesiumLoader'),
     );
-    expect(layout?.querySelector('.v2-mods-list')).toContainElement(
+    expect(layout?.querySelector(`.${modsStyles.v2ModsList}`)).toContainElement(
       screen.getByText('Test Mod Alpha'),
     );
   });
 
-  it('shows 已禁用 badge for disabled mods and opens each mod own folder', () => {
+  it('shows 已禁用 badge for disabled mods and opens each mod own folder', async () => {
     useAppStore.setState({
       currentPage: 'mods',
       modStatus: {
@@ -94,6 +96,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
 
     const enabledRow = screen.getByText('启用模组').closest('.v2-mod') as HTMLElement;
     const disabledRow = screen.getByText('禁用模组').closest('.v2-mod') as HTMLElement;
@@ -117,7 +120,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
     });
   });
 
-  it('shows unmanaged extra mods notice in ModProfilesCard when extraCount > 0', () => {
+  it('shows unmanaged extra mods notice in ModProfilesCard when extraCount > 0', async () => {
     useAppStore.setState({
       currentPage: 'mods',
       modProfiles: {
@@ -136,6 +139,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
 
     expect(screen.getByText('+2 个未纳入方案')).toBeInTheDocument();
     expect(
@@ -145,7 +149,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
     ).toBeInTheDocument();
   });
 
-  it('opens Mods Export Logs modal with default Today scope and posts modLogExport', () => {
+  it('opens Mods Export Logs modal with default Today scope and posts modLogExport', async () => {
     useAppStore.setState({
       currentPage: 'mods',
       modStatus: {
@@ -161,6 +165,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
 
     const exportBtn = screen.getByRole('button', { name: /导出日志/ });
     expect(exportBtn).toHaveClass('v2-btn', 'primary');
@@ -198,7 +203,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
 
     const heading = screen.getByRole('heading', { name: '导出日志' });
     const dialog = heading.closest('dialog')!;
-    expect(dialog).toHaveClass('v2-dialog', 'wide', 'log-export-dialog');
+    expect(dialog).toHaveClass('v2-dialog', 'wide', modsStyles.logExportDialog!);
     expect(within(dialog).getByText(/2 次启动 · 5 个文件/)).toBeInTheDocument();
     expect(within(dialog).getByText(/LocalLow\\feimo\\吉星派对/)).toBeInTheDocument();
     expect(within(dialog).getByText(/1 个 · 640\.0 KB/)).toBeInTheDocument();
@@ -231,7 +236,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
     });
   });
 
-  it('guides user to overwrite update instead of doomed restore when coreMissing and loaderManaged=false', () => {
+  it('guides user to overwrite update instead of doomed restore when coreMissing and loaderManaged=false', async () => {
     useModsStore.setState({ busy: false, recoveryBusy: false });
     useAppStore.setState({
       currentPage: 'mods',
@@ -253,6 +258,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       dispatchHostMessage({
@@ -274,7 +280,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
     expect(screen.getByRole('button', { name: '覆盖安装内置版本' })).toBeInTheDocument();
   });
 
-  it('keeps restore button when coreMissing and loaderManaged=true', () => {
+  it('keeps restore button when coreMissing and loaderManaged=true', async () => {
     useModsStore.setState({ busy: false, recoveryBusy: false, gameRunningWarning: null });
     useAppStore.setState({
       currentPage: 'mods',
@@ -295,6 +301,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
 
     expect(screen.getByText('核心缺失')).toBeInTheDocument();
     const restoreBtn = screen.getByRole('button', { name: '恢复加载器' });
@@ -305,7 +312,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
     );
   });
 
-  it('shows warning dialog and blocks modDownloadUpdate when gameRunning is true', () => {
+  it('shows warning dialog and blocks modDownloadUpdate when gameRunning is true', async () => {
     useModsStore.setState({ busy: false, recoveryBusy: false, gameRunningWarning: null });
     useAppStore.setState({
       currentPage: 'mods',
@@ -326,6 +333,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       dispatchHostMessage({
@@ -346,7 +354,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
     });
   });
 
-  it('opens warning dialog when host intercepts update with modLoaderGameRunningWarning', () => {
+  it('opens warning dialog when host intercepts update with modLoaderGameRunningWarning', async () => {
     useModsStore.setState({ busy: true, recoveryBusy: false, gameRunningWarning: null });
     useAppStore.setState({
       currentPage: 'mods',
@@ -364,6 +372,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
       },
     });
     render(<App />);
+    await waitForLazyReady();
 
     act(() => {
       dispatchHostMessage({
@@ -387,7 +396,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
     });
   });
 
-  it('translates LoaderGameRunningDialog and mismatch banner when language is English', () => {
+  it('translates LoaderGameRunningDialog and mismatch banner when language is English', async () => {
     localStorage.setItem('appLanguage', 'en');
     try {
       useModsStore.setState({ busy: false, recoveryBusy: false, gameRunningWarning: null });
@@ -411,6 +420,7 @@ describe('ModsPage, ModProfilesCard and log export flows', () => {
         },
       });
       render(<App />);
+    await waitForLazyReady();
 
       act(() => {
         dispatchHostMessage({

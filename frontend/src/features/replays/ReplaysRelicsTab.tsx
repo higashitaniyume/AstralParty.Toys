@@ -3,6 +3,7 @@ import { post } from '@/bridge/host';
 import { useI18n } from '@/i18n/context';
 import { qualityTone, RelicBadge, RelicList } from './replayHelpers';
 import type { ReplayReportPayload } from './replaysStore';
+import styles from './ReplaysReport.module.css';
 
 export function ReplaysRelicsTab({ report }: { report: ReplayReportPayload }) {
   const { t, ts } = useI18n();
@@ -20,16 +21,16 @@ export function ReplaysRelicsTab({ report }: { report: ReplayReportPayload }) {
   }, [allRelics, query]);
 
   return (
-    <div className="replay-view replay-view-flex">
-      <div className="data-table-card">
-        <div className="table-filter-bar">
+    <div className={`${styles.replayView} ${styles.replayViewFlex}`}>
+      <div className={styles.dataTableCard}>
+        <div className={styles.tableFilterBar}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, color: 'var(--gp-text-sub)', fontWeight: 700 }}>
               显示 {filtered.length} / {allRelics.length} 条筹码流转
             </span>
             <input
               type="search"
-              className="table-search-input"
+              className={`v2-input ${styles.tableSearchInput}`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={ts('筛选筹码、玩家、品质、来源...')}
@@ -62,12 +63,12 @@ export function ReplaysRelicsTab({ report }: { report: ReplayReportPayload }) {
           </div>
         </div>
         <div
-          className="table-scroll-wrap"
+          className={styles.tableScrollWrap}
           tabIndex={0}
           role="region"
           aria-label={ts('筹码详情')}
         >
-          <table className="light-table">
+          <table className={styles.lightTable}>
             <thead>
               <tr>
                 <th scope="col">{t('replay.th_round') || '回合'}</th>
@@ -94,15 +95,23 @@ export function ReplaysRelicsTab({ report }: { report: ReplayReportPayload }) {
                     </span>
                   </td>
                   <td>
-                    <span className="replay-badge notice">{r.source || '—'}</span>
+                    <span className={`${styles.replayBadge} ${styles.notice}`}>{r.source || '—'}</span>
                   </td>
                   <td>
-                    <span className={`replay-badge ${r.kind === '选择' ? 'event' : 'update'}`}>
+                    <span className={`${styles.replayBadge} ${r.kind === '选择' ? styles.event : styles.update}`}>
                       {r.kind || '—'}
                     </span>
                   </td>
                   <td>{(r.relicId ?? 0) > 0 ? <RelicBadge relic={r} /> : '—'}</td>
-                  <td className={`quality-${qualityTone(r.quality)}`}>{r.quality || '—'}</td>
+                  <td className={
+                    ({
+                      blue: styles.qualityBlue,
+                      purple: styles.qualityPurple,
+                      epic: styles.qualityEpic,
+                      gold: styles.qualityGold,
+                      unknown: styles.qualityUnknown,
+                    })[qualityTone(r.quality)] ?? ''
+                  }>{r.quality || '—'}</td>
                   <td>{r.refreshText || '—'}</td>
                   <td style={{ color: 'var(--gp-text-muted)', fontSize: 12, minWidth: 220 }}>
                     <RelicList relics={r.options} fallback={r.optionsText || ''} />

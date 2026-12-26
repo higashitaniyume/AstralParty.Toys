@@ -4,12 +4,12 @@ import { App } from '@/App';
 import { dispatchHostMessage } from '@/bridge/host';
 import { useSkinsStore } from '@/features/skins/skinsStore';
 import { useAppStore } from '@/stores/appStore';
-import { useWebViewTestHarness } from './testHostHarness';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('Content Patcher pack workbench, cards, audio, characters and animations', () => {
   const posted = useWebViewTestHarness();
 
-  it('renders Content Patcher audio editor inside pack workbench and supports wav replacement', () => {
+  it('renders Content Patcher audio editor inside pack workbench and supports wav replacement', async () => {
     useSkinsStore.setState({
       tab: 'contentPatcher',
       cpLoaded: true,
@@ -60,6 +60,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     expect(screen.getByText('自定义音效包')).toBeInTheDocument();
     expect(screen.getByText('点击音效')).toBeInTheDocument();
@@ -85,7 +86,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     );
   });
 
-  it('renders Content Patcher card editor inside unified tab with preview and crop trigger', () => {
+  it('renders Content Patcher card editor inside unified tab with preview and crop trigger', async () => {
     useSkinsStore.setState({
       tab: 'contentPatcher',
       cpLoaded: true,
@@ -132,6 +133,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     const img = screen.getByRole('img', { name: '示例手牌' });
     expect(img).toHaveAttribute(
@@ -146,7 +148,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     });
   });
 
-  it('opens Create Pack modal from Content Patcher list and drills into characters workbench', () => {
+  it('opens Create Pack modal from Content Patcher list and drills into characters workbench', async () => {
     useSkinsStore.setState({
       tab: 'contentPatcher',
       cpLoaded: true,
@@ -220,6 +222,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     fireEvent.click(screen.getByRole('button', { name: /新建内容包/ }));
     const createHeading = screen.getByRole('heading', { name: '新建内容包' });
@@ -269,7 +272,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     expect(screen.queryByRole('progressbar', { name: '迁移 旧太刀皮肤' })).not.toBeInTheDocument();
   });
 
-  it('allows replacing static textures in Content Patcher characters panel', () => {
+  it('allows replacing static textures in Content Patcher characters panel', async () => {
     useSkinsStore.setState({
       tab: 'contentPatcher',
       cpLoaded: true,
@@ -331,6 +334,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     fireEvent.click(screen.getByRole('tab', { name: /立绘与贴图/ }));
     expect(screen.getByText('完整立绘')).toBeInTheDocument();
@@ -367,6 +371,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
       useAppStore.setState({ currentPage: 'skins' });
       useSkinsStore.setState({ tab: 'contentPatcher' });
       render(<App />);
+      await waitForLazyReady();
 
       act(() => {
         dispatchHostMessage({
@@ -588,6 +593,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     // 1. 点击「从 Bundle 导入」打开来源弹窗
     fireEvent.click(screen.getByRole('button', { name: /从 Bundle 导入/ }));
@@ -614,7 +620,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
       });
     });
 
-    expect(screen.getByText('示例已装 Bundle 包')).toBeInTheDocument();
+    expect(await screen.findByText('示例已装 Bundle 包')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '扫描解析' }));
     expect(posted).toContainEqual({ type: 'cpBundleScanResourceMod', modId: 'rm-demo' });
 
@@ -821,7 +827,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     expect(useSkinsStore.getState().cpBundleModal.open).toBe(false);
   });
 
-  it('triggers Bundle-to-Content-Patcher scan from SkinsResourceTab context menu', () => {
+  it('triggers Bundle-to-Content-Patcher scan from SkinsResourceTab context menu', async () => {
     useSkinsStore.setState({
       tab: 'resource',
       resourceStatus: {
@@ -841,6 +847,7 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     });
     useAppStore.setState({ currentPage: 'skins' });
     render(<App />);
+    await waitForLazyReady();
 
     fireEvent.click(screen.getByRole('button', { name: '某角色 Bundle 皮肤 更多操作' }));
     fireEvent.click(screen.getByText('转为 Content Patcher 内容包…'));

@@ -1,0 +1,234 @@
+/* Scoped feature module: devices/DevicesModals.module.css */
+@layer features {
+.dv-config-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 58vh;
+  overflow-y: auto;
+  padding: 2px 4px 2px 2px;
+}
+
+.dv-config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(var(--v2-panel-2-rgb), 0.78);
+  border: 1px solid var(--v2-border);
+}
+
+.dv-config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dv-config-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v2-text);
+  font-family: var(--v2-mono);
+}
+
+.dv-config-comment {
+  font-size: 12px;
+  color: var(--gp-text-muted);
+  line-height: 1.4;
+}
+
+.dv-corner-toast-detail {
+  font-family: var(--v2-mono);
+  font-size: 11.5px;
+  color: var(--gp-text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+dialog:global(.v2-dialog).dv-experimental-dialog {
+  width: min(760px, 94vw);
+  max-width: min(760px, 94vw);
+}
+
+dialog:global(.v2-dialog).dv-experimental-dialog > :global(.v2-modal-box) {
+  background: linear-gradient(135deg, rgba(22, 28, 50, 0.98) 0%, rgba(14, 18, 34, 0.98) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--gp-radius-lg, 14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 30px rgba(255, 23, 118, 0.2);
+}
+
+.dv-experimental-form {
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+}
+
+.dv-experimental-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 24px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+}
+
+.dv-experimental-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dv-experimental-heading svg {
+  width: 20px;
+  height: 20px;
+  color: var(--gp-gold, #facc15);
+  flex: 0 0 auto;
+}
+
+.dv-experimental-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--v2-text);
+}
+
+.dv-experimental-close {
+  flex: 0 0 auto;
+}
+
+.dv-experimental-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px;
+  overflow-y: auto;
+}
+
+.dv-experimental-warn {
+  margin: 0;
+  text-align: center;
+  color: var(--gp-gold, #facc15);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.dv-experimental-lead {
+  margin: 0;
+  text-align: center;
+  color: var(--gp-gold, #facc15);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.65;
+}
+
+.dv-experimental-points {
+  margin: 0;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--gp-border, rgba(255, 255, 255, 0.14));
+  border-radius: var(--gp-radius-md, 10px);
+  background: rgba(250, 204, 21, 0.06);
+  color: var(--gp-gold, #facc15);
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+  list-style-position: inside;
+}
+
+.dv-experimental-points li::marker {
+  color: var(--gp-gold, #facc15);
+}
+
+.dv-experimental-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+:root[data-theme="light"] dialog:global(.v2-dialog).dv-experimental-dialog > :global(.v2-modal-box) {
+  border-color: var(--v2-border-strong);
+  background: var(--v2-panel, #ffffff);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2);
+}
+
+html[data-theme="light"] .dv-experimental-head {
+  background: rgba(15, 23, 42, 0.03);
+  border-bottom-color: var(--v2-border);
+}
+
+html[data-theme="light"] .dv-experimental-points {
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(217, 119, 6, 0.3);
+}
+
+dialog:global(.v2-dialog).dv-guide-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-width: min(760px, calc(100vw - 32px));
+}
+
+dialog:global(.v2-dialog).dv-guide-dialog > :global(.v2-modal-box) {
+  max-height: min(84dvh, 780px);
+}
+
+.dv-guide-head {
+  flex: 0 0 auto;
+}
+
+.dv-guide-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.dv-guide-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 22px;
+}
+
+.dv-guide-scroll :global(.markdown-body) {
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.dv-guide-scroll :global(.markdown-body) h2 {
+  font-size: 15px;
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+
+.dv-guide-scroll :global(.markdown-body) pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.dv-guide-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dv-guide-foot-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+}

@@ -15,7 +15,7 @@ import {
   type WorkshopItem,
   useWorkshopStore,
 } from './workshopStore';
-import './workshop.css';
+import styles from './Workshop.module.css';
 
 export function WorkshopAuthorPage() {
   const { t, ts, formatNumber } = useI18n();
@@ -87,14 +87,14 @@ export function WorkshopAuthorPage() {
 
   const renderChip = (item: WorkshopItem, kind: 'mod' | 'resource') => {
     if (kind === 'mod' && item.builtIn) {
-      return <span className="workshop-chip is-builtin">{t('workshop.builtin')}</span>;
+      return <span className={`${styles.workshopChip} ${styles.isBuiltin}`}>{t('workshop.builtin')}</span>;
     }
     if (item.installedVersion) {
       if (kind === 'mod' && item.enabled === false) {
-        return <span className="workshop-chip is-off">{t('workshop.chip_disabled')}</span>;
+        return <span className={`${styles.workshopChip} ${styles.isOff}`}>{t('workshop.chip_disabled')}</span>;
       }
       return (
-        <span className="workshop-chip is-installed">
+        <span className={`${styles.workshopChip} ${styles.isInstalled}`}>
           {t('workshop.chip_installed', { version: item.installedVersion })}
         </span>
       );
@@ -106,17 +106,17 @@ export function WorkshopAuthorPage() {
 
   if (authorError) {
     return (
-      <div className="workshop-page">
-        <header className="workshop-header">
-          <div className="workshop-header-left">
+      <div className={styles.workshopPage}>
+        <header className={styles.workshopHeader}>
+          <div className={styles.workshopHeaderLeft}>
             <button type="button" className="v2-btn line" onClick={handleBack}>
               <ArrowLeftIcon style={{ width: 15, height: 15 }} />
               {backLabel}
             </button>
           </div>
         </header>
-        <div className="workshop-scroll">
-          <div className="workshop-notice is-error">
+        <div className={styles.workshopScroll}>
+          <div className={`${styles.workshopNotice} is-error`}>
             <p style={{ margin: 0 }}>{authorError}</p>
             <button type="button" className="v2-btn line" onClick={requestRefresh}>
               {t('workshop.retry')}
@@ -129,9 +129,9 @@ export function WorkshopAuthorPage() {
 
   if (!authorProfile) {
     return (
-      <div className="workshop-page">
-        <header className="workshop-header">
-          <div className="workshop-header-left">
+      <div className={styles.workshopPage}>
+        <header className={styles.workshopHeader}>
+          <div className={styles.workshopHeaderLeft}>
             <button type="button" className="v2-btn line" onClick={handleBack}>
               <ArrowLeftIcon style={{ width: 15, height: 15 }} />
               {backLabel}
@@ -139,7 +139,7 @@ export function WorkshopAuthorPage() {
             <h2>{authorSlug}</h2>
           </div>
         </header>
-        <div className="workshop-scroll">
+        <div className={styles.workshopScroll}>
           <p className="v2-muted">{t('workshop.author_loading')}</p>
         </div>
       </div>
@@ -164,9 +164,9 @@ export function WorkshopAuthorPage() {
           ];
 
   return (
-    <div className="workshop-page">
-      <header className="workshop-header">
-        <div className="workshop-header-left">
+    <div className={styles.workshopPage}>
+      <header className={styles.workshopHeader}>
+        <div className={styles.workshopHeaderLeft}>
           <button type="button" className="v2-btn line" onClick={handleBack}>
             <ArrowLeftIcon style={{ width: 15, height: 15 }} />
             {backLabel}
@@ -175,7 +175,7 @@ export function WorkshopAuthorPage() {
             {displayName}
           </h2>
         </div>
-        <div className="workshop-header-actions">
+        <div className={styles.workshopHeaderActions}>
           {webLink ? (
             <a
               className="v2-btn line"
@@ -199,11 +199,11 @@ export function WorkshopAuthorPage() {
         </div>
       </header>
 
-      <div className="workshop-scroll">
-        <div className="workshop-detail-content">
+      <div className={styles.workshopScroll}>
+        <div className={styles.workshopDetailContent}>
           {/* Author Hero */}
-          <section className="workshop-author-hero">
-            <div className="workshop-avatar workshop-avatar-lg" aria-hidden="true">
+          <section className={styles.workshopAuthorHero}>
+            <div className={`${styles.workshopAvatar} ${styles.workshopAvatarLg}`} aria-hidden="true">
               {authorProfile.avatarUrl ? (
                 <img src={authorProfile.avatarUrl} alt={displayName} />
               ) : (
@@ -211,40 +211,40 @@ export function WorkshopAuthorPage() {
               )}
             </div>
 
-            <div className="workshop-author-hero-main">
-              <div className="workshop-author-hero-title">
+            <div className={styles.workshopAuthorHeroMain}>
+              <div className={styles.workshopAuthorHeroTitle}>
                 <h3>{displayName}</h3>
                 {authorProfile.handle ? (
-                  <span className="workshop-mini-badge is-mono">@{authorProfile.handle}</span>
+                  <span className={`${styles.workshopMiniBadge} ${styles.isMono}`}>@{authorProfile.handle}</span>
                 ) : null}
                 {authorProfile.publicUid > 0 ? (
-                  <span className="workshop-mini-badge is-mono">UID {authorProfile.publicUid}</span>
+                  <span className={`${styles.workshopMiniBadge} ${styles.isMono}`}>UID {authorProfile.publicUid}</span>
                 ) : null}
                 {joinedText ? (
-                  <span className="workshop-author-joined">
+                  <span className={styles.workshopAuthorJoined}>
                     {t('workshop.author_joined', { date: joinedText })}
                   </span>
                 ) : null}
               </div>
 
               {authorProfile.bio?.trim() ? (
-                <div className="workshop-author-bio">
+                <div className={styles.workshopAuthorBio}>
                   <MarkdownView markdown={authorProfile.bio} />
                 </div>
               ) : (
-                <p className="workshop-author-bio-empty">{t('workshop.author_no_bio')}</p>
+                <p className={styles.workshopAuthorBioEmpty}>{t('workshop.author_no_bio')}</p>
               )}
 
-              <div className="workshop-author-stats">
-                <div className="workshop-author-stat">
+              <div className={styles.workshopAuthorStats}>
+                <div className={styles.workshopAuthorStat}>
                   <strong>{formatNumber(authorProfile.stats?.modCount ?? mods.length)}</strong>
                   <span>{t('workshop.author_stat_mods')}</span>
                 </div>
-                <div className="workshop-author-stat">
+                <div className={styles.workshopAuthorStat}>
                   <strong>{formatNumber(authorProfile.stats?.resourceCount ?? resources.length)}</strong>
                   <span>{t('workshop.author_stat_resources')}</span>
                 </div>
-                <div className="workshop-author-stat">
+                <div className={styles.workshopAuthorStat}>
                   <strong>{formatNumber(authorProfile.stats?.totalDownloads ?? 0)}</strong>
                   <span>{t('workshop.author_stat_downloads')}</span>
                 </div>
@@ -253,7 +253,7 @@ export function WorkshopAuthorPage() {
           </section>
 
           {/* Works Tabs */}
-          <div className="workshop-tabs" role="tablist" aria-label={t('workshop.author_works_label')}>
+          <div className={styles.workshopTabs} role="tablist" aria-label={t('workshop.author_works_label')}>
             {(
               [
                 ['all', t('workshop.author_tab_all', { count: totalCount })],
@@ -266,7 +266,7 @@ export function WorkshopAuthorPage() {
                 type="button"
                 role="tab"
                 aria-selected={authorTab === tabId}
-                className={`workshop-tab${authorTab === tabId ? ' is-active' : ''}`}
+                className={`${styles.workshopTab}${authorTab === tabId ? ' is-active' : ''}`}
                 onClick={() => setAuthorTab(tabId)}
               >
                 {label}
@@ -275,11 +275,11 @@ export function WorkshopAuthorPage() {
           </div>
 
           {visibleEntries.length === 0 ? (
-            <div className="workshop-empty">
+            <div className={styles.workshopEmpty}>
               <p style={{ margin: 0 }}>{t('workshop.author_no_works')}</p>
             </div>
           ) : (
-            <div className="workshop-grid">
+            <div className={styles.workshopGrid}>
               {visibleEntries.map(({ kind, item }) => {
                 const catalogKind = kind === 'resource' ? 'resources' : 'mods';
                 const act = actionForItem(item, catalogKind, t);
@@ -287,48 +287,48 @@ export function WorkshopAuthorPage() {
                 return (
                   <article
                     key={`${kind}:${item.id}`}
-                    className={`workshop-card${isBusyItem ? ' is-installing' : ''}`}
+                    className={`${styles.workshopCard}${isBusyItem ? ' is-installing' : ''}`}
                   >
                     <button
                       type="button"
-                      className="workshop-cover"
+                      className={styles.workshopCover}
                       onClick={() => handleOpenItem(item, kind)}
                       aria-label={item.name || item.id}
                     >
                       {item.coverUrl ? (
                         <img src={item.coverUrl} alt="" loading="lazy" />
                       ) : (
-                        <span className="workshop-cover-fallback">
+                        <span className={styles.workshopCoverFallback}>
                           {String(item.name || item.id).trim().slice(0, 2)}
                         </span>
                       )}
                       {item.featured ? (
-                        <span className="workshop-featured">{t('workshop.featured')}</span>
+                        <span className={styles.workshopFeatured}>{t('workshop.featured')}</span>
                       ) : null}
-                      <span className="workshop-type-badge">
+                      <span className={styles.workshopTypeBadge}>
                         {kind === 'resource'
                           ? item.typeName || item.type || t('workshop.catalog_resources')
                           : t('workshop.catalog_mods')}
                       </span>
                     </button>
-                    <div className="workshop-card-body">
-                      <div className="workshop-card-head">
+                    <div className={styles.workshopCardBody}>
+                      <div className={styles.workshopCardHead}>
                         <h3 title={item.name} onClick={() => handleOpenItem(item, kind)}>
                           {item.name || item.id}
                         </h3>
-                        <span className="workshop-version">v{item.latestVersion}</span>
+                        <span className={styles.workshopVersion}>v{item.latestVersion}</span>
                       </div>
-                      <p className="workshop-card-summary">
+                      <p className={styles.workshopCardSummary}>
                         {item.summary || t('workshop.no_summary')}
                       </p>
                       {item.tags?.length ? (
-                        <div className="workshop-tags">
+                        <div className={styles.workshopTags}>
                           {item.tags.slice(0, 3).map((tg) => (
                             <span key={tg}>{tg}</span>
                           ))}
                         </div>
                       ) : null}
-                      <div className="workshop-card-meta">
+                      <div className={styles.workshopCardMeta}>
                         <span>{formatBytes(item.sizeBytes)}</span>
                         <span>·</span>
                         <span>
@@ -338,7 +338,7 @@ export function WorkshopAuthorPage() {
                         </span>
                       </div>
                       <StickerBar kind={kind} modId={item.id} />
-                      <div className="workshop-card-foot">
+                      <div className={styles.workshopCardFoot}>
                         <span>{renderChip(item, kind)}</span>
                         <button
                           type="button"

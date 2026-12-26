@@ -12,6 +12,7 @@ import {
   FORGE_PRIVACY_URL,
   FORGE_TERMS_URL,
   actionForItem,
+  compareVersions,
   externalUrl,
   formatBytes,
 } from './workshopHelpers';
@@ -22,7 +23,7 @@ import {
   type WorkshopStatusFilter,
   useWorkshopStore,
 } from './workshopStore';
-import './workshop.css';
+import styles from './Workshop.module.css';
 
 function buildPageNumbers(current: number, total: number): Array<number | '...'> {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
@@ -74,7 +75,7 @@ export function WorkshopPage() {
   const setResourceType = useWorkshopStore((s) => s.setResourceType);
   const setRating = useWorkshopStore((s) => s.setRating);
   const setDownloadThreads = useWorkshopStore((s) => s.setDownloadThreads);
-  const setLoading = useWorkshopStore((s) => s.setLoading);
+  const beginListRequest = useWorkshopStore((s) => s.beginListRequest);
   const openConsentModal = useWorkshopStore((s) => s.openConsentModal);
   const openDetailState = useWorkshopStore((s) => s.openDetailState);
   const startInstall = useWorkshopStore((s) => s.startInstall);
@@ -87,12 +88,14 @@ export function WorkshopPage() {
       overrideQuery?: string;
       overrideSort?: WorkshopSortMode;
       overrideTag?: string;
+      overrideStatus?: WorkshopStatusFilter;
       overrideResourceType?: string;
       overrideRating?: string;
     },
   ) => {
     const cat = options?.overrideCatalog ?? catalog;
-    setLoading(true, targetPage);
+    const status = options?.overrideStatus ?? statusFilter;
+    const requestId = beginListRequest(targetPage);
     if (cat === 'resources') {
       post({
         type: 'workshopResourceList',
@@ -101,7 +104,10 @@ export function WorkshopPage() {
         tag: options?.overrideTag ?? tag,
         rating: options?.overrideRating ?? rating,
         sort: options?.overrideSort ?? sort,
+        status,
         page: targetPage,
+        refresh: Boolean(options?.refresh),
+        requestId,
       });
     } else {
       post({
@@ -109,8 +115,10 @@ export function WorkshopPage() {
         query: options?.overrideQuery ?? query,
         tag: options?.overrideTag ?? tag,
         sort: options?.overrideSort ?? sort,
+        status,
         page: targetPage,
         refresh: Boolean(options?.refresh),
+        requestId,
       });
     }
   };
@@ -129,7 +137,7 @@ export function WorkshopPage() {
       const inst = item.installedVersion || '';
       const lat = item.latestVersion || '';
       const isInstalled = Boolean(inst) && !isBuiltIn;
-      const isUpdatable = isInstalled && Boolean(lat) && inst !== lat;
+      const isUpdatable = isInstalled && Boolean(lat) && compareVersions(inst, lat) < 0;
       if (statusFilter === 'updatable') return isUpdatable;
       if (statusFilter === 'installed') return isInstalled;
       if (statusFilter === 'not_installed') return !inst && !isBuiltIn;
@@ -168,8 +176,9 @@ export function WorkshopPage() {
 
   const handleSwitchCatalog = (next: WorkshopCatalog) => {
     if (next === catalog) return;
+    const nextStatus = next === 'resources' && statusFilter === 'builtin' ? 'all' : statusFilter;
     setCatalog(next);
-    requestPage(1, { overrideCatalog: next, overrideTag: '' });
+    requestPage(1, { overrideCatalog: next, overrideTag: '', overrideStatus: nextStatus });
   };
 
   const openExternal = (url: string) => {
@@ -185,7 +194,10 @@ export function WorkshopPage() {
 
   const handleResetFilters = () => {
     const needsFetch = Boolean(
-      query.trim() || tag || (catalog === 'resources' && (resourceType || rating)),
+      query.trim() ||
+        tag ||
+        statusFilter !== 'all' ||
+        (catalog === 'resources' && (resourceType || rating)),
     );
     setQuery('');
     setTag('');
@@ -198,6 +210,7 @@ export function WorkshopPage() {
       requestPage(1, {
         overrideQuery: '',
         overrideTag: '',
+        overrideStatus: 'all',
         overrideResourceType: '',
         overrideRating: '',
       });
@@ -234,28 +247,28 @@ export function WorkshopPage() {
   );
 
   const renderChip = (item: WorkshopItem) => {
-    if (item.builtIn) return <span className="workshop-chip is-builtin">{t('workshop.builtin')}</span>;
+    if (item.builtIn) return <span className={`${styles.workshopChip} ${styles.isBuiltin}`}>{t('workshop.builtin')}</span>;
     if (!item.installedVersion) return null;
-    if (item.enabled === false) return <span className="workshop-chip is-off">{t('workshop.chip_disabled')}</span>;
+    if (item.enabled === false) return <span className={`${styles.workshopChip} ${styles.isOff}`}>{t('workshop.chip_disabled')}</span>;
     return (
-      <span className="workshop-chip is-installed">
+      <span className={`${styles.workshopChip} ${styles.isInstalled}`}>
         {t('workshop.chip_installed', { version: item.installedVersion })}
       </span>
     );
   };
 
   return (
-    <div className="workshop-page workshop-market-page">
-      <div className="workshop-guard">
+    <div className={`${styles.workshopPage} ${styles.workshopMarketPage}`}>
+      <div className={styles.workshopGuard}>
         <TargetGuardNotice />
       </div>
 
-      <header className="workshop-header">
-        <div className="workshop-header-left">
+      <header className={styles.workshopHeader}>
+        <div className={styles.workshopHeaderLeft}>
           <h2>{t('nav.workshop') || ts('市场')}</h2>
           {clickableSourceUrl ? (
             <a
-              className="workshop-source workshop-source-link"
+              className={`${styles.workshopSource} ${styles.workshopSourceLink}`}
               href={clickableSourceUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -269,22 +282,22 @@ export function WorkshopPage() {
               <ExternalLinkIcon style={{ width: 12, height: 12 }} />
             </a>
           ) : sourceUrl ? (
-            <span className="workshop-source" title={sourceUrl}>
+            <span className={styles.workshopSource} title={sourceUrl}>
               {sourceUrl}
             </span>
           ) : null}
           {loaded && !loading && total > 0 ? (
-            <span className="workshop-count-pill">
+            <span className={styles.workshopCountPill}>
               {t(catalog === 'resources' ? 'workshop.total_resources' : 'workshop.total', {
                 total: formatNumber(total),
               })}
             </span>
           ) : null}
         </div>
-        <div className="workshop-header-actions">
-          <nav className="workshop-legal-links" aria-label={t('workshop.legal_section')}>
+        <div className={styles.workshopHeaderActions}>
+          <nav className={styles.workshopLegalLinks} aria-label={t('workshop.legal_section')}>
             <a
-              className="workshop-legal-link"
+              className={styles.workshopLegalLink}
               href={FORGE_TERMS_URL}
               target="_blank"
               rel="noopener noreferrer"
@@ -295,9 +308,9 @@ export function WorkshopPage() {
             >
               {t('workshop.terms_short')}
             </a>
-            <span className="workshop-legal-sep" aria-hidden="true">·</span>
+            <span className={styles.workshopLegalSep} aria-hidden="true">·</span>
             <a
-              className="workshop-legal-link"
+              className={styles.workshopLegalLink}
               href={FORGE_PRIVACY_URL}
               target="_blank"
               rel="noopener noreferrer"
@@ -308,10 +321,10 @@ export function WorkshopPage() {
             >
               {t('workshop.privacy_short')}
             </a>
-            <span className="workshop-legal-sep" aria-hidden="true">·</span>
+            <span className={styles.workshopLegalSep} aria-hidden="true">·</span>
             <button
               type="button"
-              className="workshop-legal-link"
+              className={styles.workshopLegalLink}
               onClick={openConsentModal}
             >
               {t('workshop.disclaimer_short')}
@@ -329,27 +342,27 @@ export function WorkshopPage() {
         </div>
       </header>
 
-      <div className="workshop-workbench">
-        <aside className="workshop-sidebar" aria-label={t('workshop.filter_catalog')}>
-          <div className="workshop-filter-group workshop-filter-catalog">
-            <div className="workshop-filter-head">
-              <span className="workshop-filter-title">{t('workshop.filter_catalog')}</span>
+      <div className={styles.workshopWorkbench}>
+        <aside className={styles.workshopSidebar} aria-label={t('workshop.filter_catalog')}>
+          <div className={`${styles.workshopFilterGroup} workshop-filter-catalog`}>
+            <div className={styles.workshopFilterHead}>
+              <span className={styles.workshopFilterTitle}>{t('workshop.filter_catalog')}</span>
               {hasActiveFilters ? (
                 <button
                   type="button"
-                  className="workshop-filter-reset"
+                  className={styles.workshopFilterReset}
                   onClick={handleResetFilters}
                 >
                   {t('workshop.filter_reset')}
                 </button>
               ) : null}
             </div>
-            <div className="workshop-catalog-switch" role="tablist" aria-label={ts('市场分类')}>
+            <div className={styles.workshopCatalogSwitch} role="tablist" aria-label={ts('市场分类')}>
               <button
                 type="button"
                 role="tab"
                 aria-selected={catalog === 'mods'}
-                className={`workshop-catalog-tab${catalog === 'mods' ? ' is-active' : ''}`}
+                className={`${styles.workshopCatalogTab}${catalog === 'mods' ? ' is-active' : ''}`}
                 onClick={() => handleSwitchCatalog('mods')}
               >
                 {t('workshop.catalog_mods') || ts('模组')}
@@ -358,7 +371,7 @@ export function WorkshopPage() {
                 type="button"
                 role="tab"
                 aria-selected={catalog === 'resources'}
-                className={`workshop-catalog-tab${catalog === 'resources' ? ' is-active' : ''}`}
+                className={`${styles.workshopCatalogTab}${catalog === 'resources' ? ' is-active' : ''}`}
                 onClick={() => handleSwitchCatalog('resources')}
               >
                 {t('workshop.catalog_resources') || ts('资源包')}
@@ -367,13 +380,13 @@ export function WorkshopPage() {
           </div>
 
           {catalog === 'resources' && enabledResourceTypes.length ? (
-            <div className="workshop-filter-group">
-              <span className="workshop-filter-title">{t('workshop.filter_type')}</span>
-              <div className="workshop-filter-pills" role="group" aria-label={t('workshop.filter_type')}>
+            <div className={styles.workshopFilterGroup}>
+              <span className={styles.workshopFilterTitle}>{t('workshop.filter_type')}</span>
+              <div className={styles.workshopFilterPills} role="group" aria-label={t('workshop.filter_type')}>
                 <button
                   type="button"
                   aria-pressed={resourceType === ''}
-                  className={`workshop-filter-pill${resourceType === '' ? ' is-active is-accent-blue' : ''}`}
+                  className={`${styles.workshopFilterPill}${resourceType === '' ? ` is-active ${styles.isAccentBlue}` : ''}`}
                   onClick={() => {
                     setResourceType('');
                     requestPage(1, { overrideResourceType: '' });
@@ -391,7 +404,7 @@ export function WorkshopPage() {
                       type="button"
                       aria-pressed={active}
                       title={rt.description || undefined}
-                      className={`workshop-filter-pill${active ? ' is-active is-accent-blue' : ''}`}
+                      className={`${styles.workshopFilterPill}${active ? ` is-active ${styles.isAccentBlue}` : ''}`}
                       onClick={() => {
                         const next = active ? '' : rtKey;
                         setResourceType(next);
@@ -406,10 +419,10 @@ export function WorkshopPage() {
             </div>
           ) : null}
 
-          <div className="workshop-filter-group">
-            <span className="workshop-filter-title">{t('workshop.filter_status')}</span>
+          <div className={styles.workshopFilterGroup}>
+            <span className={styles.workshopFilterTitle}>{t('workshop.filter_status')}</span>
             <div
-              className="workshop-filter-pills workshop-filter-status-list"
+              className={`${styles.workshopFilterPills} ${styles.workshopFilterStatusList}`}
               role="group"
               aria-label={ts('安装状态')}
             >
@@ -420,8 +433,12 @@ export function WorkshopPage() {
                     key={opt.value}
                     type="button"
                     aria-pressed={active}
-                    className={`workshop-filter-pill${active ? ' is-active' : ''}`}
-                    onClick={() => setStatusFilter(opt.value)}
+                    className={`${styles.workshopFilterPill}${active ? ' is-active' : ''}`}
+                    onClick={() => {
+                      if (statusFilter === opt.value) return;
+                      setStatusFilter(opt.value);
+                      requestPage(1, { overrideStatus: opt.value });
+                    }}
                   >
                     {opt.label}
                   </button>
@@ -431,9 +448,9 @@ export function WorkshopPage() {
           </div>
 
           {catalog === 'resources' ? (
-            <div className="workshop-filter-group">
-              <span className="workshop-filter-title">{t('workshop.filter_rating')}</span>
-              <div className="workshop-filter-pills" role="group" aria-label={ts('内容分级')}>
+            <div className={styles.workshopFilterGroup}>
+              <span className={styles.workshopFilterTitle}>{t('workshop.filter_rating')}</span>
+              <div className={styles.workshopFilterPills} role="group" aria-label={ts('内容分级')}>
                 {ratingOptions.map((opt) => {
                   const active = rating === opt.value;
                   return (
@@ -441,7 +458,7 @@ export function WorkshopPage() {
                       key={opt.value || 'all'}
                       type="button"
                       aria-pressed={active}
-                      className={`workshop-filter-pill${active ? ' is-active' : ''}`}
+                      className={`${styles.workshopFilterPill}${active ? ' is-active' : ''}`}
                       onClick={() => {
                         setRating(opt.value);
                         requestPage(1, { overrideRating: opt.value });
@@ -456,17 +473,17 @@ export function WorkshopPage() {
           ) : null}
 
           {tags.length ? (
-            <div className="workshop-filter-group workshop-filter-tags-group">
-              <span className="workshop-filter-title">{t('workshop.filter_tags')}</span>
+            <div className={`${styles.workshopFilterGroup} workshop-filter-tags-group`}>
+              <span className={styles.workshopFilterTitle}>{t('workshop.filter_tags')}</span>
               <div
-                className="workshop-filter-pills workshop-filter-tags"
+                className={`${styles.workshopFilterPills} workshop-filter-tags`}
                 role="group"
                 aria-label={ts('标签筛选')}
               >
                 <button
                   type="button"
                   aria-pressed={tag === ''}
-                  className={`workshop-filter-pill${tag === '' ? ' is-active' : ''}`}
+                  className={`${styles.workshopFilterPill}${tag === '' ? ' is-active' : ''}`}
                   onClick={() => {
                     setTag('');
                     requestPage(1, { overrideTag: '' });
@@ -481,7 +498,7 @@ export function WorkshopPage() {
                       key={tk}
                       type="button"
                       aria-pressed={active}
-                      className={`workshop-filter-pill${active ? ' is-active' : ''}`}
+                      className={`${styles.workshopFilterPill}${active ? ' is-active' : ''}`}
                       onClick={() => {
                         const next = active ? '' : tk;
                         setTag(next);
@@ -497,11 +514,11 @@ export function WorkshopPage() {
           ) : null}
 
           {catalog === 'resources' ? (
-            <div className="workshop-filter-group workshop-filter-threads">
-              <label className="workshop-threads-picker" title={t('workshop.download_threads')}>
-                <span className="workshop-filter-title">{t('workshop.threads_label') || ts('线程')}</span>
+            <div className={`${styles.workshopFilterGroup} workshop-filter-threads`}>
+              <label className={styles.workshopThreadsPicker} title={t('workshop.download_threads')}>
+                <span className={styles.workshopFilterTitle}>{t('workshop.threads_label') || ts('线程')}</span>
                 <select
-                  className="workshop-select"
+                  className={`v2-select ${styles.workshopSelect}`}
                   style={{ height: 30, minWidth: 68 }}
                   value={downloadThreads}
                   onChange={(e) => {
@@ -523,9 +540,9 @@ export function WorkshopPage() {
           ) : null}
         </aside>
 
-        <section className="workshop-main">
-          <div className="workshop-toolbar">
-            <label className="workshop-search">
+        <section className={styles.workshopMain}>
+          <div className={styles.workshopToolbar}>
+            <label className={styles.workshopSearch}>
               <SearchIcon />
               <input
                 type="search"
@@ -563,7 +580,7 @@ export function WorkshopPage() {
             </label>
 
             <select
-              className="workshop-select"
+              className={`v2-select ${styles.workshopSelect}`}
               value={sort}
               aria-label={ts('排序方式')}
               onChange={(e) => {
@@ -578,7 +595,7 @@ export function WorkshopPage() {
               {catalog === 'resources' ? <option value="size">{ts('包体大小')}</option> : null}
             </select>
 
-            <div className="workshop-view-switch" role="group" aria-label={ts('视图模式')}>
+            <div className={styles.workshopViewSwitch} role="group" aria-label={ts('视图模式')}>
               <button
                 type="button"
                 className={viewMode === 'list' ? 'on' : undefined}
@@ -596,9 +613,9 @@ export function WorkshopPage() {
             </div>
           </div>
 
-          <div className="workshop-scroll">
+          <div className={styles.workshopScroll}>
             {listError ? (
-              <div className="workshop-notice is-error">
+              <div className={`${styles.workshopNotice} is-error`}>
                 <p style={{ margin: 0 }}>{t('workshop.error')}</p>
                 <p style={{ margin: 0, fontSize: 12 }}>{listError}</p>
                 <button type="button" className="v2-btn line" onClick={() => requestPage(1)}>
@@ -608,15 +625,15 @@ export function WorkshopPage() {
             ) : null}
 
             {consent === 'required' ? (
-              <div className="workshop-blocked">
+              <div className={styles.workshopBlocked}>
                 <h3>{t('workshop.consent_blocked_title')}</h3>
                 <p>{t('workshop.consent_blocked_body')}</p>
-                <div className="workshop-blocked-actions">
+                <div className={styles.workshopBlockedActions}>
                   <button type="button" className="v2-btn primary" onClick={openConsentModal}>
                     {t('workshop.consent_open')}
                   </button>
                 </div>
-                <div className="workshop-blocked-links">
+                <div className={styles.workshopBlockedLinks}>
                   <a
                     className="workshop-consent-link"
                     href={FORGE_TERMS_URL}
@@ -629,7 +646,7 @@ export function WorkshopPage() {
                   >
                     {t('workshop.terms_link')}
                   </a>
-                  <span className="workshop-legal-sep" aria-hidden="true">·</span>
+                  <span className={styles.workshopLegalSep} aria-hidden="true">·</span>
                   <a
                     className="workshop-consent-link"
                     href={FORGE_PRIVACY_URL}
@@ -646,9 +663,9 @@ export function WorkshopPage() {
               </div>
             ) : loading ? (
               viewMode === 'list' ? (
-                <div className="workshop-list" aria-hidden="true">
+                <div className={styles.workshopList} aria-hidden="true">
                   {Array.from({ length: 6 }, (_, idx) => (
-                    <div key={idx} className="workshop-row">
+                    <div key={idx} className={styles.workshopRow}>
                       <div className="v2-skel" style={{ width: 56, height: 56, borderRadius: 8, flex: 'none' }} />
                       <div style={{ flex: 1, display: 'grid', gap: 6 }}>
                         <div className="v2-skel v2-skel-block" style={{ width: '40%' }} />
@@ -659,7 +676,7 @@ export function WorkshopPage() {
                   ))}
                 </div>
               ) : (
-                <div className="workshop-grid">
+                <div className={styles.workshopGrid}>
                   {Array.from({ length: 8 }, (_, idx) => (
                     <div key={idx} className="v2-skel-card" aria-hidden="true">
                       <div className="v2-skel v2-skel-thumb" />
@@ -672,7 +689,7 @@ export function WorkshopPage() {
                 </div>
               )
             ) : !filteredItems.length ? (
-              <div className="workshop-empty">
+              <div className={styles.workshopEmpty}>
                 <p style={{ margin: 0 }}>{ts('当前筛选下没有找到内容')}</p>
                 {hasActiveFilters ? (
                   <button type="button" className="v2-btn line sm" onClick={handleResetFilters}>
@@ -681,40 +698,40 @@ export function WorkshopPage() {
                 ) : null}
               </div>
             ) : viewMode === 'list' ? (
-              <div className="workshop-list">
+              <div className={styles.workshopList}>
                 {filteredItems.map((item) => {
                   const act = actionForItem(item, catalog, t, isMobileTarget);
                   const isBusyItem = installingId === item.id;
                   return (
-                    <article key={item.id} className="workshop-row">
-                      <div className="workshop-row-thumb" onClick={() => handleOpenDetail(item)}>
+                    <article key={item.id} className={styles.workshopRow}>
+                      <div className={styles.workshopRowThumb} onClick={() => handleOpenDetail(item)}>
                         {item.coverUrl ? (
-                          <img src={item.coverUrl} alt="" loading="lazy" />
+                          <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />
                         ) : (
-                          <span className="workshop-cover-fallback">
+                          <span className={styles.workshopCoverFallback}>
                             {String(item.name || item.id).trim().slice(0, 2)}
                           </span>
                         )}
                       </div>
-                      <div className="workshop-row-main">
-                        <div className="workshop-row-header">
+                      <div className={styles.workshopRowMain}>
+                        <div className={styles.workshopRowHeader}>
                           <h3
-                            className="workshop-row-title"
+                            className={styles.workshopRowTitle}
                             title={item.name}
                             onClick={() => handleOpenDetail(item)}
                           >
                             {item.name || item.id}
                           </h3>
-                          <span className="workshop-version">v{item.latestVersion}</span>
+                          <span className={styles.workshopVersion}>v{item.latestVersion}</span>
                           {renderChip(item)}
                           {item.featured ? (
-                            <span className="workshop-featured" style={{ position: 'static' }}>
+                            <span className={styles.workshopFeatured} style={{ position: 'static' }}>
                               {t('workshop.featured')}
                             </span>
                           ) : null}
                         </div>
-                        <p className="workshop-row-desc">{item.summary || t('workshop.no_summary')}</p>
-                        <div className="workshop-row-meta">
+                        <p className={styles.workshopRowDesc}>{item.summary || t('workshop.no_summary')}</p>
+                        <div className={styles.workshopRowMeta}>
                           <AuthorByline
                             owner={item.owner}
                             declaredAuthor={item.author}
@@ -726,7 +743,7 @@ export function WorkshopPage() {
                           <span>·</span>
                           <span>{t('workshop.downloads_short', { count: formatNumber(item.downloads ?? 0) })}</span>
                           {item.tags?.length ? (
-                            <div className="workshop-row-tags">
+                            <div className={styles.workshopRowTags}>
                               {item.tags.slice(0, 4).map((tg) => (
                                 <span key={tg}>{tg}</span>
                               ))}
@@ -735,7 +752,7 @@ export function WorkshopPage() {
                         </div>
                         <StickerBar kind={catalog === 'resources' ? 'resource' : 'mod'} modId={item.id} />
                       </div>
-                      <div className="workshop-row-actions">
+                      <div className={styles.workshopRowActions}>
                         <button
                           type="button"
                           className={`v2-btn ${isBusyItem ? 'line' : act.disabled ? 'ghost' : 'line'}`}
@@ -750,56 +767,56 @@ export function WorkshopPage() {
                 })}
               </div>
             ) : (
-              <div className="workshop-grid">
+              <div className={styles.workshopGrid}>
                 {filteredItems.map((item) => {
                   const act = actionForItem(item, catalog, t, isMobileTarget);
                   const isBusyItem = installingId === item.id;
                   return (
                     <article
                       key={item.id}
-                      className={`workshop-card${isBusyItem ? ' is-installing' : ''}`}
+                      className={`${styles.workshopCard}${isBusyItem ? ' is-installing' : ''}`}
                     >
                       <button
                         type="button"
-                        className="workshop-cover"
+                        className={styles.workshopCover}
                         onClick={() => handleOpenDetail(item)}
                         aria-label={item.name || item.id}
                       >
                         {item.coverUrl ? (
-                          <img src={item.coverUrl} alt="" loading="lazy" />
+                          <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />
                         ) : (
-                          <span className="workshop-cover-fallback">
+                          <span className={styles.workshopCoverFallback}>
                             {String(item.name || item.id).trim().slice(0, 2)}
                           </span>
                         )}
-                        {item.featured ? <span className="workshop-featured">{t('workshop.featured')}</span> : null}
+                        {item.featured ? <span className={styles.workshopFeatured}>{t('workshop.featured')}</span> : null}
                         {catalog === 'resources' && (item.typeName || item.type) ? (
-                          <span className="workshop-type-badge">{item.typeName || item.type}</span>
+                          <span className={styles.workshopTypeBadge}>{item.typeName || item.type}</span>
                         ) : null}
                         {catalog === 'resources' && item.contentRating && item.contentRating !== 'general' ? (
-                          <span className="workshop-rating-badge">
+                          <span className={styles.workshopRatingBadge}>
                             {item.contentRating === 'mature'
                               ? t('workshop.rating_mature')
                               : t('workshop.rating_teen')}
                           </span>
                         ) : null}
                       </button>
-                      <div className="workshop-card-body">
-                        <div className="workshop-card-head">
+                      <div className={styles.workshopCardBody}>
+                        <div className={styles.workshopCardHead}>
                           <h3 title={item.name} onClick={() => handleOpenDetail(item)}>
                             {item.name || item.id}
                           </h3>
-                          <span className="workshop-version">v{item.latestVersion}</span>
+                          <span className={styles.workshopVersion}>v{item.latestVersion}</span>
                         </div>
-                        <p className="workshop-card-summary">{item.summary || t('workshop.no_summary')}</p>
+                        <p className={styles.workshopCardSummary}>{item.summary || t('workshop.no_summary')}</p>
                         {item.tags?.length ? (
-                          <div className="workshop-tags">
+                          <div className={styles.workshopTags}>
                             {item.tags.slice(0, 3).map((tg) => (
                               <span key={tg}>{tg}</span>
                             ))}
                           </div>
                         ) : null}
-                        <div className="workshop-card-meta">
+                        <div className={styles.workshopCardMeta}>
                           <AuthorByline
                             owner={item.owner}
                             declaredAuthor={item.author}
@@ -812,7 +829,7 @@ export function WorkshopPage() {
                           <span>{t('workshop.downloads_short', { count: formatNumber(item.downloads ?? 0) })}</span>
                         </div>
                         <StickerBar kind={catalog === 'resources' ? 'resource' : 'mod'} modId={item.id} />
-                        <div className="workshop-card-foot">
+                        <div className={styles.workshopCardFoot}>
                           <span>{renderChip(item)}</span>
                           <button
                             type="button"
@@ -832,7 +849,7 @@ export function WorkshopPage() {
             )}
 
             {pages > 1 ? (
-              <div className="workshop-pager">
+              <div className={styles.workshopPager}>
                 <button
                   type="button"
                   className="v2-btn line"
@@ -841,7 +858,7 @@ export function WorkshopPage() {
                 >
                   {ts('上一页')}
                 </button>
-                <div className="workshop-page-numbers">
+                <div className={styles.workshopPageNumbers}>
                   {pageNumbers.map((num, idx) =>
                     num === '...' ? (
                       <span key={`e-${idx}`} style={{ padding: '0 6px' }}>
@@ -851,7 +868,7 @@ export function WorkshopPage() {
                       <button
                         key={num}
                         type="button"
-                        className={`v2-btn line workshop-page-num${num === page ? ' is-active' : ''}`}
+                        className={`v2-btn line ${styles.workshopPageNum}${num === page ? ' is-active' : ''}`}
                         style={{ height: 30, padding: '0 10px' }}
                         onClick={() => requestPage(num)}
                       >
@@ -875,7 +892,7 @@ export function WorkshopPage() {
                 </span>
               </div>
             ) : items.length ? (
-              <div className="workshop-notice">
+              <div className={styles.workshopNotice}>
                 {t(catalog === 'resources' ? 'workshop.total_resources' : 'workshop.total', {
                   total: formatNumber(total),
                 })}

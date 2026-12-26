@@ -6,7 +6,8 @@ import type { PageId } from '@/bridge/protocol';
 import { useHubStore } from '@/features/hub/hubStore';
 import { useAppStore } from '@/stores/appStore';
 import { MarkdownView } from '@/ui/MarkdownView';
-import { useWebViewTestHarness } from './testHostHarness';
+import wikiStyles from '@/features/wiki/WikiPage.module.css';
+import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 
 describe('App shell pages, Home, Hub bar, Wiki, MarkdownView and Speedhack', () => {
   const posted = useWebViewTestHarness();
@@ -73,15 +74,16 @@ describe('App shell pages, Home, Hub bar, Wiki, MarkdownView and Speedhack', () 
     expect(document.getElementById('hubGlobalRoomBar')).toHaveTextContent('888999');
   });
 
-  it('opens WikiPage with iframe pointing to BWiki', () => {
+  it('opens WikiPage with iframe pointing to BWiki', async () => {
     useAppStore.setState({ currentPage: 'wiki' });
     render(<App />);
-    const iframe = document.querySelector('iframe.wiki-iframe') as HTMLIFrameElement | null;
+    await waitForLazyReady();
+    const iframe = document.querySelector(`iframe.${wikiStyles.wikiIframe}`) as HTMLIFrameElement | null;
     expect(iframe).toBeInTheDocument();
     expect(iframe?.src).toContain('wiki.biligame.com/starengine');
   });
 
-  it('renders MarkdownView with react-markdown GFM and delegates external links', () => {
+  it('renders MarkdownView with react-markdown GFM and delegates external links', async () => {
     render(
       <MarkdownView
         markdown={
@@ -89,7 +91,7 @@ describe('App shell pages, Home, Hub bar, Wiki, MarkdownView and Speedhack', () 
         }
       />,
     );
-    expect(screen.getByRole('heading', { name: '标题' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '标题' })).toBeInTheDocument();
     expect(screen.getByRole('table')).toBeInTheDocument();
     act(() => {
       screen.getByRole('link', { name: '链接' }).click();
@@ -134,7 +136,7 @@ describe('App shell pages, Home, Hub bar, Wiki, MarkdownView and Speedhack', () 
     ).toBeInTheDocument();
   });
 
-  it('captures, toggles, and saves speedhack hotkeys and step settings', () => {
+  it('captures, toggles, and saves speedhack hotkeys and step settings', async () => {
     const posted: Record<string, unknown>[] = [];
     (window as { chrome?: unknown }).chrome = {
       webview: {
@@ -146,6 +148,7 @@ describe('App shell pages, Home, Hub bar, Wiki, MarkdownView and Speedhack', () 
 
     useAppStore.setState({ currentPage: 'speedhack' });
     render(<App />);
+    await waitForLazyReady();
 
     const readReq = posted.find((m) => m.type === 'speedModeRead');
     expect(readReq).toBeDefined();

@@ -32,6 +32,45 @@ public sealed partial class WorkshopService
     internal TimeProvider Clock { get; set; } = TimeProvider.System;
 
     /// <summary>
+    /// 规范化市场安装状态筛选值（空串或 "all" 返回 null，表示不按安装状态筛选）。
+    /// </summary>
+    public static string? NormalizeStatusFilter(string? status)
+    {
+        var normalized = (status ?? "").Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "installed" or "updatable" or "not_installed" or "builtin" => normalized,
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// 按与前端一致的口径判断单个市场条目是否满足状态筛选。
+    /// </summary>
+    public static bool MatchesStatusFilter(
+        string? statusFilter,
+        bool builtIn,
+        string? installedVersion,
+        string? latestVersion)
+    {
+        var normalized = NormalizeStatusFilter(statusFilter);
+        if (normalized is null) return true;
+
+        var hasInstalled = !string.IsNullOrWhiteSpace(installedVersion);
+        var isInstalled = hasInstalled && !builtIn;
+        return normalized switch
+        {
+            "builtin" => builtIn,
+            "installed" => isInstalled,
+            "not_installed" => !hasInstalled && !builtIn,
+            "updatable" => isInstalled
+                && !string.IsNullOrWhiteSpace(latestVersion)
+                && CompareVersions(installedVersion, latestVersion) < 0,
+            _ => true
+        };
+    }
+
+    /// <summary>
     /// 优先拉取并缓存全量目录快照（<c>/api/mod-catalog</c>），在本地完成筛选、排序与分页。
     /// 当目标市场尚未支持快照接口或接口被关闭时，自动回退到 <see cref="GetListAsync"/>（<c>/api/mods</c>）。
     /// </summary>
@@ -44,13 +83,89 @@ public sealed partial class WorkshopService
         int page,
         int pageSize,
         bool forceRefresh = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, string, bool>? itemFilter = null)
     {
         var snapshot = await TryGetCatalogSnapshotAsync(baseUrl, forceRefresh, cancellationToken);
         if (snapshot is not null)
-            return QueryCatalogSnapshot(snapshot, language, query, tag, sort, page, pageSize);
+            return QueryCatalogSnapshot(snapshot, language, query, tag, sort, page, pageSize, itemFilter);
 
-        return await GetListAsync(baseUrl, language, query, tag, sort, page, pageSize, cancellationToken);
+        if (itemFilter is null)
+            return await GetListAsync(baseUrl, language, query, tag, sort, page, pageSize, cancellationToken);
+
+        return await GetFilteredPagedModListAsync(
+            baseUrl, language, query, tag, sort, page, pageSize, itemFilter, cancellationToken);
+    }
+
+    private async Task<WorkshopListResponse> GetFilteredPagedModListAsync(
+        string baseUrl,
+        string language,
+        string? query,
+        string? tag,
+        string sort,
+        int page,
+        int pageSize,
+        Func<string, string, bool> itemFilter,
+        CancellationToken cancellationToken)
+    {
+        const int scanPageSize = 60;
+        const int maxScanPages = 30;
+        var safePageSize = Math.Clamp(pageSize, 1, 100);
+
+        var first = await GetListAsync(baseUrl, language, query, tag, sort, 1, scanPageSize, cancellationToken);
+        var effectivePageSize = first.PageSize > 0 ? first.PageSize : scanPageSize;
+        var totalPages = first.Items.Count == 0
+            ? 1
+            : Math.Min(maxScanPages, Math.Max(1, (int)Math.Ceiling(first.Total / (double)effectivePageSize)));
+
+        var allItems = new List<WorkshopModSummary>(first.Items);
+        var seenIds = new HashSet<string>(
+            first.Items.Where(i => !string.IsNullOrWhiteSpace(i.Id)).Select(i => i.Id),
+            StringComparer.OrdinalIgnoreCase);
+
+        if (totalPages > 1)
+        {
+            var extraPages = new WorkshopListResponse[totalPages - 1];
+            using var gate = new SemaphoreSlim(4, 4);
+            var tasks = Enumerable.Range(2, totalPages - 1).Select(async pageNumber =>
+            {
+                await gate.WaitAsync(cancellationToken);
+                try
+                {
+                    extraPages[pageNumber - 2] = await GetListAsync(
+                        baseUrl, language, query, tag, sort, pageNumber, scanPageSize, cancellationToken);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+            await Task.WhenAll(tasks);
+
+            foreach (var batch in extraPages)
+            {
+                foreach (var item in batch.Items)
+                {
+                    if (string.IsNullOrWhiteSpace(item.Id) || seenIds.Add(item.Id))
+                        allItems.Add(item);
+                }
+            }
+        }
+
+        var matched = allItems.Where(item => itemFilter(item.Id, item.LatestVersion)).ToList();
+        var maxPage = Math.Max(1, (matched.Count + safePageSize - 1) / safePageSize);
+        var safePage = Math.Clamp(page, 1, maxPage);
+
+        return new WorkshopListResponse
+        {
+            ApiVersion = first.ApiVersion,
+            GeneratedAt = first.GeneratedAt,
+            Total = matched.Count,
+            Page = safePage,
+            PageSize = safePageSize,
+            Tags = first.Tags,
+            Items = matched.Skip((safePage - 1) * safePageSize).Take(safePageSize).ToList()
+        };
     }
 
     /// <summary>
@@ -160,10 +275,10 @@ public sealed partial class WorkshopService
         string? tag,
         string? sort,
         int page,
-        int pageSize)
+        int pageSize,
+        Func<string, string, bool>? itemFilter = null)
     {
         var lang = NormalizeCatalogLanguage(language);
-        var safePage = Math.Max(1, page);
         var safePageSize = Math.Clamp(pageSize, 1, 100);
 
         IEnumerable<(WorkshopSnapshotItem Item, WorkshopSnapshotLocale Locale)> rows =
@@ -189,6 +304,11 @@ public sealed partial class WorkshopService
                 row.Item.Tags.Any(t => t.Equals(wanted, StringComparison.OrdinalIgnoreCase)));
         }
 
+        if (itemFilter is not null)
+        {
+            rows = rows.Where(row => itemFilter(row.Item.Id, row.Item.LatestVersion));
+        }
+
         // LINQ OrderBy / OrderByDescending 均为稳定排序，并列项保持快照原始目录顺序。
         rows = (sort ?? "updated").Trim().ToLowerInvariant() switch
         {
@@ -200,6 +320,8 @@ public sealed partial class WorkshopService
         };
 
         var all = rows.ToList();
+        var maxPage = Math.Max(1, (all.Count + safePageSize - 1) / safePageSize);
+        var safePage = Math.Clamp(page, 1, maxPage);
         var items = all
             .Skip((safePage - 1) * safePageSize)
             .Take(safePageSize)

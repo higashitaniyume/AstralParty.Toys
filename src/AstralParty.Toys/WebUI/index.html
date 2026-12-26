@@ -6,6 +6,18 @@
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="./images/UT_AccountHeadShot_70902.ico" />
     <title>AstralParty.Toys · 吉星派对工具箱</title>
+    <style>
+      html, body, #root { margin: 0; height: 100%; }
+      body { background: #121420; color: #f3f5fa; font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+      :root[data-theme="light"] body { background: #f4f6fb; color: #1f2233; }
+      .boot-shell { height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+      .boot-card { width: min(340px, 86vw); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+      .boot-logo { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; }
+      .boot-title { font-size: 17px; font-weight: 600; letter-spacing: 0.01em; }
+      .boot-detail { font-size: 12.5px; opacity: 0.72; min-height: 18px; }
+      .boot-bar { width: 100%; height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.22); overflow: hidden; }
+      .boot-fill { height: 100%; width: 12%; border-radius: inherit; background: linear-gradient(90deg, #ff1776, #ff5aa2); transition: width 0.16s ease; }
+    </style>
     <script>
       try {
         var light = localStorage.getItem('v2Theme') === 'light';
@@ -16,13 +28,20 @@
         }
       } catch {}
     </script>
-    <script type="module" crossorigin src="./assets/index-DWDBDkYk.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/react-eWdtOiFM.js">
-    <link rel="modulepreload" crossorigin href="./assets/markdown-CHVdramu.js">
-    <link rel="modulepreload" crossorigin href="./assets/charts-ClheahnI.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-Cbp2-1sP.css">
+    <script type="module" crossorigin src="./assets/index-BrCl0QXQ.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/react-DhvCw-03.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-C8SSpkkR.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-shell" role="status" aria-live="polite">
+        <div class="boot-card">
+          <img class="boot-logo" src="./images/UT_AccountHeadShot_70902.webp" alt="" />
+          <div class="boot-title">AstralParty.Toys</div>
+          <div class="boot-bar"><div class="boot-fill"></div></div>
+          <div class="boot-detail">正在启动并预加载页面资源…</div>
+        </div>
+      </div>
+    </div>
   </body>
 </html>
