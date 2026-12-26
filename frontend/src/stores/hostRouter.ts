@@ -26,6 +26,14 @@ import {
   type WorkshopProgress,
   useWorkshopStore,
 } from '@/features/workshop/workshopStore';
+import { useForgeStore } from '@/features/workshop/forgeStore';
+import type {
+  ForgeActionResultPayload,
+  ForgeAuthStatePayload,
+  ForgeCpStagedPackage,
+  ForgeDeviceAuthStatePayload,
+  ForgeResourceUploadProgress,
+} from '@/features/workshop/forgeTypes';
 import {
   useDevicesStore,
   type MobileConfigFieldDto,
@@ -85,6 +93,9 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         }
         if (msg.payload.workshopConsented) {
           useWorkshopStore.getState().setConsent('granted');
+          if (!useForgeStore.getState().authInitialized) {
+            post({ type: 'forgeAuthInit' });
+          }
         }
         break;
       case 'gameProfiles': {
@@ -638,6 +649,7 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
       }
       case 'workshopMediaCached':
         useWorkshopStore.getState().applyMediaCached(msg.payload);
+        useForgeStore.getState().applyMediaCached(msg.payload);
         break;
       case 'workshopOpenMod': {
         const ws = useWorkshopStore.getState();
@@ -737,6 +749,7 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
           const ws = useWorkshopStore.getState();
           ws.setConsent('granted');
           ws.closeConsentModal(false);
+          post({ type: 'forgeAuthInit' });
           store.showToast('已开启市场功能');
           const requestId = ws.beginListRequest(1);
           post(
@@ -1011,6 +1024,98 @@ export function registerCoreHostHandlers(setLanguage: (lang: AppLanguage, persis
         break;
       }
       default:
+        if (msg.type.startsWith('forge')) {
+          const forgePayload = ((msg as { payload?: Record<string, unknown> }).payload ?? {}) as Record<
+            string,
+            unknown
+          >;
+          const forge = useForgeStore.getState();
+          switch (msg.type) {
+            case 'forgeAuthState':
+              forge.receiveAuthState(forgePayload as unknown as ForgeAuthStatePayload);
+              break;
+            case 'forgeDeviceAuthState':
+              forge.receiveDeviceAuthState(forgePayload as unknown as ForgeDeviceAuthStatePayload);
+              break;
+            case 'forgeNotificationsUnread':
+              forge.receiveUnreadCount(forgePayload as { unreadCount?: number });
+              break;
+            case 'forgeNotificationsList':
+              forge.receiveNotificationsList(forgePayload as never);
+              break;
+            case 'forgeRankings':
+              forge.receiveRankings(forgePayload as { kind: string; data?: unknown });
+              break;
+            case 'forgeAnnouncements':
+              forge.receiveAnnouncements(forgePayload as never);
+              break;
+            case 'forgeModSubmitConfig':
+              forge.receiveModSubmitConfig(forgePayload as never);
+              break;
+            case 'forgeModSubmitDraft':
+              forge.receiveModSubmitDraft(forgePayload as never);
+              break;
+            case 'forgeResSubmitConfig':
+              forge.receiveResSubmitConfig(forgePayload as never);
+              break;
+            case 'forgeResUploadProgress':
+              forge.receiveResUploadProgress(forgePayload as unknown as ForgeResourceUploadProgress);
+              break;
+            case 'forgeResSubmitDraft':
+              forge.receiveResSubmitDraft(forgePayload as never);
+              break;
+            case 'forgeSubmissionsList':
+              forge.receiveSubmissionsList(forgePayload as never);
+              break;
+            case 'forgeSubmissionDetail':
+              forge.receiveSubmissionDetail(forgePayload as { kind: string; data?: unknown });
+              break;
+            case 'forgeCpStagedForSubmit':
+              useSkinsStore.getState().closeExportMetaModal();
+              forge.receiveCpStagedForSubmit(forgePayload as unknown as ForgeCpStagedPackage);
+              store.navigate('workshop');
+              break;
+            case 'forgeConsoleOverview':
+              forge.receiveConsoleOverview(forgePayload as never);
+              break;
+            case 'forgeConsoleOverviewStats':
+              forge.receiveConsoleOverviewStats(forgePayload as never);
+              break;
+            case 'forgeConsoleModDetail':
+              forge.receiveConsoleModDetail(forgePayload as never);
+              break;
+            case 'forgeConsoleResDetail':
+              forge.receiveConsoleResDetail(forgePayload as never);
+              break;
+            case 'forgeConsoleWorkStats':
+              forge.receiveConsoleWorkStats(forgePayload as never);
+              break;
+            case 'forgeConsoleWorkComments':
+              forge.receiveConsoleWorkComments(forgePayload as never);
+              break;
+            case 'forgeWebhooksList':
+              forge.receiveWebhooksList(forgePayload as never);
+              break;
+            case 'forgeWebhookDeliveries':
+              forge.receiveWebhookDeliveries(forgePayload as never);
+              break;
+            case 'forgeTokensList':
+              forge.receiveTokensList(forgePayload as never);
+              break;
+            case 'forgeAccountProfile':
+              forge.receiveAccountProfile(forgePayload as never);
+              break;
+            case 'forgeActionResult': {
+              const res = forgePayload as unknown as ForgeActionResultPayload;
+              forge.receiveActionResult(res);
+              if (!res.ok && !res.cancelled && res.error) {
+                store.showToast(res.error);
+              }
+              break;
+            }
+          }
+          break;
+        }
         if (msg.type.startsWith('hub')) {
           const hubPayload = ((msg as { payload?: Record<string, unknown> }).payload ?? {}) as Record<
             string,

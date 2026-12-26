@@ -187,6 +187,26 @@ public sealed class WorkshopConfigSection
 
     /// <summary>市场下载并发线程数（1–16，默认 8；支持断点续传）。</summary>
     public int DownloadThreads { get; set; } = 8;
+
+    /// <summary>按 Forge 站点地址隔离保存的 DPAPI 加密会话。</summary>
+    public Dictionary<string, ForgeStoredSession> ForgeSessions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class ForgeStoredSession
+{
+    /// <summary>Windows DPAPI 加密后的 PAT（Base64）。</summary>
+    public string ProtectedTokenBase64 { get; set; } = "";
+    public long TokenId { get; set; }
+    public string TokenName { get; set; } = "";
+    public string Scope { get; set; } = "full";
+    public DateTimeOffset? ExpiresAtUtc { get; set; }
+    public long UserId { get; set; }
+    public long PublicUid { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string Handle { get; set; } = "";
+    public string AvatarUrl { get; set; } = "";
+    public string Role { get; set; } = "user";
+    public DateTimeOffset SavedAtUtc { get; set; }
 }
 
 public sealed class UpdateConfigSection

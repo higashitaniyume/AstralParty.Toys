@@ -206,7 +206,8 @@ public sealed partial class WorkshopService
         string baseUrl,
         IReadOnlyList<string> modIds,
         string voterId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? bearerToken = null)
     {
         var ids = (modIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id))
             .Select(id => id.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
@@ -220,6 +221,7 @@ public sealed partial class WorkshopService
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             if (!string.IsNullOrWhiteSpace(voterId)) request.Headers.TryAddWithoutValidation(VoterHeader, voterId.Trim());
+            if (!string.IsNullOrWhiteSpace(bearerToken)) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearerToken.Trim());
             using var response = await ApiHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             EnsureSuccess(response, "读取贴纸回应");
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
@@ -242,7 +244,8 @@ public sealed partial class WorkshopService
         string modId,
         string stickerId,
         string voterId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? bearerToken = null)
     {
         if (string.IsNullOrWhiteSpace(modId)) throw new WorkshopException("请选择一个模组。");
         if (string.IsNullOrWhiteSpace(stickerId)) throw new WorkshopException("请选择一张贴纸。");
@@ -254,6 +257,7 @@ public sealed partial class WorkshopService
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, url);
             if (!string.IsNullOrWhiteSpace(voterId)) request.Headers.TryAddWithoutValidation(VoterHeader, voterId.Trim());
+            if (!string.IsNullOrWhiteSpace(bearerToken)) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearerToken.Trim());
             request.Content = new StringContent(
                 JsonSerializer.Serialize(new { stickerId }), Encoding.UTF8, "application/json");
             using var response = await ApiHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);

@@ -120,6 +120,7 @@ public partial class App : Application
         services.AddSingleton(sp => new GameLibraryService(logger: sp.GetRequiredService<ILogger<GameLibraryService>>()));
         services.AddSingleton<AppUpdateService>();
         services.AddSingleton<WorkshopService>();
+        services.AddSingleton<ForgeApiService>();
         services.AddSingleton<ResourceModManager>();
         services.AddSingleton<CharacterSkinManager>();
         services.AddSingleton<AudioSkinSchemeManager>();

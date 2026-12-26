@@ -6,6 +6,13 @@ import { useAppStore } from '@/stores/appStore';
 import { TargetGuardNotice } from '@/ui/TargetGuardNotice';
 import { CloseIcon, ExternalLinkIcon, RefreshIcon, SearchIcon } from '@/ui/icons';
 import { AuthorByline } from './AuthorByline';
+import { ForgeAnnouncementsBanner } from './ForgeAnnouncementsBanner';
+import { ForgeAnnouncementsView } from './ForgeAnnouncementsView';
+import { ForgeConsoleView } from './ForgeConsoleView';
+import { ForgeRankingsView } from './ForgeRankingsView';
+import { ForgeSubmitView } from './ForgeSubmitView';
+import { ForgeTopBar } from './ForgeTopBar';
+import { useForgeStore } from './forgeStore';
 import { StickerBar } from './StickerBar';
 import {
   FORGE_HOME_URL,
@@ -79,6 +86,8 @@ export function WorkshopPage() {
   const openConsentModal = useWorkshopStore((s) => s.openConsentModal);
   const openDetailState = useWorkshopStore((s) => s.openDetailState);
   const startInstall = useWorkshopStore((s) => s.startInstall);
+  const forgeSection = useForgeStore((s) => s.section);
+  const forgeAuthInitialized = useForgeStore((s) => s.authInitialized);
 
   const requestPage = (
     targetPage: number,
@@ -129,6 +138,12 @@ export function WorkshopPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
+
+  useEffect(() => {
+    if (consent === 'granted' && !forgeAuthInitialized) {
+      post({ type: 'forgeAuthInit' });
+    }
+  }, [consent, forgeAuthInitialized]);
 
   const filteredItems = useMemo(() => {
     if (statusFilter === 'all') return items;
@@ -259,6 +274,8 @@ export function WorkshopPage() {
 
   return (
     <div className={`${styles.workshopPage} ${styles.workshopMarketPage}`}>
+      <ForgeAnnouncementsBanner hideWhenInAnnouncementsTab />
+
       <div className={styles.workshopGuard}>
         <TargetGuardNotice />
       </div>
@@ -342,6 +359,17 @@ export function WorkshopPage() {
         </div>
       </header>
 
+      <ForgeTopBar />
+
+      {forgeSection === 'rankings' ? (
+        <ForgeRankingsView />
+      ) : forgeSection === 'announcements' ? (
+        <ForgeAnnouncementsView />
+      ) : forgeSection === 'submit' ? (
+        <ForgeSubmitView />
+      ) : forgeSection === 'console' ? (
+        <ForgeConsoleView />
+      ) : (
       <div className={styles.workshopWorkbench}>
         <aside className={styles.workshopSidebar} aria-label={t('workshop.filter_catalog')}>
           <div className={`${styles.workshopFilterGroup} workshop-filter-catalog`}>
@@ -901,6 +929,7 @@ export function WorkshopPage() {
           </div>
         </section>
       </div>
+      )}
     </div>
   );
 }

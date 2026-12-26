@@ -626,7 +626,7 @@ public partial class HybridWindow
 
         try
         {
-            var result = await _workshopService.PostCommentAsync(baseUrl, kind, id, authorName, content, voterId);
+            var result = await _workshopService.PostCommentAsync(baseUrl, kind, id, authorName, content, voterId, bearerToken: TryGetActiveForgeToken());
             Post(new
             {
                 type = "workshopPostCommentResult",
@@ -1341,7 +1341,7 @@ public partial class HybridWindow
 
         try
         {
-            var payload = await _workshopService.GetModStickersAsync(baseUrl, modIds, voterId);
+            var payload = await _workshopService.GetModStickersAsync(baseUrl, modIds, voterId, bearerToken: TryGetActiveForgeToken());
             foreach (var item in payload.Items)
             {
                 await _workshopService.RewriteStickerCountsAsync(baseUrl, item.Stickers);
@@ -1390,7 +1390,7 @@ public partial class HybridWindow
 
         try
         {
-            var state = await _workshopService.ToggleModStickerAsync(baseUrl, modId, stickerId, voterId);
+            var state = await _workshopService.ToggleModStickerAsync(baseUrl, modId, stickerId, voterId, bearerToken: TryGetActiveForgeToken());
             await _workshopService.RewriteStickerCountsAsync(baseUrl, state.Stickers);
             Post(new
             {

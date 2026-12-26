@@ -50,6 +50,7 @@ public partial class HybridWindow : Window
     private readonly GameLibraryService _gameLibrary;
     private readonly AppUpdateService _appUpdateService;
     private readonly WorkshopService _workshopService;
+    private readonly ForgeApiService _forgeApi;
     private readonly ResourceModManager _resourceModManager;
     private readonly CharacterSkinManager _characterSkins;
     private readonly AudioSkinSchemeManager _audioSkins;
@@ -81,6 +82,7 @@ public partial class HybridWindow : Window
         GameLibraryService gameLibrary,
         AppUpdateService appUpdateService,
         WorkshopService workshopService,
+        ForgeApiService forgeApi,
         ResourceModManager resourceModManager,
         CharacterSkinManager characterSkins,
         AudioSkinSchemeManager audioSkins,
@@ -112,6 +114,7 @@ public partial class HybridWindow : Window
         _gameLibrary = gameLibrary;
         _appUpdateService = appUpdateService;
         _workshopService = workshopService;
+        _forgeApi = forgeApi;
         _resourceModManager = resourceModManager;
         _characterSkins = characterSkins;
         _audioSkins = audioSkins;
@@ -133,6 +136,7 @@ public partial class HybridWindow : Window
             DisposeCpBundleImportSession();
             DisposeCutinResources();
             DisposeHub();
+            DisposeForge();
         };
     }
 

@@ -11,6 +11,7 @@ import { ArrowLeftIcon, CloseIcon, RefreshIcon, ShieldIcon } from '@/ui/icons';
 import { useDevicesStore } from '@/features/devices/devicesStore';
 import { useSkinsStore, type SkinsTabId } from '@/features/skins/skinsStore';
 import { AuthorByline } from './AuthorByline';
+import { ForgeAnnouncementsBanner } from './ForgeAnnouncementsBanner';
 import { StickerBar } from './StickerBar';
 import { WorkshopCommentForm } from './WorkshopCommentForm';
 import {
@@ -177,6 +178,7 @@ export function WorkshopDetailPage() {
 
   return (
     <div className={sharedStyles.workshopPage}>
+      <ForgeAnnouncementsBanner />
       <header className={sharedStyles.workshopHeader}>
         <div className={sharedStyles.workshopHeaderLeft}>
           <button type="button" className="v2-btn line" onClick={() => navigate('workshop')}>

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Send } from 'lucide-react';
+import { post } from '@/bridge/host';
 import { Dialog } from '@/ui/Dialog';
 import { CloseIcon, InfoIcon, ShieldIcon } from '@/ui/icons';
 import {
@@ -92,13 +94,13 @@ export function ResourcePackageMetaModal() {
     }
   };
 
-  const handleSubmit = () => {
+  const buildPayload = (): ResourcePackageMetadata | null => {
     if (!name.trim()) {
       setFormError('请填写资源名称。');
-      return;
+      return null;
     }
     const base = modal.metadata;
-    const payload: ResourcePackageMetadata = {
+    return {
       id: id.trim() || previewSanitizedId,
       type: base?.type || modal.kind,
       version: version.trim() || '1.0.0',
@@ -121,7 +123,22 @@ export function ResourcePackageMetaModal() {
       previews: base?.previews || [],
       availableImages: base?.availableImages || [],
     };
+  };
+
+  const handleSubmit = () => {
+    const payload = buildPayload();
+    if (!payload) return;
     submitExportMetaModal(payload);
+  };
+
+  const handleExportAndSubmitToForge = () => {
+    const payload = buildPayload();
+    if (!payload) return;
+    post({
+      type: 'forgeCpExportAndSubmit',
+      packId: modal.id,
+      metadata: payload as unknown as Record<string, unknown>,
+    });
   };
 
   return (
@@ -403,6 +420,17 @@ export function ResourcePackageMetaModal() {
         <button type="button" className="v2-btn ghost" onClick={closeExportMetaModal}>
           取消
         </button>
+        {!isEditOnly && modal.kind === 'content_pack' ? (
+          <button
+            type="button"
+            className="v2-btn line"
+            disabled={modal.loading || modal.saving}
+            onClick={handleExportAndSubmitToForge}
+          >
+            <Send size={13} aria-hidden="true" />
+            打包并投稿到市场
+          </button>
+        ) : null}
         <button
           type="button"
           className="v2-btn primary"

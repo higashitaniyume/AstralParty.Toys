@@ -710,7 +710,7 @@ public partial class HybridWindow
 
         try
         {
-            var payload = await _workshopService.GetResourceStickersAsync(baseUrl, resourceIds, voterId);
+            var payload = await _workshopService.GetResourceStickersAsync(baseUrl, resourceIds, voterId, bearerToken: TryGetActiveForgeToken());
             foreach (var item in payload.Items)
             {
                 await _workshopService.RewriteStickerCountsAsync(baseUrl, item.Stickers);
@@ -759,7 +759,7 @@ public partial class HybridWindow
 
         try
         {
-            var state = await _workshopService.ToggleResourceStickerAsync(baseUrl, resourceId, stickerId, voterId);
+            var state = await _workshopService.ToggleResourceStickerAsync(baseUrl, resourceId, stickerId, voterId, bearerToken: TryGetActiveForgeToken());
             await _workshopService.RewriteStickerCountsAsync(baseUrl, state.Stickers);
             Post(new
             {

@@ -25,6 +25,7 @@ import {
   FORGE_TERMS_URL,
   formatProgressDetail,
 } from './workshopHelpers';
+import { ForgeAuthDialog } from './ForgeAuthDialog';
 import { useWorkshopStore } from './workshopStore';
 
 const WORKSHOP_HUD_ID = 'workshop-install-hud';
@@ -412,6 +413,8 @@ export function WorkshopGlobalModals() {
           </button>
         </div>
       </Dialog>
+
+      <ForgeAuthDialog />
     </>
   );
 }

@@ -3,6 +3,7 @@ import { useI18n } from '@/i18n/context';
 import { useAppStore } from '@/stores/appStore';
 import { MarkdownView } from '@/ui/MarkdownView';
 import { ArrowLeftIcon, RefreshIcon } from '@/ui/icons';
+import { ForgeAnnouncementsBanner } from './ForgeAnnouncementsBanner';
 import { StickerBar } from './StickerBar';
 import {
   actionForItem,
@@ -165,6 +166,7 @@ export function WorkshopAuthorPage() {
 
   return (
     <div className={styles.workshopPage}>
+      <ForgeAnnouncementsBanner />
       <header className={styles.workshopHeader}>
         <div className={styles.workshopHeaderLeft}>
           <button type="button" className="v2-btn line" onClick={handleBack}>
