@@ -101,6 +101,63 @@ public class ContentPackTests : IDisposable
     }
 
     [Fact]
+    public void SavePackDocuments_PreservesAdvancedVideoVariantsBattlePhaseTriggersAndUnknownFields()
+    {
+        string gameDir = Path.Combine(_root, "game-roundtrip");
+        var mgr = CreateManager();
+        mgr.CreatePack(gameDir, "Adv.Pack", "高级包", "Author", "1.0.0", "Desc");
+
+        string packDir = mgr.ResolvePackDirectoryById(gameDir, "Adv.Pack");
+        string contentPath = Path.Combine(packDir, "content.json");
+        File.WriteAllText(contentPath, """
+        {
+          "Format": "1.0",
+          "CustomTopField": "keep-me",
+          "Changes": [
+            {
+              "Action": "Load",
+              "Target": "Video:VFight_114_02",
+              "FromFile": "videos/normal.usm",
+              "FullScreen": true,
+              "Variants": [
+                { "Video": "videos/light.usm", "Voice": "audio/light.wav", "MaxDice": 2, "Weight": 1, "FutureVariantKey": 42 },
+                { "Video": "videos/heavy.usm", "Voice": "audio/heavy.wav", "MinDice": 4, "DiceSource": "Attacker", "Volume": 0.9 }
+              ],
+              "FutureRuleKey": true
+            },
+            {
+              "Action": "Load",
+              "Target": "CharacterAnim:114/Fight-draw",
+              "AtlasFile": "anims/draw.png",
+              "AtlasData": "anims/draw.atlas.json",
+              "TriggerPhase": "AttackerRolled",
+              "BattleRole": "Attacker",
+              "Loop": false,
+              "HoldAfter": true,
+              "MinDice": 4,
+              "MaxDice": 6
+            }
+          ]
+        }
+        """);
+
+        var (dir, manifest, doc) = mgr.LoadPack(gameDir, "Adv.Pack");
+        mgr.SavePackDocuments(dir, manifest, doc);
+
+        string saved = File.ReadAllText(contentPath);
+        Assert.Contains("\"FullScreen\": true", saved);
+        Assert.Contains("\"MaxDice\": 2", saved);
+        Assert.Contains("\"MinDice\": 4", saved);
+        Assert.Contains("\"DiceSource\": \"Attacker\"", saved);
+        Assert.Contains("\"TriggerPhase\": \"AttackerRolled\"", saved);
+        Assert.Contains("\"BattleRole\": \"Attacker\"", saved);
+        Assert.Contains("\"HoldAfter\": true", saved);
+        Assert.Contains("\"CustomTopField\": \"keep-me\"", saved);
+        Assert.Contains("\"FutureRuleKey\": true", saved);
+        Assert.Contains("\"FutureVariantKey\": 42", saved);
+    }
+
+    [Fact]
     public void SpriteAtlasPacker_TrimsTransparentBordersAndRecalculatesPivot()
     {
         // 100x100 frame where opaque sprite is x:[20,60) y:[10,90) -> trimmed size 40x80
