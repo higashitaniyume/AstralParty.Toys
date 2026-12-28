@@ -972,7 +972,7 @@ public class MobileTests
         var inspected = CesiumLoader.Mobile.Patcher.MobileAssemblyPatcher.InspectAssetHooks(outputDll, protocolDir);
         Assert.True(inspected.HasHooksType);
         Assert.Equal(5, inspected.HookFields);
-        Assert.True(inspected.WovenMethods >= 5, $"Expected >=5 woven methods (Texture/Audio*3/Cri/Card), got {inspected.WovenMethods}");
+        Assert.True(inspected.WovenMethods >= 7, $"Expected >=7 woven methods (Texture/Audio*3/CriGGraph/BattleFullScreenQuad/BattleCustomVideoQuad/Card), got {inspected.WovenMethods}");
         _output.WriteLine(result.Message);
     }
 

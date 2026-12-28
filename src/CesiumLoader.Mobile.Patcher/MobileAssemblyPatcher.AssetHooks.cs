@@ -11,6 +11,7 @@ public static partial class MobileAssemblyPatcher
     /// <summary>
     /// 在热更程序集内织入统一资源网关桩点（__CesiumAssetHooks），供移动端无原生 Hook 时拦截
     /// TextureManager.AsyncLoad / AudioManager.SendEvent / CriManaMovieControllerForGGraph.SetAsset /
+    /// BattleFullScreenQuad &amp; BattleCustomVideoQuad (CriManaPlayerExtentionForAsset.SetAsset) /
     /// CommonUIManager.RendererCardContent。幂等执行；若目标签名不匹配则跳过对应点位，不破坏引导。
     /// </summary>
     internal static int WeaveAssetHooks(ModuleDefinition module)
@@ -186,6 +187,11 @@ public static partial class MobileAssemblyPatcher
                 woven++;
             }
         }
+
+        // 3b. Core.Unit.BattleFullScreenQuad / Core.Unit.BattleCustomVideoQuad 调用
+        //     CriManaPlayerExtentionForAsset.SetAsset(Player, CriManaUsmAsset, SetMode)
+        //     通过同签名静态代理方法重定向调用点，零指令偏移且兼容 async 状态机 MoveNext。
+        woven += WeaveBattleQuadVideoHooks(module, hooksType, fVideo, func4Vid.Invoke);
 
         // 4. UI.CommonUIManager.RendererCardContent(UICom_Card com_card, CardView cardView, ...)
         var commonUi = module.GetType("UI.CommonUIManager");
@@ -363,14 +369,120 @@ public static partial class MobileAssemblyPatcher
         int wovenMethods = 0;
         foreach (var t in module.Types)
         {
-            foreach (var m in t.Methods)
-            {
-                if (!m.HasBody) continue;
-                bool touchesHooks = m.Body.Instructions.Any(i =>
-                    i.Operand is FieldReference fr && fr.DeclaringType?.Name == AssetHooksTypeName);
-                if (touchesHooks) wovenMethods++;
-            }
+            if (t == hooksType) continue;
+            wovenMethods += CountWovenMethodsRecursive(t);
         }
         return (true, hooksType.Fields.Count, wovenMethods);
+    }
+
+    private static int CountWovenMethodsRecursive(TypeDefinition type)
+    {
+        int count = 0;
+        foreach (var m in type.Methods)
+        {
+            if (!m.HasBody) continue;
+            bool touchesHooks = m.Body.Instructions.Any(i =>
+                (i.Operand is FieldReference fr && fr.DeclaringType?.Name == AssetHooksTypeName)
+                || (i.Operand is MethodReference mr && mr.DeclaringType?.Name == AssetHooksTypeName));
+            if (touchesHooks) count++;
+        }
+        foreach (var nested in type.NestedTypes)
+            count += CountWovenMethodsRecursive(nested);
+        return count;
+    }
+
+    private static int WeaveBattleQuadVideoHooks(
+        ModuleDefinition module,
+        TypeDefinition hooksType,
+        FieldDefinition fVideo,
+        MethodReference func4VidInvoke)
+    {
+        var quadTypes = new[]
+        {
+            module.GetType("Core.Unit.BattleFullScreenQuad"),
+            module.GetType("Core.Unit.BattleCustomVideoQuad")
+        };
+
+        var callSites = new List<(MethodDefinition Method, Instruction CallIns, MethodReference Target)>();
+        foreach (var rootType in quadTypes)
+        {
+            if (rootType == null) continue;
+            CollectSetAssetCalls(rootType, callSites);
+        }
+        if (callSites.Count == 0) return 0;
+
+        var origSetAsset = callSites[0].Target;
+        var proxy = CreateSetAssetProxyHelper(module, hooksType, fVideo, func4VidInvoke, origSetAsset);
+        var patchedMethods = new HashSet<MethodDefinition>();
+        foreach (var site in callSites)
+        {
+            if (site.Target.Parameters.Count != origSetAsset.Parameters.Count) continue;
+            if (site.Target.ReturnType.FullName != origSetAsset.ReturnType.FullName) continue;
+            site.CallIns.Operand = proxy;
+            patchedMethods.Add(site.Method);
+        }
+        return patchedMethods.Count;
+    }
+
+    private static void CollectSetAssetCalls(
+        TypeDefinition type,
+        List<(MethodDefinition Method, Instruction CallIns, MethodReference Target)> output)
+    {
+        foreach (var m in type.Methods)
+        {
+            if (!m.HasBody) continue;
+            foreach (var ins in m.Body.Instructions)
+            {
+                if (ins.OpCode != OpCodes.Call) continue;
+                if (ins.Operand is MethodReference mr
+                    && mr.Name == "SetAsset"
+                    && mr.Parameters.Count == 3
+                    && mr.DeclaringType?.Name == "CriManaPlayerExtentionForAsset")
+                {
+                    output.Add((m, ins, mr));
+                }
+            }
+        }
+        foreach (var nested in type.NestedTypes)
+            CollectSetAssetCalls(nested, output);
+    }
+
+    private static MethodDefinition CreateSetAssetProxyHelper(
+        ModuleDefinition module,
+        TypeDefinition hooksType,
+        FieldDefinition fVideo,
+        MethodReference func4VidInvoke,
+        MethodReference origSetAsset)
+    {
+        var helper = new MethodDefinition(
+            "InterceptSetAsset",
+            MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
+            origSetAsset.ReturnType);
+        for (int i = 0; i < origSetAsset.Parameters.Count; i++)
+            helper.Parameters.Add(new ParameterDefinition($"p{i}", ParameterAttributes.None, origSetAsset.Parameters[i].ParameterType));
+
+        var il = helper.Body.GetILProcessor();
+        var callOrig = il.Create(OpCodes.Ldarg_0);
+
+        il.Append(il.Create(OpCodes.Ldsfld, fVideo));
+        il.Append(il.Create(OpCodes.Brfalse, callOrig));
+        il.Append(il.Create(OpCodes.Ldsfld, fVideo));
+        il.Append(il.Create(OpCodes.Ldarg_0));
+        il.Append(il.Create(OpCodes.Ldarg_1));
+        il.Append(il.Create(OpCodes.Ldarg_2));
+        il.Append(il.Create(OpCodes.Callvirt, func4VidInvoke));
+        il.Append(il.Create(OpCodes.Brfalse, callOrig));
+        if (origSetAsset.ReturnType.MetadataType != MetadataType.Void)
+            il.Append(il.Create(OpCodes.Ldc_I4_1));
+        il.Append(il.Create(OpCodes.Ret));
+
+        il.Append(callOrig);
+        il.Append(il.Create(OpCodes.Ldarg_1));
+        il.Append(il.Create(OpCodes.Ldarg_2));
+        il.Append(il.Create(OpCodes.Call, origSetAsset));
+        il.Append(il.Create(OpCodes.Ret));
+
+        hooksType.Methods.Add(helper);
+        return helper;
     }
 }
