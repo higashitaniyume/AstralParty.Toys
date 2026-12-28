@@ -5,6 +5,38 @@
 
 您的问题我们会在工作时间内尽快回复与解决~
 
+## [v3.4.1] - 2026-12-28
+
+### 新增与改进
+
+- **Content Patcher 高级规则模型完整保留**：
+  - 扩展内容包清单与规则读写模型，完整支持视频成对变体 `Variants`（含 `MinDice` / `MaxDice` / `DiceSource` / `Weight` / `Volume`）、战斗阶段动作触发（`TriggerPhase`、`TriggerVideoKey`、`BattleRole`、`HoldAfter`、`CompleteBeforeYield`、`MinDice` / `MaxDice`）、打击反馈时间轴 `HitCues` / `FrameEvents`、顶层/全屏演出字段（`FullScreen`、`Foreground`、`SortingOrder`、`RespectBattleSpeed`、`RespectTimeScale`）、`SelfOnly` 与动态 BGM `States`。
+  - 为清单、文档、规则与子项新增未知扩展字段透传（`[JsonExtensionData]`），保存内容包时完整保留未来版本与手动编写的自定义字段。
+- **移动端战斗视频钩子增强**：
+  - 移动端热更程序集补丁器新增 `BattleFullScreenQuad` 与 `BattleCustomVideoQuad` 的 `CriManaPlayerExtentionForAsset.SetAsset` 调用点代理织入，并递归统计所有织入方法，覆盖战斗全屏与自定义视频替换场景。
+
+### 问题修复
+
+- **Bundle → Content Patcher 转换稳定性与画质体积优化**：
+  - 按 `AnimationClip` 的 `m_StreamedClip` 实际精灵关键帧引用（兼容 `-FLT_MAX` 哨兵值与 `genericBindings`）过滤动作帧，自动剔除 Bundle 中残留的未引用原皮旧帧，消除转换后播放时闪回原皮的问题并显著降低图集页数与显存占用。
+  - 修正紧凑裁剪网格精灵导出时的归一化 Pivot 计算（锚定网格原点并传递给图集打包器），避免动作播放偏移或抖动。
+  - 优化非均匀关键帧动作的帧率换算（长停顿动作保留主体帧率并给出提示），并自动识别与提示自定义 Timeline `PlayVideoClip` 视频触发轨。
+  - 补充扫描 Unity 2022 热更缓存路径（`<DataDir>\com.unity.addressables` 与 `StreamingAssets\aa`），准确与本机原版比对 `ROLE_COMMON` 等音频库差异，避免导出无关未改动音效。
+- **Prism / AssetEngine Bundle 导入与合并修复**：
+  - 合并前按文件大小与 SHA-256 去重内容完全相同的重复 `*.bundle` / `__data` 输入，消除虚假的 `MERGE_ASSET_CONFLICT` 冲突警告与重复合并开销。
+  - 修复 `WwisePatcher` SoundBank 合并逻辑：改为优先按 `DescriptorId` 精确合并并跳过未改动 WEM（仅对跨版本缺失 ID 回退 `EventNames` 匹配），完整保留随机/序列/切换容器内的改动语音，并在 `DATA` 段条目间补齐 16 字节对齐填充。
+  - 修复 `ProtoPatcher` 跳过 `#` 与 `//` 注释行、对重复字段追加而非覆盖（保留原有 `FightVideos` 等条目），并为缺失的父节点列表增加安全保护。
+  - `LegacyRmlPlanner` 在 `mod.json` 引用缺失文件时发出 `MODJSON_MISSING_FILE` 警告；资源模组识别逻辑补充支持独立 `__data` 文件。
+- **修复旧版 Catalog 悬空路径残留并支持转换后一键停用原 Bundle 包**：
+  - `CatalogBackupStore` 与资源模组管理逻辑自动检测旧版目录（`AstralParty_ResourceMods` / `_generated`）悬空路径，校验官方备份有效性并在安全条件下自动还原，同时在 Bundle 页展示非阻断式状态提示（`CatalogNotice`），并在临时文件还原失败时确保清理残留。
+  - Content Patcher 的 Bundle 导入完成弹窗新增 **「停用原 Bundle 包」** 快捷按钮（当原包仍启用且游戏未运行时可用），方便一键停用并同步还原/重算游戏 Catalog，避免新旧冲突。
+
+### 加载器
+
+- **内置 CesiumLoader 升级至 `4.11.0`**（含 `4.6.8`–`4.11.0` 更新）：
+  - `ContentPatcherMod`（`1.7.0`）：新增 `CharacterAnim` 声明式打击反馈时间轴 `HitCues` / `FrameEvents`（多段音效、对手受击、增量击退、闪色与镜头微震）、`RespectTimeScale: false` 真实墙钟播放、`VFight_*` 顶层全屏播放（`Foreground`、`WaitForPhaseAnim`、`OncePerAttack`、淡入淡出缩放与 `ForegroundVideoEnded` 收尾衔接）、`VSkill_*` 默认变速与丢帧保护、`VfxTexture:` 特效贴图替换与隐藏、`BornLand:` 出生格地块替换、`Variants` 画面语音成对变体与骰点条件过滤、`SelfOnly` 扩展至己方打出的展示卡面，以及棋盘首帧即时捕获。
+  - SDK 新增 `BattleChoice` 战斗防御选择事件与 `AssetGateway` 视频变速保护注册表；`SpeedHackMod`（`3.1.1`）自动豁免受保护视频；`apcsm` 新增 Forge 创意工坊 `auth` / `publish` / `submissions` / `works` 命令组。
+
 ## [v3.4.0] - 2026-12-26
 
 ### 新增与改进
