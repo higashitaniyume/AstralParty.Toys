@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using AstralParty.Toys.AssetEngine.Layout;
 using AstralParty.Toys.Services.ResourceMods;
 using AstralParty.Toys.Services.Skins;
 using AstralParty.Toys.Services.Skins.ContentPatcher;
@@ -454,6 +455,82 @@ public sealed class ContentPackBundleImportTests : IDisposable
         Assert.Equal("Bgm", ContentPackBundleScanner.InferAudioChannel("BGM_Battle", null));
         Assert.Equal("Voice", ContentPackBundleScanner.InferAudioChannel("Voice_101_Win", null));
         Assert.Equal("Sfx", ContentPackBundleScanner.InferAudioChannel("SE_Button", null));
+    }
+
+    [Fact]
+    public void DecodeStreamedSpritePPtrKeyframes_FiltersUnusedOriginalFramesAndHandlesSentinels()
+    {
+        // 模拟：pptr 共有 24 帧（0..19 为未使用的原皮帧，20..23 为实际播放的自定义帧）
+        // 头部写入两个负哨兵帧（后者覆盖前者），结尾写入 +Infinity 哨兵帧与另一曲线干扰项
+        static uint F(float v) => BitConverter.SingleToUInt32Bits(v);
+        uint[] words =
+        [
+            F(-float.MaxValue), 1, 0, 0, 0, 0, F(19f),
+            F(-1f),             2, 1, 0, 0, 0, F(5f),  0, 0, 0, 0, F(20f),
+            F(0.0333f),         1, 0, 0, 0, 0, F(21f),
+            F(0.0667f),         1, 0, 0, 0, 0, F(22f),
+            F(0.1000f),         1, 0, 0, 0, 0, F(23f),
+            F(float.PositiveInfinity), 1, 0, 0, 0, 0, F(0f)
+        ];
+
+        var keys = ContentPackBundleScanner.DecodeStreamedSpritePPtrKeyframes(words, targetCurveIndex: 0, pptrCount: 24);
+        Assert.Equal([20, 21, 22, 23], keys.Select(k => k.Index).ToArray());
+        Assert.Equal(0f, keys[0].Time, 4);
+        Assert.Equal(0.0333f, keys[1].Time, 4);
+        Assert.Equal(0.1f, keys[3].Time, 4);
+
+        // 截断或异常 numCurves 不崩溃
+        uint[] corrupt = [F(0f), 999999u, 0];
+        Assert.Empty(ContentPackBundleScanner.DecodeStreamedSpritePPtrKeyframes(corrupt, 0, 10));
+    }
+
+    [Fact]
+    public void EstimateClipPlaybackFps_HandlesUniformVariableAndLongHoldGap()
+    {
+        var uniform = new[]
+        {
+            (0f, 0), (0.0333f, 1), (0.0667f, 2), (0.1000f, 3)
+        };
+        float uFps = ContentPackBundleScanner.EstimateClipPlaybackFps(uniform, 30f, 0.1333f, out bool uVar, out float uGap);
+        Assert.Equal(30f, uFps);
+        Assert.False(uVar);
+        Assert.InRange(uGap, 0.033f, 0.034f);
+
+        var mixedSpeed = new[]
+        {
+            (0f, 0), (0.02f, 1), (0.04f, 2), (0.06f, 3), (0.0933f, 4), (0.1267f, 5)
+        };
+        float mFps = ContentPackBundleScanner.EstimateClipPlaybackFps(mixedSpeed, 30f, 0.16f, out bool mVar, out float mGap);
+        Assert.True(mVar);
+        Assert.InRange(mGap, 0.033f, 0.034f);
+        Assert.Equal(37.5f, mFps, 1);
+
+        var holdGap = new[]
+        {
+            (0f, 0), (0.0333f, 1), (0.0667f, 2), (2.4667f, 3), (2.5000f, 4)
+        };
+        float hFps = ContentPackBundleScanner.EstimateClipPlaybackFps(holdGap, 30f, 2.5333f, out bool hVar, out float hGap);
+        Assert.True(hVar);
+        Assert.Equal(30f, hFps);
+        Assert.Equal(2.4f, hGap, 2);
+    }
+
+    [Fact]
+    public void ResolveAddressablesDirectories_IncludesGameDataAndStreamingAssets()
+    {
+        string gameDir = Path.Combine(_root, "addr-game");
+        string dataDir = Path.Combine(gameDir, "AstralParty_CN_Data");
+        string dataAa = Path.Combine(dataDir, "com.unity.addressables");
+        string streamAa = Path.Combine(dataDir, "StreamingAssets", "aa");
+        Directory.CreateDirectory(dataAa);
+        Directory.CreateDirectory(streamAa);
+
+        string product = "NoSuchTestProduct_" + Guid.NewGuid().ToString("N");
+        var inner = new AstralGameLayout(gameDir, dataDir, "feimo", product, "3.3.0", "", "", Path.Combine(dataDir, "StreamingAssets", "aa"), []);
+        var layout = new ResourceModGameLayout(gameDir, dataDir, "feimo", product, "3.3.0", "", "", inner);
+        var dirs = ContentPackBundleScanner.ResolveAddressablesDirectories(gameDir, layout);
+        Assert.Contains(dataAa, dirs);
+        Assert.Contains(streamAa, dirs);
     }
 
     [RealLocalGameBundlesFact]

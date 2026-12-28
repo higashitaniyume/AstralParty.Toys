@@ -647,6 +647,7 @@ public sealed partial class ResourceModManager
         {
             var name = Path.GetFileName(file);
             if (name.EndsWith(".bundle", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("__data", StringComparison.OrdinalIgnoreCase)
                 || name.Equals(AstralPackManifest.FileName, StringComparison.OrdinalIgnoreCase)
                 || name.Equals("mod.json", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("replace.txt", StringComparison.OrdinalIgnoreCase)

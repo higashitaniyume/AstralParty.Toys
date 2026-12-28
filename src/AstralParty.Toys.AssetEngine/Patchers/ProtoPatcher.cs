@@ -24,113 +24,143 @@ public sealed class ProtoPatcher : IAssetPatcher
             return Array.Empty<GeneratedFollowUpAsset>();
 
         var data = field["m_Script"].AsByteArray ?? Array.Empty<byte>();
-        var proto = new WireMessage(data);
         bool anyApplied = false;
+        var current = data;
 
         foreach (var src in patchFiles)
         {
-            foreach (var rawLine in File.ReadAllLines(src))
+            var (patched, applied) = ApplyPatchLines(current, File.ReadAllLines(src), session, src);
+            if (applied)
             {
-                if (!rawLine.Contains('=', StringComparison.Ordinal)) continue;
-                var parts = rawLine.Trim().Split('=', 2);
-                var pathExpr = parts[0].Trim();
-                var valueExpr = parts[1].Trim();
-
-                bool isAdd = false;
-                int toAddId = -1;
-                int lastPath = -1;
-                if (pathExpr.EndsWith('*'))
-                {
-                    isAdd = true;
-                    pathExpr = pathExpr[..^1];
-                    if (pathExpr.EndsWith("[]", StringComparison.Ordinal))
-                    {
-                        pathExpr = pathExpr[..^2];
-                        var lastSeg = pathExpr[(pathExpr.LastIndexOf('.') + 1)..];
-                        if (!int.TryParse(lastSeg, out lastPath))
-                            continue;
-                    }
-                    else if (pathExpr.EndsWith(']'))
-                    {
-                        session.AddDiagnostic(
-                            DiagnosticSeverity.Warning,
-                            $"Protobuf 补丁语法不支持：{pathExpr}",
-                            code: "PROTO_PATCH_SYNTAX",
-                            sourceFile: src);
-                        continue;
-                    }
-                    else
-                    {
-                        var dot = pathExpr.LastIndexOf('.');
-                        if (dot < 0 || !int.TryParse(pathExpr[(dot + 1)..], out toAddId))
-                            continue;
-                        pathExpr = pathExpr[..dot];
-                    }
-                }
-
-                try
-                {
-                    var query = proto.Query(pathExpr);
-                    if (query.Count != 1)
-                    {
-                        session.AddDiagnostic(
-                            DiagnosticSeverity.Warning,
-                            $"Protobuf 补丁 {pathExpr} 命中 {query.Count} 个节点，已跳过。",
-                            code: "PROTO_PATCH_AMBIGUOUS",
-                            sourceFile: src);
-                        continue;
-                    }
-
-                    var targetNode = query[0];
-                    byte[] valueBytes = valueExpr.StartsWith("##", StringComparison.Ordinal)
-                        ? Convert.FromBase64String(valueExpr[2..])
-                        : valueExpr.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                            ? Convert.FromHexString(valueExpr[2..])
-                            : Encoding.UTF8.GetBytes(valueExpr);
-
-                    if (!isAdd)
-                    {
-                        targetNode.Replace(new WireMessage(valueBytes, targetNode.Path, targetNode.Parent));
-                        anyApplied = true;
-                    }
-                    else if (targetNode is WireMessage rm)
-                    {
-                        if (lastPath != -1 && rm.Parent is WireMessage parentMsg)
-                        {
-                            var list = parentMsg.Sub[lastPath];
-                            list.Add(new WireMessage(valueBytes, $"{parentMsg.Path}.{lastPath}.{list.Count}", rm.Parent));
-                            rm.Parent.MarkChildReplaced();
-                            anyApplied = true;
-                        }
-                        else if (toAddId != -1)
-                        {
-                            rm.Sub[toAddId] = new List<WireNode>
-                            {
-                                new WireMessage(valueBytes, $"{rm.Path}.{toAddId}.0", rm)
-                            };
-                            rm.MarkChildReplaced();
-                            anyApplied = true;
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    session.AddDiagnostic(
-                        DiagnosticSeverity.Warning,
-                        $"Protobuf 补丁 {pathExpr} 应用失败：{ex.Message}",
-                        code: "PROTO_PATCH_ERROR",
-                        sourceFile: src);
-                }
+                current = patched;
+                anyApplied = true;
             }
         }
 
         if (anyApplied)
         {
-            field["m_Script"].AsByteArray = proto.GetBytes();
+            field["m_Script"].AsByteArray = current;
             assetInfo.SetNewData(field);
         }
 
         return Array.Empty<GeneratedFollowUpAsset>();
+    }
+
+    internal static (byte[] Data, bool AnyApplied) ApplyPatchLines(
+        byte[] data,
+        IEnumerable<string> lines,
+        EngineSession session,
+        string? sourceFile = null)
+    {
+        var proto = new WireMessage(data);
+        bool anyApplied = false;
+
+        foreach (var rawLine in lines)
+        {
+            var trimmed = rawLine.Trim();
+            if (trimmed.Length == 0
+                || trimmed.StartsWith('#')
+                || trimmed.StartsWith("//", StringComparison.Ordinal)
+                || !trimmed.Contains('=', StringComparison.Ordinal))
+                continue;
+            var parts = trimmed.Split('=', 2);
+            var pathExpr = parts[0].Trim();
+            var valueExpr = parts[1].Trim();
+
+            bool isAdd = false;
+            int toAddId = -1;
+            int lastPath = -1;
+            if (pathExpr.EndsWith('*'))
+            {
+                isAdd = true;
+                pathExpr = pathExpr[..^1];
+                if (pathExpr.EndsWith("[]", StringComparison.Ordinal))
+                {
+                    pathExpr = pathExpr[..^2];
+                    var lastSeg = pathExpr[(pathExpr.LastIndexOf('.') + 1)..];
+                    if (!int.TryParse(lastSeg, out lastPath))
+                        continue;
+                }
+                else if (pathExpr.EndsWith(']'))
+                {
+                    session.AddDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Protobuf 补丁语法不支持：{pathExpr}",
+                        code: "PROTO_PATCH_SYNTAX",
+                        sourceFile: sourceFile);
+                    continue;
+                }
+                else
+                {
+                    var dot = pathExpr.LastIndexOf('.');
+                    if (dot < 0 || !int.TryParse(pathExpr[(dot + 1)..], out toAddId))
+                        continue;
+                    pathExpr = pathExpr[..dot];
+                }
+            }
+
+            try
+            {
+                var query = proto.Query(pathExpr);
+                if (query.Count != 1)
+                {
+                    session.AddDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"Protobuf 补丁 {pathExpr} 命中 {query.Count} 个节点，已跳过。",
+                        code: "PROTO_PATCH_AMBIGUOUS",
+                        sourceFile: sourceFile);
+                    continue;
+                }
+
+                var targetNode = query[0];
+                byte[] valueBytes = valueExpr.StartsWith("##", StringComparison.Ordinal)
+                    ? Convert.FromBase64String(valueExpr[2..])
+                    : valueExpr.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                        ? Convert.FromHexString(valueExpr[2..])
+                        : Encoding.UTF8.GetBytes(valueExpr);
+
+                if (!isAdd)
+                {
+                    targetNode.Replace(new WireMessage(valueBytes, targetNode.Path, targetNode.Parent));
+                    anyApplied = true;
+                }
+                else if (targetNode is WireMessage rm)
+                {
+                    if (lastPath != -1 && rm.Parent is WireMessage parentMsg)
+                    {
+                        if (!parentMsg.Sub.TryGetValue(lastPath, out var list))
+                        {
+                            list = new List<WireNode>();
+                            parentMsg.Sub[lastPath] = list;
+                        }
+                        list.Add(new WireMessage(valueBytes, $"{parentMsg.Path}.{lastPath}.{list.Count}", rm.Parent));
+                        rm.Parent.MarkChildReplaced();
+                        anyApplied = true;
+                    }
+                    else if (toAddId != -1)
+                    {
+                        if (!rm.Sub.TryGetValue(toAddId, out var list))
+                        {
+                            list = new List<WireNode>();
+                            rm.Sub[toAddId] = list;
+                        }
+                        list.Add(new WireMessage(valueBytes, $"{rm.Path}.{toAddId}.{list.Count}", rm));
+                        rm.MarkChildReplaced();
+                        anyApplied = true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                session.AddDiagnostic(
+                    DiagnosticSeverity.Warning,
+                    $"Protobuf 补丁 {pathExpr} 应用失败：{ex.Message}",
+                    code: "PROTO_PATCH_ERROR",
+                    sourceFile: sourceFile);
+            }
+        }
+
+        return (anyApplied ? proto.GetBytes() : data, anyApplied);
     }
 
     private enum WireType

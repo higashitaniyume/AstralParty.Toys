@@ -336,7 +336,7 @@ public sealed class ContentPackBundleImporter
                             }
 
                             // 预先找出本次需要导出的所有 Sprite，按图集贴图分组一次解完释放内存
-                            var clipFramesMap = new Dictionary<BundleScannedAnimClip, List<(string SpriteName, CharacterUnityObject SpriteObj, double Px, double Py, float Ppu)>>();
+                            var clipFramesMap = new Dictionary<BundleScannedAnimClip, List<(string SpriteName, CharacterUnityObject SpriteObj, float Ppu)>>();
                             var spritesByAtlas = new Dictionary<(AssetsFileInstance File, long PathId), List<CharacterUnityObject>>();
 
                             foreach (var clip in byBundle)
@@ -359,23 +359,24 @@ public sealed class ContentPackBundleImporter
                                     continue;
                                 }
 
-                                var frames = new List<(string SpriteName, CharacterUnityObject SpriteObj, double Px, double Py, float Ppu)>();
+                                var curveChildren = clipObj.Value["m_ClipBindingConstant"]["pptrCurveMapping"]["Array"].Children;
+                                IReadOnlyList<int> indices = clip.ActiveCurveIndices.Count > 0
+                                    ? clip.ActiveCurveIndices
+                                    : Enumerable.Range(0, curveChildren.Count).ToList();
+
+                                var frames = new List<(string SpriteName, CharacterUnityObject SpriteObj, float Ppu)>(indices.Count);
                                 bool ok = true;
-                                foreach (var ptr in clipObj.Value["m_ClipBindingConstant"]["pptrCurveMapping"]["Array"].Children)
+                                foreach (int idx in indices)
                                 {
                                     try
                                     {
-                                        var spObj = res.Resolve(clipObj, ptr);
+                                        if (idx < 0 || idx >= curveChildren.Count)
+                                            throw new InvalidDataException($"曲线引用的精灵下标 {idx} 超出范围 ({curveChildren.Count})。");
+                                        var spObj = res.Resolve(clipObj, curveChildren[idx]);
                                         var s = spObj.Value;
                                         string spName = s["m_Name"].AsString;
-                                        float rw = s["m_Rect"]["width"].AsFloat;
-                                        float rh = s["m_Rect"]["height"].AsFloat;
-                                        float px = s["m_Pivot"]["x"].AsFloat;
-                                        float py = s["m_Pivot"]["y"].AsFloat;
                                         float ppu = s["m_PixelsToUnits"].AsFloat;
-                                        double normPx = Math.Abs(px) > 1.0001f && rw > 0 ? px / rw : px;
-                                        double normPy = Math.Abs(py) > 1.0001f && rh > 0 ? py / rh : py;
-                                        frames.Add((spName, spObj, normPx, normPy, ppu > 0 ? ppu : 100f));
+                                        frames.Add((spName, spObj, ppu > 0 ? ppu : 100f));
 
                                         var texObj = res.Resolve(spObj, s["m_RD"]["texture"]);
                                         var texKey = (texObj.File, texObj.Info.PathId);
@@ -397,8 +398,8 @@ public sealed class ContentPackBundleImporter
                                     doneWork++;
                             }
 
-                            // 按图集贴图逐张导出精灵帧并立即释放已解码图集像素
-                            var exportedSpriteFiles = new Dictionary<(AssetsFileInstance File, long PathId), string>();
+                            // 按图集贴图逐张导出精灵帧，并记录基于网格原点计算的精确画布 Pivot
+                            var exportedSpriteFiles = new Dictionary<(AssetsFileInstance File, long PathId), (string Path, double PivotX, double PivotY)>();
                             int spIdx = 0;
                             foreach (var spList in spritesByAtlas.Values)
                             {
@@ -410,8 +411,8 @@ public sealed class ContentPackBundleImporter
                                     string outPng = Path.Combine(frameTempRoot, $"sp_{spIdx++:D6}.png");
                                     try
                                     {
-                                        res.ExportSprite(spObj, outPng);
-                                        exportedSpriteFiles[key] = outPng;
+                                        res.ExportSprite(spObj, outPng, out double expPx, out double expPy);
+                                        exportedSpriteFiles[key] = (outPng, expPx, expPy);
                                     }
                                     catch (OperationCanceledException) { throw; }
                                     catch (Exception ex)
@@ -431,18 +432,23 @@ public sealed class ContentPackBundleImporter
                                     var packInputs = new List<SpriteFrameInput>(frames.Count);
                                     foreach (var f in frames)
                                     {
-                                        if (!exportedSpriteFiles.TryGetValue((f.SpriteObj.File, f.SpriteObj.Info.PathId), out var pngPath))
+                                        if (!exportedSpriteFiles.TryGetValue((f.SpriteObj.File, f.SpriteObj.Info.PathId), out var exported))
                                         {
                                             packInputs.Clear();
                                             break;
                                         }
-                                        packInputs.Add(new SpriteFrameInput(pngPath, f.Px, f.Py));
+                                        packInputs.Add(new SpriteFrameInput(exported.Path, exported.PivotX, exported.PivotY));
                                     }
                                     if (packInputs.Count == 0)
                                     {
                                         warnings.Add($"动作 {clip.ActionName} 存在失败帧，已跳过。");
                                         continue;
                                     }
+
+                                    var sortedPx = packInputs.Select(p => p.PivotX).OrderBy(v => v).ToList();
+                                    var sortedPy = packInputs.Select(p => p.PivotY).OrderBy(v => v).ToList();
+                                    float fallbackPx = (float)Math.Round(sortedPx[sortedPx.Count / 2], 4);
+                                    float fallbackPy = (float)Math.Round(sortedPy[sortedPy.Count / 2], 4);
 
                                     string safeAct = ContentPackManager.SanitizeFolderName(clip.ActionName);
                                     string relPng = $"assets/atlases/{scopeTag}_{safeAct}.png";
@@ -464,8 +470,8 @@ public sealed class ContentPackBundleImporter
                                         Fps = clip.Fps > 0 ? clip.Fps : 30f,
                                         Loop = clip.Loop,
                                         PixelsPerUnit = frames[0].Ppu,
-                                        PivotX = (float)Math.Round(frames[0].Px, 4),
-                                        PivotY = (float)Math.Round(frames[0].Py, 4),
+                                        PivotX = fallbackPx,
+                                        PivotY = fallbackPy,
                                         Scale = 1.0f
                                     }, out _))
                                     {

@@ -173,6 +173,7 @@ public sealed class ContentPackBundleScanner
                     videos,
                     videoKeysSeen,
                     rawBanks,
+                    notices,
                     AddSkip,
                     ct);
             }
@@ -618,6 +619,7 @@ public sealed class ContentPackBundleScanner
         List<BundleScannedVideo> videos,
         HashSet<string> videoKeysSeen,
         List<ScannedBankHolder> rawBanks,
+        List<string> notices,
         Action<string, string, string> addSkip,
         CancellationToken ct)
     {
@@ -701,10 +703,12 @@ public sealed class ContentPackBundleScanner
                 }
             }
 
-            // 解析 AnimationClip → 引用的 Sprite → 引用的图集 Texture2D
+            // 解析 AnimationClip → 按曲线实际引用下标解析 Sprite → 引用的图集 Texture2D
             var animAtlasTextures = new HashSet<(AssetsFileInstance File, long PathId)>();
             var clipsInBundle = new List<BundleScannedAnimClip>();
             int totalAnimFrames = 0;
+            int strippedClipCount = 0;
+            int strippedUnusedFrameCount = 0;
 
             (AssetsFileInstance File, long PathId)? ResolvePointer(AssetsFileInstance owner, AssetTypeValueField ptr)
             {
@@ -735,13 +739,23 @@ public sealed class ContentPackBundleScanner
                 var curveArray = field["m_ClipBindingConstant"]["pptrCurveMapping"]["Array"];
                 if (curveArray.IsDummy || curveArray.Children.Count == 0) continue;
 
+                var curveChildren = curveArray.Children;
+                float sampleRate = field["m_SampleRate"].IsDummy ? 30f : field["m_SampleRate"].AsFloat;
+                var (activeIndices, estimatedFps, hasNonUniformTiming, maxHoldGapSec, filteredUnused) =
+                    AnalyzeAnimationClipFrames(field, curveChildren.Count, sampleRate);
+
                 int validFrames = 0;
                 bool hasSpriteAtlasIssue = false;
                 bool missingSprite = false;
 
-                foreach (var ptr in curveArray.Children)
+                foreach (int curveIdx in activeIndices)
                 {
-                    var resolved = ResolvePointer(af, ptr);
+                    if (curveIdx < 0 || curveIdx >= curveChildren.Count)
+                    {
+                        missingSprite = true;
+                        break;
+                    }
+                    var resolved = ResolvePointer(af, curveChildren[curveIdx]);
                     if (resolved is null || !loadedSprites.TryGetValue(resolved.Value, out var spTuple))
                     {
                         missingSprite = true;
@@ -781,7 +795,20 @@ public sealed class ContentPackBundleScanner
                     continue;
                 }
 
-                float fps = field["m_SampleRate"].IsDummy ? 30f : field["m_SampleRate"].AsFloat;
+                if (filteredUnused > 0)
+                {
+                    strippedClipCount++;
+                    strippedUnusedFrameCount += filteredUnused;
+                }
+                if (maxHoldGapSec >= 0.25f)
+                {
+                    notices.Add($"动作「{clipName}」含长停顿关键帧（最长间隔 {maxHoldGapSec:F2}s，常见于等待战斗视频演出）；已按主体帧率 {estimatedFps:0.##} fps 导出，如需精确对齐请手动补配视频或 HitCues。");
+                }
+                else if (hasNonUniformTiming)
+                {
+                    notices.Add($"动作「{clipName}」含非均匀关键帧间隔，已按总时长换算为 {estimatedFps:0.##} fps。");
+                }
+
                 bool loop = (!field["m_MuscleClip"].IsDummy && !field["m_MuscleClip"]["m_LoopTime"].IsDummy && field["m_MuscleClip"]["m_LoopTime"].AsBool)
                             || IsDefaultLoopingAction(clipName);
 
@@ -789,13 +816,22 @@ public sealed class ContentPackBundleScanner
                 {
                     ActionName = clipName,
                     FrameCount = validFrames,
-                    Fps = fps > 0 ? fps : 30f,
+                    Fps = estimatedFps > 0 ? estimatedFps : 30f,
                     Loop = loop,
                     PhysicalBundlePath = physicalBundlePath,
                     AssetsFileIndex = fi,
-                    ClipPathId = info.PathId
+                    ClipPathId = info.PathId,
+                    ActiveCurveIndices = activeIndices,
+                    TotalCurveFrames = curveChildren.Count,
+                    HasNonUniformTiming = hasNonUniformTiming,
+                    MaxHoldGapSec = maxHoldGapSec
                 });
                 totalAnimFrames += validFrames;
+            }
+
+            if (strippedClipCount > 0)
+            {
+                notices.Add($"资源包「{Path.GetFileName(displayPath)}」中有 {strippedClipCount} 个动作包含未被动画曲线引用的旧版/原皮精灵（共 {strippedUnusedFrameCount} 帧），已自动剔除。");
             }
 
             // 处理独立 Texture2D（跳过被动画帧引用的图集底图，但保留独立立绘/卡面/UI 贴图）
@@ -837,6 +873,7 @@ public sealed class ContentPackBundleScanner
             // 处理 MonoBehaviour（CRI USM 视频、Wwise SoundBank、动画附属组件、其它）
             var timelineHeroes = new HashSet<int>();
             var bundleVideoKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var customTimelineVideoTracks = new List<string>();
 
             foreach (var (fi, af, info, field) in loadedMonos)
             {
@@ -911,10 +948,21 @@ public sealed class ContentPackBundleScanner
                     timelineHeroes.Add(th);
                     continue;
                 }
+                if (!field["template"].IsDummy && !field["template"]["VideoConfigId"].IsDummy)
+                {
+                    customTimelineVideoTracks.Add(string.IsNullOrWhiteSpace(monoName) ? "PlayVideoClip" : monoName);
+                    addSkip("自定义 Timeline 视频轨", "Content Patcher 不会自动迁移 Timeline 中的自定义视频触发时机（如 CBE PlayVideoClip），请在视频页手动补配。", $"{Path.GetFileName(displayPath)}:{(string.IsNullOrWhiteSpace(monoName) ? "PlayVideoClip" : monoName)}");
+                    continue;
+                }
                 if (clipsInBundle.Count > 0 && IsKnownAnimationAuxMono(field, monoName))
                     continue;
 
                 addSkip("MonoBehaviour 脚本数据", "Content Patcher 不支持通用 Unity MonoBehaviour 脚本资产。", string.IsNullOrWhiteSpace(monoName) ? Path.GetFileName(displayPath) : monoName);
+            }
+
+            if (customTimelineVideoTracks.Count > 0)
+            {
+                notices.Add($"资源包「{Path.GetFileName(displayPath)}」包含自定义 Timeline 视频触发轨（{customTimelineVideoTracks.Count} 处），Content Patcher 不会自动迁移触发时机，请在导入后手动补充 Video 规则。");
             }
 
             if (clipsInBundle.Count > 0)
@@ -1622,11 +1670,8 @@ public sealed class ContentPackBundleScanner
             StringComparer.OrdinalIgnoreCase);
         if (neededBanks.Count == 0) return false;
 
-        string addressablesDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "AppData", "LocalLow", layout.Company, layout.Product, "com.unity.addressables");
-
-        var catalogs = LoadCatalogDatas(layout, addressablesDir);
+        var addressablesDirs = ResolveAddressablesDirectories(gameDirectory, layout);
+        var catalogs = LoadCatalogDatas(layout, addressablesDirs);
         if (catalogs.Count == 0) return false;
 
         var localBundles = IndexLocalBundles(layout.DataDirectory);
@@ -1641,7 +1686,7 @@ public sealed class ContentPackBundleScanner
                 // 快速过滤：如果 location PrimaryKey/InternalId 包含已知 bank 名才打开，或全部打开（声音库 bundle 通常只有十几个）
                 foreach (var dep in ResolveDependencies(data, loc))
                 {
-                    var file = ResolveVanillaBundleFile(dep, addressablesDir, localBundles);
+                    var file = ResolveVanillaBundleFile(dep, addressablesDirs, localBundles);
                     if (file == null || !opened.Add(file)) continue;
                     ReadMatchingVanillaBankHashes(file, neededBanks, vanillaBankWemHashes);
                     if (vanillaBankWemHashes.Count >= neededBanks.Count) break;
@@ -1947,14 +1992,18 @@ public sealed class ContentPackBundleScanner
         Dictionary<string, AssetsFileInstance> filesByName,
         Dictionary<(AssetsFileInstance, long), string> spriteSigs)
     {
-        var sb = new StringBuilder();
-        sb.Append(c["m_Name"].AsString).Append('|');
-        sb.Append(c["m_SampleRate"].AsFloat.ToString("R")).Append('|');
-        sb.Append(c["m_MuscleClip"]["m_LoopTime"].AsBool ? '1' : '0').Append('|');
         var arr = c["m_ClipBindingConstant"]["pptrCurveMapping"]["Array"];
         if (arr.IsDummy || arr.Children.Count == 0) return "";
-        foreach (var ptr in arr.Children)
+        float sampleRate = c["m_SampleRate"].IsDummy ? 30f : c["m_SampleRate"].AsFloat;
+        var (activeIndices, estimatedFps, _, _, _) = AnalyzeAnimationClipFrames(c, arr.Children.Count, sampleRate);
+        var sb = new StringBuilder();
+        sb.Append(c["m_Name"].AsString).Append('|');
+        sb.Append(estimatedFps.ToString("R")).Append('|');
+        sb.Append(c["m_MuscleClip"]["m_LoopTime"].AsBool ? '1' : '0').Append('|');
+        foreach (int idx in activeIndices)
         {
+            if (idx < 0 || idx >= arr.Children.Count) return "";
+            var ptr = arr.Children[idx];
             int fid = ptr["m_FileID"].AsInt;
             long pid = ptr["m_PathID"].AsLong;
             AssetsFileInstance target = af;
@@ -1967,6 +2016,219 @@ public sealed class ContentPackBundleScanner
             sb.Append(sSig).Append(';');
         }
         return ComputeSha256(Encoding.UTF8.GetBytes(sb.ToString()));
+    }
+
+    internal static (List<int> ActiveIndices, float EstimatedFps, bool HasNonUniformTiming, float MaxHoldGapSec, int FilteredUnusedCount)
+        AnalyzeAnimationClipFrames(AssetTypeValueField clipField, int pptrCount, float sampleRate)
+    {
+        float fallbackFps = sampleRate > 0f && float.IsFinite(sampleRate) ? sampleRate : 30f;
+        if (pptrCount <= 0)
+            return ([], fallbackFps, false, 0f, 0);
+
+        float stopTime = !clipField["m_MuscleClip"].IsDummy && !clipField["m_MuscleClip"]["m_StopTime"].IsDummy
+            ? clipField["m_MuscleClip"]["m_StopTime"].AsFloat
+            : 0f;
+
+        var bindingsField = clipField["m_ClipBindingConstant"]["genericBindings"]["Array"];
+        int? targetCurveIndex = ResolveSpritePPtrCurveIndex(bindingsField);
+        var keyframes = new List<(float Time, int Index)>();
+
+        if (targetCurveIndex is int curveIdx)
+        {
+            var clipData = clipField["m_MuscleClip"]["m_Clip"]["data"];
+            var streamedField = clipData["m_StreamedClip"]["data"]["Array"];
+            if (!streamedField.IsDummy && streamedField.Children.Count > 0)
+            {
+                var words = new uint[streamedField.Children.Count];
+                for (int i = 0; i < words.Length; i++)
+                {
+                    var child = streamedField.Children[i];
+                    words[i] = child.Value?.ValueType == AssetValueType.Int32
+                        ? unchecked((uint)child.AsInt)
+                        : child.AsUInt;
+                }
+                keyframes = DecodeStreamedSpritePPtrKeyframes(words, curveIdx, pptrCount);
+            }
+
+            // 兜底：部分动画可能存储在 m_DenseClip 或 m_ConstantClip 中（仅在单一绑定时安全读取）
+            if (keyframes.Count == 0 && bindingsField.Children.Count == 1)
+            {
+                var dense = clipData["m_DenseClip"];
+                int denseCurveCount = dense["m_CurveCount"].IsDummy ? 0 : dense["m_CurveCount"].AsInt;
+                int denseFrameCount = dense["m_FrameCount"].IsDummy ? 0 : dense["m_FrameCount"].AsInt;
+                float denseRate = dense["m_SampleRate"].IsDummy ? fallbackFps : dense["m_SampleRate"].AsFloat;
+                var denseSamples = dense["m_SampleArray"]["Array"];
+                if (denseCurveCount == 1 && denseFrameCount > 0 && !denseSamples.IsDummy && denseSamples.Children.Count >= denseFrameCount && denseRate > 0f)
+                {
+                    for (int i = 0; i < denseFrameCount; i++)
+                    {
+                        float val = denseSamples.Children[i].AsFloat;
+                        int idx = (int)MathF.Round(val);
+                        if (MathF.Abs(val - idx) <= 1e-3f && idx >= 0 && idx < pptrCount)
+                            keyframes.Add((i / denseRate, idx));
+                    }
+                }
+                else
+                {
+                    var constSamples = clipData["m_ConstantClip"]["data"]["Array"];
+                    if (!constSamples.IsDummy && constSamples.Children.Count == 1)
+                    {
+                        float val = constSamples.Children[0].AsFloat;
+                        int idx = (int)MathF.Round(val);
+                        if (MathF.Abs(val - idx) <= 1e-3f && idx >= 0 && idx < pptrCount)
+                            keyframes.Add((0f, idx));
+                    }
+                }
+            }
+        }
+
+        if (keyframes.Count == 0)
+        {
+            var all = new List<int>(pptrCount);
+            for (int i = 0; i < pptrCount; i++) all.Add(i);
+            return (all, fallbackFps, false, 0f, 0);
+        }
+
+        var activeIndices = keyframes.Select(k => k.Index).ToList();
+        var usedUnique = activeIndices.ToHashSet();
+        int filteredUnused = Math.Max(0, pptrCount - usedUnique.Count);
+        float fps = EstimateClipPlaybackFps(keyframes, fallbackFps, stopTime, out bool nonUniform, out float maxHoldGapSec);
+        return (activeIndices, fps, nonUniform, maxHoldGapSec, filteredUnused);
+    }
+
+    private static int? ResolveSpritePPtrCurveIndex(AssetTypeValueField bindingsArray)
+    {
+        if (bindingsArray.IsDummy || bindingsArray.Children.Count == 0)
+            return null;
+
+        var bindings = bindingsArray.Children;
+        if (bindings.Count == 1)
+        {
+            var b = bindings[0];
+            bool isPPtr = !b["isPPtrCurve"].IsDummy && b["isPPtrCurve"].AsInt != 0;
+            int typeId = b["typeID"].IsDummy ? 0 : b["typeID"].AsInt;
+            return isPPtr && typeId == 212 ? 0 : null;
+        }
+
+        // 多曲线情况下仅当全部绑定均为 PPtr 且唯一指向 SpriteRenderer(212) 时才可无歧义确定 curveIndex
+        int? match = null;
+        for (int i = 0; i < bindings.Count; i++)
+        {
+            var b = bindings[i];
+            bool isPPtr = !b["isPPtrCurve"].IsDummy && b["isPPtrCurve"].AsInt != 0;
+            if (!isPPtr) return null;
+            int typeId = b["typeID"].IsDummy ? 0 : b["typeID"].AsInt;
+            if (typeId == 212)
+            {
+                if (match.HasValue) return null;
+                match = i;
+            }
+        }
+        return match;
+    }
+
+    internal static List<(float Time, int Index)> DecodeStreamedSpritePPtrKeyframes(
+        ReadOnlySpan<uint> words,
+        int targetCurveIndex,
+        int pptrCount)
+    {
+        var raw = new List<(float Time, int Seq, int Index)>();
+        int pos = 0;
+        int seq = 0;
+        while (pos + 2 <= words.Length)
+        {
+            float t = BitConverter.UInt32BitsToSingle(words[pos]);
+            uint numCurves = words[pos + 1];
+            pos += 2;
+            if (numCurves > 100_000 || pos + numCurves * 5L > words.Length)
+                break;
+
+            for (uint c = 0; c < numCurves; c++)
+            {
+                uint curveIdx = words[pos];
+                float val = BitConverter.UInt32BitsToSingle(words[pos + 4]);
+                pos += 5;
+                if (curveIdx != (uint)targetCurveIndex) continue;
+                if (float.IsNaN(t) || float.IsPositiveInfinity(t) || t > 1e20f) continue;
+
+                int idx = (int)MathF.Round(val);
+                if (!float.IsFinite(val) || MathF.Abs(val - idx) > 1e-3f || idx < 0 || idx >= pptrCount)
+                    continue;
+
+                // Unity 在 m_StreamedClip 头部常写入 -FLT_MAX 哨兵帧表示 t=0 的初值
+                float clampedTime = t < 0f ? 0f : t;
+                raw.Add((clampedTime, seq++, idx));
+            }
+        }
+
+        if (raw.Count == 0) return [];
+
+        // 同一时刻（如多个负哨兵帧归零到 t=0）仅保留最后一条关键帧
+        var dedup = new List<(float Time, int Index)>(raw.Count);
+        foreach (var item in raw.OrderBy(r => r.Time).ThenBy(r => r.Seq))
+        {
+            if (dedup.Count > 0 && MathF.Abs(dedup[^1].Time - item.Time) <= 1e-5f)
+                dedup[^1] = (item.Time, item.Index);
+            else
+                dedup.Add((item.Time, item.Index));
+        }
+        return dedup;
+    }
+
+    internal static float EstimateClipPlaybackFps(
+        IReadOnlyList<(float Time, int Index)> keyframes,
+        float fallbackFps,
+        float stopTime,
+        out bool hasNonUniformTiming,
+        out float maxHoldGapSec)
+    {
+        hasNonUniformTiming = false;
+        maxHoldGapSec = 0f;
+        float safeFallback = fallbackFps > 0f && float.IsFinite(fallbackFps) ? fallbackFps : 30f;
+        if (keyframes.Count < 2) return safeFallback;
+
+        var dts = new List<float>(keyframes.Count - 1);
+        for (int i = 0; i < keyframes.Count - 1; i++)
+        {
+            float dt = keyframes[i + 1].Time - keyframes[i].Time;
+            if (dt > 1e-4f && float.IsFinite(dt))
+                dts.Add(dt);
+        }
+        if (dts.Count == 0) return safeFallback;
+
+        dts.Sort();
+        float minDt = dts[0];
+        float maxDt = dts[^1];
+        float medianDt = dts[dts.Count / 2];
+        maxHoldGapSec = maxDt;
+
+        bool isUniform = maxDt <= medianDt * 1.15f && minDt >= medianDt * 0.85f;
+        if (isUniform)
+        {
+            float rawFps = 1f / medianDt;
+            float roundedInt = MathF.Round(rawFps);
+            float snapped = MathF.Abs(rawFps - roundedInt) <= 0.15f ? roundedInt : MathF.Round(rawFps * 100f) / 100f;
+            return Math.Clamp(snapped, 1f, 240f);
+        }
+
+        hasNonUniformTiming = true;
+        // 若存在长停顿帧（如等待视频演出的 2.4s 静止帧），保持主体帧率避免整段动作被拖成慢动作
+        if (maxDt >= 0.25f || maxDt > medianDt * 2.5f)
+        {
+            float baseFps = 1f / medianDt;
+            float roundedInt = MathF.Round(baseFps);
+            float snapped = MathF.Abs(baseFps - roundedInt) <= 0.15f ? roundedInt : MathF.Round(baseFps * 100f) / 100f;
+            return Math.Clamp(snapped, 1f, 240f);
+        }
+
+        // 轻度变速（例如 50fps 与 30fps 混排），按总时长换算使整体播放时长与原动作一致
+        if (stopTime > 0.01f && float.IsFinite(stopTime))
+        {
+            return Math.Clamp(MathF.Round((keyframes.Count / stopTime) * 100f) / 100f, 1f, 240f);
+        }
+
+        float medianFps = 1f / medianDt;
+        return Math.Clamp(MathF.Round(medianFps * 100f) / 100f, 1f, 240f);
     }
 
     private static Dictionary<string, string> ComputeAllClipSignaturesInBundle(string bundlePath, CancellationToken ct)
@@ -2033,7 +2295,26 @@ public sealed class ContentPackBundleScanner
         return result;
     }
 
-    private static List<ContentCatalogData> LoadCatalogDatas(ResourceModGameLayout layout, string addressablesDir)
+    internal static List<string> ResolveAddressablesDirectories(string gameDirectory, ResourceModGameLayout layout)
+    {
+        var candidates = new List<string>
+        {
+            Path.Combine(layout.DataDirectory, "com.unity.addressables"),
+            Path.Combine(layout.DataDirectory, "StreamingAssets", "aa"),
+            Path.Combine(gameDirectory, "com.unity.addressables")
+        };
+        string? lowRoot = AccountProfileService.LocalLowRoot();
+        if (!string.IsNullOrWhiteSpace(lowRoot))
+        {
+            candidates.Add(Path.Combine(lowRoot, layout.Company, layout.Product, "com.unity.addressables"));
+        }
+        return candidates
+            .Where(Directory.Exists)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static List<ContentCatalogData> LoadCatalogDatas(ResourceModGameLayout layout, IReadOnlyList<string> addressablesDirs)
     {
         var paths = new List<string>();
         void AddJsons(string dir)
@@ -2042,12 +2323,11 @@ public sealed class ContentPackBundleScanner
             paths.AddRange(Directory.EnumerateFiles(dir, "catalog*.json", SearchOption.TopDirectoryOnly)
                 .OrderByDescending(File.GetLastWriteTimeUtc));
         }
-        AddJsons(addressablesDir);
-        AddJsons(Path.Combine(layout.DataDirectory, "com.unity.addressables"));
-        AddJsons(Path.Combine(layout.DataDirectory, "StreamingAssets", "aa"));
+        foreach (var dir in addressablesDirs)
+            AddJsons(dir);
 
         var result = new List<ContentCatalogData>();
-        foreach (var p in paths)
+        foreach (var p in paths.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try { result.Add(ResourceModCatalog.LoadJson(p)); } catch { }
         }
@@ -2081,14 +2361,17 @@ public sealed class ContentPackBundleScanner
         return [];
     }
 
-    private static string? ResolveVanillaBundleFile(ResourceLocation loc, string addressablesDir, Dictionary<string, string> localBundles)
+    private static string? ResolveVanillaBundleFile(ResourceLocation loc, IReadOnlyList<string> addressablesDirs, Dictionary<string, string> localBundles)
     {
         if (loc.ProviderId != ResourceModCatalog.AssetBundleProviderId) return null;
         if (loc.Data is WrappedSerializedObject { Object: AssetBundleRequestOptions opt }
             && !string.IsNullOrEmpty(opt.BundleName) && !string.IsNullOrEmpty(opt.Hash))
         {
-            var cached = Path.Combine(addressablesDir, "AssetBundles", opt.BundleName, opt.Hash, "__data");
-            if (File.Exists(cached)) return cached;
+            foreach (var dir in addressablesDirs)
+            {
+                var cached = Path.Combine(dir, "AssetBundles", opt.BundleName, opt.Hash, "__data");
+                if (File.Exists(cached)) return cached;
+            }
         }
         var internalId = loc.InternalId ?? "";
         if (internalId.Length == 0 || Path.IsPathRooted(internalId)) return null;

@@ -90,7 +90,28 @@ public sealed class WwisePatcher : IAssetPatcher
             inEvents.Children.Select(c => c.AsString ?? "").ToArray());
 
         bool any = false;
+        var origById = new Dictionary<uint, SoundItem>(origBank.Items.Count);
+        foreach (var origItem in origBank.Items)
+            origById.TryAdd(origItem.DescriptorId, origItem);
+
+        var unmatchedIncoming = new List<SoundItem>();
         foreach (var inItem in inBank.Items)
+        {
+            if (origById.TryGetValue(inItem.DescriptorId, out var origItem))
+            {
+                if (!origItem.Modified && !origItem.Data.AsSpan().SequenceEqual(inItem.Data))
+                {
+                    origBank.ReplaceItemData(origItem.DescriptorId, inItem.Data);
+                    any = true;
+                }
+            }
+            else
+            {
+                unmatchedIncoming.Add(inItem);
+            }
+        }
+
+        foreach (var inItem in unmatchedIncoming)
         {
             if (inItem.EventNames.Count == 0) continue;
             var inSorted = inItem.EventNames.OrderBy(x => x, StringComparer.Ordinal).ToArray();
@@ -100,8 +121,11 @@ public sealed class WwisePatcher : IAssetPatcher
                 var origSorted = origItem.EventNames.OrderBy(x => x, StringComparer.Ordinal).ToArray();
                 if (inSorted.SequenceEqual(origSorted, StringComparer.Ordinal))
                 {
-                    origBank.ReplaceItemData(origItem.DescriptorId, inItem.Data);
-                    any = true;
+                    if (!origItem.Data.AsSpan().SequenceEqual(inItem.Data))
+                    {
+                        origBank.ReplaceItemData(origItem.DescriptorId, inItem.Data);
+                        any = true;
+                    }
                     break;
                 }
             }
@@ -182,10 +206,16 @@ public sealed class WwisePatcher : IAssetPatcher
             byte[] newDataBody;
             using (var dataMs = new MemoryStream())
             {
-                foreach (var item in Items)
+                for (int i = 0; i < Items.Count; i++)
                 {
+                    if (i > 0)
+                    {
+                        var pad = (16 - (int)(dataMs.Position & 15)) & 15;
+                        for (int p = 0; p < pad; p++)
+                            dataMs.WriteByte(0);
+                    }
                     relOffsets.Add((uint)dataMs.Position);
-                    dataMs.Write(item.Data);
+                    dataMs.Write(Items[i].Data);
                 }
                 newDataBody = dataMs.ToArray();
             }

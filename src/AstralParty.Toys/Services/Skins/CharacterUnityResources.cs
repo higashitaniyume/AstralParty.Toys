@@ -86,6 +86,13 @@ internal sealed class CharacterUnityResources : IDisposable
     public void ExportTexture(CharacterUnityObject obj,string path)
     {var t=Texture(obj);SavePng(path,t.Width,t.Height,t.Pixels);}
     public void ExportSprite(CharacterUnityObject obj,string path)
+        => ExportSprite(obj,path,out _,out _);
+
+    /// <summary>
+    /// 导出 Sprite 为 PNG，并返回像素在导出画布（<c>m_Rect</c> 尺寸、网格最小顶点对齐到左下角 <c>(0,0)</c>）
+    /// 中精确的归一化锚点 <c>(exportedPivotX, exportedPivotY)</c>，避免紧裁剪/diced 网格丢失偏移。
+    /// </summary>
+    public void ExportSprite(CharacterUnityObject obj,string path,out double exportedPivotX,out double exportedPivotY)
     {
         var s=obj.Value;
         if(!s["m_SpriteAtlas"].IsDummy && s["m_SpriteAtlas"]["m_PathID"].AsLong!=0)
@@ -110,7 +117,22 @@ internal sealed class CharacterUnityResources : IDisposable
         float Read(int index,AssetTypeValueField channel,int component){var stream=streams[channel["stream"].AsInt];return BitConverter.ToSingle(data,stream.Offset+index*stream.Stride+channel["offset"].AsInt+component*4);}
         var position=channels[0];var uv=channels[4];
         var points=Enumerable.Range(0,count).Select(i=>(X:Read(i,position,0),Y:Read(i,position,1),U:Read(i,uv,0),V:Read(i,uv,1))).ToArray();
-        float minX=points.Min(v=>v.X),minY=points.Min(v=>v.Y),ppu=s["m_PixelsToUnits"].AsFloat;
+        float ppu=s["m_PixelsToUnits"].AsFloat;
+        float safePpu=ppu>0?ppu:100f;
+        float minX=points.Length>0?points.Min(v=>v.X):0f,minY=points.Length>0?points.Min(v=>v.Y):0f;
+        if(points.Length>0 && width>0 && height>0)
+        {
+            // Unity Sprite 局部坐标系原点 (0,0) 即 Pivot；ExportSprite 将 (minX,minY) 贴齐画布左下角 (0,0)，
+            // 因此真实 Pivot 在导出画布中的归一化坐标为 (-minX*ppu/width, -minY*ppu/height)。
+            exportedPivotX=(-minX*safePpu)/width;
+            exportedPivotY=(-minY*safePpu)/height;
+        }
+        else
+        {
+            float px=s["m_Pivot"]["x"].AsFloat,py=s["m_Pivot"]["y"].AsFloat;
+            exportedPivotX=Math.Abs(px)>1.0001f && width>0?px/width:px;
+            exportedPivotY=Math.Abs(py)>1.0001f && height>0?py/height:py;
+        }
         var indexField=rd["m_IndexBuffer"];byte[] indices=indexField.Value!=null?indexField.AsByteArray:indexField["Array"].AsByteArray;
         for(int tri=0;tri<indices.Length;tri+=6)
         {

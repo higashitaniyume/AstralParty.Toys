@@ -70,6 +70,11 @@ public sealed class BundleScannedAnimClip
     [JsonIgnore] public string PhysicalBundlePath { get; set; } = "";
     [JsonIgnore] public int AssetsFileIndex { get; set; }
     [JsonIgnore] public long ClipPathId { get; set; }
+    /// <summary>动画曲线实际引用的 <c>pptrCurveMapping</c> 下标序列（为空时回退为全部条目）。</summary>
+    [JsonIgnore] public List<int> ActiveCurveIndices { get; set; } = [];
+    [JsonIgnore] public int TotalCurveFrames { get; set; }
+    [JsonIgnore] public bool HasNonUniformTiming { get; set; }
+    [JsonIgnore] public float MaxHoldGapSec { get; set; }
 }
 
 /// <summary>可供前端展示与选择的候选角色皮肤目标。</summary>

@@ -287,6 +287,16 @@ public sealed class LegacyRmlPlanner : IPackagePlanner
             foreach (var p in model.Patch)
             {
                 var file = Path.GetFullPath(Path.Combine(baseDir, p));
+                if (!File.Exists(file))
+                {
+                    session.AddDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"mod.json 指向的补丁文件不存在：{p}",
+                        code: "MODJSON_MISSING_FILE",
+                        modId: modId,
+                        sourceFile: jsonPath);
+                    continue;
+                }
                 if (TryParseCommonPatch(modId, file, priority, out var op))
                     ops.Add(op!);
             }
@@ -297,6 +307,17 @@ public sealed class LegacyRmlPlanner : IPackagePlanner
             foreach (var b in model.Bundle)
             {
                 var file = Path.GetFullPath(Path.Combine(baseDir, b.File));
+                if (!File.Exists(file))
+                {
+                    session.AddDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"mod.json 指向的 Bundle 文件不存在：{b.File}",
+                        code: "MODJSON_MISSING_FILE",
+                        modId: modId,
+                        sourceFile: jsonPath,
+                        target: b.Target);
+                    continue;
+                }
                 ops.Add(new ModOperation
                 {
                     Kind = ModOperationKind.MergeBundle,
@@ -315,6 +336,17 @@ public sealed class LegacyRmlPlanner : IPackagePlanner
             foreach (var r in model.Redirect)
             {
                 var file = Path.GetFullPath(Path.Combine(baseDir, r.File));
+                if (!File.Exists(file))
+                {
+                    session.AddDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"mod.json 指向的重定向文件不存在：{r.File}",
+                        code: "MODJSON_MISSING_FILE",
+                        modId: modId,
+                        sourceFile: jsonPath,
+                        target: r.Name);
+                    continue;
+                }
                 ops.Add(new ModOperation
                 {
                     Kind = ModOperationKind.RedirectAddressable,
@@ -334,6 +366,17 @@ public sealed class LegacyRmlPlanner : IPackagePlanner
             foreach (var a in model.Add)
             {
                 var file = Path.GetFullPath(Path.Combine(baseDir, a.File));
+                if (!File.Exists(file))
+                {
+                    session.AddDiagnostic(
+                        DiagnosticSeverity.Warning,
+                        $"mod.json 指向的新增文件不存在：{a.File}",
+                        code: "MODJSON_MISSING_FILE",
+                        modId: modId,
+                        sourceFile: jsonPath,
+                        target: a.Name);
+                    continue;
+                }
                 ops.Add(new ModOperation
                 {
                     Kind = ModOperationKind.AddAddressable,

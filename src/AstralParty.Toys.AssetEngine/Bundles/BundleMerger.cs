@@ -70,6 +70,7 @@ public sealed class BundleMerger
         Directory.CreateDirectory(Path.GetDirectoryName(outputBundlePath)!);
         var conflicts = new List<MergeConflictRecord>();
         int patchedCount = 0;
+        var uniqueModPaths = Engine.AssetEngine.DeduplicateIdenticalFiles(modBundlePaths, session);
 
         var preloadPath = Path.Combine(session.WorkDirectory, $"merge-preload-{Guid.NewGuid():N}.tmp");
         var uncompressedPath = Path.Combine(session.WorkDirectory, $"merge-raw-{Guid.NewGuid():N}.tmp");
@@ -109,7 +110,7 @@ public sealed class BundleMerger
                     break;
                 }
 
-                foreach (var modPath in modBundlePaths)
+                foreach (var modPath in uniqueModPaths)
                 {
                     session.Checkpoint(modPath);
                     var modPatches = ExtractPatchEntries(

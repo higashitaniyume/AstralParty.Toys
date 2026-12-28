@@ -381,7 +381,10 @@ public sealed class AssetEngine
                     continue;
                 }
 
-                var modInputs = group.Mods.Select(m => m.SourceFile).ToList();
+                var modInputs = DeduplicateIdenticalFiles(
+                    group.Mods.Select(m => m.SourceFile).ToList(),
+                    session,
+                    group.Official.Stem);
                 var patchInputs = group.Patches.Select(p => p.SourceFile).ToList();
                 var allInputs = new List<string>(1 + modInputs.Count + patchInputs.Count) { group.Official.DiskPath };
                 allInputs.AddRange(modInputs);
@@ -1007,6 +1010,61 @@ public sealed class AssetEngine
                 code: "UNITY_VERSION_MISMATCH",
                 modId: modId);
         }
+    }
+
+    internal static List<string> DeduplicateIdenticalFiles(
+        IReadOnlyList<string> paths,
+        EngineSession? session = null,
+        string? targetBundle = null)
+    {
+        var result = new List<string>(paths.Count);
+        var seenByLength = new Dictionary<long, (string FirstPath, HashSet<string>? Hashes)>();
+
+        foreach (var path in paths)
+        {
+            if (!File.Exists(path))
+            {
+                result.Add(path);
+                continue;
+            }
+
+            var len = new FileInfo(path).Length;
+            if (!seenByLength.TryGetValue(len, out var entry))
+            {
+                seenByLength[len] = (path, null);
+                result.Add(path);
+                continue;
+            }
+
+            var hashes = entry.Hashes ?? new HashSet<string>(StringComparer.Ordinal)
+            {
+                ComputeFileSha256Hex(entry.FirstPath)
+            };
+            if (entry.Hashes is null)
+                seenByLength[len] = (entry.FirstPath, hashes);
+
+            var hash = ComputeFileSha256Hex(path);
+            if (!hashes.Add(hash))
+            {
+                session?.AddDiagnostic(
+                    DiagnosticSeverity.Info,
+                    $"已跳过内容完全相同的重复 Bundle：{Path.GetFileName(path)}",
+                    code: "DUPLICATE_BUNDLE_SKIPPED",
+                    sourceFile: path,
+                    target: targetBundle);
+                continue;
+            }
+
+            result.Add(path);
+        }
+
+        return result;
+    }
+
+    private static string ComputeFileSha256Hex(string path)
+    {
+        using var fs = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs));
     }
 
     private static void TryDeleteDirectory(string path)

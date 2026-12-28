@@ -428,6 +428,186 @@ public sealed class AssetEngineTests
         Assert.StartsWith("[W] 模组「太刀旧包」中有 2 个 Bundle 的 Unity 版本（2021.3.45f2）与当前游戏（2022.3.62f3）不一致", formatted[0]);
     }
 
+    [Fact]
+    public void DeduplicateIdenticalFiles_SkipsByteIdenticalCopiesAndKeepsDistinctSameLengthFiles()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "toys-dedupe-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var a = Path.Combine(dir, "a.bundle");
+            var b = Path.Combine(dir, "__data");
+            var c = Path.Combine(dir, "c.bundle");
+            File.WriteAllBytes(a, [1, 2, 3, 4]);
+            File.WriteAllBytes(b, [1, 2, 3, 4]);
+            File.WriteAllBytes(c, [1, 2, 3, 5]);
+
+            var session = new EngineSession(dir);
+            var deduped = AstralParty.Toys.AssetEngine.Engine.AssetEngine.DeduplicateIdenticalFiles([a, b, c], session, "test-stem");
+
+            Assert.Equal([a, c], deduped);
+            Assert.Contains(session.SnapshotDiagnostics(), d => d.Code == "DUPLICATE_BUNDLE_SKIPPED" && d.SourceFile == b);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void WwisePatcher_TryMergeSoundBank_MatchesByDescriptorIdAndAlignsDataTo16Bytes()
+    {
+        static byte[] BuildBank(params (uint Id, byte[] Data)[] items)
+        {
+            using var dataMs = new MemoryStream();
+            using var didxMs = new MemoryStream();
+            using var didxBw = new BinaryWriter(didxMs);
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (i > 0)
+                {
+                    var pad = (16 - (int)(dataMs.Position & 15)) & 15;
+                    for (int p = 0; p < pad; p++) dataMs.WriteByte(0);
+                }
+                var off = (uint)dataMs.Position;
+                dataMs.Write(items[i].Data);
+                didxBw.Write(items[i].Id);
+                didxBw.Write(off);
+                didxBw.Write((uint)items[i].Data.Length);
+            }
+
+            using var outMs = new MemoryStream();
+            using var bw = new BinaryWriter(outMs);
+            var bkhd = new byte[12];
+            bw.Write(System.Text.Encoding.ASCII.GetBytes("BKHD"));
+            bw.Write((uint)bkhd.Length);
+            bw.Write(bkhd);
+            var didx = didxMs.ToArray();
+            bw.Write(System.Text.Encoding.ASCII.GetBytes("DIDX"));
+            bw.Write((uint)didx.Length);
+            bw.Write(didx);
+            var data = dataMs.ToArray();
+            bw.Write(System.Text.Encoding.ASCII.GetBytes("DATA"));
+            bw.Write((uint)data.Length);
+            bw.Write(data);
+            return outMs.ToArray();
+        }
+
+        static Dictionary<uint, (uint Offset, byte[] Bytes)> ParseBank(byte[] raw)
+        {
+            using var ms = new MemoryStream(raw);
+            using var br = new BinaryReader(ms);
+            var didx = new List<(uint Id, uint Off, uint Size)>();
+            byte[] data = [];
+            while (ms.Length - ms.Position >= 8)
+            {
+                var magic = System.Text.Encoding.ASCII.GetString(br.ReadBytes(4));
+                var size = br.ReadUInt32();
+                var body = br.ReadBytes((int)size);
+                if (magic == "DIDX")
+                {
+                    using var dm = new MemoryStream(body);
+                    using var dr = new BinaryReader(dm);
+                    while (dm.Position + 12 <= dm.Length)
+                        didx.Add((dr.ReadUInt32(), dr.ReadUInt32(), dr.ReadUInt32()));
+                }
+                else if (magic == "DATA")
+                {
+                    data = body;
+                }
+            }
+            return didx.ToDictionary(d => d.Id, d => (d.Off, data.AsSpan((int)d.Off, (int)d.Size).ToArray()));
+        }
+
+        static AssetTypeValueField MakeBankField(byte[] rawData)
+        {
+            var tpl = new AssetTypeTemplateField
+            {
+                Name = "Base",
+                Type = "MonoBehaviour",
+                ValueType = AssetValueType.None,
+                Children =
+                [
+                    new AssetTypeTemplateField
+                    {
+                        Name = "RawData",
+                        Type = "vector",
+                        ValueType = AssetValueType.None,
+                        Children = [new AssetTypeTemplateField { Name = "Array", Type = "Array", ValueType = AssetValueType.ByteArray, Children = [] }]
+                    },
+                    new AssetTypeTemplateField
+                    {
+                        Name = "eventNames",
+                        Type = "vector",
+                        ValueType = AssetValueType.None,
+                        Children =
+                        [
+                            new AssetTypeTemplateField
+                            {
+                                Name = "Array",
+                                Type = "Array",
+                                ValueType = AssetValueType.Array,
+                                IsArray = true,
+                                Children =
+                                [
+                                    new AssetTypeTemplateField { Name = "size", Type = "int", ValueType = AssetValueType.Int32, Children = [] },
+                                    new AssetTypeTemplateField { Name = "data", Type = "string", ValueType = AssetValueType.String, Children = [] }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            };
+            var field = ValueBuilder.DefaultValueFieldFromTemplate(tpl);
+            field["RawData.Array"].AsByteArray = rawData;
+            return field;
+        }
+
+        // 无 HIRC 事件映射（模拟随机/序列/切换容器内的语音 WEM）时仍须按 DescriptorId 合并且保持 16 字节对齐
+        var origField = MakeBankField(BuildBank((101u, [1, 2, 3, 4, 5]), (202u, [10, 20, 30])));
+        var inField = MakeBankField(BuildBank((101u, [9, 8, 7]), (202u, [10, 20, 30])));
+
+        Assert.True(AstralParty.Toys.AssetEngine.Patchers.WwisePatcher.TryMergeSoundBank(new AssetFileInfo(), inField, origField));
+        var merged = ParseBank(origField["RawData.Array"].AsByteArray);
+        Assert.Equal([9, 8, 7], merged[101u].Bytes);
+        Assert.Equal([10, 20, 30], merged[202u].Bytes);
+        Assert.Equal(0u, merged[101u].Offset % 16);
+        Assert.Equal(0u, merged[202u].Offset % 16);
+        Assert.Equal(16u, merged[202u].Offset);
+
+        // 完全相同的银行无需重写
+        var sameField = MakeBankField(BuildBank((101u, [9, 8, 7]), (202u, [10, 20, 30])));
+        Assert.False(AstralParty.Toys.AssetEngine.Patchers.WwisePatcher.TryMergeSoundBank(new AssetFileInfo(), sameField, origField));
+    }
+
+    [Fact]
+    public void ProtoPatcher_SkipsCommentsAndAppendsFieldWithoutOverwritingExisting()
+    {
+        // 构造消息：field 1 = submessage { field 27 = 0x11223344 }
+        byte[] initial = [0x0A, 0x07, 0xDA, 0x01, 0x04, 0x11, 0x22, 0x33, 0x44];
+        var session = new EngineSession(Path.GetTempPath());
+        var (patched, applied) = AstralParty.Toys.AssetEngine.Patchers.ProtoPatcher.ApplyPatchLines(
+            initial,
+            [
+                "# comment with = sign must be skipped",
+                "// another = comment",
+                "",
+                "1.27*=0xEAA3166E"
+            ],
+            session);
+
+        Assert.True(applied);
+        Assert.Empty(session.SnapshotDiagnostics());
+        // 保留原有的 0x11223344，并追加 0xEAA3166E（两段 field 27）
+        byte[] expected =
+        [
+            0x0A, 0x0E,
+            0xDA, 0x01, 0x04, 0x11, 0x22, 0x33, 0x44,
+            0xDA, 0x01, 0x04, 0xEA, 0xA3, 0x16, 0x6E
+        ];
+        Assert.Equal(expected, patched);
+    }
+
     private static string CreateFakeGame(out string company, out string product, bool createDataCache)
     {
         company = "toys-prism-tests";
