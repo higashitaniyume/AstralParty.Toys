@@ -822,9 +822,72 @@ describe('Content Patcher pack workbench, cards, audio, characters and animation
     expect(screen.getByText(/仍处于启用状态/)).toBeInTheDocument();
     expect(screen.getByText(/已生成 VoiceLanguage 切换选项/)).toBeInTheDocument();
 
+    // 支持在完成弹窗中一键停用原 Bundle 包并实时切换为已停用提示
+    fireEvent.click(screen.getByRole('button', { name: '停用原 Bundle 包' }));
+    expect(posted).toContainEqual({
+      type: 'resourceModsToggle',
+      id: 'rm-demo',
+      enabled: false,
+      name: '示例已装 Bundle 包',
+    });
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'resourceModsStatus',
+        payload: {
+          catalogAvailable: true,
+          catalogVersion: '3.3.0',
+          gameRunning: false,
+          mods: [
+            {
+              id: 'rm-demo',
+              name: '示例已装 Bundle 包',
+              enabled: false,
+              size: 4096,
+              bundleCount: 3,
+              matchedBundles: 3,
+            },
+          ],
+        },
+      });
+    });
+    expect(screen.getByText(/已停用原 Bundle 资源包/).closest('[role="status"]')).not.toBeNull();
+
     fireEvent.click(screen.getByRole('button', { name: '打开内容包编辑' }));
     expect(useSkinsStore.getState().cpEditingPackId).toBe('Bundle.Demo');
     expect(useSkinsStore.getState().cpBundleModal.open).toBe(false);
+  });
+
+  it('renders catalogNotice as alert for warnings and status for auto-repairs in SkinsResourceTab', async () => {
+    useSkinsStore.setState({
+      tab: 'resource',
+      resourceStatus: {
+        catalogAvailable: true,
+        catalogVersion: '3.3.0',
+        catalogNotice: '检测到已失效的旧版资源路径，请退出游戏后修复。',
+        catalogNoticeSeverity: 'warn',
+        mods: [],
+      },
+    });
+    useAppStore.setState({ currentPage: 'skins' });
+    render(<App />);
+    await waitForLazyReady();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('检测到已失效的旧版资源路径');
+
+    act(() => {
+      dispatchHostMessage({
+        type: 'resourceModsStatus',
+        payload: {
+          catalogAvailable: true,
+          catalogVersion: '3.3.0',
+          catalogNotice: '已自动从官方备份还原 Catalog，避免进图卡 0%。',
+          catalogNoticeSeverity: 'info',
+          mods: [],
+        },
+      });
+    });
+    expect(screen.getByText(/已自动从官方备份还原 Catalog/).closest('[role="status"]')).not.toBeNull();
   });
 
   it('triggers Bundle-to-Content-Patcher scan from SkinsResourceTab context menu', async () => {

@@ -86,6 +86,10 @@ public sealed class ResourceModStatus
     public string CatalogVersion { get; set; } = "";
     public bool CatalogAvailable { get; set; }
     public string CatalogError { get; set; } = "";
+    /// <summary>非阻断式 Catalog 提示（例如已自动修复悬空旧路径、游戏运行中待退出后修复、或缺失官方备份警告）。</summary>
+    public string CatalogNotice { get; set; } = "";
+    /// <summary><c>""</c> | <c>"info"</c> | <c>"warn"</c></summary>
+    public string CatalogNoticeSeverity { get; set; } = "";
     public bool GameRunning { get; set; }
     public bool NeedsApply { get; set; }
     public string? AppliedVersion { get; set; }

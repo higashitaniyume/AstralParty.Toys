@@ -256,6 +256,8 @@ export interface ResourceModsStatusPayload {
   catalogAvailable?: boolean;
   catalogVersion?: string;
   catalogError?: string;
+  catalogNotice?: string;
+  catalogNoticeSeverity?: 'info' | 'warn' | '' | string;
   appliedVersion?: string;
   appliedAt?: string;
   appliedRedirects?: number;

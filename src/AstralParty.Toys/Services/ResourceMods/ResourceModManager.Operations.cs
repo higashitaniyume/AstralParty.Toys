@@ -88,7 +88,7 @@ public sealed partial class ResourceModManager
                 throw new InvalidOperationException("未能从 settings.json 读取资源版本，请先启动一次游戏。");
             if (!layout.CatalogJsonExists)
                 throw new InvalidOperationException("尚未找到 catalog_" + layout.CatalogVersion + ".json，请先启动一次游戏，让客户端下载资源。");
-            if (SpeedhackManager.IsGameRunning())
+            if (_isGameRunning())
                 throw new InvalidOperationException("游戏正在运行，请先退出游戏再应用资源模组。");
 
             MigrateLegacyStoreIfNeeded(layout.Inner);
@@ -245,7 +245,7 @@ public sealed partial class ResourceModManager
                 ReportProgress(progress, "done", 100, $"包已处于{(enabled ? "启用" : "停用")}状态", mod.Name, canPause: false, canCancel: false);
                 return;
             }
-            if (manifest.Applied is not null && SpeedhackManager.IsGameRunning())
+            if (manifest.Applied is not null && _isGameRunning())
                 throw new InvalidOperationException("游戏正在运行，请先退出游戏再启停已应用的资源模组。");
 
             var actualFrom = PackageDirectory(store, mod);
@@ -300,7 +300,7 @@ public sealed partial class ResourceModManager
                 ReportProgress(progress, "done", 100, "已完成", "", canPause: false, canCancel: false);
                 return;
             }
-            if (manifest.Applied is not null && SpeedhackManager.IsGameRunning())
+            if (manifest.Applied is not null && _isGameRunning())
                 throw new InvalidOperationException("游戏正在运行，请先退出游戏再删除已应用的资源模组。");
 
             ReportProgress(progress, "delete", 15, "从清单移除记录", mod.Name, canPause: false, canCancel: true,
@@ -344,7 +344,7 @@ public sealed partial class ResourceModManager
                 ReportProgress(progress, operationPhase, 90, "跳过目录重算（未找到游戏资源布局）", "", canPause: false, canCancel: false);
                 return;
             }
-            if (SpeedhackManager.IsGameRunning())
+            if (_isGameRunning())
             {
                 ReportProgress(progress, operationPhase, 95, "游戏运行中：清单已更新，退出游戏后点「应用」生效", "", canPause: false, canCancel: false,
                     logMessage: $"游戏正在运行，跳过重写 catalog；仍有 {remainingEnabled.Count} 个启用包待应用");

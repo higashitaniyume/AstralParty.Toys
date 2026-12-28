@@ -608,6 +608,270 @@ public sealed class AssetEngineTests
         Assert.Equal(expected, patched);
     }
 
+    [Fact]
+    public void LegacyMigration_RestoresCleanCatalogWhenLiveCatalogReferencesLegacyPaths()
+    {
+        var game = CreateFakeGame(out var company, out var product, createDataCache: false);
+        try
+        {
+            var localLowAa = EnsureLocalLowAa(company, product);
+            var liveJson = Path.Combine(localLowAa, "catalog_3.3.0.json");
+            var legacyBundlePath = Path.Combine(game, ResourceModManager.LegacyStoreFolderName, "packages", "rm-legacy", "hero.bundle");
+            var oldGeneratedDir = Path.Combine(game, "_generated");
+            Directory.CreateDirectory(oldGeneratedDir);
+            var oldGeneratedBundle = Path.Combine(oldGeneratedDir, "abc.bundle");
+            File.WriteAllBytes(oldGeneratedBundle, [1]);
+
+            var cleanJson = BuildCatalogJson("clean-hash", "{App.WebServerConfig.Path}/hero.bundle");
+            var moddedJson = BuildCatalogJson("modded-hash", legacyBundlePath, oldGeneratedBundle);
+            File.WriteAllText(liveJson, moddedJson);
+
+            var legacy = Path.Combine(game, ResourceModManager.LegacyStoreFolderName);
+            var pkg = Path.Combine(legacy, "packages", "rm-legacy");
+            Directory.CreateDirectory(pkg);
+            File.WriteAllBytes(legacyBundlePath, [1, 2, 3]);
+            var legacyBackupDir = Path.Combine(legacy, "backup", "3.3.0");
+            Directory.CreateDirectory(legacyBackupDir);
+            File.WriteAllText(Path.Combine(legacyBackupDir, "catalog_3.3.0.json"), cleanJson);
+            File.WriteAllText(
+                Path.Combine(legacy, "installed.json"),
+                "{\"schema\":1,\"mods\":[{\"id\":\"rm-legacy\",\"name\":\"legacy\",\"enabled\":true,\"fileCount\":1}],\"applied\":{\"catalogVersion\":\"3.3.0\",\"signature\":\"old\"}}");
+
+            var manager = new ResourceModManager(isGameRunning: () => false);
+            var status = manager.GetStatus(game);
+
+            Assert.False(Directory.Exists(legacy));
+            Assert.False(Directory.Exists(oldGeneratedDir));
+            Assert.False(CatalogBackupStore.HasLegacyCatalogReferences(liveJson));
+            Assert.Equal("clean-hash", CatalogBackupStore.TryReadBuildResultHash(liveJson));
+            Assert.Null(status.AppliedVersion);
+            Assert.True(status.NeedsApply);
+            Assert.Equal("info", status.CatalogNoticeSeverity);
+            Assert.Contains("还原官方 Catalog", status.CatalogNotice);
+        }
+        finally
+        {
+            Cleanup(game, company, product);
+        }
+    }
+
+    [Fact]
+    public void LegacyMigration_KeepsLegacyFolderWhenCatalogReferencesLegacyPathsAndBackupMissing()
+    {
+        var game = CreateFakeGame(out var company, out var product, createDataCache: false);
+        try
+        {
+            var localLowAa = EnsureLocalLowAa(company, product);
+            var liveJson = Path.Combine(localLowAa, "catalog_3.3.0.json");
+            var legacy = Path.Combine(game, ResourceModManager.LegacyStoreFolderName);
+            var pkg = Path.Combine(legacy, "packages", "rm-legacy");
+            Directory.CreateDirectory(pkg);
+            var legacyBundlePath = Path.Combine(pkg, "hero.bundle");
+            File.WriteAllBytes(legacyBundlePath, [1, 2, 3]);
+            var oldGeneratedDir = Path.Combine(game, "_generated");
+            Directory.CreateDirectory(oldGeneratedDir);
+            File.WriteAllText(liveJson, BuildCatalogJson("modded-hash", legacyBundlePath));
+            File.WriteAllText(
+                Path.Combine(legacy, "installed.json"),
+                "{\"schema\":1,\"mods\":[{\"id\":\"rm-legacy\",\"name\":\"legacy\",\"enabled\":true,\"fileCount\":1}],\"applied\":{\"catalogVersion\":\"3.3.0\",\"signature\":\"old\"}}");
+
+            var manager = new ResourceModManager(isGameRunning: () => false);
+            var status = manager.GetStatus(game);
+
+            Assert.True(Directory.Exists(legacy));
+            Assert.True(Directory.Exists(oldGeneratedDir));
+            Assert.True(File.Exists(legacyBundlePath));
+            Assert.Single(status.Mods);
+            Assert.Equal("warn", status.CatalogNoticeSeverity);
+            Assert.Contains("未找到可用的官方备份", status.CatalogNotice);
+        }
+        finally
+        {
+            Cleanup(game, company, product);
+        }
+    }
+
+    [Fact]
+    public void LegacyMigration_SkipsMoveWhenGameIsRunning()
+    {
+        var game = CreateFakeGame(out var company, out var product, createDataCache: false);
+        try
+        {
+            var legacy = Path.Combine(game, ResourceModManager.LegacyStoreFolderName);
+            var pkg = Path.Combine(legacy, "packages", "rm-legacy");
+            Directory.CreateDirectory(pkg);
+            File.WriteAllBytes(Path.Combine(pkg, "hero.bundle"), [1, 2, 3]);
+            File.WriteAllText(
+                Path.Combine(legacy, "installed.json"),
+                "{\"schema\":1,\"mods\":[{\"id\":\"rm-legacy\",\"name\":\"legacy\",\"enabled\":true,\"fileCount\":1}]}");
+
+            var manager = new ResourceModManager(isGameRunning: () => true);
+            var status = manager.GetStatus(game);
+
+            Assert.True(Directory.Exists(legacy));
+            Assert.Single(status.Mods);
+            Assert.Equal("warn", status.CatalogNoticeSeverity);
+            Assert.Contains("游戏运行期间已跳过自动迁移", status.CatalogNotice);
+        }
+        finally
+        {
+            Cleanup(game, company, product);
+        }
+    }
+
+    [Fact]
+    public void GetStatus_AutoRepairsDanglingLegacyCatalogAfterPriorMigration()
+    {
+        var game = CreateFakeGame(out var company, out var product, createDataCache: false);
+        try
+        {
+            var localLowAa = EnsureLocalLowAa(company, product);
+            var liveJson = Path.Combine(localLowAa, "catalog_3.3.0.json");
+            var missingLegacy = Path.Combine(game, ResourceModManager.LegacyStoreFolderName, "packages", "rm-72925aac1b09", "Hero122.bundle");
+            var missingGenerated = Path.Combine(game, "_generated", "88d61ce2bbd4caeafa122d8f8ed83d8a.bundle");
+
+            File.WriteAllText(liveJson, BuildCatalogJson("modded-hash", missingLegacy, missingGenerated));
+            var prism = Path.Combine(game, "AstralParty_ModLoader", "prism");
+            var backupDir = Path.Combine(prism, "backup", "3.3.0");
+            Directory.CreateDirectory(backupDir);
+            File.WriteAllText(
+                Path.Combine(backupDir, "catalog_3.3.0.json"),
+                BuildCatalogJson("clean-hash", "{App.WebServerConfig.Path}/Hero122.bundle"));
+            File.WriteAllText(
+                Path.Combine(prism, "installed.json"),
+                "{\"schema\":1,\"mods\":[{\"id\":\"rm-72925aac1b09\",\"name\":\"alice\",\"enabled\":true,\"fileCount\":1}],\"applied\":{\"catalogVersion\":\"3.3.0\",\"signature\":\"\"}}");
+
+            // 游戏运行中：仅告警，不覆写现行 catalog
+            var runningStatus = new ResourceModManager(isGameRunning: () => true).GetStatus(game);
+            Assert.Equal("warn", runningStatus.CatalogNoticeSeverity);
+            Assert.True(CatalogBackupStore.HasLegacyCatalogReferences(liveJson));
+
+            // 游戏退出后：自动从备份还原 catalog 并清理失效 Applied 状态
+            var repairedStatus = new ResourceModManager(isGameRunning: () => false).GetStatus(game);
+            Assert.Equal("info", repairedStatus.CatalogNoticeSeverity);
+            Assert.Contains("自动从官方备份还原 Catalog", repairedStatus.CatalogNotice);
+            Assert.False(CatalogBackupStore.HasLegacyCatalogReferences(liveJson));
+            Assert.Equal("clean-hash", CatalogBackupStore.TryReadBuildResultHash(liveJson));
+            Assert.Null(repairedStatus.AppliedVersion);
+            Assert.True(repairedStatus.NeedsApply);
+        }
+        finally
+        {
+            Cleanup(game, company, product);
+        }
+    }
+
+    [Fact]
+    public void EnsureBackups_PrefersCleanLiveCatalogOverStaleRmlBak()
+    {
+        var game = CreateFakeGame(out var company, out var product, createDataCache: true);
+        try
+        {
+            var localLowAa = EnsureLocalLowAa(company, product);
+            var liveJson = Path.Combine(localLowAa, "catalog_3.3.0.json");
+            var rmlBak = liveJson + ".modded_bak";
+            File.WriteAllText(liveJson, BuildCatalogJson("hotfix-234", "{App.WebServerConfig.Path}/new.bundle"));
+            File.WriteAllText(rmlBak, BuildCatalogJson("stale-160", "{App.WebServerConfig.Path}/old.bundle"));
+
+            var layout = AstralGameLayout.TryResolve(game)!;
+            var (backupJson, _) = CatalogBackupStore.EnsureBackups(layout);
+            Assert.Equal("hotfix-234", CatalogBackupStore.TryReadBuildResultHash(backupJson));
+
+            // 当现行 catalog 已被工具改写时，才回退使用纯净的 .modded_bak
+            File.Delete(backupJson);
+            var moddedPath = Path.Combine(game, "AstralParty_ModLoader", "prism", "generated", "3.3.0", "x.bundle");
+            File.WriteAllText(liveJson, BuildCatalogJson("modded-234", moddedPath));
+            var (backupFromBak, _) = CatalogBackupStore.EnsureBackups(layout);
+            Assert.Equal("stale-160", CatalogBackupStore.TryReadBuildResultHash(backupFromBak));
+        }
+        finally
+        {
+            Cleanup(game, company, product);
+        }
+    }
+
+    [Fact]
+    public void FindDanglingLegacyCatalogPaths_IgnoresExistingFilesAndUnrelatedPaths()
+    {
+        var game = CreateFakeGame(out var company, out var product, createDataCache: false);
+        try
+        {
+            var localLowAa = EnsureLocalLowAa(company, product);
+            var liveJson = Path.Combine(localLowAa, "catalog_3.3.0.json");
+            var existingLegacy = Path.Combine(game, ResourceModManager.LegacyStoreFolderName, "exists.bundle");
+            Directory.CreateDirectory(Path.GetDirectoryName(existingLegacy)!);
+            File.WriteAllBytes(existingLegacy, [1]);
+            var missingGenerated = Path.Combine(game, "_generated", "missing.bundle");
+            var unrelated = "{App.WebServerConfig.Path}/hero_generated_tex.bundle";
+
+            File.WriteAllText(liveJson, BuildCatalogJson("h", existingLegacy, unrelated, missingGenerated));
+            var layout = AstralGameLayout.TryResolve(game)!;
+            var dangling = CatalogBackupStore.FindDanglingLegacyCatalogPaths(layout);
+
+            var only = Assert.Single(dangling);
+            Assert.Equal(missingGenerated, only);
+            Assert.False(CatalogBackupStore.ContainsLegacyPathMarker(unrelated));
+        }
+        finally
+        {
+            Cleanup(game, company, product);
+        }
+    }
+
+    private static string EnsureLocalLowAa(string company, string product)
+    {
+        var localLowAa = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "AppData", "LocalLow", company, product, "com.unity.addressables");
+        Directory.CreateDirectory(localLowAa);
+        return localLowAa;
+    }
+
+    private static string BuildCatalogJson(string buildResultHash, params string[] internalIds)
+    {
+        var type = new AddressablesTools.Catalog.SerializedType
+        {
+            AssemblyName = "Unity.ResourceManager, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+            ClassName = "UnityEngine.ResourceManagement.ResourceProviders.AssetBundleRequestOptions"
+        };
+        var resources = new Dictionary<object, List<AddressablesTools.Catalog.ResourceLocation>>();
+        for (int i = 0; i < internalIds.Length; i++)
+        {
+            var key = $"bundle_{i}";
+            resources[key] =
+            [
+                new AddressablesTools.Catalog.ResourceLocation
+                {
+                    PrimaryKey = key,
+                    ProviderId = "UnityEngine.ResourceManagement.ResourceProviders.AssetBundleProvider",
+                    InternalId = internalIds[i],
+                    Type = type
+                }
+            ];
+        }
+        var initData = new AddressablesTools.Catalog.ObjectInitializationData
+        {
+            Id = "inst",
+            ObjectType = type,
+            Data = ""
+        };
+        var ccd = new AddressablesTools.Catalog.ContentCatalogData
+        {
+            LocatorId = "AddressablesMainContentCatalog",
+            BuildResultHash = buildResultHash,
+            InstanceProviderData = initData,
+            SceneProviderData = new AddressablesTools.Catalog.ObjectInitializationData
+            {
+                Id = "scene",
+                ObjectType = type,
+                Data = ""
+            },
+            ResourceProviderData = [],
+            Resources = resources
+        };
+        return AddressablesTools.AddressablesCatalogFileParser.ToJsonString(ccd);
+    }
+
     private static string CreateFakeGame(out string company, out string product, bool createDataCache)
     {
         company = "toys-prism-tests";

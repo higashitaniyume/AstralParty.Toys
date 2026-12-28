@@ -338,6 +338,8 @@ public partial class HybridWindow
             }
 
             PushCpOverview(gameDirectory);
+            if (result.SourceModEnabled && !string.IsNullOrEmpty(result.SourceModId))
+                await PushResourceModStatusAsync();
             Post(new
             {
                 type = "cpBundleImported",

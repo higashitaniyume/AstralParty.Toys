@@ -69,6 +69,9 @@ export function SkinsCpBundleImportModal() {
   const titleId = useId();
   const modal = useSkinsStore((s) => s.cpBundleModal);
   const packs = useSkinsStore((s) => s.cpPacks);
+  const resourceStatus = useSkinsStore((s) => s.resourceStatus);
+  const resourceProgress = useSkinsStore((s) => s.resourceProgress);
+  const resourceOp = useSkinsStore((s) => s.resourceOp);
   const setTab = useSkinsStore((s) => s.setTab);
   const openCpPack = useSkinsStore((s) => s.openCpPack);
   const startScanMod = useSkinsStore((s) => s.startCpBundleScanResourceMod);
@@ -77,6 +80,16 @@ export function SkinsCpBundleImportModal() {
 
   const preview = modal.preview;
   const busy = modal.step === 'scanning' || modal.step === 'importing';
+  const resourceBusy = Boolean(
+    (resourceProgress && !['done', 'cancelled'].includes(resourceProgress.phase || '')) ||
+      (resourceOp && resourceOp.active),
+  );
+  const gameRunning = Boolean(resourceStatus?.gameRunning);
+  const doneResult = modal.step === 'done' ? modal.result : null;
+  const sourceModState = doneResult?.sourceModId
+    ? resourceStatus?.mods?.find((m) => m.id === doneResult.sourceModId)
+    : undefined;
+  const sourceModDisabled = Boolean(doneResult?.sourceModId && sourceModState && !sourceModState.enabled);
 
   // Preview form state (reset whenever a new scan preview arrives)
   const [targetMode, setTargetMode] = useState<'new' | 'merge'>('new');
@@ -943,12 +956,40 @@ export function SkinsCpBundleImportModal() {
             </div>
 
             {modal.result.sourceModEnabled && modal.result.sourceModName ? (
-              <div className="v2-notice" style={{ margin: 0 }}>
-                <InfoIcon />
-                <span>
-                  原 Bundle 资源包「{modal.result.sourceModName}」仍处于启用状态（本操作未修改其开关）。如需完全改用 Content Patcher，请前往「Bundle 包」手动停用并重新应用。
-                </span>
-              </div>
+              sourceModDisabled ? (
+                <div className="v2-notice" role="status" style={{ margin: 0 }}>
+                  <InfoIcon />
+                  <span>
+                    已停用原 Bundle 资源包「{modal.result.sourceModName}」，并已同步更新游戏 Catalog（防止新旧冲突或残留失效路径）。
+                  </span>
+                </div>
+              ) : (
+                <div className="v2-notice" style={{ margin: 0, flexWrap: 'wrap', gap: 10 }}>
+                  <InfoIcon />
+                  <span style={{ flex: 1, minWidth: 220 }}>
+                    原 Bundle 资源包「{modal.result.sourceModName}」仍处于启用状态（转换未自动修改其开关）。如需完全改用 Content Patcher，可直接停用并还原/重算游戏 Catalog。
+                    {gameRunning ? '（游戏运行中，请先退出游戏后再停用）' : ''}
+                  </span>
+                  {modal.result.sourceModId ? (
+                    <button
+                      type="button"
+                      className="v2-btn line"
+                      style={{ height: 30, fontSize: 12, flexShrink: 0 }}
+                      disabled={resourceBusy || gameRunning}
+                      onClick={() =>
+                        post({
+                          type: 'resourceModsToggle',
+                          id: modal.result!.sourceModId,
+                          enabled: false,
+                          name: modal.result!.sourceModName,
+                        })
+                      }
+                    >
+                      {resourceBusy ? '正在停用…' : '停用原 Bundle 包'}
+                    </button>
+                  ) : null}
+                </div>
+              )
             ) : null}
 
             {modal.result.warnings.length > 0 ? (

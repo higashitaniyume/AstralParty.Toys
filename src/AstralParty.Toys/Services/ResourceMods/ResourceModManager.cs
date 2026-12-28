@@ -33,12 +33,14 @@ public sealed partial class ResourceModManager
 
     private readonly object _gate = new();
     private readonly ILogger<ResourceModManager> _logger;
+    private readonly Func<bool> _isGameRunning;
     private readonly PauseGate _pauseGate = new();
     private readonly AssetEngine.Engine.AssetEngine _engine = new();
 
-    public ResourceModManager(ILogger<ResourceModManager>? logger = null)
+    public ResourceModManager(ILogger<ResourceModManager>? logger = null, Func<bool>? isGameRunning = null)
     {
         _logger = logger ?? ToysLog.CreateLogger<ResourceModManager>();
+        _isGameRunning = isGameRunning ?? SpeedhackManager.IsGameRunning;
     }
 
     public bool IsPaused => _pauseGate.IsPaused;
@@ -115,13 +117,13 @@ public sealed partial class ResourceModManager
                 return status;
             }
 
-            MigrateLegacyStoreIfNeeded(layout.Inner);
+            var migrationNotice = MigrateLegacyStoreIfNeeded(layout.Inner);
 
             status.GameDirectory = layout.GameDirectory;
             status.StoreDirectory = layout.Inner.Prism.Root;
             status.StoreExists = Directory.Exists(status.StoreDirectory);
             status.CatalogVersion = layout.CatalogVersion;
-            status.GameRunning = SpeedhackManager.IsGameRunning();
+            status.GameRunning = _isGameRunning();
 
             if (layout.CatalogVersion.Length == 0)
                 status.CatalogError = "未能从 settings.json 读取资源版本。";
@@ -130,12 +132,34 @@ public sealed partial class ResourceModManager
             else
                 status.CatalogAvailable = true;
 
-            var manifest = LoadManifest(status.StoreDirectory);
+            // 若因游戏运行或缺失备份暂未迁移旧目录，则只读回显旧清单以免界面短暂为空
+            var activeStore = !File.Exists(layout.Inner.Prism.ManifestPath)
+                && Directory.Exists(layout.Inner.Prism.LegacyRoot)
+                && File.Exists(Path.Combine(layout.Inner.Prism.LegacyRoot, ManifestFileName))
+                ? layout.Inner.Prism.LegacyRoot
+                : status.StoreDirectory;
+            var manifest = LoadManifest(activeStore);
+
+            if (migrationNotice is not null)
+            {
+                status.CatalogNotice = migrationNotice.Value.Notice;
+                status.CatalogNoticeSeverity = migrationNotice.Value.Severity;
+            }
+            else if (activeStore.Equals(status.StoreDirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                var repairNotice = RepairDanglingLegacyCatalogIfNeeded(layout.Inner, status.StoreDirectory, manifest);
+                if (repairNotice is not null)
+                {
+                    status.CatalogNotice = repairNotice.Value.Notice;
+                    status.CatalogNoticeSeverity = repairNotice.Value.Severity;
+                }
+            }
+
             var packages = new List<ResourceModPackageStatus>();
             long totalSize = 0;
             foreach (var mod in manifest.Mods)
             {
-                var dir = PackageDirectory(status.StoreDirectory, mod);
+                var dir = PackageDirectory(activeStore, mod);
                 var (fileCount, size) = MeasureDirectory(dir);
                 totalSize += size;
                 var meta = ReadPackageMetadataSummary(dir, mod);
@@ -200,7 +224,7 @@ public sealed partial class ResourceModManager
             var manifest = LoadManifest(store);
             if (manifest.Applied is not null
                 && manifest.Mods.Any(mod => string.Equals(mod.Id, id, StringComparison.OrdinalIgnoreCase))
-                && SpeedhackManager.IsGameRunning())
+                && _isGameRunning())
                 throw new InvalidOperationException("游戏正在运行，请先退出游戏再覆盖已应用的资源模组。");
 
             var packagesDir = Path.Combine(store, PackagesFolderName);
@@ -315,7 +339,7 @@ public sealed partial class ResourceModManager
                 ReportProgress(progress, "done", 100, "导入完成（待应用）", result.PendingReason, canPause: false, canCancel: false,
                     logMessage: result.PendingReason);
             }
-            else if (SpeedhackManager.IsGameRunning())
+            else if (_isGameRunning())
             {
                 result.PendingReason = "游戏正在运行，退出游戏后点「应用」即可生效。";
                 ReportProgress(progress, "done", 100, "导入完成（待应用）", result.PendingReason, canPause: false, canCancel: false,
@@ -362,15 +386,46 @@ public sealed partial class ResourceModManager
         }
     }
 
-    private void MigrateLegacyStoreIfNeeded(AstralGameLayout layout)
+    private (string Notice, string Severity)? MigrateLegacyStoreIfNeeded(AstralGameLayout layout)
     {
         var legacyRoot = layout.Prism.LegacyRoot;
         var newRoot = layout.Prism.Root;
-        if (!Directory.Exists(legacyRoot)) return;
-        if (File.Exists(layout.Prism.ManifestPath)) return;
+        if (!Directory.Exists(legacyRoot)) return null;
+        if (File.Exists(layout.Prism.ManifestPath)) return null;
+
+        if (_isGameRunning())
+        {
+            _logger.LogWarning("检测到旧版资源模组目录，游戏正在运行，已跳过迁移以免破坏正在加载的资源：{Legacy}", legacyRoot);
+            return ("检测到旧版资源包目录（AstralParty_ResourceMods），游戏运行期间已跳过自动迁移。请先退出游戏后再重新打开本页。", "warn");
+        }
 
         try
         {
+            var catalogRefsLegacy = CatalogBackupStore.HasLegacyCatalogReferences(layout.CatalogJsonPath);
+            var restoredCatalog = false;
+            var missingBackupBundle = false;
+
+            if (catalogRefsLegacy)
+            {
+                var (backupJson, backupBundle) = FindCleanCatalogBackupCandidates(layout, legacyRoot);
+                if (backupJson is null)
+                {
+                    _logger.LogWarning(
+                        "现行 Catalog 仍引用旧版路径（AstralParty_ResourceMods / _generated），但未找到可用的官方备份，已保留旧目录：{Legacy}",
+                        legacyRoot);
+                    return ($"检测到游戏 Catalog 仍引用旧版资源路径（AstralParty_ResourceMods / _generated），但未找到可用的官方备份，已保留旧目录避免进图卡 0%。请退出游戏后删除 LocalLow 下的 catalog_{layout.CatalogVersion}.json/.hash，并在 Steam 中「验证游戏文件的完整性」。", "warn");
+                }
+
+                // 在搬走 legacy 目录和清理 .modded_bak/_generated 之前先持久化纯净备份并还原官方 catalog，避免留下悬空路径。
+                PersistCleanBackupIntoPrism(layout, backupJson, backupBundle);
+                missingBackupBundle = layout.CatalogBundleExists && backupBundle is null;
+                CatalogBackupStore.RestoreFiles(layout, backupJson, backupBundle ?? "");
+                restoredCatalog = true;
+                _logger.LogInformation(
+                    "旧目录迁移前已还原官方 Catalog：backupJson={BackupJson}, backupBundle={BackupBundle}, missingBackupBundle={MissingBundle}",
+                    backupJson, backupBundle ?? "(none)", missingBackupBundle);
+            }
+
             Directory.CreateDirectory(newRoot);
             foreach (var folder in new[] { PackagesFolderName, DisabledFolderName, BackupFolderName })
             {
@@ -384,24 +439,136 @@ public sealed partial class ResourceModManager
             if (File.Exists(legacyManifest) && !File.Exists(layout.Prism.ManifestPath))
                 File.Move(legacyManifest, layout.Prism.ManifestPath);
 
-            // 旧版应用过的话需要按新生成的 prism 路径重新写入一次 catalog
             if (File.Exists(layout.Prism.ManifestPath))
             {
                 var manifest = LoadManifest(newRoot);
                 if (manifest.Applied is not null)
                 {
-                    manifest.Applied.Signature = "";
+                    if (restoredCatalog)
+                        manifest.Applied = null;
+                    else
+                        manifest.Applied.Signature = "";
                     SaveManifest(newRoot, manifest);
                 }
             }
 
             CatalogBackupStore.CleanupLegacyRmlSidecars(layout);
             TryDeleteDirectory(legacyRoot);
-            _logger.LogInformation("已自动迁移旧资源模组目录：{Legacy} -> {Prism}", legacyRoot, newRoot);
+            _logger.LogInformation("已自动迁移旧资源模组目录：{Legacy} -> {Prism} (restoredCatalog={Restored})",
+                legacyRoot, newRoot, restoredCatalog);
+
+            if (!restoredCatalog)
+                return null;
+
+            return missingBackupBundle
+                ? ("已自动迁移旧版资源包目录并还原 catalog JSON（防止进图卡 0%），但缺少 catalog.bundle 备份。如仍异常请在 Steam「验证游戏文件的完整性」；如需继续使用 Bundle 资源包，请点「应用」。", "warn")
+                : ("已自动迁移旧版资源包目录并同步还原官方 Catalog（防止进图卡 0%）。如需继续使用 Bundle 资源包，请点「应用」。", "info");
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "迁移旧资源模组目录失败：{Legacy}", legacyRoot);
+            return ($"迁移旧版资源包目录失败，已保留原状态：{ex.Message}", "warn");
+        }
+    }
+
+    private (string Notice, string Severity)? RepairDanglingLegacyCatalogIfNeeded(
+        AstralGameLayout layout,
+        string store,
+        ResourceModManifest manifest)
+    {
+        var dangling = CatalogBackupStore.FindDanglingLegacyCatalogPaths(layout, maxResults: 10);
+        if (dangling.Count == 0) return null;
+
+        if (_isGameRunning())
+        {
+            _logger.LogWarning("检测到悬空旧版 Catalog 路径（count={Count}, sample={Sample}），因游戏正在运行暂缓自动修复",
+                dangling.Count, dangling[0]);
+            return ($"检测到游戏 Catalog 有 {dangling.Count} 处已失效的旧版资源路径（可能导致进图卡 0%）。请退出游戏后重新打开本页自动修复。", "warn");
+        }
+
+        var (backupJson, backupBundle) = FindCleanCatalogBackupCandidates(layout, legacyRoot: null);
+        if (backupJson is null)
+        {
+            _logger.LogWarning("检测到悬空旧版 Catalog 路径（count={Count}, sample={Sample}），但未找到可用官方备份",
+                dangling.Count, dangling[0]);
+            return ($"检测到游戏 Catalog 存在 {dangling.Count} 处已失效的旧版资源路径（AstralParty_ResourceMods / _generated），可能导致进图卡 0%，但未找到可用的官方备份。请退出游戏后删除 LocalLow 下的 catalog_{layout.CatalogVersion}.json/.hash，并在 Steam 中「验证游戏文件的完整性」。", "warn");
+        }
+
+        try
+        {
+            PersistCleanBackupIntoPrism(layout, backupJson, backupBundle);
+            var missingBackupBundle = layout.CatalogBundleExists && backupBundle is null;
+            CatalogBackupStore.RestoreFiles(layout, backupJson, backupBundle ?? "");
+
+            if (manifest.Applied is not null)
+            {
+                manifest.Applied = null;
+                SaveManifest(store, manifest);
+            }
+
+            _logger.LogInformation(
+                "已自动修复悬空旧版 Catalog 路径：danglingCount={Count}, sample={Sample}, backupJson={BackupJson}, missingBackupBundle={MissingBundle}",
+                dangling.Count, dangling[0], backupJson, missingBackupBundle);
+
+            return missingBackupBundle
+                ? ($"检测到 {dangling.Count} 处已失效的旧版资源路径，已自动还原 catalog JSON，但未找到 catalog.bundle 备份。如仍卡 0% 请在 Steam 中「验证游戏文件的完整性」。", "warn")
+                : ($"检测到 {dangling.Count} 处已失效的旧版资源路径（AstralParty_ResourceMods / _generated），已自动从官方备份还原 Catalog，避免进图卡 0%。如需继续使用 Bundle 资源包，请点「应用」。", "info");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "自动修复悬空旧版 Catalog 路径失败：sample={Sample}", dangling[0]);
+            return ($"检测到已失效的旧版资源路径，但自动还原官方 Catalog 失败：{ex.Message}", "warn");
+        }
+    }
+
+    private static (string? BackupJson, string? BackupBundle) FindCleanCatalogBackupCandidates(
+        AstralGameLayout layout,
+        string? legacyRoot)
+    {
+        var jsonCandidates = new List<string>();
+        var bundleCandidates = new List<string>();
+
+        if (!string.IsNullOrEmpty(legacyRoot))
+        {
+            var legacyBackupDir = Path.Combine(legacyRoot, BackupFolderName, layout.CatalogVersion);
+            jsonCandidates.Add(Path.Combine(legacyBackupDir, $"catalog_{layout.CatalogVersion}.json"));
+            bundleCandidates.Add(Path.Combine(legacyBackupDir, "catalog.bundle"));
+        }
+
+        var prismBackupDir = layout.Prism.BackupDirectory(layout.CatalogVersion);
+        jsonCandidates.Add(Path.Combine(prismBackupDir, $"catalog_{layout.CatalogVersion}.json"));
+        bundleCandidates.Add(Path.Combine(prismBackupDir, "catalog.bundle"));
+
+        if (!string.IsNullOrEmpty(layout.CatalogJsonPath))
+            jsonCandidates.Add(layout.CatalogJsonPath + ".modded_bak");
+        if (!string.IsNullOrEmpty(layout.CatalogBundlePath))
+            bundleCandidates.Add(layout.CatalogBundlePath + ".modded_bak");
+
+        var validJson = jsonCandidates.FirstOrDefault(CatalogBackupStore.IsCleanValidCatalogJson);
+        var validBundle = bundleCandidates.FirstOrDefault(CatalogBackupStore.IsValidCatalogBundle);
+        return (validJson, validBundle);
+    }
+
+    private static void PersistCleanBackupIntoPrism(AstralGameLayout layout, string sourceJson, string? sourceBundle)
+    {
+        var prismBackupDir = layout.Prism.BackupDirectory(layout.CatalogVersion);
+        Directory.CreateDirectory(prismBackupDir);
+
+        var targetJson = Path.Combine(prismBackupDir, $"catalog_{layout.CatalogVersion}.json");
+        if (!string.Equals(Path.GetFullPath(sourceJson), Path.GetFullPath(targetJson), StringComparison.OrdinalIgnoreCase)
+            && !CatalogBackupStore.IsCleanValidCatalogJson(targetJson))
+        {
+            File.Copy(sourceJson, targetJson, overwrite: true);
+        }
+
+        if (sourceBundle is not null)
+        {
+            var targetBundle = Path.Combine(prismBackupDir, "catalog.bundle");
+            if (!string.Equals(Path.GetFullPath(sourceBundle), Path.GetFullPath(targetBundle), StringComparison.OrdinalIgnoreCase)
+                && !CatalogBackupStore.IsValidCatalogBundle(targetBundle))
+            {
+                File.Copy(sourceBundle, targetBundle, overwrite: true);
+            }
         }
     }
 }

@@ -141,6 +141,16 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
         </div>
       ) : null}
 
+      {s.catalogNotice ? (
+        <div
+          className="v2-notice"
+          role={s.catalogNoticeSeverity === 'warn' ? 'alert' : 'status'}
+        >
+          <InfoIcon />
+          <span>{s.catalogNotice}</span>
+        </div>
+      ) : null}
+
       {s.gameRunning ? (
         <div className="v2-notice">
           <InfoIcon />
