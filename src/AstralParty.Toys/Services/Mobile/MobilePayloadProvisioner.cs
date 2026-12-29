@@ -19,16 +19,16 @@ public sealed record MobilePayloadPullResult(
 /// <summary>
 /// 把随包内嵌的移动端载荷包解到数据根，供「投放载荷」直接用。
 ///
-/// 内嵌的是**一个 zip**（<c>Resources\ModLoader\cesium-loader-android-managed.zip</c>，安卓仓库发版产出），
+/// 内嵌的是**一个 zip**（<c>Resources\ModLoader\cesium-loader-mobile-managed.zip</c>，CesiumLoader 仓库发版产出），
 /// 与桌面那包同一条路：不在代码里写死版本或哈希，版本从包内 <c>loader.json</c> 读，
-/// CI 打 tag 时按安卓仓库最新 Release 的 <c>version.json → packages.loaderManaged</c> 覆盖这个文件。
+/// CI 打 tag 时按 CesiumLoader 最新 Release 的 <c>version.json → packages.loaderManaged</c> 覆盖这个文件。
 /// </summary>
 public static class MobilePayloadProvisioner
 {
-    public const string AndroidRepo = "aspatoys/AstralParty.Toys.Android";
-    private const string ReleasesApiUrl = $"https://api.github.com/repos/{AndroidRepo}/releases?per_page=1";
+    public const string LoaderRepo = "higashitaniyume/CesiumLoader";
+    private const string ReleasesApiUrl = $"https://api.github.com/repos/{LoaderRepo}/releases?per_page=1";
     private const string LatestManifestFallbackUrl =
-        $"https://github.com/{AndroidRepo}/releases/latest/download/version.json";
+        $"https://github.com/{LoaderRepo}/releases/latest/download/version.json";
     private const long MaxDownloadBytes = 64L * 1024 * 1024;
 
     private static readonly HttpClient Http = CreateHttpClient();
@@ -131,7 +131,7 @@ public static class MobilePayloadProvisioner
     }
 
     /// <summary>
-    /// 从安卓仓库的最新 Release（含 pre-release）读取 <c>version.json → packages.loaderManaged</c>，
+    /// 从 CesiumLoader 仓库的最新 Release 读取 <c>version.json → packages.loaderManaged</c>，
     /// 下载并校验 SHA-256 与载荷结构后原子替换 <see cref="PayloadArchive"/>。
     /// </summary>
     public static async Task<MobilePayloadPullResult> PullLatestAsync(
@@ -238,7 +238,7 @@ public static class MobilePayloadProvisioner
                                 }
                             }
                         }
-                        manifestUrl ??= $"https://github.com/{AndroidRepo}/releases/download/{Uri.EscapeDataString(tag)}/version.json";
+                        manifestUrl ??= $"https://github.com/{LoaderRepo}/releases/download/{Uri.EscapeDataString(tag)}/version.json";
                         break;
                     }
                 }

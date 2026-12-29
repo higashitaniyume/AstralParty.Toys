@@ -468,7 +468,7 @@ public class MobileDeviceWriteTests
         if (kind == "android") target.AppId = "com.feimo.astralparty.haoyou";
         targets.Upsert(target);
 
-        // 载荷与线上同源：内嵌的托管包（CI 按安卓仓库 version.json → packages.loaderManaged 同步）
+        // 载荷与线上同源：内嵌的托管包（CI 按 CesiumLoader 仓库 version.json → packages.loaderManaged 同步）
         var payload = MobilePayloadProvisioner.Ensure(sandbox.Root);
 
         var install = new MobileInstallService(channel, installs, targets);

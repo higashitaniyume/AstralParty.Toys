@@ -14,7 +14,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CesiumLoader.Mobile.Patcher\CesiumLoader.Mobile.Patcher.csproj" />
+    <!-- Run pwsh ./tools/fetch-patcher.ps1 once to populate .nuget-local/ (GitHub/CNB Release, SHA-256 verified). -->
+    <PackageReference Include="CesiumLoader.Mobile.Patcher" Version="5.0.0" />
   </ItemGroup>
 
   <ItemGroup>

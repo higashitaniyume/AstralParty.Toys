@@ -386,7 +386,9 @@ public class MobileTests
         Assert.False(string.IsNullOrEmpty(bootstrapName), "载荷缺引导 DLL（注入的 cctor 找不到它）");
         Assert.Contains(payload.Files, f => f.RelativePath == "CesiumLoader.Mobile.API.dll");
         Assert.Contains(payload.Files, f => f.RelativePath == "mods/CesiumOverlayMod/CesiumOverlayMod.dll");
-        Assert.Contains(payload.Files, f => f.RelativePath == "mods/CardSkinMod/CardSkinMod.dll");
+        Assert.Contains(payload.Files, f => f.RelativePath == "mods/ContentPatcherMod/ContentPatcherMod.dll");
+        Assert.DoesNotContain(payload.Files, f => f.RelativePath == "mods/CardSkinMod/CardSkinMod.dll");
+        Assert.DoesNotContain(payload.Files, f => f.RelativePath == "mods/CharacterSkinMod/CharacterSkinMod.dll");
         Assert.Contains(payload.Files, f => f.RelativePath == "mods/SpeedHackMod/SpeedHackMod.dll");
         Assert.Contains(payload.Files, f => f.RelativePath == "mods/FreeCameraMod/FreeCameraMod.dll");
 
@@ -460,7 +462,9 @@ public class MobileTests
         var builtInMods = doc.RootElement.GetProperty("builtInMods").EnumerateArray().Select(x => x.GetString()).ToList();
         Assert.Contains("CesiumOverlayMod", builtInMods);
         Assert.Contains("SpeedHackMod", builtInMods);
-        Assert.Contains("CardSkinMod", builtInMods);
+        Assert.Contains("ContentPatcherMod", builtInMods);
+        Assert.DoesNotContain("CardSkinMod", builtInMods);
+        Assert.DoesNotContain("CharacterSkinMod", builtInMods);
     }
 
     [Fact]
@@ -926,13 +930,10 @@ public class MobileTests
     public void Patcher_IsReferencedAsClassLibrary()
     {
         var repo = Path.GetFullPath(Path.Combine(TestPaths.AppSourceDirectory, "..", ".."));
-        var patcherProjectPath = Path.Combine(repo, "src", "CesiumLoader.Mobile.Patcher", "CesiumLoader.Mobile.Patcher.csproj");
-        Assert.True(File.Exists(patcherProjectPath), $"注入器工程不存在：{patcherProjectPath}");
-        var patcherProject = File.ReadAllText(patcherProjectPath);
-        Assert.Contains("<OutputType>Library</OutputType>", patcherProject);
-
         var mobileProject = File.ReadAllText(Path.Combine(repo, "src", "AstralParty.Toys.Mobile", "AstralParty.Toys.Mobile.csproj"));
-        Assert.Contains("CesiumLoader.Mobile.Patcher.csproj", mobileProject);
+        Assert.Contains("PackageReference Include=\"CesiumLoader.Mobile.Patcher\"", mobileProject);
+        Assert.False(Directory.Exists(Path.Combine(repo, "src", "CesiumLoader.Mobile.Patcher")),
+            "注入器已迁移至 CesiumLoader 仓库，不应再保留本地源码工程");
 
         var patcherDll = Path.Combine(AppContext.BaseDirectory, "CesiumLoader.Mobile.Patcher.dll");
         Assert.True(File.Exists(patcherDll), $"输出目录缺少注入器类库：{patcherDll}");
