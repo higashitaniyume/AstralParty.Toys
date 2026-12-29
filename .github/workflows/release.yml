@@ -474,8 +474,11 @@ jobs:
           Write-Host "Generated artifacts/version.json ($($deltas.Count) deltas):"
           Write-Host $json
 
+          $cnbBase = "https://cnb.cool/aspatoys/AstralParty.Toys/-/releases"
           $releaseNotes = @(
             "### 快捷下载"
+            ""
+            "> **国内高速下载**：[CNB 镜像（本版本）]($cnbBase/tag/$tag) ｜ [全部版本]($cnbBase)"
             ""
             "**推荐（内置 .NET 8 运行时，开箱即用）**"
             "- Windows 安装包（推荐）：[点这里下载]($($packages['selfContainedInstaller'].url))"

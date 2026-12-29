@@ -20,11 +20,13 @@
 ![WebView2](https://img.shields.io/badge/WebView2-555?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)
 
-[下载最新版](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) · [更新记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [CesiumLoader](https://github.com/higashitaniyume/CesiumLoader) · [Android](https://github.com/aspatoys/AstralParty.Toys.Android) · [iOS](https://github.com/aspatoys/AstralParty.Toys.iOS) · [Linux](https://github.com/ParticleG/AstralParty.Toys.Linux)
+[下载最新版](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) · [国内高速下载（CNB）](https://cnb.cool/aspatoys/AstralParty.Toys/-/releases) · [更新记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [CesiumLoader](https://github.com/higashitaniyume/CesiumLoader) · [Android](https://github.com/aspatoys/AstralParty.Toys.Android) · [iOS](https://github.com/aspatoys/AstralParty.Toys.iOS) · [Linux](https://github.com/ParticleG/AstralParty.Toys.Linux)
 
 </div>
 
 ---
+
+> **国内高速下载**：[CNB 官方镜像](https://cnb.cool/aspatoys/AstralParty.Toys/-/releases)
 
 整合回放库、离线分析、角色与卡牌皮肤编辑，以及配套加载器 CesiumLoader。回放解析与素材转换在本机完成，下载回放、获取更新和部分模组功能需要联网。
 
@@ -45,7 +47,7 @@ winget upgrade Hiynet.AstralParty.Toys
 
 > 通过 WinGet 安装会自动处理 `.NET 8 Desktop Runtime` 依赖；从旧版升级时，安装程序会自动清空安装目录内的旧程序文件以切换运行环境（游戏目录内的模组与 `Documents\AstralPartyReplays` 中的回放和皮肤均会保留）。
 
-也可从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 手动下载（同时提供自包含与框架依赖版本），不确定选哪个时优先选择 **x64 自包含安装包**。
+也可从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 或 [CNB 国内高速下载](https://cnb.cool/aspatoys/AstralParty.Toys/-/releases) 手动下载（同时提供自包含与框架依赖版本），不确定选哪个时优先选择 **x64 自包含安装包**。
 
 下载时看文件名：**`self-contained` = 自包含，自带 .NET 8**；**`framework-dependent` = 框架依赖，需要另行安装 .NET 8 Desktop Runtime**。不确定选哪个时，推荐 `win-x64-self-contained-installer.exe`。
 
