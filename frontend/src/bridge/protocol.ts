@@ -251,6 +251,7 @@ export interface AppUpdateStatePayload {
 
 export interface ModEntry {
   id?: string;
+  workshopId?: string;
   name?: string;
   fileName: string;
   version?: string;

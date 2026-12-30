@@ -11,6 +11,15 @@ import { useWebViewTestHarness, waitForLazyReady } from './testHostHarness';
 describe('Mod workshop update indicators, pinning, and Home launch hint', () => {
   const posted = useWebViewTestHarness();
 
+  it('looks up renamed mods by stable workshop id without changing their runtime id', () => {
+    const source = 'https://forge.hiynet.com';
+    const mod = { id: 'New', workshopId: 'Old', fileName: 'New.dll', version: '1.0.0', enabled: true };
+    const versions = { old: { id: 'Old', version: '2.0.0' }, new: { id: 'New', version: '9.0.0' } };
+    expect(getModWorkshopUpdate(mod, [], versions, source, source)?.id).toBe('Old');
+    expect(countUpdatableMods([mod], [], versions, source, source)).toBe(1);
+    expect(getModWorkshopUpdate(mod, [], { new: versions.new }, source, source)).toBeNull();
+  });
+
   it('computes updatable third-party mods consistently and ignores built-in or mismatched sources', () => {
     const versions = {
       modone: { id: 'ModOne', version: '2.0.0' },

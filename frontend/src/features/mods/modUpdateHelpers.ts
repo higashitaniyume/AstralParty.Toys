@@ -57,7 +57,7 @@ export function getModWorkshopUpdate(
 
 export function lookupWorkshopUpdate(mod: ModEntry, workshopVersions: VersionTable | null): ModWorkshopUpdate | null {
   if (!workshopVersions || !mod.version) return null;
-  const id = String(mod.id || mod.name || String(mod.fileName || '').replace(/\.dll$/i, ''))
+  const id = String(mod.workshopId || mod.id || mod.name || String(mod.fileName || '').replace(/\.dll$/i, ''))
     .trim()
     .toLowerCase();
   const available = workshopVersions[id];
