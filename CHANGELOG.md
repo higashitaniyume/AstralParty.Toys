@@ -5,6 +5,27 @@
 
 您的问题我们会在工作时间内尽快回复与解决~
 
+## [v3.4.2] - 2026-12-30
+
+### 问题修复与改进
+
+- **加载器安装状态检测与异常警告加固**：
+  - 将加载器检测细分为结构化状态（`ready` / `not_installed` / `disabled` / `dll_missing` / `core_missing` / `incomplete` / `mismatch` / `foreign` / `error`），不再仅凭 `version.dll` 存在就标记为「已安装」。
+  - 完整校验 `version.dll`、`CesiumLoader.dll`、`cesium-loader.json`、`doorstop_config.json`、`sdk\CesiumLoader.SDK.dll` 与 `mods\` 目录，缺失或损坏时明确展示具体问题项与修复按钮，不再显示 `v?` 或 `v版本未知`。
+  - 检测到非本工具受管的第三方 `version.dll`（含旧版独立变速器 `speedhack-rs` 及 PE 版本信息）或与安装清单哈希失配的文件时，给出明确警告并在覆盖或卸载前保留二次确认。
+  - 版本号仅来自 SHA-256 校验一致的安装清单、内置发布包或历史快照，失配旧清单仅用于差异提示；`cesium-loader.json` 改为原子写入，并在安装途中失败时尽力回滚原生 DLL；损坏的本地安装历史快照不再中断状态扫描。
+  - 排除 `prism`、`hub-bridge`、`skins`、`content-packs`、`logs` 等独立数据残留目录，避免未安装加载器时误报「DLL 缺失 / 已停用」；`SpeedhackManager` 互斥检测与诊断导出同步复用统一检测口径。
+- **游戏目录识别与非吉星派对安装确认**：
+  - `DetectExe` 在 Unity 目录回退时排除 `UnityCrashHandler*` 与 `createdump.exe`，优先选择存在同名 `*_Data\` 目录的主程序；新增基于 `*_Data\app.info`（`feimo` / `AstralParty` / `吉星派对`）与已知主程序名（含渠道版 `吉星派对.exe`）的识别逻辑，消除渠道版误弹警告。
+  - 模组页与变速器页的「更改目录」入口补齐主程序预检；首页引导、模组页安装/重装/更新及发布包导入入口统一在检测到非吉星派对目录时弹出确认提示。
+- **下载镜像与移动端载荷更新**：
+  - `README.md` 与 Release 下载页补充 CNB 高速下载镜像链接。
+  - 移动端载荷更新至 `CesiumLoader 5.0.0`，并将 `CesiumLoader.Mobile.Patcher` 改为通过 `tools/fetch-patcher.ps1` 拉取经 SHA-256 校验的 `5.0.0` NuGet 包。
+
+### 加载器
+
+- 内置 `CesiumLoader` 随 `5.0.0` 载荷更新（正式发布包构建时自动拉取最新 Release）。
+
 ## [v3.4.1] - 2026-12-28
 
 ### 新增与改进
