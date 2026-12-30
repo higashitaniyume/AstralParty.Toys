@@ -749,12 +749,15 @@ public sealed class LoaderRecoveryTests
         }
 
         var status = h.Manager.GetStatus();
-        Assert.True(status.Installed);
+        Assert.False(status.Installed);
+        Assert.Equal("mismatch", status.InstallState);
+        Assert.Equal("", status.InstalledVersion);
+        Assert.Equal("9.2.0", status.ManifestStaleVersion);
         Assert.False(status.LoaderManaged);
         Assert.True(status.CorePresent);
         Assert.True(status.CoreMissing);
         Assert.False(status.CanRestoreLoader, "version.dll 未受管时 RestoreLoaderAsync 必拒，不可误标为可一键恢复");
-        Assert.Contains("版本不一致", status.Message);
+        Assert.Contains("不一致", status.Message);
     }
 
     [Fact]

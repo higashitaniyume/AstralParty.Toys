@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using AstralParty.Toys.Models;
 using AstralParty.Toys.Services.Common;
+using AstralParty.Toys.Services.Game;
 using AstralParty.Toys.Services.Speedhack;
 
 namespace AstralParty.Toys.Services.Modding;
@@ -28,6 +29,9 @@ public sealed partial class ModManager
             status.BundleConfigPresent = HasEmbeddedConfig;
             status.BundleSdkPresent = HasEmbeddedSdk;
             status.BundleSampleModPresent = HasEmbeddedSampleMod;
+            status.EmbeddedVersion = EmbeddedVersion;
+            status.EmbeddedSdkVersion = EmbeddedSdkVersion;
+            status.BundleHash = EmbeddedLoaderHash ?? "";
 
             var directory = GetStoredGameDirectory();
             if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
@@ -36,111 +40,392 @@ public sealed partial class ModManager
                 if (!string.IsNullOrWhiteSpace(directory)) status.AutoDetectedDirectory = directory;
             }
             status.GameDirectory = directory;
-            status.GameExeFound = !string.IsNullOrEmpty(directory) && SpeedhackManager.ContainsGameExe(directory) is not null;
-
+            var detectedExePath = !string.IsNullOrEmpty(directory) && Directory.Exists(directory)
+                ? SpeedhackManager.ContainsGameExe(directory)
+                : null;
+            status.GameExeFound = detectedExePath is not null;
+            status.GameExeName = detectedExePath is not null ? Path.GetFileName(detectedExePath) : "";
             if (!string.IsNullOrEmpty(directory) && Directory.Exists(directory))
             {
-                var dllPath = Path.Combine(directory, LoaderDllName);
-                status.LoaderPath = dllPath;
-                status.LoaderPresent = File.Exists(dllPath);
-                if (status.LoaderPresent)
-                {
-                    status.LoaderMatchesBundle = MatchesEmbeddedLoader(dllPath);
-                    // 来源判定见 ClassifyLoaderOrigin：点「安装」装的是内置哈希，点「从 GitHub 更新」装的是
-                    // 清单里记的哈希 —— 后者也是本工具装的，只是版本和本程序内置的不同。
-                    status.LoaderOrigin = ClassifyLoaderOrigin(directory, dllPath);
-                    status.LoaderManaged = status.LoaderOrigin.Length > 0;
-                    status.Installed = true;
-                    // 拆分后的加载器是「代理 + 核心」两个文件。代理在、核心缺失（或哈希对不上 =
-                    // 被杀软截断 / 被换过）时，游戏能启动但不会加载任何模组 —— 必须单独报出来，
-                    // 否则界面显示「已安装」，玩家只会看到「模组莫名其妙不生效」。
-                    status.CorePath = Path.Combine(directory, CoreDllName);
-                    status.LoaderRequiresCore = RequiresCoreDll(dllPath);
-                    status.CorePresent = File.Exists(status.CorePath);
-                    status.CoreMissing = status.LoaderRequiresCore
-                        && (!status.CorePresent || CoreHashMismatch(directory, status.CorePath));
-                }
+                status.IsKnownAstralGame = GameLibraryService.IsKnownAstralGame(
+                    directory,
+                    status.GameExeName.Length > 0 ? status.GameExeName : null,
+                    out var appCompany,
+                    out var appProduct);
+                status.AppCompany = appCompany ?? "";
+                status.AppProduct = appProduct ?? "";
             }
-
             status.GameRunning = SpeedhackManager.IsGameRunning();
 
-            // 版本来自游戏安装清单；受管理的 DLL 在清单缺失时可使用本地安装历史。
-            // 两份可靠记录都缺失时显示未知，不从日志或 SDK 版本猜加载器版本。
-            status.InstalledVersion = status.Installed
-                ? (status.LoaderManaged ? ReadCurrentInstallationVersion(directory) : ReadInstalledVersion(directory)) : "";
-            status.EmbeddedVersion = EmbeddedVersion;
-            status.InstalledSdkVersion = !string.IsNullOrEmpty(directory) && Directory.Exists(directory) &&
-                                         ModManager.TryReadInstalledSdkVersion(directory, out var installedSdk)
-                ? installedSdk
-                : "";
-            status.EmbeddedSdkVersion = EmbeddedSdkVersion;
-
-            // mod 列表 / SDK 列表（安装目录存在才扫）
             var loaderRoot = string.IsNullOrEmpty(directory) ? "" : Path.Combine(directory, LoaderFolderName);
             status.LoaderRoot = loaderRoot;
+
+            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+            {
+                status.InstallState = HasEmbeddedLoader ? "no_game" : "no_bundle";
+                status.Message = BuildStatusMessage(status);
+                return status;
+            }
+
+            status.LoaderRootExists = HasLoaderCoreDirectory(directory);
+            status.InstalledSdkVersion = ModManager.TryReadInstalledSdkVersion(directory, out var installedSdk)
+                ? installedSdk
+                : "";
+
+            // 模组与 SDK 列表独立容错扫描，不因单个历史/清单文件损坏而丢失列表
             if (loaderRoot.Length > 0)
             {
-                status.LoaderRootExists = HasLoaderDirectory(directory);
                 status.Mods = ScanMods(Path.Combine(loaderRoot, ModsFolderName), Path.Combine(loaderRoot, DisabledModsFolderName));
                 status.Sdk = ScanMods(Path.Combine(loaderRoot, SdkFolderName));
             }
 
-            ApplyRetainedStatus(status);
-            status.BundleHash = EmbeddedLoaderHash ?? "";
+            var record = ReadRetainedInstallation(directory, out var historyCorrupt);
+            if (historyCorrupt) AddIssue(status, "state_history_corrupt");
+
+            var manifestValid = TryReadInstalledManifest(directory, out var manifest, out var manifestIssue);
+            var dllPath = Path.Combine(directory, LoaderDllName);
+            status.LoaderPath = dllPath;
+            status.LoaderPresent = File.Exists(dllPath);
+
+            if (!status.LoaderPresent)
+            {
+                if (!status.LoaderRootExists)
+                {
+                    status.InstallState = HasEmbeddedLoader ? "not_installed" : "no_bundle";
+                }
+                else
+                {
+                    if (manifestValid && manifest is not null)
+                    {
+                        status.InstalledVersion = manifest.Version;
+                        status.VersionSource = "manifest";
+                    }
+                    else
+                    {
+                        if (manifestIssue.Length > 0) AddIssue(status, manifestIssue);
+                        if (record is { Removed: false, Version.Length: > 0 })
+                        {
+                            status.InstalledVersion = record.Version;
+                            status.VersionSource = "history";
+                        }
+                    }
+
+                    ApplyRetainedStatus(status, record);
+                    status.InstallState = status.LoaderDisabled ? "disabled" : "dll_missing";
+                }
+            }
+            else
+            {
+                EvaluatePresentLoader(status, directory, loaderRoot, dllPath, record, manifest, manifestValid, manifestIssue);
+                ApplyRetainedStatus(status, record);
+            }
+
             status.Message = BuildStatusMessage(status) + (status.GameRunning
                 ? " 游戏正在运行：安装、更新、停用或恢复要重启游戏才生效，version.dll 被占用时请完全退出游戏再操作。" : "");
-            _logger.LogDebug("加载器状态扫描：dir={Dir}, installed={Installed}, managed={Managed}, coreMissing={CoreMissing}, mods={ModCount}",
-                status.GameDirectory, status.Installed, status.LoaderManaged, status.CoreMissing, status.Mods.Count);
+            _logger.LogDebug(
+                "加载器状态扫描：dir={Dir}, state={State}, installed={Installed}, managed={Managed}, coreMissing={CoreMissing}, issues={Issues}, mods={ModCount}",
+                status.GameDirectory, status.InstallState, status.Installed, status.LoaderManaged, status.CoreMissing,
+                status.Issues.Count == 0 ? "(none)" : string.Join(",", status.Issues), status.Mods.Count);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "读取加载器状态失败：{Dir}", status.GameDirectory);
+            status.Installed = false;
+            status.InstallState = "error";
+            AddIssue(status, "read_error");
             status.Message = $"读取状态失败：{ex.Message}";
         }
         return status;
     }
 
+    private void EvaluatePresentLoader(
+        ModStatus status,
+        string directory,
+        string loaderRoot,
+        string dllPath,
+        InstallationRecord? record,
+        LoaderPackageInfo? manifest,
+        bool manifestValid,
+        string manifestIssue)
+    {
+        var proxyProbe = ProbeSplitProxy(dllPath);
+        if (proxyProbe.IsEmpty) AddIssue(status, "proxy_empty");
+        if (proxyProbe.ReadFailed) AddIssue(status, "proxy_read_failed");
+
+        status.LoaderMatchesBundle = !proxyProbe.IsEmpty && !proxyProbe.ReadFailed && MatchesEmbeddedLoader(dllPath);
+        status.LoaderOrigin = !proxyProbe.IsEmpty && !proxyProbe.ReadFailed
+            ? ClassifyLoaderOrigin(directory, dllPath)
+            : "";
+        status.LoaderManaged = status.LoaderOrigin.Length > 0;
+
+        status.CorePath = Path.Combine(directory, CoreDllName);
+        status.LoaderRequiresCore = proxyProbe.RequiresCore;
+        status.CorePresent = File.Exists(status.CorePath);
+
+        var manifestProxyMismatch = false;
+        var coreHashMismatch = false;
+        var manifestHasCoreHash = false;
+
+        if (manifestValid && manifest is not null)
+        {
+            if (manifest.Files.TryGetValue(LoaderDllName, out var expectedProxy) && IsSha256Hex(expectedProxy))
+            {
+                if (proxyProbe.IsEmpty || proxyProbe.ReadFailed || !MatchesHash(dllPath, expectedProxy))
+                {
+                    manifestProxyMismatch = true;
+                    AddIssue(status, "manifest_hash_mismatch");
+                }
+            }
+            if (status.LoaderRequiresCore && status.CorePresent
+                && manifest.Files.TryGetValue(CoreDllName, out var expectedCore) && IsSha256Hex(expectedCore))
+            {
+                manifestHasCoreHash = true;
+                if (!MatchesHash(status.CorePath, expectedCore))
+                {
+                    coreHashMismatch = true;
+                    AddIssue(status, "core_mismatch");
+                }
+            }
+        }
+
+        var coreMatchesBundle = status.LoaderRequiresCore && status.CorePresent && MatchesEmbeddedCore(status.CorePath);
+        var coreMatchesHistory = status.LoaderRequiresCore
+                                 && status.CorePresent
+                                 && record is { Removed: false, LoaderHash.Length: > 0 }
+                                 && !proxyProbe.IsEmpty && !proxyProbe.ReadFailed
+                                 && MatchesHash(dllPath, record.LoaderHash)
+                                 && record.Files.TryGetValue(CoreDllName, out var recordedCore)
+                                 && IsSha256Hex(recordedCore)
+                                 && MatchesHash(status.CorePath, recordedCore);
+
+        if (status.LoaderRequiresCore)
+        {
+            if (!status.CorePresent)
+            {
+                status.CoreMissing = true;
+                AddIssue(status, "core_missing");
+            }
+            else if (coreHashMismatch)
+            {
+                status.CoreMissing = true;
+            }
+            else if (!manifestHasCoreHash && !coreMatchesBundle && !coreMatchesHistory)
+            {
+                AddIssue(status, "core_unverified");
+            }
+        }
+
+        // 未受管的 version.dll（既不匹配内置包哈希、也不匹配有效安装清单/历史哈希）：
+        // 绝不标记为已安装，也不把旧清单版本冒充为当前版本；保留覆盖/卸载前的显式确认门禁。
+        if (!status.LoaderManaged)
+        {
+            status.Installed = false;
+            if (manifest is not null && !string.IsNullOrEmpty(manifest.Version))
+                status.ManifestStaleVersion = manifest.Version;
+            else if (manifestIssue.Length > 0)
+                AddIssue(status, manifestIssue);
+
+            status.InstalledVersion = "";
+            status.VersionSource = "";
+            status.CanRestoreLoader = false;
+
+            if (proxyProbe.RequiresCore)
+            {
+                status.InstallState = "mismatch";
+                status.ForeignDllDescription = "检测到 CesiumLoader 代理特征，但与安装清单或本工具记录不一致";
+            }
+            else
+            {
+                status.InstallState = "foreign";
+                status.ForeignDllDescription = ReadForeignDllDescription(dllPath);
+            }
+            return;
+        }
+
+        // 受管加载器：仅从 SHA-256 验证一致的来源获取版本号
+        if (manifestValid && manifest is not null && !manifestProxyMismatch)
+        {
+            status.InstalledVersion = manifest.Version;
+            status.VersionSource = "manifest";
+        }
+        else
+        {
+            if (manifestProxyMismatch && manifest is not null && !string.IsNullOrEmpty(manifest.Version))
+                status.ManifestStaleVersion = manifest.Version;
+            else if (manifestIssue.Length > 0)
+                AddIssue(status, manifestIssue);
+
+            if (status.LoaderMatchesBundle
+                && (!status.LoaderRequiresCore || (status.CorePresent && coreMatchesBundle))
+                && !string.IsNullOrEmpty(EmbeddedVersion))
+            {
+                status.InstalledVersion = EmbeddedVersion;
+                status.VersionSource = "bundle";
+            }
+            else if (record is { Removed: false, Version.Length: > 0 }
+                     && record.LoaderHash.Length > 0
+                     && MatchesHash(dllPath, record.LoaderHash)
+                     && (!status.LoaderRequiresCore || (status.CorePresent && coreMatchesHistory)))
+            {
+                status.InstalledVersion = record.Version;
+                status.VersionSource = "history";
+            }
+            else
+            {
+                status.InstalledVersion = "";
+                status.VersionSource = "";
+            }
+        }
+
+        // 校验其余必需的加载器组件（不把残缺安装显示成绿色「已安装」）
+        var configPath = Path.Combine(loaderRoot, ConfigFileName);
+        if (!File.Exists(configPath))
+        {
+            AddIssue(status, "config_missing");
+        }
+        else if (!IsValidJsonObjectFile(configPath))
+        {
+            AddIssue(status, "config_invalid");
+        }
+
+        if (!File.Exists(Path.Combine(loaderRoot, SdkFolderName, SdkDllName)))
+            AddIssue(status, "sdk_missing");
+
+        if (!Directory.Exists(Path.Combine(loaderRoot, ModsFolderName)))
+            AddIssue(status, "mods_dir_missing");
+
+        if (manifestProxyMismatch)
+        {
+            status.InstallState = "mismatch";
+            status.Installed = false;
+            status.CanRestoreLoader = false;
+        }
+        else if (status.CoreMissing)
+        {
+            status.InstallState = "core_missing";
+            status.Installed = false;
+        }
+        else if (HasBlockingInstallIssue(status) || status.InstalledVersion.Length == 0)
+        {
+            status.InstallState = "incomplete";
+            status.Installed = false;
+            status.CanRestoreLoader = false;
+        }
+        else
+        {
+            status.InstallState = "ready";
+            status.Installed = true;
+        }
+    }
+
+    private static bool HasBlockingInstallIssue(ModStatus status)
+        => status.Issues.Any(issue => issue is
+            "manifest_missing"
+            or "manifest_invalid"
+            or "manifest_hash_mismatch"
+            or "core_missing"
+            or "core_mismatch"
+            or "core_unverified"
+            or "config_missing"
+            or "config_invalid"
+            or "sdk_missing"
+            or "mods_dir_missing"
+            or "proxy_empty"
+            or "proxy_read_failed"
+            or "read_error");
+
+    private static void AddIssue(ModStatus status, string code)
+    {
+        if (!status.Issues.Contains(code, StringComparer.Ordinal))
+            status.Issues.Add(code);
+    }
+
+    private static bool IsValidJsonObjectFile(string path)
+    {
+        try
+        {
+            var text = File.ReadAllText(path).TrimStart('\uFEFF');
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            using var doc = JsonDocument.Parse(StripJsonComments(text));
+            return doc.RootElement.ValueKind == JsonValueKind.Object;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string DescribeIssues(IReadOnlyList<string> issues)
+    {
+        var labels = new List<string>();
+        foreach (var issue in issues)
+        {
+            var label = issue switch
+            {
+                "manifest_missing" => "缺少版本清单 cesium-loader.json",
+                "manifest_invalid" => "版本清单 cesium-loader.json 已损坏",
+                "manifest_hash_mismatch" => "version.dll 与版本清单不一致",
+                "core_missing" => "缺少加载器核心 CesiumLoader.dll",
+                "core_mismatch" => "核心 CesiumLoader.dll 哈希不一致",
+                "core_unverified" => "无法校验核心 CesiumLoader.dll 完整性",
+                "config_missing" => "缺少配置文件 doorstop_config.json",
+                "config_invalid" => "配置文件 doorstop_config.json 已损坏",
+                "sdk_missing" => "缺少 SDK（CesiumLoader.SDK.dll）",
+                "mods_dir_missing" => "缺少 mods 目录",
+                "proxy_empty" => "version.dll 为空文件（0 字节）",
+                "proxy_read_failed" => "无法读取 version.dll",
+                _ => ""
+            };
+            if (label.Length > 0 && !labels.Contains(label, StringComparer.Ordinal))
+                labels.Add(label);
+        }
+        return string.Join("、", labels);
+    }
+
     /// <summary>状态栏那一句话。只讲「现在是什么状态、下一步该做什么」，不再复述界面已经分栏显示的版本号。</summary>
     private string BuildStatusMessage(ModStatus status)
     {
-        if (!HasEmbeddedLoader)
-            return "程序集缺少内置加载器资源（ModLoader.version.dll），请重新编译发布版本。";
-        if (string.IsNullOrEmpty(status.GameDirectory))
+        if (status.InstallState == "no_game")
             return "尚未找到游戏目录：点「自动检测」，或手动选择游戏 exe 所在的文件夹。";
+        if (!HasEmbeddedLoader && status.InstallState is "no_bundle" or "not_installed")
+            return "程序集缺少内置加载器资源（ModLoader.version.dll），请重新编译发布版本。";
         if (!Directory.Exists(status.GameDirectory))
             return $"游戏目录不存在：{status.GameDirectory}";
-        if (status.LoaderMissing)
-            return status.CanRestoreLoader
-                ? "version.dll 已停用或缺失，模组与配置已保留；点击恢复，缺少本地备份时会下载当前版本的加载器包。"
-                : "version.dll 缺失且版本未知，请重新安装或更新完整加载器。";
-        if (!status.Installed)
-            return "尚未安装：点「安装加载器」，把加载器和内置模组装进游戏目录。";
+
+        switch (status.InstallState)
+        {
+            case "not_installed":
+                return "尚未安装：点「安装加载器」，把加载器和内置模组装进游戏目录。";
+            case "disabled":
+            case "dll_missing":
+                return status.CanRestoreLoader
+                    ? "version.dll 已停用或缺失，模组与配置已保留；点击恢复，缺少本地备份时会下载当前版本的加载器包。"
+                    : "version.dll 缺失且版本未知，请重新安装或更新完整加载器。";
+            case "foreign":
+                return $"检测到其他 version.dll（{status.ForeignDllDescription}）—— 不是本工具安装的 CesiumLoader，可能属于旧版独立变速器或其他工具，覆盖或卸载前请先确认。";
+            case "mismatch":
+                return status.ManifestStaleVersion.Length > 0
+                    ? $"检测到加载器文件与版本清单不一致（清单记录为 v{status.ManifestStaleVersion}，可能是更新中断或手动/脚本替换），部分模组可能无法加载。请先完全退出游戏，再覆盖更新或覆盖安装。"
+                    : "检测到加载器文件版本不一致（可能是游戏运行中更新被中断或手动替换），部分模组可能无法加载。请先完全退出游戏，再重新更新或覆盖安装加载器。";
+            case "core_missing":
+                return "加载器核心 CesiumLoader.dll 缺失或已损坏：游戏能启动，但不会加载任何模组。" +
+                       "点「恢复加载器」把它补回来（会同时写回 version.dll），或重新安装完整加载器。" +
+                       "进程里没加载起核心时，原因写在游戏的 AstralParty_ModLoader\\logs\\proxy-*.log。";
+            case "incomplete":
+                var detail = DescribeIssues(status.Issues);
+                return detail.Length > 0
+                    ? $"加载器未安装完整（{detail}），请重新安装或覆盖更新修复。"
+                    : "加载器未安装完整且版本无法确认，请重新安装或覆盖更新修复。";
+            case "error":
+                return status.Message.Length > 0 ? status.Message : "读取加载器状态失败。";
+        }
 
         var mods = status.Mods.Count(m => m.Enabled) is var enabledCount && enabledCount == status.Mods.Count
             ? $"已加载 {enabledCount} 个模组"
             : $"已加载 {enabledCount} 个模组（另有 {status.Mods.Count - enabledCount} 个停用）";
-        if (!status.LoaderManaged && status.CoreMissing)
-            return "检测到加载器文件版本不一致（可能是游戏运行中更新被中断），部分模组可能无法加载。请先完全退出游戏，再重新更新或覆盖安装加载器。";
-        if (!status.LoaderManaged)
-            return $"游戏目录里的 version.dll 不是本工具装的（来源不明）——可能是旧版独立变速器或第三方文件，安装或卸载前请先确认。";
-        if (status.CoreMissing)
-            return "加载器核心 CesiumLoader.dll 缺失或已损坏：游戏能启动，但不会加载任何模组。" +
-                   "点「恢复加载器」把它补回来（会同时写回 version.dll），或重新安装完整加载器。" +
-                   "进程里没加载起核心时，原因写在游戏的 AstralParty_ModLoader\\logs\\proxy-*.log。";
-        if (status.InstalledVersion.Length == 0)
-            return $"加载器已就位，但这份安装没有版本清单 —— 重新安装一次就能纳入版本管理（{mods}）。";
         return string.Equals(status.InstalledVersion, status.EmbeddedVersion, StringComparison.OrdinalIgnoreCase)
             ? $"加载器已就绪，与内置版本一致（{mods}）。"
             : $"加载器已就绪（{mods}）。";
-    }
-
-    /// <summary>核心文件在盘上、但和安装清单里记的哈希不一致（被杀软截断 / 被替换过）→ 视为需要修复。
-    /// 清单里没有该条目（旧版安装 / 手工拷贝）→ 不算损坏，不误报。</summary>
-    private bool CoreHashMismatch(string directory, string corePath)
-    {
-        if (!File.Exists(corePath)) return false;
-        var expected = ReadManifestFileHash(directory, CoreDllName);
-        return IsSha256Hex(expected) && !MatchesHash(corePath, expected);
     }
 
     /// <summary>扫描 mod 目录。给了 <paramref name="disabledDirectory"/> 时把停用的 mod 一起列出来：

@@ -113,9 +113,8 @@ public sealed partial class ModManager
     public void SaveStoredGameDirectory(string? directory)
     {
         var path = StateFilePath;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var normalized = SpeedhackManager.NormalizeDirectoryPath(directory);
-        File.WriteAllText(path, JsonSerializer.Serialize(new
+        AtomicWriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(new
         {
             gameDirectory = normalized.Length == 0 ? null : normalized
         }));
@@ -144,6 +143,56 @@ public sealed partial class ModManager
     private static bool MatchesEmbeddedLoader(string path)
         => EmbeddedLoaderHash is not null && MatchesHash(path, EmbeddedLoaderHash);
 
+    private static bool MatchesEmbeddedCore(string path)
+    {
+        var files = EmbeddedPackageManifest?.Files;
+        return files is not null
+               && files.TryGetValue(CoreDllName, out var expectedHash)
+               && IsSha256Hex(expectedHash)
+               && MatchesHash(path, expectedHash);
+    }
+
+    /// <summary>只读探测外来 version.dll 的身份描述（绝不 LoadLibrary 执行 DllMain）。</summary>
+    internal static string ReadForeignDllDescription(string dllPath)
+    {
+        try
+        {
+            var info = new FileInfo(dllPath);
+            if (!info.Exists) return "文件不存在";
+            if (info.Length == 0) return "空文件（0 字节，可能写入中断或已损坏）";
+        }
+        catch
+        {
+            return "无法读取 version.dll 文件信息";
+        }
+
+        if (SpeedhackManager.MatchesEmbeddedDll(dllPath))
+            return "旧版独立变速器（speedhack-rs）";
+
+        try
+        {
+            var vi = FileVersionInfo.GetVersionInfo(dllPath);
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(vi.ProductName)) parts.Add(vi.ProductName.Trim());
+            if (!string.IsNullOrWhiteSpace(vi.CompanyName)
+                && !parts.Contains(vi.CompanyName.Trim(), StringComparer.OrdinalIgnoreCase))
+                parts.Add(vi.CompanyName.Trim());
+            var ver = !string.IsNullOrWhiteSpace(vi.ProductVersion)
+                ? vi.ProductVersion.Trim()
+                : (vi.FileVersion ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(ver)) parts.Add("v" + ver.TrimStart('v', 'V'));
+            if (parts.Count == 0 && !string.IsNullOrWhiteSpace(vi.FileDescription))
+                parts.Add(vi.FileDescription.Trim());
+            if (parts.Count > 0) return string.Join(" · ", parts);
+        }
+        catch
+        {
+            // PE 无版本资源或文件异常时退回通用说明
+        }
+
+        return "来源不明的 version.dll";
+    }
+
     /// <summary>拆分后的薄代理里一定带这个契约导出名（旧版单 DLL 加载器完全没有这个字符串）。
     /// 用它判断「盘上这个 version.dll 是否需要同目录的加载器核心」。
     ///
@@ -153,55 +202,68 @@ public sealed partial class ModManager
 
     private static readonly byte[] SplitProxyMarkerBytes = System.Text.Encoding.ASCII.GetBytes(SplitProxyMarker);
 
-    /// <summary>盘上的 version.dll 是否"必须有核心"（= 拆分后的薄代理）。
-    /// 读不到文件时按 false 处理：读不到不等于核心缺失，不能误报。</summary>
-    private static bool RequiresCoreDll(string dllPath)
+    private readonly record struct ProxyProbeResult(bool RequiresCore, bool IsEmpty, bool ReadFailed);
+
+    private static ProxyProbeResult ProbeSplitProxy(string dllPath)
     {
         try
         {
+            var length = new FileInfo(dllPath).Length;
+            if (length == 0) return new ProxyProbeResult(RequiresCore: false, IsEmpty: true, ReadFailed: false);
+            // 代理只有 ~40–200 KB，旧版单 DLL 也就 1 MB；再大就不可能是它，避免把超大文件读进内存。
+            if (length > 8 * 1024 * 1024) return new ProxyProbeResult(RequiresCore: false, IsEmpty: false, ReadFailed: false);
             var bytes = File.ReadAllBytes(dllPath);
-            // 代理只有 ~40 KB，旧版单 DLL 也就 1 MB；再大就不可能是它，别把整个文件读进内存。
-            if (bytes.Length == 0 || bytes.Length > 8 * 1024 * 1024) return false;
-            return bytes.AsSpan().IndexOf(SplitProxyMarkerBytes) >= 0;
+            if (bytes.Length == 0) return new ProxyProbeResult(RequiresCore: false, IsEmpty: true, ReadFailed: false);
+            return new ProxyProbeResult(
+                RequiresCore: bytes.AsSpan().IndexOf(SplitProxyMarkerBytes) >= 0,
+                IsEmpty: false,
+                ReadFailed: false);
         }
         catch
         {
-            return false;
+            return new ProxyProbeResult(RequiresCore: false, IsEmpty: false, ReadFailed: true);
         }
     }
 
+    /// <summary>盘上的 version.dll 是否"必须有核心"（= 拆分后的薄代理）。</summary>
+    private static bool RequiresCoreDll(string dllPath) => ProbeSplitProxy(dllPath).RequiresCore;
+
     /// <summary>
-    /// 游戏目录里是否还留着加载器（<c>version.dll</c> 或 <c>AstralParty_ModLoader\</c> 任一存在）。
-    ///
-    /// 用来判断「安装历史里的版本号还算不算已装」：加载器历史记在数据根
-    /// （<c>install-history\games\&lt;游戏目录哈希&gt;\current.json</c>），玩家手工把游戏目录里的
-    /// 加载器删干净**不会**清掉它。若只看历史，删干净之后再装回内置版本就会被当成
-    /// 「比已装的更旧」拦住 —— 那不是降级，是往空目录里重新安装。
+    /// 游戏目录里是否还留着加载器本体（<c>version.dll</c> 或 <c>AstralParty_ModLoader\</c> 下的核心组件）。
     /// </summary>
     private static bool HasLoaderOnDisk(string gameDirectory)
         => File.Exists(Path.Combine(gameDirectory, LoaderDllName))
-           || HasLoaderDirectory(gameDirectory);
+           || HasLoaderCoreDirectory(gameDirectory);
 
     /// <summary>
-    /// <c>AstralParty_ModLoader\</c> 是否存在且包含除 <c>prism\</c> 以外的加载器内容。
-    /// 避免仅启用资源引擎（<c>prism\</c>）但未安装 CesiumLoader 时被误判为加载器残留。
+    /// <c>AstralParty_ModLoader\</c> 是否存在且包含加载器本体组件（配置文件、清单、SDK DLL、或非空的 mods/disabled_mods/bootstrap）。
+    /// 排除 <c>prism\</c>、<c>hub-bridge\</c>、<c>skins\</c>、<c>content-packs\</c>、<c>logs\</c> 等独立数据残留，
+    /// 避免未安装或已卸载加载器时被误判为「DLL 缺失 / 已停用」。
     /// </summary>
-    internal static bool HasLoaderDirectory(string gameDirectory)
+    internal static bool HasLoaderCoreDirectory(string gameDirectory)
     {
         var root = Path.Combine(gameDirectory, LoaderFolderName);
         if (!Directory.Exists(root)) return false;
         try
         {
-            return Directory.EnumerateFileSystemEntries(root)
-                .Any(p => !string.Equals(Path.GetFileName(p),
-                    AstralParty.Toys.AssetEngine.Layout.PrismStoreLayout.PrismFolderName,
-                    StringComparison.OrdinalIgnoreCase));
+            if (File.Exists(Path.Combine(root, ConfigFileName))) return true;
+            if (File.Exists(Path.Combine(root, InstalledManifestFileName))) return true;
+            if (File.Exists(Path.Combine(root, SdkFolderName, SdkDllName))) return true;
+            foreach (var dirName in new[] { ModsFolderName, DisabledModsFolderName, "bootstrap" })
+            {
+                var sub = Path.Combine(root, dirName);
+                if (Directory.Exists(sub) && Directory.EnumerateFileSystemEntries(sub).Any())
+                    return true;
+            }
+            return false;
         }
         catch
         {
             return false;
         }
     }
+
+    internal static bool HasLoaderDirectory(string gameDirectory) => HasLoaderCoreDirectory(gameDirectory);
 
     /// <summary>文件 SHA256 是否等于给定的十六进制哈希（读不到文件 / 哈希串非法 → false）。</summary>
     private static bool MatchesHash(string path, string expectedHex)
@@ -222,6 +284,31 @@ public sealed partial class ModManager
     {
         if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
         File.WriteAllBytes(path, bytes);
+    }
+
+    /// <summary>原子写入文件（同目录临时文件 + 覆盖移动），避免进程中断留下 0 字节或半截清单。</summary>
+    internal static void AtomicWriteAllBytes(string path, byte[] bytes)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, bytes);
+            if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+            catch
+            {
+                // 清理临时文件失败不影响主错误传播
+            }
+        }
     }
 
     public static void OpenInExplorer(string path)

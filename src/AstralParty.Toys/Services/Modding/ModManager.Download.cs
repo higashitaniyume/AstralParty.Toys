@@ -104,17 +104,72 @@ public sealed partial class ModManager
     ///   读不到就返回空串，由界面如实显示「版本未知，重新安装一次即可记录」。
     ///   0.4.7 之前装的加载器没有这份清单，重新安装（或点「从 GitHub 更新」）一次就会补上。</summary>
     internal static string ReadInstalledVersion(string gameDirectory)
+        => TryReadInstalledManifest(gameDirectory, out var manifest, out _) && manifest is not null
+            ? manifest.Version
+            : "";
+
+    /// <summary>尝试读取并校验安装清单 <c>AstralParty_ModLoader\cesium-loader.json</c>，区分「缺失」与「损坏」。</summary>
+    internal static bool TryReadInstalledManifest(
+        string gameDirectory,
+        out LoaderPackageInfo? manifest,
+        out string issue)
     {
+        manifest = null;
+        var manifestPath = Path.Combine(gameDirectory, LoaderFolderName, InstalledManifestFileName);
+        if (!File.Exists(manifestPath))
+        {
+            issue = "manifest_missing";
+            return false;
+        }
         try
         {
-            var manifestPath = Path.Combine(gameDirectory, LoaderFolderName, InstalledManifestFileName);
-            if (!File.Exists(manifestPath)) return "";
-            using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
-            return document.RootElement.TryGetProperty("version", out var element) ? element.GetString() ?? "" : "";
+            var infoFile = new FileInfo(manifestPath);
+            if (infoFile.Length == 0 || infoFile.Length > 1024 * 1024)
+            {
+                issue = "manifest_invalid";
+                return false;
+            }
+            var json = File.ReadAllText(manifestPath).TrimStart('\uFEFF');
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                issue = "manifest_invalid";
+                return false;
+            }
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                issue = "manifest_invalid";
+                return false;
+            }
+            var parsed = new LoaderPackageInfo
+            {
+                Version = root.TryGetProperty("version", out var element) && element.ValueKind == JsonValueKind.String
+                    ? (element.GetString() ?? "").Trim()
+                    : ""
+            };
+            if (root.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in files.EnumerateObject())
+                {
+                    if (property.Value.ValueKind == JsonValueKind.String)
+                        parsed.Files[property.Name] = property.Value.GetString() ?? "";
+                }
+            }
+            if (parsed.Version.Length == 0)
+            {
+                manifest = parsed;
+                issue = "manifest_invalid";
+                return false;
+            }
+            manifest = parsed;
+            issue = "";
+            return true;
         }
         catch
         {
-            return "";
+            issue = "manifest_invalid";
+            return false;
         }
     }
 
@@ -594,12 +649,12 @@ public sealed partial class ModManager
             if (isNewConfig && !SetSteamBypassProfile(gameDirectory, enabled: false))
                 throw new InvalidDataException("无法设置首次安装的 Steam 启动方式，加载器配置不完整。");
 
-            // 安装清单最后落盘：只有原生 DLL、SDK、内置 mod 与配置全部到位后，才把版本清单切换到新版本。
+            // 安装清单最后原子落盘：只有原生 DLL、SDK、内置 mod 与配置全部到位后，才把版本清单切换到新版本。
             progress?.Invoke("install", 85, "正在写入安装清单…");
             if (manifestBytes is null)
                 throw new InvalidDataException($"发布包缺少清单文件：{InstalledManifestFileName}");
             var manifestPath = Path.Combine(loaderRoot, InstalledManifestFileName);
-            WriteAllBytesProtected(manifestPath, manifestBytes);
+            AtomicWriteAllBytes(manifestPath, manifestBytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -608,6 +663,12 @@ public sealed partial class ModManager
             throw new IOException(
                 $"写入游戏目录失败：{ex.Message}。" +
                 (SpeedhackManager.IsGameRunning() ? "游戏正在运行时 version.dll 或 CesiumLoader.dll 会被占用，无法覆盖——请完全退出游戏后再更新。" : ""), ex);
+        }
+        catch (Exception ex)
+        {
+            RestoreNativeBackupsBestEffort(writtenNativeBackups);
+            ToysLog.Error("modloader", "安装发布包途中失败，已尽力回滚原生 DLL", ex);
+            throw;
         }
 
         SaveStoredGameDirectory(gameDirectory);

@@ -196,7 +196,7 @@ public sealed class GameLibraryService
 
     // ============================== 校验 / 识别 ==============================
 
-    /// <summary>目录里的游戏主程序；优先匹配已知主程序名（AstralParty*.exe / 吉星派对.exe），Unity 目录中回退到唯一/首个 exe。</summary>
+    /// <summary>目录里的游戏主程序；优先匹配已知主程序名（AstralParty*.exe / 吉星派对.exe），Unity 目录中排除崩溃处理器并优先匹配存在同名 *_Data 的 exe。</summary>
     public static string? DetectExe(string directory)
     {
         var knownExe = SpeedhackManager.FindKnownGameExe(directory);
@@ -210,14 +210,51 @@ public sealed class GameLibraryService
                 || !Directory.EnumerateDirectories(directory, "*_Data").Any())
                 return null;
 
-            return Directory.EnumerateFiles(directory, "*.exe")
+            var candidates = Directory.EnumerateFiles(directory, "*.exe")
                 .Select(Path.GetFileName)
-                .FirstOrDefault(name => !string.IsNullOrEmpty(name));
+                .Where(name => !string.IsNullOrEmpty(name) && !IsIgnoredHelperExe(name!))
+                .Select(name => name!)
+                .OrderByDescending(name => Directory.Exists(Path.Combine(directory, Path.GetFileNameWithoutExtension(name) + "_Data")))
+                .ThenBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return candidates.FirstOrDefault();
         }
         catch
         {
             return null;
         }
+    }
+
+    private static bool IsIgnoredHelperExe(string fileName)
+        => fileName.StartsWith("UnityCrashHandler", StringComparison.OrdinalIgnoreCase)
+           || fileName.Equals("createdump.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>判断目录是否确实为吉星派对（优先核对 *_Data\app.info，缺失时回退已知 exe 名）。</summary>
+    public static bool IsKnownAstralGame(string directory, string? exeName = null)
+        => IsKnownAstralGame(directory, exeName, out _, out _);
+
+    public static bool IsKnownAstralGame(string directory, string? exeName, out string? company, out string? product)
+    {
+        company = null;
+        product = null;
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return false;
+
+        if (AccountProfileService.TryReadAppInfo(directory, out var appCompany, out var appProduct))
+        {
+            company = appCompany;
+            product = appProduct;
+            if (string.Equals(appCompany, "feimo", StringComparison.OrdinalIgnoreCase)
+                || appProduct.StartsWith("AstralParty", StringComparison.OrdinalIgnoreCase)
+                || appProduct.Contains("吉星派对", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        var exe = exeName ?? DetectExe(directory);
+        if (string.IsNullOrWhiteSpace(exe)) return false;
+        return exe.StartsWith("AstralParty", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(exe, SpeedhackManager.ChannelGameExeName, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -366,6 +403,7 @@ public sealed class GameLibraryService
             var directory = norm;
             var exe = DetectExe(directory) ?? "";
             var edition = DetectEdition(directory, exe);
+            var isKnown = IsKnownAstralGame(directory, exe.Length > 0 ? exe : null, out var appCompany, out var appProduct);
             list.Add(new GameScanCandidate
             {
                 Directory = directory,
@@ -374,6 +412,9 @@ public sealed class GameLibraryService
                 EditionLabel = EditionLabel(edition),
                 Valid = ValidateUnityStructure(directory),
                 AlreadyAdded = added.Contains(norm),
+                IsKnownAstralGame = isKnown,
+                AppCompany = appCompany,
+                AppProduct = appProduct,
                 Source = sources.TryGetValue(norm, out var src) ? src : ""
             });
         }
@@ -499,6 +540,9 @@ public sealed class GameLibraryService
     {
         var exists = Directory.Exists(profile.Directory);
         var exe = exists ? DetectExe(profile.Directory) : null;
+        string? companyOut = null;
+        string? productOut = null;
+        var isKnown = exists && IsKnownAstralGame(profile.Directory, exe, out companyOut, out productOut);
         return new GameProfileView
         {
             Id = profile.Id,
@@ -509,7 +553,10 @@ public sealed class GameLibraryService
             Active = active,
             DirectoryExists = exists,
             Valid = exists && ValidateUnityStructure(profile.Directory),
-            ExeName = exe
+            ExeName = exe,
+            IsKnownAstralGame = isKnown,
+            AppCompany = companyOut,
+            AppProduct = productOut
         };
     }
 

@@ -169,7 +169,7 @@ public sealed class ModProfilePackageService
             Format = PackageFormat,
             ExportedAtUtc = DateTime.UtcNow.ToString("o"),
             ToysVersion = typeof(ModProfilePackageService).Assembly.GetName().Version?.ToString() ?? "",
-            LoaderVersion = ModManager.ReadInstalledVersion(GameDirectory),
+            LoaderVersion = _modManager.GetStatus().InstalledVersion,
             SdkVersion = ModManager.TryReadInstalledSdkVersion(GameDirectory, out var sdk) ? sdk : "",
             ProfileName = profile.Name,
             Note = profile.Note,

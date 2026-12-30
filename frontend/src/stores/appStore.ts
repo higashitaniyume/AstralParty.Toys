@@ -123,6 +123,9 @@ interface AppStoreState {
       exeName?: string;
       editionLabel?: string;
       valid?: boolean;
+      isKnownAstralGame?: boolean;
+      appCompany?: string | null;
+      appProduct?: string | null;
       source?: string;
     }>;
   } | null;

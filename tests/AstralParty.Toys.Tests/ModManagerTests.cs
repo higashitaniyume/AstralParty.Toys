@@ -1796,8 +1796,12 @@ public sealed class ModManagerTests
             "  CesiumLoader loader v2.1.7 / SDK v2.1.7 — mod 加载报告\n");
 
         var status = harness.Manager.GetStatus();
-        Assert.True(status.Installed);
+        Assert.False(status.Installed);
+        // InstallFast() 使用的是无拆分代理标记的最小桩 version.dll，清掉清单和历史后既无法确认来源也不能认出版本号
+        Assert.Equal("foreign", status.InstallState);
         Assert.Equal("", status.InstalledVersion);
+        Assert.Equal("", status.VersionSource);
+        Assert.NotEqual("2.1.7", status.InstalledVersion);
     }
 
     [Fact]
@@ -1863,7 +1867,12 @@ public sealed class ModManagerTests
         var configPath = Path.Combine(loaderRoot, "doorstop_config.json");
         File.WriteAllText(configPath, File.ReadAllText(configPath).Replace($"\"{ModManager.BundleSdkVersion}\"", "\"2.1.6\""));
 
-        Assert.Equal("", harness.Manager.GetStatus().InstalledVersion);
+        var status = harness.Manager.GetStatus();
+        Assert.False(status.Installed);
+        Assert.Equal("foreign", status.InstallState);
+        Assert.Equal("", status.InstalledVersion);
+        Assert.Equal("", status.VersionSource);
+        Assert.NotEqual("2.1.6", status.InstalledVersion);
     }
 
     [Fact]
@@ -1894,22 +1903,24 @@ public sealed class ModManagerTests
         using var harness = new ModHarness("ap-mod-origin");
         harness.Manager.SaveStoredGameDirectory(harness.GameDirectory);
 
-        // (1) 陌生文件：既不是内置那份，也没有清单记录 → 才报「不是本工具装的」
+        // (1) 陌生文件：既不是内置那份，也没有清单记录 → 明确报「检测到其他 version.dll」警告，且不算已安装
         File.WriteAllBytes(Path.Combine(harness.GameDirectory, "version.dll"), [1, 2, 3, 4, 5]);
         var foreign = harness.Manager.GetStatus();
-        Assert.True(foreign.Installed);
+        Assert.False(foreign.Installed);
+        Assert.Equal("foreign", foreign.InstallState);
         Assert.False(foreign.LoaderManaged);
         Assert.Equal("", foreign.LoaderOrigin);
-        Assert.Contains("不是本工具装的", foreign.Message);
+        Assert.Contains("其他 version.dll", foreign.Message);
 
         // (2) 本工具更新过的加载器（发布包的 version.dll 与内置不同，但清单记着它的哈希）→ 不算冲突
         harness.Manager.InstallPackage(harness.GameDirectory, BuildFakePackage("9.0.0"), overwriteDll: true);
         var updated = harness.Manager.GetStatus();
         Assert.True(updated.Installed);
+        Assert.Equal("ready", updated.InstallState);
         Assert.False(updated.LoaderMatchesBundle, "发布包的 version.dll 与内置的不同");
         Assert.True(updated.LoaderManaged, "更新过的加载器是本工具装的，不能报成外来文件");
         Assert.Equal("installed", updated.LoaderOrigin);
-        Assert.DoesNotContain("不是本工具装的", updated.Message);
+        Assert.DoesNotContain("其他 version.dll", updated.Message);
     }
 
     [Fact]

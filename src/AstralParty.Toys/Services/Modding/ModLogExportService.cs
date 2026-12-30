@@ -1024,9 +1024,12 @@ public static partial class ModLogExportService
         sb.AppendLine("[CesiumLoader]");
         if (loaderStatus != null)
         {
+            sb.AppendLine($"State: {OrUnknown(loaderStatus.InstallState)} | Issues: {(loaderStatus.Issues.Count > 0 ? string.Join(", ", loaderStatus.Issues) : "(none)")}");
             sb.AppendLine($"Installed: {loaderStatus.Installed} | Present: {loaderStatus.LoaderPresent} | Disabled: {loaderStatus.LoaderDisabled} | Managed: {loaderStatus.LoaderManaged} ({OrUnknown(loaderStatus.LoaderOrigin)})");
             sb.AppendLine($"CorePresent: {loaderStatus.CorePresent} | CoreMissing: {loaderStatus.CoreMissing} | GameRunning: {loaderStatus.GameRunning}");
-            sb.AppendLine($"InstalledVersion: {OrUnknown(loaderStatus.InstalledVersion)} | InstalledSDK: {OrUnknown(loaderStatus.InstalledSdkVersion)}");
+            sb.AppendLine($"InstalledVersion: {OrUnknown(loaderStatus.InstalledVersion)} (source={OrUnknown(loaderStatus.VersionSource)}) | StaleManifest: {OrUnknown(loaderStatus.ManifestStaleVersion)} | InstalledSDK: {OrUnknown(loaderStatus.InstalledSdkVersion)}");
+            if (!string.IsNullOrWhiteSpace(loaderStatus.ForeignDllDescription))
+                sb.AppendLine($"ForeignDll: {loaderStatus.ForeignDllDescription}");
         }
         sb.AppendLine($"version.dll: {DescribeBinaryFile(Path.Combine(gameDirectory, ModManager.LoaderDllName))}");
         sb.AppendLine($"CesiumLoader.dll: {DescribeBinaryFile(Path.Combine(gameDirectory, ModManager.CoreDllName))}");

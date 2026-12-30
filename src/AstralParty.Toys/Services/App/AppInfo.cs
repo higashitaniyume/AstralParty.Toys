@@ -62,6 +62,11 @@ public static class AppInfo
         {
             info.GameDirectory = loaderStatus.GameDirectory;
             info.GameRunning = loaderStatus.GameRunning;
+            info.InstallState = loaderStatus.InstallState;
+            info.Issues = loaderStatus.Issues.ToList();
+            info.VersionSource = loaderStatus.VersionSource;
+            info.ManifestStaleVersion = loaderStatus.ManifestStaleVersion;
+            info.ForeignDllDescription = loaderStatus.ForeignDllDescription;
             info.LoaderPresent = loaderStatus.LoaderPresent;
             info.LoaderDisabled = loaderStatus.LoaderDisabled;
             info.LoaderManaged = loaderStatus.LoaderManaged;
@@ -114,12 +119,35 @@ public static class AppInfo
         }
     }
 
-    /// <summary>「已安装加载器」这一行：版本 + 来源；没装/停用/版本未知都如实说。</summary>
+    /// <summary>「已安装加载器」这一行：优先反映结构化状态与来源；异常/外来/失配都如实说。</summary>
     private static string DescribeInstalledLoader(AppVersionInfo info)
     {
+        if (info.InstallState == "foreign")
+            return info.ForeignDllDescription.Length > 0
+                ? $"检测到其他 version.dll（{info.ForeignDllDescription}）"
+                : "检测到其他 version.dll（来源不明）";
+        if (info.InstallState == "mismatch")
+            return info.ManifestStaleVersion.Length > 0
+                ? $"文件与清单不一致（清单 v{info.ManifestStaleVersion}）"
+                : "文件与清单不一致（版本未知）";
+        if (info.InstallState == "core_missing")
+            return info.InstalledLoaderVersion.Length > 0
+                ? $"v{info.InstalledLoaderVersion}（核心缺失或损坏）"
+                : "核心缺失或损坏（版本未知）";
+        if (info.InstallState == "incomplete")
+        {
+            var issuesText = info.Issues.Count > 0 ? $"：{string.Join(", ", info.Issues)}" : "";
+            return info.InstalledLoaderVersion.Length > 0
+                ? $"v{info.InstalledLoaderVersion}（安装不完整{issuesText}）"
+                : $"安装不完整（版本未知{issuesText}）";
+        }
+        if (info.InstallState == "error")
+            return "状态读取异常";
+
         if (info.InstalledLoaderVersion.Length == 0)
         {
             if (info.LoaderDisabled) return "已停用（版本未知）";
+            if (info.InstallState == "dll_missing") return "version.dll 缺失（版本未知）";
             if (info.LoaderPresent) return "版本未知（安装清单缺失）";
             return info.GameDirectory.Length > 0 ? "未安装" : "未找到游戏目录";
         }
@@ -208,6 +236,21 @@ public sealed class AppVersionInfo
 
     /// <summary>是否成功读取了当前游戏目录的加载器状态；false 时下面的安装信息不可信。</summary>
     public bool LoaderStatusKnown { get; set; }
+
+    /// <summary>结构化安装状态（ready / incomplete / mismatch / foreign / core_missing / disabled / dll_missing / not_installed / error）。</summary>
+    public string InstallState { get; set; } = "";
+
+    /// <summary>检测发现的具体问题代码列表。</summary>
+    public List<string> Issues { get; set; } = new();
+
+    /// <summary>版本号来源（manifest / bundle / history / ""）。</summary>
+    public string VersionSource { get; set; } = "";
+
+    /// <summary>清单失配时的旧清单版本号。</summary>
+    public string ManifestStaleVersion { get; set; } = "";
+
+    /// <summary>外来或失配 version.dll 的说明。</summary>
+    public string ForeignDllDescription { get; set; } = "";
 
     /// <summary>当前游戏目录。</summary>
     public string GameDirectory { get; set; } = "";

@@ -124,10 +124,30 @@ public sealed partial class ModManager
     }
 
     private InstallationRecord? ReadRetainedInstallation(string directory)
+        => ReadRetainedInstallation(directory, out _);
+
+    private InstallationRecord? ReadRetainedInstallation(string directory, out bool corrupt)
     {
+        corrupt = false;
         var path = Path.Combine(GameHistoryDirectory(directory), "current.json");
         if (!File.Exists(path)) return null;
-        return JsonSerializer.Deserialize<InstallationRecord>(File.ReadAllText(path));
+        try
+        {
+            var record = JsonSerializer.Deserialize<InstallationRecord>(File.ReadAllText(path));
+            if (record is null)
+            {
+                corrupt = true;
+                _logger.LogWarning("安装历史快照为空或格式无效：{Path}", path);
+                return null;
+            }
+            return record;
+        }
+        catch (Exception ex)
+        {
+            corrupt = true;
+            _logger.LogWarning(ex, "读取安装历史快照失败，已忽略并继续扫描游戏目录：{Path}", path);
+            return null;
+        }
     }
 
     private void SaveRetainedInstallation(InstallationRecord record)
@@ -350,16 +370,13 @@ public sealed partial class ModManager
         && !File.Exists(Path.Combine(directory, LoaderDllName))
         && HasLoaderDirectory(directory);
 
-    private void ApplyRetainedStatus(ModStatus status)
+    private void ApplyRetainedStatus(ModStatus status, InstallationRecord? record)
     {
         if (status.GameDirectory.Length == 0) return;
-        var record = ReadRetainedInstallation(status.GameDirectory);
-        if (!status.LoaderPresent && status.LoaderRootExists && record?.Removed != true)
+        if (!status.LoaderPresent && status.LoaderRootExists)
         {
-            status.InstalledVersion = ReadInstalledVersion(status.GameDirectory);
-            if (status.InstalledVersion.Length == 0) status.InstalledVersion = record?.Version ?? "";
-            status.LoaderDisabled = record?.Disabled == true;
-            status.CanRestoreLoader = status.InstalledVersion.Length > 0 || record?.LoaderHash.Length > 0;
+            status.LoaderDisabled = record is { Disabled: true, Removed: false };
+            status.CanRestoreLoader = status.InstalledVersion.Length > 0 || record?.LoaderHash is { Length: > 0 };
             status.LoaderMissing = true;
         }
         // 代理在且属于本工具、但核心缺失/损坏：可一键恢复（只补核心，不动代理）。

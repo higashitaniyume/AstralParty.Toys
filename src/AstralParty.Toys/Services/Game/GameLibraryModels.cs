@@ -29,6 +29,10 @@ public sealed class GameProfileView
     public bool DirectoryExists { get; set; }
     public bool Valid { get; set; }
     public string? ExeName { get; set; }
+    /// <summary>经 *_Data\app.info 或已知 exe 名确认是否属于吉星派对。</summary>
+    public bool IsKnownAstralGame { get; set; }
+    public string? AppCompany { get; set; }
+    public string? AppProduct { get; set; }
 }
 
 /// <summary>系统搜索命中的一个候选目录。</summary>
@@ -40,6 +44,10 @@ public sealed class GameScanCandidate
     public string EditionLabel { get; set; } = "";
     public bool Valid { get; set; }
     public bool AlreadyAdded { get; set; }
+    /// <summary>经 *_Data\app.info 或已知 exe 名确认是否属于吉星派对。</summary>
+    public bool IsKnownAstralGame { get; set; }
+    public string? AppCompany { get; set; }
+    public string? AppProduct { get; set; }
     /// <summary>registry | steam | common | deep。</summary>
     public string Source { get; set; } = "";
 }

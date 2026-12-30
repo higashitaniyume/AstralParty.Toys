@@ -6,6 +6,7 @@ import { Dialog } from '@/ui/Dialog';
 import { NumberInput } from '@/ui/NumberInput';
 import { KeyBindButton, useUnityKeyCapture } from '@/ui/KeyBindButton';
 import { CloseIcon, FolderZipIcon, RefreshIcon } from '@/ui/icons';
+import { getNonAstralGameWarning } from './modsHelpers';
 import { type ModConfigField, useModsStore } from './modsStore';
 import styles from './ModsPage.module.css';
 
@@ -59,6 +60,7 @@ export function ModsModals() {
   const { ts } = useI18n();
   const showToast = useAppStore((s) => s.showToast);
   const modStatus = useAppStore((s) => s.modStatus);
+  const gameProfiles = useAppStore((s) => s.gameProfiles);
   const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
 
   const loaderConfigModal = useModsStore((s) => s.loaderConfigModal);
@@ -901,14 +903,40 @@ export function ModsModals() {
                   allowDowngrade: pkgDowngrade,
                 });
               };
+              const confirmNonAstralAndImport = () => {
+                const statusInner = modStatus?.status ?? null;
+                const activeGame =
+                  gameProfiles?.profiles?.find(
+                    (p) =>
+                      (statusInner?.gameDirectory &&
+                        (p.directory || '').toLowerCase() === statusInner.gameDirectory.toLowerCase()) ||
+                      p.active ||
+                      p.id === gameProfiles?.activeId,
+                  ) ?? null;
+                const warning = getNonAstralGameWarning(statusInner, activeGame);
+                if (!warning) {
+                  runImport();
+                  return;
+                }
+                openConfirmDelete({
+                  title: ts('这个目录看起来不是吉星派对，还要继续吗？'),
+                  lines: [
+                    warning.reason,
+                    `加载器会写进：${warning.directory}`,
+                    ts(warning.detail),
+                  ],
+                  okLabel: ts('仍然继续'),
+                  onConfirm: runImport,
+                });
+              };
               if (modStatus?.status?.gameRunning) {
                 setGameRunningWarning({
                   actionLabel: ts('导入发布包'),
-                  onRetry: runImport,
+                  onRetry: confirmNonAstralAndImport,
                 });
                 return;
               }
-              runImport();
+              confirmNonAstralAndImport();
             }}
           >
             {packageImportPending

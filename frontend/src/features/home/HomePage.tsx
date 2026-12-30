@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '@/bridge/host';
 import type { LaunchMode } from '@/bridge/protocol';
 import { countUpdatableMods, normalizeWorkshopSource } from '@/features/mods/modUpdateHelpers';
+import { getNonAstralGameWarning, isKnownAstralExe } from '@/features/mods/modsHelpers';
 import { useModsStore } from '@/features/mods/modsStore';
 import { useTargetGuard } from '@/hooks/useTargetGuard';
 import { useI18n } from '@/i18n/context';
@@ -40,9 +41,7 @@ const SCAN_SOURCES: Record<string, string> = {
   deep: '深度扫描',
 };
 
-function isAstralExe(name?: string): boolean {
-  return /^AstralParty/i.test(name ?? '');
-}
+
 
 function readGuideSkipped(): boolean {
   try {
@@ -163,19 +162,19 @@ export function HomePage() {
 
   const proceedGuideInstall = () => {
     if (!activeGame) return;
-    const exeName = typeof activeGame.exeName === 'string' ? activeGame.exeName : '';
-    if (!exeName || isAstralExe(exeName)) {
+    const warning = getNonAstralGameWarning(modStatus, activeGame);
+    if (!warning) {
       startGuideInstall();
       return;
     }
     openConfirmDelete({
-      title: '这个目录看起来不是吉星派对，还要安装吗？',
+      title: ts('这个目录看起来不是吉星派对，还要安装吗？'),
       lines: [
-        `主程序是 ${exeName}，不是 AstralParty 开头`,
-        `加载器会写进：${activeGame.directory}`,
-        '只有渠道版改过主程序名才需要继续，否则请取消后换目录',
+        warning.reason,
+        `加载器会写进：${warning.directory}`,
+        ts(warning.detail),
       ],
-      okLabel: '仍然安装',
+      okLabel: ts('仍然安装'),
       onConfirm: startGuideInstall,
     });
   };
@@ -225,8 +224,8 @@ export function HomePage() {
   // First-run step 1: No active game directory yet
   if (gameProfiles && !activeGame) {
     const candidates = gameScan?.candidates ?? [];
-    const mainCandidates = candidates.filter((c) => isAstralExe(c.exeName));
-    const otherCandidates = candidates.filter((c) => !isAstralExe(c.exeName));
+    const mainCandidates = candidates.filter((c) => Boolean(c.isKnownAstralGame) || isKnownAstralExe(c.exeName));
+    const otherCandidates = candidates.filter((c) => !(Boolean(c.isKnownAstralGame) || isKnownAstralExe(c.exeName)));
     const drives = gameProfiles.drives ?? [];
 
     return (
@@ -423,16 +422,29 @@ export function HomePage() {
   // Loader status summary
   const loaderSummary = (() => {
     if (!modStatus) return ts('正在读取加载器状态…');
-    if (modStatus.bundleLoaderPresent === false) return ts('加载器：缺少内置文件');
-    if (modStatus.loaderMissing) {
+    const state = modStatus.installState || '';
+    if (state === 'error') return ts('加载器状态读取异常');
+    if (state === 'no_bundle' || (modStatus.bundleLoaderPresent === false && !modStatus.loaderPresent && !modStatus.loaderRootExists)) {
+      return ts('加载器：缺少内置文件');
+    }
+    if (state === 'disabled') return ts('加载器已停用');
+    if (state === 'dll_missing' || modStatus.loaderMissing) {
       return ts(modStatus.loaderDisabled ? '加载器已停用' : '加载器 DLL 缺失');
     }
-    if (modStatus.coreMissing && !modStatus.loaderManaged) {
-      return ts('加载器文件版本不一致，请退出游戏后重新更新');
+    if (state === 'mismatch' || (modStatus.coreMissing && !modStatus.loaderManaged)) {
+      return ts('加载器文件与版本清单不一致，请退出游戏后重新更新');
     }
-    if (modStatus.coreMissing) return ts('加载器核心缺失，模组不会加载');
-    if (!modStatus.installed) return ts('加载器未安装');
-    if (!modStatus.loaderManaged) return ts('加载器文件不属于本工具');
+    if (state === 'foreign') {
+      return modStatus.foreignDllDescription
+        ? `检测到其他 version.dll（${modStatus.foreignDllDescription}）`
+        : ts('检测到其他 version.dll（非本工具安装）');
+    }
+    if (state === 'core_missing' || modStatus.coreMissing) {
+      return ts('加载器核心缺失，模组不会加载');
+    }
+    if (state === 'incomplete') return ts('加载器未安装完整，请前往模组页修复');
+    if (state === 'not_installed' || !modStatus.installed) return ts('加载器未安装');
+    if (!modStatus.loaderManaged) return ts('检测到其他 version.dll（非本工具安装）');
     const mods = modStatus.mods ?? [];
     const enabledCount = mods.filter((m) => m.enabled !== false).length;
     const ver = modStatus.installedVersion ? `v${modStatus.installedVersion} ` : '';
@@ -443,6 +455,15 @@ export function HomePage() {
     if (!activeGame || !modStatus || !modStatus.gameDirectory || activeGame.directoryExists === false || modStatus.loaderMissing) {
       return null;
     }
+    const state = modStatus.installState || '';
+    if (state === 'foreign') return 'foreign';
+    if (state === 'mismatch') return 'mismatch';
+    if (state === 'incomplete') return 'incomplete';
+    if (state === 'ready') return null;
+    if (state === 'disabled' || state === 'dll_missing' || state === 'core_missing' || state === 'error') {
+      return null;
+    }
+    if (state === 'not_installed') return modStatus.bundleLoaderPresent === false ? 'bundle' : 'install';
     if (modStatus.installed) return modStatus.loaderManaged ? null : 'foreign';
     return modStatus.bundleLoaderPresent === false ? 'bundle' : 'install';
   })();
@@ -526,7 +547,9 @@ export function HomePage() {
             <div className={styles.v2GuideBody}>
               <b>{ts('游戏目录里已经有别的 version.dll')}</b>
               <p className="v2-muted">
-                {ts('它不是本工具装的（可能是旧版变速器或第三方文件），所以不能直接安装。去模组页看处理办法。')}
+                {modStatus?.foreignDllDescription
+                  ? `检测到：${modStatus.foreignDllDescription}。它不是本工具安装的 CesiumLoader，所以不能直接安装，请去模组页确认并处理。`
+                  : ts('它不是本工具装的（可能是旧版变速器或第三方文件），所以不能直接安装。去模组页看处理办法。')}
               </p>
               <div className={styles.v2GuideActions}>
                 <span className="v2-top-spacer" />
@@ -547,6 +570,30 @@ export function HomePage() {
                 </button>
                 <button type="button" className="v2-btn primary" onClick={() => navigate('mods')}>
                   {ts('去模组页处理')}
+                </button>
+              </div>
+            </div>
+          ) : loaderGuideState === 'mismatch' || loaderGuideState === 'incomplete' ? (
+            <div className={styles.v2GuideBody}>
+              <b>
+                {ts(
+                  loaderGuideState === 'mismatch'
+                    ? '加载器文件与版本清单不一致'
+                    : '加载器尚未安装完整',
+                )}
+              </b>
+              <p className="v2-muted">
+                {modStatus?.message ||
+                  ts(
+                    loaderGuideState === 'mismatch'
+                      ? '可能是更新被中断或手动替换了文件，部分模组可能无法加载。去模组页覆盖更新或重装即可修复。'
+                      : '部分必需文件缺失或已损坏，去模组页修复安装即可。',
+                  )}
+              </p>
+              <div className={styles.v2GuideActions}>
+                <span className="v2-top-spacer" />
+                <button type="button" className="v2-btn primary" onClick={() => navigate('mods')}>
+                  {ts('去模组页修复')}
                 </button>
               </div>
             </div>

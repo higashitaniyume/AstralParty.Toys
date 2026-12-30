@@ -401,6 +401,8 @@ public static partial class ModLogExportService
 
         return new
         {
+            installState = loaderStatus?.InstallState,
+            issues = loaderStatus?.Issues,
             installed = loaderStatus?.Installed,
             present = loaderStatus?.LoaderPresent,
             disabled = loaderStatus?.LoaderDisabled,
@@ -410,6 +412,9 @@ public static partial class ModLogExportService
             coreMissing = loaderStatus?.CoreMissing,
             gameRunning = loaderStatus?.GameRunning,
             installedVersion = loaderStatus?.InstalledVersion,
+            versionSource = loaderStatus?.VersionSource,
+            manifestStaleVersion = loaderStatus?.ManifestStaleVersion,
+            foreignDllDescription = loaderStatus?.ForeignDllDescription,
             installedSdkVersion = loaderStatus?.InstalledSdkVersion,
             versionDll = BuildFileFingerprint(Path.Combine(gameDirectory, ModManager.LoaderDllName)),
             coreDll = BuildFileFingerprint(Path.Combine(gameDirectory, ModManager.CoreDllName)),

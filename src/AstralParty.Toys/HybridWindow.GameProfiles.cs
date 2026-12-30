@@ -612,6 +612,16 @@ public partial class HybridWindow
             {
                 if (!status.Installed)
                 {
+                    if (status.InstallState is "foreign" or "mismatch" or "incomplete" or "core_missing")
+                    {
+                        return status.InstallState switch
+                        {
+                            "foreign" => "（提示：检测到游戏目录里的 version.dll 不是本工具安装的 CesiumLoader，绕过 Steam 可能不会生效 —— 请先在「模组」页处理）",
+                            "mismatch" => "（提示：加载器文件与版本清单不一致，绕过 Steam 可能不会生效 —— 请先在「模组」页覆盖更新修复）",
+                            "core_missing" => "（提示：加载器核心 CesiumLoader.dll 缺失或损坏，绕过 Steam 不会生效 —— 请先在「模组」页恢复加载器）",
+                            _ => "（提示：加载器未安装完整，绕过 Steam 可能不会生效 —— 请先在「模组」页修复安装）"
+                        };
+                    }
                     return Process.GetProcessesByName("steam").Length > 0
                         ? ""
                         : "（提示：Steam 没在运行，而且还没安装加载器 —— 缺了它的 Steam 绕过，游戏会在启动早期自己退出。"
@@ -630,8 +640,15 @@ public partial class HybridWindow
             if (Process.GetProcessesByName("steam").Length > 0) return "";   // Steam 在跑：直接启动一般也能进游戏
             if (!status.Installed)
             {
-                return "（提示：Steam 没在运行，而且还没安装加载器 —— 缺了它的 Steam 绕过，游戏会在启动早期自己退出。"
-                     + "可在「模组」页一键安装加载器，或改选「从 Steam 启动」）";
+                return status.InstallState switch
+                {
+                    "foreign" => "（提示：Steam 没在运行，且游戏目录里的 version.dll 不是本工具安装的 CesiumLoader —— 请先在「模组」页确认并处理，或改选「从 Steam 启动」）",
+                    "mismatch" => "（提示：Steam 没在运行，且加载器文件与版本清单不一致，绕过 Steam 可能失效 —— 请先在「模组」页覆盖更新修复）",
+                    "core_missing" => "（提示：Steam 没在运行，且加载器核心 CesiumLoader.dll 缺失或损坏，绕过 Steam 不会生效 —— 请先在「模组」页恢复加载器）",
+                    "incomplete" => "（提示：Steam 没在运行，且加载器未安装完整，绕过 Steam 可能失效 —— 请先在「模组」页修复安装）",
+                    _ => "（提示：Steam 没在运行，而且还没安装加载器 —— 缺了它的 Steam 绕过，游戏会在启动早期自己退出。"
+                         + "可在「模组」页一键安装加载器，或改选「从 Steam 启动」）"
+                };
             }
 
             if (_modManager.ReadLoaderConfig(gameDirectory).SteamBypassEnabled) return "";

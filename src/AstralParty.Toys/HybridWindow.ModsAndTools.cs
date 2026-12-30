@@ -73,6 +73,11 @@ public partial class HybridWindow
                 "选择吉星派对游戏目录（AstralParty exe 所在文件夹）",
                 current);
             if (folder is not { Length: > 0 }) return;
+            if (GameLibraryService.DetectExe(folder) is null)
+            {
+                Post(new { type = "toast", message = "这个目录里没有检测到游戏主程序。请确认所选目录包含游戏 exe、UnityPlayer.dll 和 *_Data 文件夹。" });
+                return;
+            }
             _gameLibrary.AddDirectory(folder, activate: true);
             SyncActiveGameToManagers();
             Post(new { type = "toast", message = $"已选择游戏目录：{folder}" });
@@ -244,6 +249,11 @@ public partial class HybridWindow
                 "选择吉星派对游戏目录（AstralParty exe 所在文件夹）",
                 current);
             if (folder is not { Length: > 0 }) return;
+            if (GameLibraryService.DetectExe(folder) is null)
+            {
+                Post(new { type = "toast", message = "这个目录里没有检测到游戏主程序。请确认所选目录包含游戏 exe、UnityPlayer.dll 和 *_Data 文件夹。" });
+                return;
+            }
             _gameLibrary.AddDirectory(folder, activate: true);
             SyncActiveGameToManagers();
             Post(new { type = "toast", message = $"已选择游戏目录：{folder}" });

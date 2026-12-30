@@ -57,7 +57,9 @@ export function ModsAdvancedDetails({
           <div className="v2-notice" style={{ margin: '0 18px 12px' }}>
             <InfoIcon />
             <span>
-              {ts('游戏目录里的 version.dll 不是本工具装的。要换成 CesiumLoader，用下面的「覆盖安装」；只想清掉就用「强制卸载」。')}
+              {s.installState === 'mismatch'
+                ? ts('检测到加载器文件与版本清单不一致（可能是更新中断或手动/脚本替换）。要修复成完整受管版本，用下面的「覆盖安装」；只想清掉就用「强制卸载」。')
+                : ts('检测到其他 version.dll（不是本工具安装的 CesiumLoader）。要换成 CesiumLoader，用下面的「覆盖安装」；只想清掉就用「强制卸载」。')}
             </span>
           </div>
         ) : null}

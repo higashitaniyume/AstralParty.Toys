@@ -24,6 +24,8 @@ import { ModsSpeedGuardDialogs, type SpeedBatchDialogState } from './ModsSpeedGu
 import {
   cmpVer,
   computeLoaderVerdict,
+  getNonAstralGameWarning,
+  isLoaderReady,
   PREF_GROUP_KEY,
   PREF_SORT_KEY,
   readPref,
@@ -56,6 +58,7 @@ export function ModsPage() {
   const openContextMenu = useAppStore((s) => s.openContextMenu);
   const openConfirmDelete = useAppStore((s) => s.openConfirmDelete);
   const modStatusPayload = useAppStore((s) => s.modStatus);
+  const gameProfiles = useAppStore((s) => s.gameProfiles);
   const workshopUrl = useAppStore((s) => s.librarySettings?.workshopUrl);
   const mirrorType = useAppStore((s) => s.librarySettings?.githubMirrorType);
   const customMirrorUrl = useAppStore((s) => s.librarySettings?.customGitHubMirrorUrl);
@@ -99,6 +102,16 @@ export function ModsPage() {
   const selectAllRef = useRef<HTMLInputElement>(null);
 
   const s = (modStatusPayload?.status ?? modStatusPayload ?? null) as ExtendedModStatusInner | null;
+  const activeGame = useMemo(() => {
+    const list = gameProfiles?.profiles ?? [];
+    if (!list.length) return null;
+    if (s?.gameDirectory) {
+      const target = s.gameDirectory.toLowerCase();
+      const matched = list.find((p) => (p.directory || '').toLowerCase() === target);
+      if (matched) return matched;
+    }
+    return list.find((p) => p.active || p.id === gameProfiles?.activeId) ?? null;
+  }, [gameProfiles, s?.gameDirectory]);
   const builtInIds = useMemo(() => modStatusPayload?.builtInMods ?? [], [modStatusPayload?.builtInMods]);
   const allMods = useMemo(() => (s?.mods ?? []) as ExtendedMod[], [s?.mods]);
 
@@ -194,7 +207,14 @@ export function ModsPage() {
     }
   }, [someVisibleSelected]);
 
-  const installedFlag = s?.installed === true || s?.loaderPresent === true;
+  const installedFlag = s?.installState
+    ? s.installState === 'ready' ||
+      s.installState === 'incomplete' ||
+      s.installState === 'mismatch' ||
+      s.installState === 'foreign' ||
+      s.installState === 'core_missing'
+    : s?.installed === true || s?.loaderPresent === true;
+  const loaderReady = isLoaderReady(s);
   const loaderInfo = useMemo(
     () => computeLoaderVerdict(s, installedFlag, latestVer, ts),
     [installedFlag, latestVer, s, ts],
@@ -208,11 +228,39 @@ export function ModsPage() {
     run();
   };
 
-  const startDownloadUpdate = (overwriteDll: boolean, actionLabel = ts('更新加载器')) => {
-    guardGameRunning(actionLabel, () => {
-      setBusy(true);
-      post({ type: 'modDownloadUpdate', overwriteDll, allowDowngrade: false });
+  const guardNonAstralGame = (run: () => void) => {
+    const warning = getNonAstralGameWarning(s, activeGame);
+    if (!warning) {
+      run();
+      return;
+    }
+    openConfirmDelete({
+      title: ts('这个目录看起来不是吉星派对，还要继续吗？'),
+      lines: [
+        warning.reason,
+        `加载器会写进：${warning.directory}`,
+        ts(warning.detail),
+      ],
+      okLabel: ts('仍然继续'),
+      onConfirm: run,
     });
+  };
+
+  const startInstall = () => {
+    guardGameRunning(ts('安装加载器'), () =>
+      guardNonAstralGame(() =>
+        post({ type: 'modInstall', overwriteDll: false, allowDowngrade: false }),
+      ),
+    );
+  };
+
+  const startDownloadUpdate = (overwriteDll: boolean, actionLabel = ts('更新加载器')) => {
+    guardGameRunning(actionLabel, () =>
+      guardNonAstralGame(() => {
+        setBusy(true);
+        post({ type: 'modDownloadUpdate', overwriteDll, allowDowngrade: false });
+      }),
+    );
   };
 
   const startRecovery = (restore: boolean) => {
@@ -244,24 +292,33 @@ export function ModsPage() {
       cmpVer(s.installedVersion!, s.embeddedVersion!) > 0;
     const runInstall = () =>
       post({ type: 'modInstall', overwriteDll: foreign, allowDowngrade: downgrade });
+    const confirmAndRun = () => {
+      const nonAstral = getNonAstralGameWarning(s, activeGame);
+      openConfirmDelete({
+        title: nonAstral
+          ? ts('这个目录看起来不是吉星派对，还要安装吗？')
+          : `安装程序内置的 v${s.embeddedVersion || '?'}？`,
+        lines: [
+          nonAstral ? nonAstral.reason : '',
+          nonAstral ? `加载器会写进：${nonAstral.directory}` : '',
+          nonAstral ? ts(nonAstral.detail) : '',
+          downgrade ? `你现在装的是 v${s.installedVersion}，这样会降级` : '',
+          foreign ? ts('会覆盖游戏目录里那个不属于本工具的 version.dll') : '',
+          ts('内置模组会一起装上'),
+          ts('重启游戏后生效'),
+        ].filter(Boolean),
+        okLabel: downgrade ? ts('降级安装') : foreign ? ts('覆盖安装') : nonAstral ? ts('仍然安装') : ts('安装'),
+        onConfirm: runInstall,
+      });
+    };
     if (s.gameRunning) {
       setGameRunningWarning({
         actionLabel: foreign ? ts('覆盖安装加载器') : ts('重新安装加载器'),
-        onRetry: runInstall,
+        onRetry: confirmAndRun,
       });
       return;
     }
-    openConfirmDelete({
-      title: `安装程序内置的 v${s.embeddedVersion || '?'}？`,
-      lines: [
-        downgrade ? `你现在装的是 v${s.installedVersion}，这样会降级` : '',
-        foreign ? ts('会覆盖游戏目录里那个不属于本工具的 version.dll') : '',
-        ts('内置模组会一起装上'),
-        ts('重启游戏后生效'),
-      ].filter(Boolean),
-      okLabel: downgrade ? ts('降级安装') : foreign ? ts('覆盖安装') : ts('安装'),
-      onConfirm: runInstall,
-    });
+    confirmAndRun();
   };
 
   const toggleMod = useCallback(
@@ -683,10 +740,15 @@ export function ModsPage() {
   }
 
   const usable = installedFlag || Boolean(s.loaderRootExists);
-  const loaderVerText = s.installedVersion || ts('版本未知');
-  const sdkVerText = s.installedSdkVersion || s.sdk?.find((x) => x.version)?.version || ts('版本未知');
+  const loaderVerText = s.installedVersion
+    ? `v${s.installedVersion}`
+    : s.manifestStaleVersion
+      ? ts(`未知（清单为 v${s.manifestStaleVersion}）`)
+      : ts('版本未知');
+  const sdkVerRaw = s.installedSdkVersion || s.sdk?.find((x) => x.version)?.version || '';
+  const sdkVerText = sdkVerRaw ? `v${sdkVerRaw}` : ts('版本未知');
   const speedAvailable =
-    installedFlag && !s.loaderDisabled && !s.coreMissing && Boolean(activeSpeedSync?.settings?.mode) && !activeSpeedSync?.error;
+    loaderReady && !s.loaderDisabled && !s.coreMissing && Boolean(activeSpeedSync?.settings?.mode) && !activeSpeedSync?.error;
   const speedDisabled = !speedAvailable || isAnyBusy || speedPending;
   const speedOn = currentSpeed > 1.0001;
   const speedKey = String(activeSpeedSync?.settings?.toggleKey || 'Delete');
@@ -745,7 +807,7 @@ export function ModsPage() {
                 checkedAtLabel={checkedAtLabel}
                 isChecking={isChecking}
                 isAnyBusy={isAnyBusy}
-                onGuardGameRunning={guardGameRunning}
+                onInstall={startInstall}
                 onStartRecovery={startRecovery}
                 onStartDownloadUpdate={startDownloadUpdate}
                 onOpenAdv={() => setAdvOpen(true)}

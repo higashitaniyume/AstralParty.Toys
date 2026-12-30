@@ -19,7 +19,7 @@ export function ModsLoaderCard({
   checkedAtLabel,
   isChecking,
   isAnyBusy,
-  onGuardGameRunning,
+  onInstall,
   onStartRecovery,
   onStartDownloadUpdate,
   onOpenAdv,
@@ -53,7 +53,7 @@ export function ModsLoaderCard({
   checkedAtLabel: string;
   isChecking: boolean;
   isAnyBusy: boolean;
-  onGuardGameRunning: (actionLabel: string, run: () => void) => void;
+  onInstall: () => void;
   onStartRecovery: (restore: boolean) => void;
   onStartDownloadUpdate: (overwriteDll: boolean, actionLabel?: string) => void;
   onOpenAdv: () => void;
@@ -99,11 +99,11 @@ export function ModsLoaderCard({
           <div className={styles.v2VersionPills} aria-label={ts('当前安装的加载器与 SDK 版本')}>
             <span className={styles.v2VersionPill}>
               <span className="k">{ts('加载器')}</span>
-              <b>v{loaderVerText}</b>
+              <b>{loaderVerText}</b>
             </span>
             <span className={styles.v2VersionPill}>
               <span className="k">SDK</span>
-              <b>v{sdkVerText}</b>
+              <b>{sdkVerText}</b>
               {s.embeddedSdkVersion ? (
                 <span className="v2-muted"> · 内置 v{s.embeddedSdkVersion}</span>
               ) : null}
@@ -132,11 +132,7 @@ export function ModsLoaderCard({
               type="button"
               className="v2-btn primary"
               disabled={isAnyBusy}
-              onClick={() =>
-                onGuardGameRunning(ts('安装加载器'), () =>
-                  post({ type: 'modInstall', overwriteDll: false, allowDowngrade: false }),
-                )
-              }
+              onClick={onInstall}
             >
               <DownloadIcon style={{ width: 15, height: 15 }} />
               {ts('安装加载器')}
@@ -160,6 +156,20 @@ export function ModsLoaderCard({
               <DownloadIcon style={{ width: 15, height: 15 }} />
               {loaderInfo.newer ? ts(`覆盖更新到 v${loaderInfo.newer}`) : ts('覆盖更新加载器')}
             </button>
+          ) : loaderInfo.act === 'repairIncomplete' ? (
+            <button
+              type="button"
+              className="v2-btn primary"
+              disabled={isAnyBusy}
+              onClick={() =>
+                loaderInfo.newer
+                  ? onStartDownloadUpdate(false, ts('更新修复加载器'))
+                  : onOpenReinstallConfirm()
+              }
+            >
+              <DownloadIcon style={{ width: 15, height: 15 }} />
+              {loaderInfo.newer ? ts(`更新到 v${loaderInfo.newer} 并修复`) : ts('修复安装')}
+            </button>
           ) : loaderInfo.act === 'update' || loaderInfo.act === 'updateForeign' ? (
             <button
               type="button"
@@ -181,7 +191,7 @@ export function ModsLoaderCard({
             </button>
           ) : null}
 
-          {loaderInfo.act === 'check' || loaderInfo.act === 'foreign' || loaderInfo.act === 'updateForeign' ? (
+          {loaderInfo.act === 'check' || loaderInfo.act === 'foreign' || loaderInfo.act === 'updateForeign' || loaderInfo.act === 'repairIncomplete' ? (
             <button
               type="button"
               className="v2-btn ghost"
@@ -193,7 +203,7 @@ export function ModsLoaderCard({
             </button>
           ) : null}
 
-          {loaderInfo.act === 'foreign' || loaderInfo.act === 'repairMismatch' ? (
+          {loaderInfo.act === 'foreign' || loaderInfo.act === 'updateForeign' || loaderInfo.act === 'repairMismatch' ? (
             <button
               type="button"
               className="v2-btn line"

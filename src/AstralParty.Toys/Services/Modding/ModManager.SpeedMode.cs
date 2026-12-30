@@ -57,7 +57,18 @@ public sealed partial class ModManager
         if (string.IsNullOrWhiteSpace(status.GameDirectory))
             throw new InvalidOperationException("请先在「系统设置」选择游戏目录。");
         if (!CanConfigureSpeedMode(status))
-            throw new InvalidOperationException("请先在「模组」页安装或启用可用的 CesiumLoader。");
+        {
+            var reason = status.InstallState switch
+            {
+                "foreign" => "当前游戏目录里的 version.dll 不是本工具安装的 CesiumLoader，请先在「模组」页处理。",
+                "mismatch" => "当前加载器文件与版本清单不一致，请先在「模组」页覆盖更新修复。",
+                "incomplete" => "当前加载器未安装完整，请先在「模组」页修复安装。",
+                "core_missing" => "当前加载器核心 CesiumLoader.dll 缺失或损坏，请先在「模组」页恢复加载器。",
+                "disabled" or "dll_missing" => "当前加载器已停用或 version.dll 缺失，请先在「模组」页恢复加载器。",
+                _ => "请先在「模组」页安装或启用可用的 CesiumLoader。"
+            };
+            throw new InvalidOperationException(reason);
+        }
     }
 
     private static ModEntryInfo? FindSpeedMod(ModStatus status, string fileName) =>

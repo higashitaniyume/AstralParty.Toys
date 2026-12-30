@@ -69,6 +69,11 @@ export interface AppVersionPayload {
   installedLoaderVersion?: string;
   installedSdkVersion?: string;
   installedModCount?: number;
+  installState?: string;
+  issues?: string[];
+  versionSource?: string;
+  manifestStaleVersion?: string;
+  foreignDllDescription?: string;
 }
 
 export interface PortraitItem {
@@ -140,6 +145,9 @@ export interface GameProfileView {
   active: boolean;
   directoryExists: boolean;
   valid: boolean;
+  isKnownAstralGame?: boolean;
+  appCompany?: string | null;
+  appProduct?: string | null;
   [key: string]: unknown;
 }
 
@@ -259,16 +267,31 @@ export interface ModEntry {
 export interface ModStatusPayload {
   status?: {
     gameDirectory?: string;
+    gameExeName?: string;
+    isKnownAstralGame?: boolean;
+    appCompany?: string;
+    appProduct?: string;
     gameRunning?: boolean;
+    installed?: boolean;
+    installState?: string;
+    issues?: string[];
     loaderPresent?: boolean;
     loaderDisabled?: boolean;
+    loaderMissing?: boolean;
     loaderManaged?: boolean;
     loaderOrigin?: string;
+    canRestoreLoader?: boolean;
+    loaderRootExists?: boolean;
+    bundleLoaderPresent?: boolean;
     coreMissing?: boolean;
     installedVersion?: string;
+    versionSource?: string;
+    manifestStaleVersion?: string;
+    foreignDllDescription?: string;
     installedSdkVersion?: string;
     embeddedVersion?: string;
     embeddedSdkVersion?: string;
+    message?: string;
     latestVersion?: string;
     latestUrl?: string;
     mods?: ModEntry[];

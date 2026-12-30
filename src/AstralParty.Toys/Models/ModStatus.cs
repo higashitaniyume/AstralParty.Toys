@@ -10,8 +10,17 @@ public sealed class ModStatus
     public string GameDirectory { get; set; } = "";
     public string AutoDetectedDirectory { get; set; } = "";
     public bool GameExeFound { get; set; }
+    public string GameExeName { get; set; } = "";
+    /// <summary>经 *_Data\app.info 或已知 exe 名确认当前游戏目录是否为吉星派对。</summary>
+    public bool IsKnownAstralGame { get; set; }
+    public string AppCompany { get; set; } = "";
+    public string AppProduct { get; set; } = "";
     public bool GameRunning { get; set; }
     public bool Installed { get; set; }
+    /// <summary>结构化安装状态：ready / not_installed / disabled / dll_missing / core_missing / incomplete / mismatch / foreign / no_game / no_bundle / error。</summary>
+    public string InstallState { get; set; } = "";
+    /// <summary>具体检测问题代码列表（manifest_missing、manifest_invalid、manifest_hash_mismatch、core_missing、core_mismatch、core_unverified、config_missing、config_invalid、sdk_missing、mods_dir_missing、proxy_empty、proxy_read_failed、state_history_corrupt、read_error）。</summary>
+    public List<string> Issues { get; set; } = new();
     public bool LoaderPresent { get; set; }
     public bool LoaderDisabled { get; set; }
     public bool LoaderMissing { get; set; }
@@ -47,8 +56,17 @@ public sealed class ModStatus
     public string BundleHash { get; set; } = "";
     public string EmbeddedVersion { get; set; } = "";
 
-    /// <summary>已安装的加载器版本 —— 只来自安装清单，读不到就是空串（界面显示「版本未知」）。</summary>
+    /// <summary>已安装的加载器版本 —— 仅来自强校验来源（manifest / bundle / history），读不到或哈希失配时为空串。</summary>
     public string InstalledVersion { get; set; } = "";
+
+    /// <summary>版本号来源："manifest" / "bundle" / "history" / ""。</summary>
+    public string VersionSource { get; set; } = "";
+
+    /// <summary>安装清单存在但与盘上 DLL 哈希不匹配时，仅用于警告对比的旧清单版本号（绝不冒充为 InstalledVersion）。</summary>
+    public string ManifestStaleVersion { get; set; } = "";
+
+    /// <summary>当 version.dll 非本工具受管时的识别说明（如独立变速器 speedhack-rs 或第三方 DLL 的 PE 元数据）。</summary>
+    public string ForeignDllDescription { get; set; } = "";
 
     /// <summary>当前游戏目录 doorstop_config.json / SDK DLL 标注的 SDK 版本；读不到就是空串。</summary>
     public string InstalledSdkVersion { get; set; } = "";
