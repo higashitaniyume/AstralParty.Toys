@@ -24,7 +24,7 @@ public sealed record PreparedLoaderPackage(
 /// </summary>
 public static partial class MobileLoaderUpdateService
 {
-    public const string OfficialSourceUrl = "https://github.com/higashitaniyume/CesiumLoader";
+    public const string OfficialSourceUrl = "https://github.com/aspatoys/CesiumLoader";
 
     public static readonly HashSet<string> ExcludedMods = new(StringComparer.OrdinalIgnoreCase)
     {

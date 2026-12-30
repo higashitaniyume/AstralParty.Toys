@@ -214,8 +214,8 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     id: 'windows',
     title: 'AstralParty.Toys · Windows',
     subtitle: '主要开发者',
-    repoUrl: 'https://github.com/higashitaniyume/AstralParty.Toys',
-    repoLabel: 'higashitaniyume/AstralParty.Toys',
+    repoUrl: 'https://github.com/aspatoys/AstralParty.Toys',
+    repoLabel: 'aspatoys/AstralParty.Toys',
     members: [
       PEOPLE.fengmiao(),
       PEOPLE.aperfish(),
@@ -246,8 +246,8 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     id: 'cesiumloader',
     title: 'CesiumLoader',
     subtitle: '主要开发者',
-    repoUrl: 'https://github.com/higashitaniyume/CesiumLoader',
-    repoLabel: 'higashitaniyume/CesiumLoader',
+    repoUrl: 'https://github.com/aspatoys/CesiumLoader',
+    repoLabel: 'aspatoys/CesiumLoader',
     members: [PEOPLE.aperfish(), PEOPLE.fengmiao(), PEOPLE.glyceryl6(), PEOPLE.jhuli5254()],
   },
   {

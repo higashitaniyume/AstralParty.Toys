@@ -10,9 +10,9 @@ body:
         感谢反馈！提交前请先确认以下信息，并提供**工具箱导出的诊断日志 ZIP**，这能极大缩短定位时间。
 
         > **分流提示**：
-        > - 如果是**游戏本体闪退、局内卡死、加载器未加载或内置模组异常**，请移步 [CesiumLoader 仓库](https://github.com/higashitaniyume/CesiumLoader/issues/new/choose)；
+        > - 如果是**游戏本体闪退、局内卡死、加载器未加载或内置模组异常**，请移步 [CesiumLoader 仓库](https://github.com/aspatoys/CesiumLoader/issues/new/choose)；
         > - 如果是**第三方市场模组自身问题**，请优先联系对应模组作者；
-        > - **安全漏洞**请勿公开提交，请走 [私密漏洞上报通道](https://github.com/higashitaniyume/AstralParty.Toys/security/advisories/new)。
+        > - **安全漏洞**请勿公开提交，请走 [私密漏洞上报通道](https://github.com/aspatoys/AstralParty.Toys/security/advisories/new)。
 
   - type: checkboxes
     id: checklist

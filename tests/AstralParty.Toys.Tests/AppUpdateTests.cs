@@ -51,19 +51,27 @@ public sealed class AppUpdateTests
     [Fact]
     public void GitHubMirrorHelper_AppliesCnbMirrorForOfficialRepos()
     {
-        var toys = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v3.2.0/setup.exe";
+        var toys = "https://github.com/aspatoys/AstralParty.Toys/releases/download/v3.2.0/setup.exe";
         Assert.Equal("https://cnb.cool/aspatoys/AstralParty.Toys/-/releases/download/v3.2.0/setup.exe",
             GitHubMirrorHelper.ApplyMirror(toys, "cnb"));
 
-        var loader = "https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/version.json";
+        var legacyToys = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v3.2.0/setup.exe";
+        Assert.Equal("https://cnb.cool/aspatoys/AstralParty.Toys/-/releases/download/v3.2.0/setup.exe",
+            GitHubMirrorHelper.ApplyMirror(legacyToys, "cnb"));
+
+        var loader = "https://github.com/aspatoys/CesiumLoader/releases/latest/download/version.json";
         Assert.Equal("https://cnb.cool/aspatoys/CesiumLoader/-/releases/latest/download/version.json",
             GitHubMirrorHelper.ApplyMirror(loader, "cnb"));
+
+        var legacyLoader = "https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/version.json";
+        Assert.Equal("https://cnb.cool/aspatoys/CesiumLoader/-/releases/latest/download/version.json",
+            GitHubMirrorHelper.ApplyMirror(legacyLoader, "cnb"));
 
         var android = "https://github.com/aspatoys/AstralParty.Toys.Android/releases/download/v2.1.1/aspatoys-2.1.1.apk";
         Assert.Equal("https://cnb.cool/aspatoys/AstralParty.Toys.Android/-/releases/download/v2.1.1/aspatoys-2.1.1.apk",
             GitHubMirrorHelper.ApplyMirror(android, "cnb"));
 
-        var rawChangelog = "https://raw.githubusercontent.com/higashitaniyume/AstralParty.Toys/master/CHANGELOG.md";
+        var rawChangelog = "https://raw.githubusercontent.com/aspatoys/AstralParty.Toys/master/CHANGELOG.md";
         Assert.Equal("https://cnb.cool/aspatoys/AstralParty.Toys/-/git/raw/master/CHANGELOG.md",
             GitHubMirrorHelper.ApplyMirror(rawChangelog, "cnb"));
 
@@ -81,23 +89,23 @@ public sealed class AppUpdateTests
     [Fact]
     public void GitHubMirrorHelper_AppliesGhProxyByDefault()
     {
-        var raw = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe";
+        var raw = "https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/setup.exe";
         var proxied = GitHubMirrorHelper.ApplyMirror(raw, "gh-proxy");
-        Assert.Equal("https://gh-proxy.com/https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe", proxied);
+        Assert.Equal("https://gh-proxy.com/https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/setup.exe", proxied);
     }
 
     [Fact]
     public void GitHubMirrorHelper_AppliesGhFast()
     {
-        var raw = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe";
+        var raw = "https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/setup.exe";
         var proxied = GitHubMirrorHelper.ApplyMirror(raw, "ghfast");
-        Assert.Equal("https://ghfast.top/https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe", proxied);
+        Assert.Equal("https://ghfast.top/https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/setup.exe", proxied);
     }
 
     [Fact]
     public void GitHubMirrorHelper_LeavesDirectUnchanged()
     {
-        var raw = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe";
+        var raw = "https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/setup.exe";
         var proxied = GitHubMirrorHelper.ApplyMirror(raw, "direct");
         Assert.Equal(raw, proxied);
     }
@@ -105,9 +113,9 @@ public sealed class AppUpdateTests
     [Fact]
     public void GitHubMirrorHelper_AppliesCustomPrefix()
     {
-        var raw = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe";
+        var raw = "https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/setup.exe";
         var proxied = GitHubMirrorHelper.ApplyMirror(raw, "custom", "https://custom-proxy.example.com");
-        Assert.Equal("https://custom-proxy.example.com/https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/setup.exe", proxied);
+        Assert.Equal("https://custom-proxy.example.com/https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/setup.exe", proxied);
     }
 
     [Theory]
@@ -125,7 +133,7 @@ public sealed class AppUpdateTests
     [Fact]
     public void GitHubMirrorHelper_DoesNotDuplicatePrefix()
     {
-        var alreadyProxied = "https://gh-proxy.com/https://github.com/higashitaniyume/AstralParty.Toys/releases/latest/download/version.json";
+        var alreadyProxied = "https://gh-proxy.com/https://github.com/aspatoys/AstralParty.Toys/releases/latest/download/version.json";
         var res = GitHubMirrorHelper.ApplyMirror(alreadyProxied, "gh-proxy");
         Assert.Equal(alreadyProxied, res);
     }
@@ -211,7 +219,7 @@ public sealed class AppUpdateTests
           "packages": {
             "frameworkDependentInstaller": {
               "fileName": "AstralParty.Toys-1.3.0-win-x64-framework-dependent-installer.exe",
-              "url": "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/fw.exe",
+              "url": "https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/fw.exe",
               "sha256": "aabbcc",
               "size": 12345
             }
@@ -263,7 +271,7 @@ public sealed class AppUpdateTests
         var package = new AppAssetPackageInfo
         {
             FileName = "test-installer.exe",
-            Url = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/test-installer.exe",
+            Url = "https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/test-installer.exe",
             Sha256 = expectedHash,
             Size = dummyBytes.Length
         };
@@ -299,7 +307,7 @@ public sealed class AppUpdateTests
         var package = new AppAssetPackageInfo
         {
             FileName = "test-bad-installer.exe",
-            Url = "https://github.com/higashitaniyume/AstralParty.Toys/releases/download/v1.3.0/test-bad-installer.exe",
+            Url = "https://github.com/aspatoys/AstralParty.Toys/releases/download/v1.3.0/test-bad-installer.exe",
             Sha256 = "0000000000000000000000000000000000000000000000000000000000000000",
             Size = dummyBytes.Length
         };

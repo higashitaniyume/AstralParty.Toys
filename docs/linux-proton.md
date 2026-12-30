@@ -23,7 +23,7 @@ AstralParty.Toys 是基于 WPF 和 WebView2 的 Windows 应用。本文通过 Pr
 
 示例使用 `~/.local/share/Steam` 下的原生 Steam 及其默认库。请按实际安装位置调整变量。游戏主程序所在的子目录可能变化，可从 Steam 的「管理 → 浏览本地文件」查找；`game_dir` 应指向包含 `AstralParty_CN.exe` 的目录，而不是它的上一级。
 
-下载 [v2.3.3 自包含便携版](https://github.com/higashitaniyume/AstralParty.Toys/releases/tag/v2.3.3)和 [CesiumLoader 3.8.3](https://github.com/higashitaniyume/CesiumLoader/releases/tag/modloader-3.8.3)。命令假定文件保存在 `~/Downloads`，如下载位置不同，请修改对应路径。工具箱使用新建目录，不要直接覆盖已有安装及其数据。
+下载 [v2.3.3 自包含便携版](https://github.com/aspatoys/AstralParty.Toys/releases/tag/v2.3.3)和 [CesiumLoader 3.8.3](https://github.com/aspatoys/CesiumLoader/releases/tag/modloader-3.8.3)。命令假定文件保存在 `~/Downloads`，如下载位置不同，请修改对应路径。工具箱使用新建目录，不要直接覆盖已有安装及其数据。
 
 以下配置命令需在**同一个 Bash 会话**中执行：
 
@@ -132,7 +132,7 @@ mv "$game_dir/cesium-loader.json" \
   "$game_dir/AstralParty_ModLoader/cesium-loader.json"
 ```
 
-可选皮肤资源单独分发，见 [CesiumLoader 文档](https://github.com/higashitaniyume/CesiumLoader)。基础加载器压缩包已足够完成加载器初始化。
+可选皮肤资源单独分发，见 [CesiumLoader 文档](https://github.com/aspatoys/CesiumLoader)。基础加载器压缩包已足够完成加载器初始化。
 
 为此游戏主程序设置原生 `version.dll` 优先加载。与安装 WebView2 和注册 Steam 协议不同，这条命令作用于**游戏前缀**：
 

@@ -23,7 +23,7 @@ public sealed class LoaderLatestVersionTests
         }
     }
 
-    private static string ReleaseJson(string tag, string publishedAt = "2026-11-06T08:40:27Z", string htmlUrl = "https://github.com/higashitaniyume/CesiumLoader/releases/tag/modloader-3.3.2")
+    private static string ReleaseJson(string tag, string publishedAt = "2026-11-06T08:40:27Z", string htmlUrl = "https://github.com/aspatoys/CesiumLoader/releases/tag/modloader-3.3.2")
         => JsonSerializer.Serialize(new { tag_name = tag, published_at = publishedAt, html_url = htmlUrl });
 
     private static byte[] PackageWithVersion(string version)
@@ -64,7 +64,7 @@ public sealed class LoaderLatestVersionTests
         Assert.Equal("3.3.2", info!.Version);
         Assert.Equal("modloader-3.3.2", info.Tag);
         Assert.Equal("2026-11-06T08:40:27Z", info.PublishedAt);
-        Assert.Equal("https://github.com/higashitaniyume/CesiumLoader/releases/tag/modloader-3.3.2", info.HtmlUrl);
+        Assert.Equal("https://github.com/aspatoys/CesiumLoader/releases/tag/modloader-3.3.2", info.HtmlUrl);
     }
 
     [Theory]
@@ -81,8 +81,8 @@ public sealed class LoaderLatestVersionTests
     public void GitHubMirrorHelper_AppliesMirrorToApiUrl()
     {
         var raw = ModManager.LatestReleaseApiUrl;
-        Assert.Equal("https://api.github.com/repos/higashitaniyume/CesiumLoader/releases/latest", raw);
-        Assert.Equal("https://gh-proxy.com/https://api.github.com/repos/higashitaniyume/CesiumLoader/releases/latest",
+        Assert.Equal("https://api.github.com/repos/aspatoys/CesiumLoader/releases/latest", raw);
+        Assert.Equal("https://gh-proxy.com/https://api.github.com/repos/aspatoys/CesiumLoader/releases/latest",
             GitHubMirrorHelper.ApplyMirror(raw, "gh-proxy"));
         Assert.Equal(raw, GitHubMirrorHelper.ApplyMirror(raw, "direct"));
     }
@@ -90,7 +90,7 @@ public sealed class LoaderLatestVersionTests
     [Fact]
     public void ParseLoaderVersionManifestJson_ExtractsVersionTagAndDate()
     {
-        var json = """{"version":"3.5.2","releaseTag":"modloader-3.5.2","releaseDate":"2026-11-09T00:00:00Z","packages":{"loaderZip":{"fileName":"cesium-loader-3.5.2.zip","url":"https://github.com/higashitaniyume/CesiumLoader/releases/download/modloader-3.5.2/cesium-loader-3.5.2.zip","sha256":"abc","size":123}}}""";
+        var json = """{"version":"3.5.2","releaseTag":"modloader-3.5.2","releaseDate":"2026-11-09T00:00:00Z","packages":{"loaderZip":{"fileName":"cesium-loader-3.5.2.zip","url":"https://github.com/aspatoys/CesiumLoader/releases/download/modloader-3.5.2/cesium-loader-3.5.2.zip","sha256":"abc","size":123}}}""";
         var info = ModManager.ParseLoaderVersionManifestJson(json);
         Assert.NotNull(info);
         Assert.Equal("3.5.2", info!.Version);
@@ -163,7 +163,7 @@ public sealed class LoaderLatestVersionTests
         Assert.Equal("modloader-3.3.2", info.Tag);
         Assert.Equal(2, handler.RequestedUrls.Count);
         Assert.Contains("version.json", handler.RequestedUrls[0], StringComparison.Ordinal);
-        Assert.Contains("api.github.com/repos/higashitaniyume/CesiumLoader/releases/latest", handler.RequestedUrls[1], StringComparison.Ordinal);
+        Assert.Contains("api.github.com/repos/aspatoys/CesiumLoader/releases/latest", handler.RequestedUrls[1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed class LoaderLatestVersionTests
         var info = await manager.GetLatestVersionAsync("gh-proxy", null, http);
 
         Assert.Equal("3.3.2", info.Version);
-        Assert.Equal("https://gh-proxy.com/https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/version.json", handler.RequestedUrls[0]);
+        Assert.Equal("https://gh-proxy.com/https://github.com/aspatoys/CesiumLoader/releases/latest/download/version.json", handler.RequestedUrls[0]);
     }
 
     [Fact]

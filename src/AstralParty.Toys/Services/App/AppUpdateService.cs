@@ -15,7 +15,7 @@ namespace AstralParty.Toys.Services.App;
 /// </summary>
 public sealed class AppUpdateService
 {
-    public const string DefaultRepo = "higashitaniyume/AstralParty.Toys";
+    public const string DefaultRepo = "aspatoys/AstralParty.Toys";
     public const string LatestManifestAsset = "version.json";
 
     /// <summary>

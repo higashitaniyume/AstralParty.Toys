@@ -10,7 +10,7 @@ $expectedSha256 = 'c32697ab6e014bc1cfbcb5eec12fb66c66904c2722522708b6be844348bb0
 $tag = "modloader-$packageVersion"
 $fileName = "$packageId.$packageVersion.nupkg"
 $urls = @(
-    "https://github.com/higashitaniyume/CesiumLoader/releases/download/$tag/$fileName",
+    "https://github.com/aspatoys/CesiumLoader/releases/download/$tag/$fileName",
     "https://cnb.cool/aspatoys/CesiumLoader/-/releases/download/$tag/$fileName"
 )
 

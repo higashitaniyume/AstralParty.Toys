@@ -87,12 +87,12 @@ jobs:
           cache: 'pnpm'
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      # 内嵌 Mod 加载器始终取自 CesiumLoader 最新 Release（github.com/higashitaniyume/CesiumLoader）：
+      # 内嵌 Mod 加载器始终取自 CesiumLoader 最新 Release（github.com/aspatoys/CesiumLoader）：
       # 直接把这个发布包塞进 Resources\ModLoader\ 后构建，无需手动同步，也不再逐文件挑选。
       - name: Fetch latest CesiumLoader package
         shell: pwsh
         run: |
-          $zipUrl = "https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/cesium-loader.zip"
+          $zipUrl = "https://github.com/aspatoys/CesiumLoader/releases/latest/download/cesium-loader.zip"
           $zipPath = "$env:TEMP/cesium-loader-latest.zip"
           # GitHub /releases/latest/download may intermittently return 504 (observed across parallel matrix jobs).
           # Retry with backoff instead of failing the whole release on one thundering-herd download.
@@ -161,7 +161,7 @@ jobs:
           }
 
           $manifestPath = "$dir/version.json"
-          Get-WithRetry -Url "https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/version.json" -OutFile $manifestPath
+          Get-WithRetry -Url "https://github.com/aspatoys/CesiumLoader/releases/latest/download/version.json" -OutFile $manifestPath
 
           $meta = Get-Content $manifestPath -Raw | ConvertFrom-Json
           $tag = $meta.releaseTag

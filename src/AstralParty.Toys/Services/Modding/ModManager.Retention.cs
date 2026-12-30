@@ -421,7 +421,7 @@ public sealed partial class ModManager
     {
         if (!Regex.IsMatch(version, @"^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$"))
             throw new InvalidOperationException("当前加载器版本未知或格式无效，无法下载对应发布包。请重新安装或更新加载器。");
-        return $"https://github.com/higashitaniyume/CesiumLoader/releases/download/modloader-{version}/cesium-loader-{version}.zip";
+        return $"https://github.com/aspatoys/CesiumLoader/releases/download/modloader-{version}/cesium-loader-{version}.zip";
     }
 
     /// <summary>只恢复对应版本的 DLL；本地无可用文件时下载固定版本发布包。</summary>

@@ -22,7 +22,7 @@ const JUMPS = {
   },
   github: {
     name: 'GitHub 仓库',
-    url: 'https://github.com/higashitaniyume/AstralParty.Toys',
+    url: 'https://github.com/aspatoys/AstralParty.Toys',
   },
 } as const;
 

@@ -75,7 +75,7 @@ public sealed class DefaultSkinPackTests : IDisposable
     [InlineData(null, null, 1, null)]
     public void UrlAttempts_MirrorsFirstThenFallsBackToDirect(string? mirrorType, string? customUrl, int expected, string? prefix)
     {
-        const string url = "https://github.com/higashitaniyume/CesiumLoader/releases/download/modloader-3.8.10/cesium-default-skins.zip";
+        const string url = "https://github.com/aspatoys/CesiumLoader/releases/download/modloader-3.8.10/cesium-default-skins.zip";
 
         var attempts = DefaultSkinPack.UrlAttempts(url, mirrorType, customUrl);
 
@@ -298,7 +298,7 @@ public sealed class DefaultSkinPackTests : IDisposable
         {
             Version = "3.8.10",
             Tag = "modloader-3.8.10",
-            Url = "https://github.com/higashitaniyume/CesiumLoader/releases/download/modloader-3.8.10/cesium-default-skins.zip",
+            Url = "https://github.com/aspatoys/CesiumLoader/releases/download/modloader-3.8.10/cesium-default-skins.zip",
             Sha256 = "abc",
             DownloadedAt = "2026-11-23T04:00:00Z"
         }));

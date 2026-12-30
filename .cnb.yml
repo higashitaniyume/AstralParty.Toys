@@ -8,7 +8,7 @@
         script: |
           set -euo pipefail
           apk add --no-cache aria2 curl ca-certificates >/dev/null
-          export GH_REPO="higashitaniyume/AstralParty.Toys"
+          export GH_REPO="aspatoys/AstralParty.Toys"
           export TARGET_TAG="${SYNC_TAG:-${CNB_BRANCH:-}}"
           test -n "$TARGET_TAG"
           python3 - <<'PY'

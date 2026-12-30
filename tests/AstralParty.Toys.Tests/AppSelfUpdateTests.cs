@@ -112,8 +112,8 @@ public sealed class AppSelfUpdateTests
     [Fact]
     public void ReleasePageUrl_PointsAtTheTag()
     {
-        Assert.Equal("https://github.com/higashitaniyume/AstralParty.Toys/releases/tag/v2.3.0", AppUpdateService.ReleasePageUrl(FullManifest()));
-        Assert.Equal("https://github.com/higashitaniyume/AstralParty.Toys/releases/latest", AppUpdateService.ReleasePageUrl(null));
+        Assert.Equal("https://github.com/aspatoys/AstralParty.Toys/releases/tag/v2.3.0", AppUpdateService.ReleasePageUrl(FullManifest()));
+        Assert.Equal("https://github.com/aspatoys/AstralParty.Toys/releases/latest", AppUpdateService.ReleasePageUrl(null));
     }
 
     // ============================== 便携版包 ==============================

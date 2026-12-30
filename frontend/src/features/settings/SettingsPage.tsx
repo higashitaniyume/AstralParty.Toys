@@ -69,7 +69,7 @@ const MIRRORS: ReadonlyArray<[string, string]> = [
   ['custom', '自定义镜像'],
 ];
 
-const REPO_URL = 'https://github.com/higashitaniyume/AstralParty.Toys';
+const REPO_URL = 'https://github.com/aspatoys/AstralParty.Toys';
 const QQ_JOIN_URL =
   'https://qm.qq.com/cgi-bin/qm/qr?k=tYrqev4U2Xr2PPAA4EkILA0NKmP3zgeU&jump_from=webapi&authKey=jHiIqsg0jEV53dBtQ9V3qXohKKHwLDGmfWprcrg7gueM9pU9iz+ST/QHR6d1j3wa';
 const QQ_JOIN_URL_2 =

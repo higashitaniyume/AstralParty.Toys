@@ -96,7 +96,7 @@ export function ModsAdvancedDetails({
           </button>
           <a
             className="v2-btn line"
-            href={updateInfo.htmlUrl || 'https://github.com/higashitaniyume/CesiumLoader/releases/latest'}
+            href={updateInfo.htmlUrl || 'https://github.com/aspatoys/CesiumLoader/releases/latest'}
             target="_blank"
             rel="noopener noreferrer"
             style={{ textDecoration: 'none' }}

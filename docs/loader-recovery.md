@@ -9,7 +9,7 @@
 1. 使用当前版本记录的本地 DLL，并校验 SHA256。
 2. DLL 缓存缺失时，尝试从匹配的本地发布包中提取。
 3. 没有可用本地内容时，请求固定版本：
-   `https://github.com/higashitaniyume/CesiumLoader/releases/download/modloader-{version}/cesium-loader-{version}.zip`。
+   `https://github.com/aspatoys/CesiumLoader/releases/download/modloader-{version}/cesium-loader-{version}.zip`。
 4. 校验 ZIP 路径/大小、清单版本与 DLL SHA256；将包及 DLL 缓存后，仅恢复 DLL。
 
 联网恢复不会使用 latest。内嵌 DLL 与同版本 GitHub Release DLL 可能来自不同构建，因此联网恢复校验对应版本发布包自己的清单哈希，并在本地记录实际恢复的哈希。游戏内旧清单保持原样，后续来源识别会使用与该清单对应的本地实际记录。

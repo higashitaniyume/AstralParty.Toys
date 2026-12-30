@@ -408,8 +408,8 @@ public sealed class ModLogExportServiceTests
             // Validate root AGENTS.md is in Chinese and contains repository URLs and Forge API endpoints
             string agents = ReadEntryText(archive, "AGENTS.md");
             Assert.Contains("吉星派对（Astral Party）诊断日志包分析指南", agents);
-            Assert.Contains("https://github.com/higashitaniyume/CesiumLoader", agents);
-            Assert.Contains("https://github.com/higashitaniyume/AstralParty.Toys", agents);
+            Assert.Contains("https://github.com/aspatoys/CesiumLoader", agents);
+            Assert.Contains("https://github.com/aspatoys/AstralParty.Toys", agents);
             Assert.Contains("https://forge.hiynet.com/api/mod-catalog", agents);
             Assert.Contains("https://forge.hiynet.com/api/mods/<modId>/download?version=<version>", agents);
             Assert.Contains("diagnostics.json", agents);

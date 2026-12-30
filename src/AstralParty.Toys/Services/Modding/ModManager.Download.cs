@@ -20,28 +20,28 @@ public sealed partial class ModManager
 
     /// <summary>CesiumLoader 最新发布包的固定下载地址（GitHub Release latest）。</summary>
     public const string LatestPackageUrl =
-        "https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/cesium-loader.zip";
+        "https://github.com/aspatoys/CesiumLoader/releases/latest/download/cesium-loader.zip";
 
     /// <summary>CesiumLoader 最新 Release 的 API 地址（轻量检查：只取 tag_name，不下载整个 ZIP）。</summary>
     public const string LatestReleaseApiUrl =
-        "https://api.github.com/repos/higashitaniyume/CesiumLoader/releases/latest";
+        "https://api.github.com/repos/aspatoys/CesiumLoader/releases/latest";
 
     /// <summary>CesiumLoader 静态版本清单地址（与 Toys 自身 version.json 同格式，免 API 配额）。</summary>
     public const string LatestLoaderVersionManifestUrl =
-        "https://github.com/higashitaniyume/CesiumLoader/releases/latest/download/version.json";
+        "https://github.com/aspatoys/CesiumLoader/releases/latest/download/version.json";
 
     /// <summary>CesiumLoader 最新 Release 的页面地址（界面「打开 GitHub Release」用）。</summary>
     public const string LatestReleaseUrl =
-        "https://github.com/higashitaniyume/CesiumLoader/releases/latest";
+        "https://github.com/aspatoys/CesiumLoader/releases/latest";
 
     /// <summary>CesiumLoader 发布 tag 前缀（<c>modloader-&lt;版本&gt;</c>，见加载器 CHANGELOG）。</summary>
     public const string ReleaseTagPrefix = "modloader-";
 
     /// <summary>Toys 仓库（取仓库根 CHANGELOG.md 当作工具箱更新日志）。</summary>
-    public const string AppRepo = "higashitaniyume/AstralParty.Toys";
+    public const string AppRepo = "aspatoys/AstralParty.Toys";
 
     /// <summary>CesiumLoader 仓库（取仓库根 CHANGELOG.md 当作加载器更新日志）。</summary>
-    public const string LoaderRepo = "higashitaniyume/CesiumLoader";
+    public const string LoaderRepo = "aspatoys/CesiumLoader";
 
     /// <summary>去 GitHub 取指定仓库根目录 CHANGELOG.md（raw），优先设置中的 GitHub 镜像、失败回退直连。
     /// 全部失败抛异常，由调用方兜底内嵌。</summary>

@@ -25,7 +25,7 @@ public sealed record MobilePayloadPullResult(
 /// </summary>
 public static class MobilePayloadProvisioner
 {
-    public const string LoaderRepo = "higashitaniyume/CesiumLoader";
+    public const string LoaderRepo = "aspatoys/CesiumLoader";
     private const string ReleasesApiUrl = $"https://api.github.com/repos/{LoaderRepo}/releases?per_page=1";
     private const string LatestManifestFallbackUrl =
         $"https://github.com/{LoaderRepo}/releases/latest/download/version.json";

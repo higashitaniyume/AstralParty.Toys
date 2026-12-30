@@ -595,7 +595,7 @@ export function SkinsResourceTab({ onManageGames }: { onManageGames: () => void 
               onClick={() =>
                 post({
                   type: 'openBrowser',
-                  url: 'https://github.com/higashitaniyume/AstralParty.Toys',
+                  url: 'https://github.com/aspatoys/AstralParty.Toys',
                 })
               }
             >

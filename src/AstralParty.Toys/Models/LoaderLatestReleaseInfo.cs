@@ -12,6 +12,6 @@ public sealed class LoaderLatestReleaseInfo
     /// <summary>Release 发布时间（ISO 8601，取不到时为空）。</summary>
     public string PublishedAt { get; set; } = "";
 
-    /// <summary>Release 页面地址（https://github.com/higashitaniyume/CesiumLoader/releases/latest）。</summary>
+    /// <summary>Release 页面地址（https://github.com/aspatoys/CesiumLoader/releases/latest）。</summary>
     public string HtmlUrl { get; set; } = "";
 }

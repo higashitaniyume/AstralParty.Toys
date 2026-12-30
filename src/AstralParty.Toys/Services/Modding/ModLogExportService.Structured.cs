@@ -617,13 +617,13 @@ public static partial class ModLogExportService
         sb.AppendLine("分析根因时，可从以下官方地址查阅加载器/工具箱源码、下载对应版本的 Debug `.pdb` 符号包，或按精确版本号下载第三方工坊模组并反编译（如 `ilspycmd` / ILSpy）：");
         sb.AppendLine();
         sb.AppendLine("- **CesiumLoader（加载器原生核心、SDK 与内置模组）**：");
-        sb.AppendLine("  - 仓库地址：`https://github.com/higashitaniyume/CesiumLoader`");
-        sb.AppendLine("  - Releases 与 Debug 符号包：`https://github.com/higashitaniyume/CesiumLoader/releases`（按 `modloader-<版本号>` 标签对应下载，其中的 `cesium-loader-debug.zip` 包含 `CesiumLoader.dll`、`version.dll`、SDK 与内置模组的 `.pdb`）");
+        sb.AppendLine("  - 仓库地址：`https://github.com/aspatoys/CesiumLoader`");
+        sb.AppendLine("  - Releases 与 Debug 符号包：`https://github.com/aspatoys/CesiumLoader/releases`（按 `modloader-<版本号>` 标签对应下载，其中的 `cesium-loader-debug.zip` 包含 `CesiumLoader.dll`、`version.dll`、SDK 与内置模组的 `.pdb`）");
         if (!string.IsNullOrWhiteSpace(loaderStatus?.InstalledVersion))
             sb.AppendLine($"  - 本诊断包记录的已装版本：`v{loaderStatus.InstalledVersion}`（SDK：`{loaderStatus.InstalledSdkVersion ?? "unknown"}`）");
         sb.AppendLine("- **AstralParty.Toys（桌面工具箱与诊断导出器）**：");
-        sb.AppendLine("  - 仓库地址：`https://github.com/higashitaniyume/AstralParty.Toys`");
-        sb.AppendLine("  - Releases：`https://github.com/higashitaniyume/AstralParty.Toys/releases`");
+        sb.AppendLine("  - 仓库地址：`https://github.com/aspatoys/AstralParty.Toys`");
+        sb.AppendLine("  - Releases：`https://github.com/aspatoys/AstralParty.Toys/releases`");
         sb.AppendLine("- **Forge 模组市场（工坊模组目录与精确版本下载 API）**：");
         sb.AppendLine("  - 市场首页：`https://forge.hiynet.com`");
         sb.AppendLine("  - 全量模组目录 JSON：`GET https://forge.hiynet.com/api/mod-catalog`");

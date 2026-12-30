@@ -60,8 +60,8 @@ public sealed class AspatoysProtocolTests
     }
 
     [Theory]
-    [InlineData("https://github.com/higashitaniyume/AstralParty.Toys",
-        "https://github.com/higashitaniyume/AstralParty.Toys?from=app.aspatoys.hiynet.localhost")]
+    [InlineData("https://github.com/aspatoys/AstralParty.Toys",
+        "https://github.com/aspatoys/AstralParty.Toys?from=app.aspatoys.hiynet.localhost")]
     [InlineData("https://wiki.biligame.com/starengine/%E9%A6%96%E9%A1%B5",
         "https://wiki.biligame.com/starengine/%E9%A6%96%E9%A1%B5?from=app.aspatoys.hiynet.localhost")]
     [InlineData("https://example.com/page?a=1#part",

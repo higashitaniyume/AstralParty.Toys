@@ -1,6 +1,6 @@
 # 安全策略 / Security Policy
 
-> **English Note:** If you discover a security vulnerability in **AstralParty.Toys**, please report it privately via [GitHub Private Vulnerability Reporting](https://github.com/higashitaniyume/AstralParty.Toys/security/advisories/new) rather than opening a public issue.
+> **English Note:** If you discover a security vulnerability in **AstralParty.Toys**, please report it privately via [GitHub Private Vulnerability Reporting](https://github.com/aspatoys/AstralParty.Toys/security/advisories/new) rather than opening a public issue.
 
 感谢您关注 **AstralParty.Toys** 的安全性。我们非常重视用户的数据安全与本地运行环境安全，欢迎通过负责任的方式向我们报告安全漏洞。
 
@@ -26,7 +26,7 @@
 
 请通过 GitHub 官方私密漏洞上报通道提交报告：
 
-- **GitHub Private Vulnerability Reporting**：<https://github.com/higashitaniyume/AstralParty.Toys/security/advisories/new>（或在仓库顶部进入 **Security → Advisories → Report a vulnerability**）
+- **GitHub Private Vulnerability Reporting**：<https://github.com/aspatoys/AstralParty.Toys/security/advisories/new>（或在仓库顶部进入 **Security → Advisories → Report a vulnerability**）
 
 ### 报告建议包含的信息
 
@@ -73,7 +73,7 @@
 
 ## 用户安全使用建议
 
-- **认准官方分发渠道**：仅通过 [GitHub Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases)、WinGet（`Hiynet.AstralParty.Toys`）或官方 CNB 镜像获取程序；
+- **认准官方分发渠道**：仅通过 [GitHub Releases](https://github.com/aspatoys/AstralParty.Toys/releases)、WinGet（`Hiynet.AstralParty.Toys`）或官方 CNB 镜像获取程序；
 - **谨慎安装第三方内容**：请仅安装可信来源的模组与资源包，并在确认安装前留意市场展示的模组说明与权限提示；
 - **分享日志前注意隐私**：虽然「导出日志」已内置凭据排除与脱敏选项，公开发送诊断包或截图前仍建议复核是否包含个人隐私信息；
 - **保持版本更新**：及时升级至最新正式版以获取最新的安全与稳定性修复。
@@ -84,5 +84,5 @@
 
 如果您发现的问题位于加载器本身或 Android 客户端，请前往对应仓库报告：
 
-- **CesiumLoader（加载器与 SDK）**：[higashitaniyume/CesiumLoader — SECURITY.md](https://github.com/higashitaniyume/CesiumLoader/blob/master/SECURITY.md)
+- **CesiumLoader（加载器与 SDK）**：[aspatoys/CesiumLoader — SECURITY.md](https://github.com/aspatoys/CesiumLoader/blob/master/SECURITY.md)
 - **AstralParty.Toys.Android（Android 客户端）**：[aspatoys/AstralParty.Toys.Android — SECURITY.md](https://github.com/aspatoys/AstralParty.Toys.Android/blob/main/SECURITY.md)

@@ -11,8 +11,8 @@
 
 回放复盘 · 皮肤创作 · 模组与资源市场 · 移动端支持 · 游戏多开与变速
 
-[![Release](https://img.shields.io/github/v/release/higashitaniyume/AstralParty.Toys?include_prereleases&style=flat-square&label=release)](https://github.com/higashitaniyume/AstralParty.Toys/releases)
-[![Release CI](https://img.shields.io/github/actions/workflow/status/higashitaniyume/AstralParty.Toys/release.yml?style=flat-square&label=Release%20CI)](https://github.com/higashitaniyume/AstralParty.Toys/actions/workflows/release.yml)
+[![Release](https://img.shields.io/github/v/release/aspatoys/AstralParty.Toys?include_prereleases&style=flat-square&label=release)](https://github.com/aspatoys/AstralParty.Toys/releases)
+[![Release CI](https://img.shields.io/github/actions/workflow/status/aspatoys/AstralParty.Toys/release.yml?style=flat-square&label=Release%20CI)](https://github.com/aspatoys/AstralParty.Toys/actions/workflows/release.yml)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-555?style=flat-square)](#安装)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-555?style=flat-square)](LICENSE)
 
@@ -20,7 +20,7 @@
 ![WebView2](https://img.shields.io/badge/WebView2-555?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)
 
-[下载最新版](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) · [国内高速下载（CNB）](https://cnb.cool/aspatoys/AstralParty.Toys/-/releases) · [更新记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [CesiumLoader](https://github.com/higashitaniyume/CesiumLoader) · [Android](https://github.com/aspatoys/AstralParty.Toys.Android) · [iOS](https://github.com/aspatoys/AstralParty.Toys.iOS) · [Linux](https://github.com/ParticleG/AstralParty.Toys.Linux)
+[下载最新版](https://github.com/aspatoys/AstralParty.Toys/releases/latest) · [国内高速下载（CNB）](https://cnb.cool/aspatoys/AstralParty.Toys/-/releases) · [更新记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [CesiumLoader](https://github.com/aspatoys/CesiumLoader) · [Android](https://github.com/aspatoys/AstralParty.Toys.Android) · [iOS](https://github.com/aspatoys/AstralParty.Toys.iOS) · [Linux](https://github.com/ParticleG/AstralParty.Toys.Linux)
 
 </div>
 
@@ -47,7 +47,7 @@ winget upgrade Hiynet.AstralParty.Toys
 
 > 通过 WinGet 安装会自动处理 `.NET 8 Desktop Runtime` 依赖；从旧版升级时，安装程序会自动清空安装目录内的旧程序文件以切换运行环境（游戏目录内的模组与 `Documents\AstralPartyReplays` 中的回放和皮肤均会保留）。
 
-也可从 [Releases](https://github.com/higashitaniyume/AstralParty.Toys/releases/latest) 或 [CNB 国内高速下载](https://cnb.cool/aspatoys/AstralParty.Toys/-/releases) 手动下载（同时提供自包含与框架依赖版本），不确定选哪个时优先选择 **x64 自包含安装包**。
+也可从 [Releases](https://github.com/aspatoys/AstralParty.Toys/releases/latest) 或 [CNB 国内高速下载](https://cnb.cool/aspatoys/AstralParty.Toys/-/releases) 手动下载（同时提供自包含与框架依赖版本），不确定选哪个时优先选择 **x64 自包含安装包**。
 
 下载时看文件名：**`self-contained` = 自包含，自带 .NET 8**；**`framework-dependent` = 框架依赖，需要另行安装 .NET 8 Desktop Runtime**。不确定选哪个时，推荐 `win-x64-self-contained-installer.exe`。
 
@@ -94,7 +94,7 @@ winget upgrade Hiynet.AstralParty.Toys
 | 存储与清理 | 可视化环形饼状图展示空间占用分布，全面覆盖游戏旧版本 Addressables 缓存/孤儿 bundle 及工具自身全部目录（WebView2 缓存、文档数据目录、多开外壳硬链接与目录联接等）；支持按风险勾选清理（过程可随时取消）以及整目录 NTFS 目录联接迁移与还原 |
 | 数据与日志 | 配置、缓存、日志与回放集中在可自定义的数据文件夹；支持官方 CNB 国内下载镜像源与四语实时切换；支持结构化诊断日志导出（可自选采集类别并内置凭据脱敏） |
 
-CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热键、回合倒计时、战斗胜率助手、自动感谢、岔路标记、回合置前、隐藏 HUD、快捷短语、消息停留、主页底栏、帧率解锁、多语言支持、PVE 波次预告、星币商店一键购买、角色半透明、商店与筹码看板、选人地图预览、关键筹码置顶、PVE 面板、天使模式解锁、加载器更新提示、系统字体、工具箱玩家标识、组队大厅桥接、内容补丁引擎（ContentPatcherMod）、游戏卡死监测、玩家行为统计。功能与配置详见 [加载器文档](https://github.com/higashitaniyume/CesiumLoader#内置模组)。模组加载支持启动门机制，就绪后立刻启动；安装与模组配置变更通常需要重启游戏。
+CesiumLoader 随附 29 个内置模组：行为日志、自由相机、变速热键、回合倒计时、战斗胜率助手、自动感谢、岔路标记、回合置前、隐藏 HUD、快捷短语、消息停留、主页底栏、帧率解锁、多语言支持、PVE 波次预告、星币商店一键购买、角色半透明、商店与筹码看板、选人地图预览、关键筹码置顶、PVE 面板、天使模式解锁、加载器更新提示、系统字体、工具箱玩家标识、组队大厅桥接、内容补丁引擎（ContentPatcherMod）、游戏卡死监测、玩家行为统计。功能与配置详见 [加载器文档](https://github.com/aspatoys/CesiumLoader#内置模组)。模组加载支持启动门机制，就绪后立刻启动；安装与模组配置变更通常需要重启游戏。
 
 变速范围为 **1–100 倍**，建议不超过 3 倍；倍率会影响动画、演出、回合与网络超时。默认 `Delete` 切换正常速度与上次倍率，`Alt` + `=` / `Alt` + `-` 调整倍率。
 
@@ -163,6 +163,6 @@ dotnet publish src/AstralParty.Toys/AstralParty.Toys.csproj -c Release -r win-x6
 
 原创代码以 [GNU AGPL-3.0](LICENSE) 发布。Copyright © 2026 Yume Higashitani。
 
-内嵌的 Astral Party 协议程序集、配表与游戏素材归原权利人所有，不属于本项目的授权范围。CesiumLoader 各组件遵循其自身许可，详见 [加载器许可说明](https://github.com/higashitaniyume/CesiumLoader#许可)。
+内嵌的 Astral Party 协议程序集、配表与游戏素材归原权利人所有，不属于本项目的授权范围。CesiumLoader 各组件遵循其自身许可，详见 [加载器许可说明](https://github.com/aspatoys/CesiumLoader#许可)。
 
 
