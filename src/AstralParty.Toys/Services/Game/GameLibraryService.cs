@@ -251,10 +251,30 @@ public sealed class GameLibraryService
             }
         }
 
+        if (!ValidateUnityStructure(directory)) return false;
+
         var exe = exeName ?? DetectExe(directory);
         if (string.IsNullOrWhiteSpace(exe)) return false;
         return exe.StartsWith("AstralParty", StringComparison.OrdinalIgnoreCase)
                || string.Equals(exe, SpeedhackManager.ChannelGameExeName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 当所选目录本身不是 Unity 游戏目录（例如官方/B 站启动器根目录 <c>W:\AstralParty</c>）时，
+    /// 在其直接子目录中查找唯一一个有效的吉星派对游戏目录（如 <c>AstralParty Game</c>）。
+    /// </summary>
+    public static string? ResolveGameSubdirectory(string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) return null;
+        if (ValidateUnityStructure(directory)) return null;
+
+        var matches = new List<string>();
+        foreach (var sub in SafeDirs(directory))
+        {
+            if (ValidateUnityStructure(sub) && IsKnownAstralGame(sub))
+                matches.Add(SpeedhackManager.NormalizeDirectoryPath(sub));
+        }
+        return matches.Count == 1 ? matches[0] : null;
     }
 
     /// <summary>
@@ -326,7 +346,7 @@ public sealed class GameLibraryService
             if (string.IsNullOrWhiteSpace(dir)) return;
             var full = TryFullPath(dir);
             if (full is null || !Directory.Exists(full)) return;
-            if (DetectExe(full) is null) return;
+            if (DetectExe(full) is null || !ValidateUnityStructure(full)) return;
             if (dirs.Add(NormalizePath(full))) sources[NormalizePath(full)] = source;
         }
 
@@ -354,8 +374,8 @@ public sealed class GameLibraryService
             scanned++;
             if (scanned % 200 == 0) onProgress?.Invoke(scanned, current);
 
-            // exe 命中
-            if (SpeedhackManager.HasKnownGameExe(current))
+            // exe 命中且具备 Unity 游戏结构（跳过仅含启动器 exe 的根目录）
+            if (SpeedhackManager.HasKnownGameExe(current) && ValidateUnityStructure(current))
             {
                 var norm = NormalizePath(current);
                 if (dirs.Add(norm)) sources[norm] = "deep";
@@ -448,7 +468,11 @@ public sealed class GameLibraryService
                         var isAstral = display.Contains("Astral", StringComparison.OrdinalIgnoreCase)
                                        && display.Contains("Party", StringComparison.OrdinalIgnoreCase);
                         if (!string.IsNullOrWhiteSpace(location) && (isAstral || DirectoryHasGameExe(location)))
+                        {
                             results.Add(location);
+                            foreach (var sub in SafeDirs(location))
+                                results.Add(sub);
+                        }
                     }
                     catch { /* 单个项读不动就跳过 */ }
                 }
@@ -471,7 +495,12 @@ public sealed class GameLibraryService
                         using var entry = appPaths.OpenSubKey(name);
                         var path = entry?.GetValue("Path") as string
                                    ?? Path.GetDirectoryName(entry?.GetValue(null) as string ?? "");
-                        if (!string.IsNullOrWhiteSpace(path)) results.Add(path!);
+                        if (!string.IsNullOrWhiteSpace(path))
+                        {
+                            results.Add(path!);
+                            foreach (var sub in SafeDirs(path!))
+                                results.Add(sub);
+                        }
                     }
                     catch { /* 跳过 */ }
                 }

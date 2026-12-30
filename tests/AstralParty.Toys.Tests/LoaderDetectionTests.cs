@@ -22,6 +22,8 @@ public sealed class LoaderDetectionTests
         {
             Game = Sandbox.EnsureDirectory("game");
             File.WriteAllText(Path.Combine(Game, "AstralParty_CN.exe"), "fake exe");
+            File.WriteAllText(Path.Combine(Game, "UnityPlayer.dll"), "fake unity");
+            Directory.CreateDirectory(Path.Combine(Game, "AstralParty_CN_Data"));
             Profile = Sandbox.EnsureDirectory("profile");
             Manager = new ModManager(Sandbox.Root, Profile);
             Manager.SaveStoredGameDirectory(Game);
@@ -330,10 +332,17 @@ public sealed class LoaderDetectionTests
         Assert.Equal("OtherStudio", c2);
         Assert.Equal("OtherGame", p2);
 
-        // 3) 渠道服 吉星派对.exe 无 app.info 也识别为吉星派对
+        // 3) 渠道服 吉星派对.exe 具备 Unity 结构、无 app.info 时也识别为吉星派对
         var channel = sb.EnsureDirectory("channel");
         File.WriteAllText(Path.Combine(channel, "吉星派对.exe"), "fake");
+        File.WriteAllText(Path.Combine(channel, "UnityPlayer.dll"), "fake");
+        Directory.CreateDirectory(Path.Combine(channel, "吉星派对_Data"));
         Assert.True(AstralParty.Toys.Services.Game.GameLibraryService.IsKnownAstralGame(channel));
+
+        // 4) 官方/B 站启动器根目录（仅含 AstralParty.exe，无 UnityPlayer.dll / *_Data）不能识别为吉星派对游戏目录
+        var launcher = sb.EnsureDirectory("launcher");
+        File.WriteAllText(Path.Combine(launcher, "AstralParty.exe"), "fake launcher");
+        Assert.False(AstralParty.Toys.Services.Game.GameLibraryService.IsKnownAstralGame(launcher));
     }
 
     [Fact]
@@ -344,9 +353,36 @@ public sealed class LoaderDetectionTests
         File.WriteAllText(Path.Combine(data, "app.info"), "feimo\nAstralParty_CN\n");
 
         var status = h.Manager.GetStatus();
+        Assert.True(status.UnityStructureValid);
         Assert.True(status.IsKnownAstralGame);
         Assert.Equal("AstralParty_CN.exe", status.GameExeName);
         Assert.Equal("feimo", status.AppCompany);
         Assert.Equal("AstralParty_CN", status.AppProduct);
+    }
+
+    [Fact]
+    public void InstallPackage_RejectsLauncherDirectoryWithoutUnityStructure()
+    {
+        using var sb = new TestSandbox("toys-reject-launcher-install");
+        var launcher = sb.EnsureDirectory("AstralParty");
+        File.WriteAllText(Path.Combine(launcher, "AstralParty.exe"), "fake launcher");
+        var nestedGame = Directory.CreateDirectory(Path.Combine(launcher, "AstralParty Game")).FullName;
+        File.WriteAllText(Path.Combine(nestedGame, "吉星派对.exe"), "fake game");
+        File.WriteAllText(Path.Combine(nestedGame, "UnityPlayer.dll"), "fake unity");
+        var data = Directory.CreateDirectory(Path.Combine(nestedGame, "吉星派对_Data")).FullName;
+        File.WriteAllText(Path.Combine(data, "app.info"), "feimo\n吉星派对\n");
+
+        var profile = sb.EnsureDirectory("profile");
+        var manager = new ModManager(sb.Root, profile);
+        manager.SaveStoredGameDirectory(launcher);
+
+        var status = manager.GetStatus();
+        Assert.False(status.UnityStructureValid);
+        Assert.False(status.IsKnownAstralGame);
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => manager.InstallPackage(launcher, BuildPackage("9.1.0"), overwriteDll: false));
+        Assert.Contains("UnityPlayer.dll", ex.Message);
+        Assert.Contains(nestedGame, ex.Message);
     }
 }

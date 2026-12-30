@@ -145,6 +145,7 @@ export interface GameProfileView {
   active: boolean;
   directoryExists: boolean;
   valid: boolean;
+  exeName?: string | null;
   isKnownAstralGame?: boolean;
   appCompany?: string | null;
   appProduct?: string | null;
@@ -268,6 +269,7 @@ export interface ModStatusPayload {
   status?: {
     gameDirectory?: string;
     gameExeName?: string;
+    unityStructureValid?: boolean;
     isKnownAstralGame?: boolean;
     appCompany?: string;
     appProduct?: string;

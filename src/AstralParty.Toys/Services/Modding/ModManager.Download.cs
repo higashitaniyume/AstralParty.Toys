@@ -565,6 +565,13 @@ public sealed partial class ModManager
             throw new DirectoryNotFoundException($"游戏目录不存在：{gameDirectory}");
         if (string.IsNullOrEmpty(SpeedhackManager.ContainsGameExe(gameDirectory)))
             throw new InvalidOperationException("所选目录里没有找到游戏主程序（AstralParty*.exe），确认这是游戏 exe 所在的目录？");
+        if (!GameLibraryService.ValidateUnityStructure(gameDirectory))
+        {
+            var nested = GameLibraryService.ResolveGameSubdirectory(gameDirectory);
+            throw new InvalidOperationException(nested is not null
+                ? $"所选目录看起来是启动器目录（缺少 UnityPlayer.dll 或 *_Data 文件夹），已阻止安装。请改选游戏子目录：{nested}"
+                : "所选目录缺少 Unity 游戏结构（UnityPlayer.dll 或 *_Data 文件夹），可能是启动器目录而非游戏目录，已阻止安装。");
+        }
 
         progress?.Invoke("verify", 5, "正在校验发布包…");
         var manifest = ParsePackageManifest(zipBytes)

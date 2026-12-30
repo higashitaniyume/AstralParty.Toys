@@ -45,6 +45,8 @@ public sealed partial class ModManager
                 : null;
             status.GameExeFound = detectedExePath is not null;
             status.GameExeName = detectedExePath is not null ? Path.GetFileName(detectedExePath) : "";
+            status.UnityStructureValid = !string.IsNullOrEmpty(directory) && Directory.Exists(directory)
+                && GameLibraryService.ValidateUnityStructure(directory);
             if (!string.IsNullOrEmpty(directory) && Directory.Exists(directory))
             {
                 status.IsKnownAstralGame = GameLibraryService.IsKnownAstralGame(

@@ -149,6 +149,8 @@ public sealed class ModProfilePackageTests
         using var bareSandbox = new TestSandbox("ap-mp-bare-target");
         var bareGame = bareSandbox.EnsureDirectory("bareGame");
         File.WriteAllBytes(Path.Combine(bareGame, "AstralParty_CN.exe"), new byte[] { 0x4D, 0x5A });
+        File.WriteAllText(Path.Combine(bareGame, "UnityPlayer.dll"), "fake unity");
+        Directory.CreateDirectory(Path.Combine(bareGame, "AstralParty_CN_Data"));
         var bareData = bareSandbox.EnsureDirectory("bareData");
         var bareManager = new ModManager(TestPaths.AppDirectory, bareData);
         bareManager.SaveStoredGameDirectory(bareGame);

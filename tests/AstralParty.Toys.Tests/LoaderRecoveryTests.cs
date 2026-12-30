@@ -21,6 +21,8 @@ public sealed class LoaderRecoveryTests
         {
             Game = Sandbox.EnsureDirectory("game");
             File.WriteAllText(Path.Combine(Game, "AstralParty_CN.exe"), "fake game");
+            File.WriteAllText(Path.Combine(Game, "UnityPlayer.dll"), "fake unity");
+            Directory.CreateDirectory(Path.Combine(Game, "AstralParty_CN_Data"));
             Profile = Sandbox.EnsureDirectory("profile");
             Manager = new ModManager(Sandbox.Root, Profile);
             Manager.SaveStoredGameDirectory(Game);
@@ -203,7 +205,10 @@ public sealed class LoaderRecoveryTests
     public async Task MultipleGames_RestoreTheirOwnVersions()
     {
         using var h = new Harness(); h.Install(); h.Manager.DisableLoader(h.Game);
-        var other = h.Sandbox.EnsureDirectory("other"); File.WriteAllText(Path.Combine(other, "AstralParty_CN.exe"), "fake");
+        var other = h.Sandbox.EnsureDirectory("other");
+        File.WriteAllText(Path.Combine(other, "AstralParty_CN.exe"), "fake");
+        File.WriteAllText(Path.Combine(other, "UnityPlayer.dll"), "fake unity");
+        Directory.CreateDirectory(Path.Combine(other, "AstralParty_CN_Data"));
         h.Manager.InstallPackage(other, Package("9.3.0"), false); h.Manager.DisableLoader(other);
         using var http = new HttpClient(new Handler(_ => throw new Exception("offline")));
         await h.Manager.RestoreLoaderAsync(h.Game, http);

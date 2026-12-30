@@ -456,7 +456,9 @@ export function SettingsPage() {
                             </div>
                           ) : !g.valid ? (
                             <div style={{ color: 'var(--gp-gold)', fontSize: '12px' }}>
-                              {ts('没找到游戏主程序')}
+                              {g.exeName
+                                ? ts('缺少 Unity 游戏结构（可能是启动器目录）')
+                                : ts('没找到游戏主程序')}
                             </div>
                           ) : null}
                         </span>
@@ -577,7 +579,14 @@ export function SettingsPage() {
                                 <span className="v2-tag">{c.editionLabel || ''}</span>
                               </span>
                               <span className="v" style={{ whiteSpace: 'normal' }}>
-                                <div>{c.exeName || ''}</div>
+                                <div>
+                                  {c.exeName || ''}{' '}
+                                  {!c.valid ? (
+                                    <span className="v2-badge warn" title={ts('没检测到标准 Unity 结构')}>
+                                      {ts('结构可疑')}
+                                    </span>
+                                  ) : null}
+                                </div>
                                 <div className="v2-muted mono" style={{ fontSize: '12px' }}>
                                   {c.directory}
                                 </div>

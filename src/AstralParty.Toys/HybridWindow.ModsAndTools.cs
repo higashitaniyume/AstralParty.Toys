@@ -70,17 +70,23 @@ public partial class HybridWindow
         {
             current = _speedhackManager.ResolveGameDirectory();
             var folder = PickFolderWithFallback(
-                "选择吉星派对游戏目录（AstralParty exe 所在文件夹）",
+                "选择吉星派对游戏目录（游戏 exe、UnityPlayer.dll 所在文件夹）",
                 current);
             if (folder is not { Length: > 0 }) return;
-            if (GameLibraryService.DetectExe(folder) is null)
+            if (!TryResolveSelectedGameDirectory(folder, out var resolved, out var errorMessage, out var redirected))
             {
-                Post(new { type = "toast", message = "这个目录里没有检测到游戏主程序。请确认所选目录包含游戏 exe、UnityPlayer.dll 和 *_Data 文件夹。" });
+                Post(new { type = "toast", message = errorMessage! });
                 return;
             }
-            _gameLibrary.AddDirectory(folder, activate: true);
+            _gameLibrary.AddDirectory(resolved, activate: true);
             SyncActiveGameToManagers();
-            Post(new { type = "toast", message = $"已选择游戏目录：{folder}" });
+            Post(new
+            {
+                type = "toast",
+                message = redirected
+                    ? $"检测到启动器目录，已自动定位并选择游戏目录：{resolved}"
+                    : $"已选择游戏目录：{resolved}"
+            });
             _ = PushGameProfilesAsync();
             _ = PushSpeedhackStatusAsync();
         }
@@ -246,17 +252,23 @@ public partial class HybridWindow
         {
             current = _modManager.ResolveGameDirectory();
             var folder = PickFolderWithFallback(
-                "选择吉星派对游戏目录（AstralParty exe 所在文件夹）",
+                "选择吉星派对游戏目录（游戏 exe、UnityPlayer.dll 所在文件夹）",
                 current);
             if (folder is not { Length: > 0 }) return;
-            if (GameLibraryService.DetectExe(folder) is null)
+            if (!TryResolveSelectedGameDirectory(folder, out var resolved, out var errorMessage, out var redirected))
             {
-                Post(new { type = "toast", message = "这个目录里没有检测到游戏主程序。请确认所选目录包含游戏 exe、UnityPlayer.dll 和 *_Data 文件夹。" });
+                Post(new { type = "toast", message = errorMessage! });
                 return;
             }
-            _gameLibrary.AddDirectory(folder, activate: true);
+            _gameLibrary.AddDirectory(resolved, activate: true);
             SyncActiveGameToManagers();
-            Post(new { type = "toast", message = $"已选择游戏目录：{folder}" });
+            Post(new
+            {
+                type = "toast",
+                message = redirected
+                    ? $"检测到启动器目录，已自动定位并选择游戏目录：{resolved}"
+                    : $"已选择游戏目录：{resolved}"
+            });
             _ = PushGameProfilesAsync();
             _ = PushModStatusAsync();
         }

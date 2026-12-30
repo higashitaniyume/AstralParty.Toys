@@ -11,6 +11,8 @@ public sealed class ModStatus
     public string AutoDetectedDirectory { get; set; } = "";
     public bool GameExeFound { get; set; }
     public string GameExeName { get; set; } = "";
+    /// <summary>是否检测到标准 Unity 游戏结构（UnityPlayer.dll 与 *_Data 文件夹），用于区分启动器根目录与游戏本体目录。</summary>
+    public bool UnityStructureValid { get; set; }
     /// <summary>经 *_Data\app.info 或已知 exe 名确认当前游戏目录是否为吉星派对。</summary>
     public bool IsKnownAstralGame { get; set; }
     public string AppCompany { get; set; } = "";

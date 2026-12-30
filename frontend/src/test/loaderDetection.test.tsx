@@ -196,4 +196,41 @@ describe('Loader detection states and warnings', () => {
     expect(screen.getByText(/OtherStudio \/ OtherGame/)).toBeInTheDocument();
     expect(posted.some((m) => (m as { type?: string }).type === 'modInstall')).toBe(false);
   });
+
+  it('warns when unityStructureValid is false even if exe name looks like AstralParty', async () => {
+    const warning = getNonAstralGameWarning(
+      {
+        gameDirectory: 'W:/AstralParty',
+        gameExeName: 'AstralParty.exe',
+        unityStructureValid: false,
+        isKnownAstralGame: true,
+      },
+      { directory: 'W:/AstralParty', valid: false, isKnownAstralGame: true },
+    );
+    expect(warning?.reason).toContain('UnityPlayer.dll');
+
+    posted.length = 0;
+    useAppStore.setState({
+      currentPage: 'mods',
+      modStatus: {
+        status: {
+          gameDirectory: 'W:/AstralParty',
+          gameExeName: 'AstralParty.exe',
+          unityStructureValid: false,
+          isKnownAstralGame: false,
+          installState: 'not_installed',
+          installed: false,
+          loaderPresent: false,
+          mods: [],
+        },
+        builtInMods: [],
+      },
+    });
+    render(<App />);
+    await waitForLazyReady();
+    fireEvent.click(screen.getByRole('button', { name: '安装加载器' }));
+    expect(screen.getByText('这个目录看起来不是吉星派对，还要继续吗？')).toBeInTheDocument();
+    expect(screen.getByText(/未检测到 Unity 游戏结构/)).toBeInTheDocument();
+    expect(posted.some((m) => (m as { type?: string }).type === 'modInstall')).toBe(false);
+  });
 });

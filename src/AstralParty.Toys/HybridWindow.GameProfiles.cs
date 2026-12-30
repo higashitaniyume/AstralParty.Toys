@@ -226,6 +226,44 @@ public partial class HybridWindow
         }
     }
 
+    private static bool TryResolveSelectedGameDirectory(
+        string folder,
+        out string resolvedDirectory,
+        out string? errorMessage,
+        out bool redirectedFromLauncher)
+    {
+        resolvedDirectory = "";
+        errorMessage = null;
+        redirectedFromLauncher = false;
+
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        {
+            errorMessage = "这个目录已经不存在了。";
+            return false;
+        }
+
+        var normalized = SpeedhackManager.NormalizeDirectoryPath(folder);
+        var exe = GameLibraryService.DetectExe(normalized);
+        if (exe is not null && GameLibraryService.ValidateUnityStructure(normalized))
+        {
+            resolvedDirectory = normalized;
+            return true;
+        }
+
+        var nested = GameLibraryService.ResolveGameSubdirectory(normalized);
+        if (nested is not null)
+        {
+            resolvedDirectory = nested;
+            redirectedFromLauncher = true;
+            return true;
+        }
+
+        errorMessage = exe is not null
+            ? "这个目录缺少 Unity 游戏结构（UnityPlayer.dll 或 *_Data 文件夹），可能是启动器目录而非游戏目录。请选择真正的游戏目录（通常在 AstralParty Game 子目录里）。"
+            : "这个目录里没有检测到游戏主程序。请确认所选目录包含游戏 exe、UnityPlayer.dll 和 *_Data 文件夹。";
+        return false;
+    }
+
     private void HandleGameProfileBrowse()
     {
         string? current = null;
@@ -233,19 +271,25 @@ public partial class HybridWindow
         {
             current = _gameLibrary.GetActiveDirectory();
             var folder = PickFolderWithFallback(
-                "选择吉星派对游戏目录（AstralParty exe 所在文件夹）",
+                "选择吉星派对游戏目录（游戏 exe、UnityPlayer.dll 所在文件夹）",
                 current);
             if (folder is not { Length: > 0 }) return;
 
-            if (GameLibraryService.DetectExe(folder) is null)
+            if (!TryResolveSelectedGameDirectory(folder, out var resolved, out var errorMessage, out var redirected))
             {
-                Post(new { type = "toast", message = "这个目录里没有检测到游戏主程序。请确认所选目录包含游戏 exe、UnityPlayer.dll 和 *_Data 文件夹。" });
+                Post(new { type = "toast", message = errorMessage! });
                 return;
             }
-            var view = _gameLibrary.AddDirectory(folder, activate: true);
+            var view = _gameLibrary.AddDirectory(resolved, activate: true);
             try { MobileDevices.SetActiveLocal(view.Id); } catch { }
             SyncActiveGameToManagers();
-            Post(new { type = "toast", message = $"已添加并切换到：{view.Label}" });
+            Post(new
+            {
+                type = "toast",
+                message = redirected
+                    ? $"检测到启动器目录，已自动定位并切换到游戏目录：{resolved}"
+                    : $"已添加并切换到：{view.Label}"
+            });
             _ = PushGameProfilesAsync();
             _ = PushModStatusAsync();
             _ = PushSpeedhackStatusAsync();
@@ -260,18 +304,26 @@ public partial class HybridWindow
 
     private void HandleGameProfileAddPath(string directory, bool activate)
     {
-        if (!Directory.Exists(directory) || GameLibraryService.DetectExe(directory) is null)
+        if (!TryResolveSelectedGameDirectory(directory, out var resolved, out var errorMessage, out var redirected))
         {
-            Post(new { type = "toast", message = "这个目录已经不在了，或里面没有 AstralParty*.exe。" });
+            Post(new { type = "toast", message = errorMessage! });
             return;
         }
-        var view = _gameLibrary.AddDirectory(directory, activate);
+        var view = _gameLibrary.AddDirectory(resolved, activate);
         if (activate)
         {
             try { MobileDevices.SetActiveLocal(view.Id); } catch { }
             SyncActiveGameToManagers();
         }
-        Post(new { type = "toast", message = activate ? $"已添加并切换到：{view.Label}" : $"已添加：{view.Label}" });
+        Post(new
+        {
+            type = "toast",
+            message = redirected
+                ? (activate
+                    ? $"检测到启动器目录，已自动定位并切换到游戏目录：{resolved}"
+                    : $"检测到启动器目录，已自动添加游戏目录：{resolved}")
+                : (activate ? $"已添加并切换到：{view.Label}" : $"已添加：{view.Label}")
+        });
         _ = PushGameProfilesAsync();
         if (activate)
         {

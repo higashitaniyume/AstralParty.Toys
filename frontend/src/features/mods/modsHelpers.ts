@@ -38,6 +38,7 @@ export function cmpVer(a: string, b: string): number {
 export interface ExtendedModStatusInner {
   gameDirectory?: string;
   gameExeName?: string;
+  unityStructureValid?: boolean;
   isKnownAstralGame?: boolean;
   appCompany?: string;
   appProduct?: string;
@@ -116,6 +117,7 @@ export function getNonAstralGameWarning(
   status: {
     gameDirectory?: string;
     gameExeName?: string;
+    unityStructureValid?: boolean;
     isKnownAstralGame?: boolean;
     appCompany?: string;
     appProduct?: string;
@@ -123,6 +125,7 @@ export function getNonAstralGameWarning(
   activeGame?: {
     directory?: string;
     exeName?: string | unknown;
+    valid?: boolean;
     isKnownAstralGame?: boolean;
     appCompany?: string | null;
     appProduct?: string | null;
@@ -130,6 +133,17 @@ export function getNonAstralGameWarning(
 ): NonAstralGameWarning | null {
   const directory = status?.gameDirectory || activeGame?.directory || '';
   if (!directory) return null;
+
+  if (
+    status?.unityStructureValid === false ||
+    (status?.unityStructureValid === undefined && activeGame?.valid === false)
+  ) {
+    return {
+      reason: '未检测到 Unity 游戏结构（缺少 UnityPlayer.dll 或 *_Data 文件夹），这可能是启动器目录而非游戏目录',
+      detail: '加载器必须安装到包含 UnityPlayer.dll 与 *_Data 的游戏目录（例如启动器下的 AstralParty Game 子目录），请取消后更换目录',
+      directory,
+    };
+  }
 
   if (status?.isKnownAstralGame === true || activeGame?.isKnownAstralGame === true) {
     return null;

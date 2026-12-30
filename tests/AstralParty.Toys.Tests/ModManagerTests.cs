@@ -2679,6 +2679,8 @@ public sealed class ModManagerTests
             Sandbox = new TestSandbox(sandboxName);
             GameDirectory = Sandbox.EnsureDirectory("game");
             File.WriteAllText(Path.Combine(GameDirectory, "AstralParty_CN.exe"), "dummy exe");
+            File.WriteAllText(Path.Combine(GameDirectory, "UnityPlayer.dll"), "dummy unity");
+            Directory.CreateDirectory(Path.Combine(GameDirectory, "AstralParty_CN_Data"));
             Manager = new ModManager(TestPaths.AppDirectory, Sandbox.EnsureDirectory("profile"));
         }
 

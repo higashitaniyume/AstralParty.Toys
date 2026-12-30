@@ -296,6 +296,32 @@ public sealed class GameLibraryTests
     }
 
     [Fact]
+    public void DeepScan_And_ResolveSubdirectory_SkipBilibiliLauncherRoot()
+    {
+        using var sandbox = new TestSandbox("ap-gamelib-bilibili-launcher");
+        var launcherDir = sandbox.EnsureDirectory("AstralParty");
+        File.WriteAllText(Path.Combine(launcherDir, "AstralParty.exe"), "MZ");
+        File.WriteAllText(Path.Combine(launcherDir, "AstralPartyUninst.exe"), "MZ");
+        var gameDir = MakeFakeGame(sandbox, @"AstralParty\AstralParty Game", "吉星派对.exe");
+        File.WriteAllText(Path.Combine(gameDir, "吉星派对_Data", "app.info"), "feimo\n吉星派对\n");
+
+        Assert.False(GameLibraryService.ValidateUnityStructure(launcherDir));
+        Assert.False(GameLibraryService.IsKnownAstralGame(launcherDir));
+        Assert.Equal(
+            SpeedhackManager.NormalizeDirectoryPath(gameDir),
+            GameLibraryService.ResolveGameSubdirectory(launcherDir));
+
+        var service = new GameLibraryService(sandbox.Root);
+        var candidates = service.DeepScan(sandbox.Root, CancellationToken.None);
+
+        var candidate = Assert.Single(candidates);
+        Assert.Equal(gameDir.ToLowerInvariant(), candidate.Directory);
+        Assert.Equal("吉星派对.exe", candidate.ExeName);
+        Assert.True(candidate.Valid);
+        Assert.True(candidate.IsKnownAstralGame);
+    }
+
+    [Fact]
     public void DetectExe_RejectsUnrelatedExe()
     {
         using var sandbox = new TestSandbox("ap-gamelib-exe-unrelated");

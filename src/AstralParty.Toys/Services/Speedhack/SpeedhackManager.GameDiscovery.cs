@@ -69,12 +69,14 @@ public sealed partial class SpeedhackManager
             if (!Directory.Exists(common)) continue;
             foreach (var appDir in SafeEnumerateDirectories(common))
             {
-                // 自动查找只认 AstralParty*.exe：ContainsGameExe 的 Unity 兜底是给手动选目录用的，
-                // 用在这里会把 Steam 库里别的 Unity 游戏也当成吉星派对（首次启动还可能设成当前游戏）。
-                if (HasKnownGameExe(appDir)) found.Add(NormalizeDirectoryPath(appDir));
+                // 自动查找只认 AstralParty*.exe / 吉星派对.exe 且具备 Unity 游戏结构，
+                // 避免把 Steam 库里的其他 Unity 游戏或仅含启动器的根目录误认成游戏目录。
+                if (HasKnownGameExe(appDir) && GameLibraryService.ValidateUnityStructure(appDir))
+                    found.Add(NormalizeDirectoryPath(appDir));
                 foreach (var sub in SafeEnumerateDirectories(appDir))
                 {
-                    if (HasKnownGameExe(sub)) found.Add(NormalizeDirectoryPath(sub));
+                    if (HasKnownGameExe(sub) && GameLibraryService.ValidateUnityStructure(sub))
+                        found.Add(NormalizeDirectoryPath(sub));
                 }
             }
         }

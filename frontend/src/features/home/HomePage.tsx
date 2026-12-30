@@ -224,8 +224,8 @@ export function HomePage() {
   // First-run step 1: No active game directory yet
   if (gameProfiles && !activeGame) {
     const candidates = gameScan?.candidates ?? [];
-    const mainCandidates = candidates.filter((c) => Boolean(c.isKnownAstralGame) || isKnownAstralExe(c.exeName));
-    const otherCandidates = candidates.filter((c) => !(Boolean(c.isKnownAstralGame) || isKnownAstralExe(c.exeName)));
+    const mainCandidates = candidates.filter((c) => Boolean(c.valid) && (Boolean(c.isKnownAstralGame) || isKnownAstralExe(c.exeName)));
+    const otherCandidates = candidates.filter((c) => !(Boolean(c.valid) && (Boolean(c.isKnownAstralGame) || isKnownAstralExe(c.exeName))));
     const drives = gameProfiles.drives ?? [];
 
     return (
