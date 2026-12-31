@@ -1,6 +1,6 @@
 <div align="center">
 
-# AstralParty.Toys
+# AstralParty.Toys — 吉星派对（Astral Party）工具箱
 
 ## 感谢您选择 AstralParty.Toys！
 
@@ -28,7 +28,7 @@
 
 > **国内高速下载**：[CNB 官方镜像](https://cnb.cool/aspatoys/AstralParty.Toys/-/releases)
 
-整合回放库、离线分析、角色与卡牌皮肤编辑，以及配套加载器 CesiumLoader。回放解析与素材转换在本机完成，下载回放、获取更新和部分模组功能需要联网。
+《吉星派对 / Astral Party》桌面工具箱，整合回放库、离线分析、角色与卡牌皮肤编辑，以及配套模组加载器 [CesiumLoader](https://github.com/aspatoys/CesiumLoader)。回放解析与素材转换在本机完成，下载回放、获取更新和部分模组功能需要联网。
 
 <img width="1120" height="740" alt="image" src="https://github.com/user-attachments/assets/8af19711-ed3a-45c8-9d33-83789f196429" />
 
