@@ -490,12 +490,23 @@ jobs:
           }
 
           $json = $manifest | ConvertTo-Json -Depth 6
-          [System.IO.File]::WriteAllText("artifacts/version.json", $json, [System.Text.Encoding]::UTF8)
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText("artifacts/version.json", $json, $utf8NoBom)
           Write-Host "Generated artifacts/version.json ($($deltas.Count) deltas):"
           Write-Host $json
 
           $cnbBase = "https://cnb.cool/aspatoys/AstralParty.Toys/-/releases"
-          $releaseNotes = @(
+          $changelogSection = ""
+          if (Test-Path "CHANGELOG.md") {
+            $changelogText = [System.IO.File]::ReadAllText("CHANGELOG.md", [System.Text.Encoding]::UTF8) -replace "^\uFEFF", ""
+            $verPattern = "(?ms)^## \[$([regex]::Escape($tag))\]\s*[^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
+            $verNoVPattern = "(?ms)^## \[$([regex]::Escape($version))\]\s*[^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
+            $m = [regex]::Match($changelogText, $verPattern)
+            if (-not $m.Success) { $m = [regex]::Match($changelogText, $verNoVPattern) }
+            if ($m.Success) { $changelogSection = $m.Groups[1].Value.Trim() }
+          }
+
+          $downloadLines = @(
             "### 快捷下载"
             ""
             "> **国内高速下载**：[CNB 镜像（本版本）]($cnbBase/tag/$tag) ｜ [全部版本]($cnbBase)"
@@ -510,8 +521,10 @@ jobs:
             "- Windows 便携压缩包：[点这里下载]($($packages['frameworkDependentPortable'].url))"
             "- Windows 单文件版：[点这里下载]($($packages['frameworkDependentSingleFile'].url))"
           ) -join "`n"
-          [System.IO.File]::WriteAllText("release-notes.md", $releaseNotes + "`n", [System.Text.Encoding]::UTF8)
-          Write-Host "Generated release-notes.md"
+
+          $releaseNotes = if ($changelogSection) { "$changelogSection`n`n$downloadLines" } else { $downloadLines }
+          [System.IO.File]::WriteAllText("release-notes.md", $releaseNotes + "`n", $utf8NoBom)
+          Write-Host "Generated release-notes.md (changelog=$($changelogSection.Length) chars)"
 
       - name: Verify release assets
         shell: bash
