@@ -16,6 +16,88 @@ public sealed class ModPackageImportTests
 {
     private static readonly byte[] FakeDll = { 0x4D, 0x5A, 0x90, 0x00, 0x01 };
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WorkshopRename_PreservesUserFilesAndCanRenameAgain(bool disabled)
+    {
+        using var h = new ImportHarness("ap-workshop-rename");
+        var v1 = CreatePackage(h, "one.zip", ("Alpha/Alpha.dll", FakeDll),
+            ("Alpha/Alpha.json", Text("{\"id\":\"Alpha\",\"version\":\"1.0.0\"}")),
+            ("Alpha/config.json", Text("custom")), ("Alpha/resources/old.png", FakeDll));
+        h.Manager.ImportModPackage(h.GameDirectory, v1);
+        if (disabled) h.Manager.ToggleMod(h.GameDirectory, "Alpha.dll", false);
+        var root = disabled ? h.DisabledModsDirectory : h.ModsDirectory;
+        var old = Path.Combine(root, "Alpha");
+        Directory.CreateDirectory(Path.Combine(old, "data"));
+        File.WriteAllText(Path.Combine(old, "data", "saves.txt"), "mine");
+        File.WriteAllText(Path.Combine(old, "notes.txt"), "notes");
+
+        var v2 = CreatePackage(h, "two.zip", ("Bravo/Bravo.dll", FakeDll),
+            ("Bravo/Bravo.json", Text("{\"id\":\"Bravo\",\"version\":\"2.0.0\"}")),
+            ("Bravo/workshop.id", Text("Alpha\n")), ("Bravo/config.json", Text("default")),
+            ("Bravo/data/saves.txt", Text("sample")));
+        var inspection = h.Manager.InspectModPackage(h.GameDirectory, v2, "Alpha");
+        Assert.True(Assert.Single(inspection.Mods).IsUpgrade);
+        Assert.True(Directory.Exists(old));
+        Assert.False(Directory.Exists(Path.Combine(root, "Bravo")));
+        var result = h.Manager.ImportModPackage(h.GameDirectory, v2, workshopId: "Alpha");
+        Assert.Equal("1.0.0", Assert.Single(result.Changes).FromVersion);
+        Assert.False(Directory.Exists(old));
+        var installed = Assert.Single(h.Manager.GetStatus().Mods);
+        Assert.Equal("Alpha", installed.WorkshopId);
+        Assert.Equal("Bravo", installed.Id);
+        Assert.Equal(disabled, installed.DisabledFolder);
+        Assert.False(File.Exists(Path.Combine(root, "Bravo", "Alpha.dll")));
+        Assert.False(File.Exists(Path.Combine(root, "Bravo", "resources", "old.png")));
+
+        var v3 = CreatePackage(h, "three.zip", ("Charlie/Charlie.dll", FakeDll),
+            ("Charlie/Charlie.json", Text("{\"id\":\"Charlie\",\"version\":\"3.0.0\"}")),
+            ("Charlie/workshop.id", Text("Alpha")));
+        h.Manager.ImportModPackage(h.GameDirectory, v3, workshopId: "Alpha");
+        var current = Path.Combine(root, "Charlie");
+        Assert.False(Directory.Exists(Path.Combine(root, "Bravo")));
+        Assert.Equal("custom", File.ReadAllText(Path.Combine(current, "config.json")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(current, "data", "saves.txt")));
+        Assert.Equal("notes", File.ReadAllText(Path.Combine(current, "notes.txt")));
+        Assert.Throws<InvalidOperationException>(() =>
+            h.Manager.ImportModPackage(h.GameDirectory, v1, workshopId: "Alpha"));
+        h.Manager.ImportModPackage(h.GameDirectory, v1, allowDowngrade: true, workshopId: "Alpha");
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(old, "data", "saves.txt")));
+        Assert.False(File.Exists(Path.Combine(old, "workshop.id")));
+        Assert.False(Directory.Exists(current));
+    }
+
+    [Fact]
+    public void WorkshopRename_RejectsWrongIdentityAndOccupiedTarget()
+    {
+        using var h = new ImportHarness("ap-workshop-conflict");
+        var old = CreatePackage(h, "old.zip", ("Old/Old.dll", FakeDll));
+        h.Manager.ImportModPackage(h.GameDirectory, old);
+        var next = CreatePackage(h, "new.zip", ("New/New.dll", FakeDll), ("New/workshop.id", Text("Old")));
+        Assert.Throws<InvalidDataException>(() => h.Manager.ImportModPackage(h.GameDirectory, next, workshopId: "Other"));
+        Assert.Throws<InvalidDataException>(() => h.Manager.ImportModPackage(h.GameDirectory, old, workshopId: "Other"));
+        var invalid = CreatePackage(h, "bad.zip", ("New/New.dll", FakeDll), ("New/workshop.id", Text("../Old")));
+        Assert.Throws<InvalidDataException>(() => h.Manager.ImportModPackage(h.GameDirectory, invalid, workshopId: "Old"));
+        var occupied = Path.Combine(h.ModsDirectory, "New");
+        Directory.CreateDirectory(occupied);
+        File.WriteAllText(Path.Combine(occupied, "New.dll"), "unrelated");
+        Assert.Throws<IOException>(() => h.Manager.ImportModPackage(h.GameDirectory, next, workshopId: "Old"));
+        Assert.Equal("unrelated", File.ReadAllText(Path.Combine(occupied, "New.dll")));
+        Assert.True(File.Exists(Path.Combine(h.ModsDirectory, "Old", "Old.dll")));
+    }
+
+    [Fact]
+    public void LocalImport_CannotMoveOtherModsByDeclaringAnId()
+    {
+        using var h = new ImportHarness("ap-workshop-local");
+        h.Manager.ImportModPackage(h.GameDirectory, CreatePackage(h, "old.zip", ("Old/Old.dll", FakeDll)));
+        var other = CreatePackage(h, "new.zip", ("New/New.dll", FakeDll), ("New/workshop.id", Text("Old")));
+        h.Manager.ImportModPackage(h.GameDirectory, other);
+        Assert.True(File.Exists(Path.Combine(h.ModsDirectory, "Old", "Old.dll")));
+        Assert.Throws<IOException>(() => h.Manager.ImportModPackage(h.GameDirectory, other, workshopId: "Old"));
+    }
+
     [Fact]
     public void ImportModPackage_InstallsFolderLayoutWithSidecarAndConfig()
     {

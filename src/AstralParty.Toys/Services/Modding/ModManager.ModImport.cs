@@ -61,9 +61,9 @@ public sealed partial class ModManager
     internal Func<string, (bool Recycled, string Error)>? RecycleFileHook { get; set; }
 
     /// <summary>导入前预检：包里有哪些模组、会覆盖成什么版本、是否降级、会清掉哪些旧文件。不写任何文件。</summary>
-    public ModPackageInspection InspectModPackage(string gameDirectory, string sourcePath)
+    public ModPackageInspection InspectModPackage(string gameDirectory, string sourcePath, string? workshopId = null)
     {
-        using var prepared = PrepareModPackage(gameDirectory, sourcePath);
+        using var prepared = PrepareModPackage(gameDirectory, sourcePath, workshopId);
         var inspection = new ModPackageInspection
         {
             SourcePath = sourcePath,
@@ -95,9 +95,10 @@ public sealed partial class ModManager
     /// 路径不安全、条目重复、超出大小限制或找不到模组结构时，一个文件都不会写入目标模组目录。
     /// 包内版本比已装的旧时抛 <see cref="InvalidOperationException"/>，除非 <paramref name="allowDowngrade"/>。
     /// </summary>
-    public ModImportResult ImportModPackage(string gameDirectory, string sourcePath, bool allowDowngrade = false)
+    public ModImportResult ImportModPackage(string gameDirectory, string sourcePath, bool allowDowngrade = false,
+        string? workshopId = null)
     {
-        using var prepared = PrepareModPackage(gameDirectory, sourcePath);
+        using var prepared = PrepareModPackage(gameDirectory, sourcePath, workshopId);
         if (!allowDowngrade)
         {
             var downgrades = prepared.Plans.Where(plan => plan.IsDowngrade).ToList();
@@ -145,7 +146,7 @@ public sealed partial class ModManager
 
         try
         {
-            var stagedPlans = new List<(PackageModPlan Plan, List<(string Relative, string StagedPath)> Files)>();
+            var stagedPlans = new List<(PackageModPlan Plan, string Root, List<(string Relative, string StagedPath)> Files)>();
             long totalExtractedBytes = 0;
             var buffer = new byte[81920];
             var planIndex = 0;
@@ -185,32 +186,41 @@ public sealed partial class ModManager
                     stagedFiles.Add((relative, stagedPath));
                 }
 
-                stagedPlans.Add((plan, stagedFiles));
+                stagedPlans.Add((plan, planStageRoot, stagedFiles));
             }
 
             Directory.CreateDirectory(modsDir);
 
             var modScopeNames = prepared.Plans
-                .SelectMany(plan => new[] { plan.FolderName, plan.ModId + ".dll", plan.ModId + ".json" })
+                .SelectMany(plan => new[] { plan.FolderName, plan.PreviousName ?? plan.FolderName,
+                    plan.ModId + ".dll", plan.ModId + ".json" })
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             using (var retained = BeginRetainedOperation(gameDirectory, "import-mod-package",
                        new RetentionScope { ModNames = modScopeNames, MaxModFileBytes = MaxRetainedModFileBytes }))
             {
-                foreach (var (plan, stagedFiles) in stagedPlans)
+                foreach (var (plan, stage, stagedFiles) in stagedPlans)
                 {
                     // 停用的模组留在 disabled_mods 里升级，不因为一次导入被悄悄重新启用
                     var modFolder = Path.Combine(plan.ContainerRoot, plan.FolderName);
-                    Directory.CreateDirectory(modFolder);
-
-                    foreach (var (relative, stagedPath) in stagedFiles)
+                    // 改名包已在同卷暂存完整。旧目录只在提交时移出加载范围。
+                    if (plan.PreviousName is not null)
                     {
-                        var target = Path.Combine(modFolder, relative.Replace('/', Path.DirectorySeparatorChar));
-                        if (!IsInside(modFolder, target))
-                            throw new InvalidDataException($"mod 包包含不安全的路径：{relative}");
+                        InstallRenamedMod(gameDirectory, plan, stage, modFolder);
+                    }
+                    else
+                    {
+                        Directory.CreateDirectory(modFolder);
 
-                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        MoveFileProtected(stagedPath, target);
+                        foreach (var (relative, stagedPath) in stagedFiles)
+                        {
+                            var target = Path.Combine(modFolder, relative.Replace('/', Path.DirectorySeparatorChar));
+                            if (!IsInside(modFolder, target))
+                                throw new InvalidDataException($"mod 包包含不安全的路径：{relative}");
+
+                            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                            MoveFileProtected(stagedPath, target);
+                        }
                     }
                     if (plan.DisabledBefore) result.PreservedDisabled.Add(plan.ModId);
 
@@ -325,7 +335,7 @@ public sealed partial class ModManager
     }
 
     /// <summary>校验包并算好「装什么、覆盖成什么版本、清哪些旧文件」。只读，不写盘。</summary>
-    private PreparedModPackage PrepareModPackage(string gameDirectory, string sourcePath)
+    private PreparedModPackage PrepareModPackage(string gameDirectory, string sourcePath, string? workshopId)
     {
         if (string.IsNullOrWhiteSpace(gameDirectory) || !Directory.Exists(gameDirectory))
             throw new DirectoryNotFoundException("游戏目录不存在，请先安装加载器或选择游戏目录。");
@@ -342,7 +352,9 @@ public sealed partial class ModManager
             var files = ReadModPackageFiles(prepared.Archive);
             prepared.Plans.AddRange(BuildModPackagePlans(files));
             prepared.Skipped.AddRange(SkippedPackageFiles(files, prepared.Plans));
-            FillPackagePlanState(gameDirectory, prepared.Plans);
+            if (workshopId is not null && prepared.Plans.Count != 1)
+                throw new InvalidDataException("市场安装包必须只包含一个模组。");
+            FillPackagePlanState(gameDirectory, prepared.Plans, workshopId);
             return prepared;
         }
         catch
@@ -353,7 +365,7 @@ public sealed partial class ModManager
     }
 
     /// <summary>算每个模组的目标文件夹、已装/包内版本、配置与停用状态、要清理的旧文件。</summary>
-    private void FillPackagePlanState(string gameDirectory, List<PackageModPlan> plans)
+    private void FillPackagePlanState(string gameDirectory, List<PackageModPlan> plans, string? workshopId)
     {
         var modsDir = ModsRoot(gameDirectory);
         var disabledDir = DisabledModsRoot(gameDirectory);
@@ -362,9 +374,12 @@ public sealed partial class ModManager
             // 已装的同名模组：沿用它的文件夹写法（大小写）和在哪个根（mods / disabled_mods）
             plan.FolderName = ResolveModFolderName(modsDir, plan.ModId, disabledDir);
             plan.ContainerRoot = Directory.Exists(Path.Combine(disabledDir, plan.FolderName)) ? disabledDir : modsDir;
-            var modFolder = Path.Combine(plan.ContainerRoot, plan.FolderName);
-            var sidecarPath = Path.Combine(modFolder, plan.ModId + ".json");
-            plan.Installed = File.Exists(Path.Combine(modFolder, plan.ModId + ".dll"));
+            if (workshopId is not null)
+                ResolveWorkshopInstall(plan, workshopId, modsDir, disabledDir);
+            var installedName = plan.PreviousName ?? plan.FolderName;
+            var modFolder = Path.Combine(plan.ContainerRoot, installedName);
+            var sidecarPath = Path.Combine(modFolder, installedName + ".json");
+            plan.Installed = File.Exists(Path.Combine(modFolder, installedName + ".dll"));
             plan.InstalledVersion = ReadJsonString(ReadTextOrEmpty(sidecarPath), "version");
             plan.ConfigExisted = File.Exists(Path.Combine(modFolder, ModConfigFileName));
             plan.DisabledBefore = ReadSidecarEnabled(sidecarPath) == false
@@ -384,7 +399,8 @@ public sealed partial class ModManager
                                && CompareSemVer(plan.PackageVersion, plan.InstalledVersion) < 0;
             plan.IsUpgrade = plan.InstalledVersion.Length > 0 && plan.PackageVersion.Length > 0
                              && CompareSemVer(plan.PackageVersion, plan.InstalledVersion) > 0;
-            plan.StaleFiles = FindStaleModFiles(gameDirectory, plan, modFolder);
+            if (plan.PreviousName is null)
+                plan.StaleFiles = FindStaleModFiles(gameDirectory, plan, modFolder);
         }
     }
 
@@ -410,6 +426,7 @@ public sealed partial class ModManager
 
         /// <summary>实际写入的文件夹名（沿用已装模组的大小写写法）。</summary>
         public string FolderName { get; set; } = "";
+        public string? PreviousName { get; set; }
 
         /// <summary>这个模组该写进哪个根目录（mods 或 disabled_mods）。</summary>
         public string ContainerRoot { get; set; } = "";

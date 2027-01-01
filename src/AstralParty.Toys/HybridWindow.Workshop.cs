@@ -664,6 +664,11 @@ public partial class HybridWindow
         {
             foreach (var entry in _modManager.GetStatus().Mods)
             {
+                if (entry.WorkshopId.Length > 0)
+                {
+                    map.TryAdd(entry.WorkshopId, entry);
+                    continue;
+                }
                 if (entry.Id.Length > 0) map.TryAdd(entry.Id, entry);
                 if (entry.Name.Length > 0) map.TryAdd(entry.Name, entry);
             }
@@ -860,13 +865,13 @@ public partial class HybridWindow
 
             Post(new { type = "workshopProgress", payload = new { id, phase = "verify", percent = (int?)null } });
 
-            var inspection = await Task.Run(() => _modManager.InspectModPackage(gameDirectory, temporary));
+            var inspection = await Task.Run(() => _modManager.InspectModPackage(gameDirectory, temporary, id));
             if (inspection.Mods.Count != 1)
                 throw new WorkshopException("压缩包里应当只有一个模组，已停止安装。");
 
             var package = inspection.Mods[0];
-            if (!package.ModId.Equals(detail.Id, StringComparison.OrdinalIgnoreCase))
-                throw new WorkshopException($"包里的模组是 {package.ModId}，与登记的 {detail.Id} 不一致，已停止安装。");
+            if (!id.Equals(detail.Id, StringComparison.OrdinalIgnoreCase))
+                throw new WorkshopException("市场返回的模组标识与请求不一致，已停止安装。");
             if (!package.PackageVersion.Equals(selected.Version, StringComparison.OrdinalIgnoreCase))
                 throw new WorkshopException(
                     $"包内版本（v{package.PackageVersion}）与登记的 v{selected.Version} 不一致，已停止安装。");
@@ -961,7 +966,7 @@ public partial class HybridWindow
         {
             Post(new { type = "workshopProgress", payload = new { id, phase = "install", percent = (int?)null } });
 
-            var result = await Task.Run(() => _modManager.ImportModPackage(gameDirectory, packagePath, allowDowngrade));
+            var result = await Task.Run(() => _modManager.ImportModPackage(gameDirectory, packagePath, allowDowngrade, id));
             var change = result.Changes.FirstOrDefault();
             var name = change is null
                 ? id
@@ -1139,13 +1144,13 @@ public partial class HybridWindow
 
                     EmitProgress("verify", null, selected.Version);
 
-                    var inspection = await Task.Run(() => _modManager.InspectModPackage(gameDirectory, temporary), token);
+                    var inspection = await Task.Run(() => _modManager.InspectModPackage(gameDirectory, temporary, item.Id), token);
                     if (inspection.Mods.Count != 1)
                         throw new WorkshopException("压缩包里应当只有一个模组，已跳过。");
 
                     var package = inspection.Mods[0];
-                    if (!package.ModId.Equals(detail.Id, StringComparison.OrdinalIgnoreCase))
-                        throw new WorkshopException($"包内模组 ID（{package.ModId}）与市场登记（{detail.Id}）不一致，已跳过。");
+                    if (!item.Id.Equals(detail.Id, StringComparison.OrdinalIgnoreCase))
+                        throw new WorkshopException("市场返回的模组标识与请求不一致，已跳过。");
                     if (!package.PackageVersion.Equals(selected.Version, StringComparison.OrdinalIgnoreCase))
                         throw new WorkshopException($"包内版本（v{package.PackageVersion}）与登记版本（v{selected.Version}）不一致，已跳过。");
 
@@ -1161,7 +1166,7 @@ public partial class HybridWindow
 
                     EmitProgress("install", null, selected.Version);
 
-                    var result = await Task.Run(() => _modManager.ImportModPackage(gameDirectory, temporary, allowDowngrade: false), token);
+                    var result = await Task.Run(() => _modManager.ImportModPackage(gameDirectory, temporary, allowDowngrade: false, workshopId: item.Id), token);
                     var change = result.Changes.FirstOrDefault();
                     var finalName = change is { Name.Length: > 0 } ? change.Name : displayName;
 

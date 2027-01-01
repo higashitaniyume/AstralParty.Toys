@@ -488,6 +488,7 @@ public sealed partial class ModManager
             Name = Path.GetFileNameWithoutExtension(file),
             FileName = Path.GetFileName(file),
             DirectoryName = directoryName,
+            WorkshopId = directoryName is null ? "" : ReadInstalledWorkshopId(info.DirectoryName!),
             SizeBytes = info.Length,
             ModifiedUtc = info.LastWriteTimeUtc,
             DisabledFolder = disabled

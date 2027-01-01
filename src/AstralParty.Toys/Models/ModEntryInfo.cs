@@ -15,6 +15,9 @@ public sealed class ModEntryInfo
     /// <summary>sidecar 的 id（= 程序集名，依赖解析的 key）。</summary>
     public string Id { get; set; } = "";
 
+    /// <summary>市场条目的固定标识。缺省时沿用原来的程序集名。</summary>
+    public string WorkshopId { get; set; } = "";
+
     /// <summary>sidecar 声明的显示名(mod DLL 旁同名 .json 的 name 字段, 由 SDK 的 SdkManifest.ExportSidecar / cesium CLI 写出)。</summary>
     public string DisplayName { get; set; } = "";
     public string Version { get; set; } = "";
