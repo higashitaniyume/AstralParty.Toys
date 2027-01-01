@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <!-- Run pwsh ./tools/fetch-patcher.ps1 once to populate .nuget-local/ (GitHub/CNB Release, SHA-256 verified). -->
-    <PackageReference Include="CesiumLoader.Mobile.Patcher" Version="5.0.0" />
+    <PackageReference Include="CesiumLoader.Mobile.Patcher" Version="5.3.1" />
   </ItemGroup>
 
   <ItemGroup>

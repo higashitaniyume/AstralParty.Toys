@@ -49,6 +49,7 @@ const AVATARS = {
   minasannomama: 'images/credits/minasannomama.webp',
   kokomi: 'images/credits/kokomi.webp',
   fenglingxing: 'images/credits/fenglingxing.webp',
+  ziye: 'images/credits/ziye.webp',
   qiannong: 'images/credits/qiannong.webp',
   rekaime: 'images/credits/rekaime.webp',
   jsmbjsm: 'images/credits/jsmbjsm.webp',
@@ -200,6 +201,12 @@ const PEOPLE = {
     note,
     links: [],
   }),
+  ziye: (note = '感谢梓夜对项目的慷慨捐款与大力支持咪～爱你咪~'): CreditPerson => ({
+    name: '梓夜',
+    avatar: AVATARS.ziye,
+    note,
+    links: [],
+  }),
   qiannong: (note = '在 Forge 带来了筹码推荐助手与行动参谋等对局辅助模组～'): CreditPerson => ({
     name: 'QianNong',
     avatar: AVATARS.qiannong,
@@ -284,6 +291,7 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
       PEOPLE.mengmengzi('感谢梦梦梓对项目的慷慨捐款与大力支持咪～爱你咪~'),
       PEOPLE.kokomi(),
       PEOPLE.fenglingxing(),
+      PEOPLE.ziye(),
     ],
   },
   {

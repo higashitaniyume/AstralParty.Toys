@@ -5,6 +5,17 @@
 
 您的问题我们会在工作时间内尽快回复与解决~
 
+## [v3.4.6] - 2027-01-02
+
+### 加载器与移动端
+
+- 内嵌加载器与移动端载荷随 `CesiumLoader 5.3.1` 更新（同步包含 `5.3.0` 新增的游戏内实时模组配置中心 `ModSettingsMod` 及 `PlayerBehaviorMod` / `AutoThanksMod` / `ShopRelicPeekMod` 改进）。
+- 移动端注入器 `CesiumLoader.Mobile.Patcher` 更新至 `5.3.1`：修复 iOS / 安卓端 Content Patcher 替换自定义技能演出等 `.usm` 动态视频时因 `CriManaMovieControllerForGGraph` 延迟初始化导致的静默失效问题，并支持旧版已注入缓存包原地升级。
+
+### 界面
+
+- 鸣谢页补充完善开发者资料与 `forge.hiynet.com` 模组创作者名录。
+
 ## [v3.4.5] - 2027-01-01
 
 ### 加载器与内置模组

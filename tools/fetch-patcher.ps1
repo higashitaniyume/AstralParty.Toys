@@ -5,8 +5,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $packageId = 'CesiumLoader.Mobile.Patcher'
-$packageVersion = '5.0.0'
-$expectedSha256 = 'c32697ab6e014bc1cfbcb5eec12fb66c66904c2722522708b6be844348bb08fd'
+$packageVersion = '5.3.1'
+$expectedSha256 = 'b11254a5c4033aff4b226ca3a21442fe565f914d0cc58ddc21f4030ffd9d8632'
 $tag = "modloader-$packageVersion"
 $fileName = "$packageId.$packageVersion.nupkg"
 $urls = @(
