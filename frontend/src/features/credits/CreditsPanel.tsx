@@ -46,6 +46,15 @@ const AVATARS = {
   creeperdisco: 'images/credits/creeperdisco.webp',
   sunyuheng365: 'images/credits/sunyuheng365.webp',
   mengmengzi: 'images/credits/mengmengzi.webp',
+  minasannomama: 'images/credits/minasannomama.webp',
+  kokomi: 'images/credits/kokomi.webp',
+  fenglingxing: 'images/credits/fenglingxing.webp',
+  qiannong: 'images/credits/qiannong.webp',
+  rekaime: 'images/credits/rekaime.webp',
+  jsmbjsm: 'images/credits/jsmbjsm.webp',
+  fengxueyanpiaomiao: 'images/credits/fengxueyanpiaomiao.webp',
+  nqxall: 'images/credits/nqxall.webp',
+  rarpi: 'images/credits/rarpi.webp',
   community: 'images/UT_AccountHeadShot_70902.webp',
 } as const;
 
@@ -89,10 +98,13 @@ const PEOPLE = {
     ],
   }),
   higashitaniyume: (note = ''): CreditPerson => ({
-    name: 'higashitaniyume',
+    name: '企鹅鹅',
     avatar: AVATARS.higashitaniyume,
     note,
-    links: [{ platform: 'GitHub', label: '@higashitaniyume', url: 'https://github.com/higashitaniyume' }],
+    links: [
+      { platform: 'GitHub', label: '@higashitaniyume', url: 'https://github.com/higashitaniyume' },
+      { platform: 'Bilibili', label: '@企饿饿大魔王', url: 'https://space.bilibili.com/521228175' },
+    ],
   }),
   glyceryl6: (note = '开发了很多好用的Mod咪！'): CreditPerson => ({
     name: 'Glyceryl6',
@@ -120,7 +132,7 @@ const PEOPLE = {
   }),
   minasannomama: (note = ''): CreditPerson => ({
     name: '米娜桑的妈妈',
-    avatar: '',
+    avatar: AVATARS.minasannomama,
     note,
     links: [],
   }),
@@ -176,6 +188,68 @@ const PEOPLE = {
     note,
     links: [],
   }),
+  kokomi: (note = '感谢 kokomi 对项目的慷慨捐款与大力支持咪～爱你咪~'): CreditPerson => ({
+    name: 'kokomi',
+    avatar: AVATARS.kokomi,
+    note,
+    links: [],
+  }),
+  fenglingxing: (note = '感谢風鈴星对项目的慷慨捐款与大力支持咪～爱你咪~'): CreditPerson => ({
+    name: '風鈴星',
+    avatar: AVATARS.fenglingxing,
+    note,
+    links: [],
+  }),
+  qiannong: (note = '在 Forge 带来了筹码推荐助手与行动参谋等对局辅助模组～'): CreditPerson => ({
+    name: 'QianNong',
+    avatar: AVATARS.qiannong,
+    note,
+    links: [],
+  }),
+  rekaime: (
+    note = '在 Forge 带来了異議あり！、PVE 对局选择增强、这是何物、闪退回房与记到起房间配置等模组～',
+  ): CreditPerson => ({
+    name: 'rekaime',
+    avatar: AVATARS.rekaime,
+    note,
+    links: [{ platform: 'GitHub', label: '@rekaime', url: 'https://github.com/rekaime' }],
+  }),
+  ranshao: (note = '在 Forge 带来了筹码参谋、一键启动与摩西光环等模组～'): CreditPerson => ({
+    name: 'ranshao',
+    avatar: '',
+    note,
+    links: [],
+  }),
+  jsmbjsm: (note = '在 Forge 带来了希罗自动应战等实用模组～'): CreditPerson => ({
+    name: 'jsmbjsm',
+    avatar: AVATARS.jsmbjsm,
+    note,
+    links: [{ platform: 'GitHub', label: '@jsmbjsm', url: 'https://github.com/jsmbjsm' }],
+  }),
+  fengxueyanpiaomiao: (note = '在 Forge 带来了彩色路线模组～'): CreditPerson => ({
+    name: '风雪烟飘渺',
+    avatar: AVATARS.fengxueyanpiaomiao,
+    note,
+    links: [],
+  }),
+  nqxall: (note = '在 Forge 带来了战绩与回放增强等实用模组～'): CreditPerson => ({
+    name: 'Nqxall',
+    avatar: AVATARS.nqxall,
+    note,
+    links: [{ platform: 'GitHub', label: '@Nqxall', url: 'https://github.com/Nqxall' }],
+  }),
+  yangding: (note = '在 Forge 带来了话痨、超速与大肥鱼陪玩等趣味模组～'): CreditPerson => ({
+    name: 'yang ding',
+    avatar: '',
+    note,
+    links: [],
+  }),
+  rarpi: (note = '在 Forge 带来了不切战斗音乐等体验优化模组～'): CreditPerson => ({
+    name: 'RARPI',
+    avatar: AVATARS.rarpi,
+    note,
+    links: [],
+  }),
 };
 
 const DEVELOPER_SECTIONS: readonly CreditSection[] = [
@@ -208,6 +282,8 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     members: [
       PEOPLE.fengmiao('感谢枫喵对项目的慷慨捐款与大力支持咪～爱你咪~'),
       PEOPLE.mengmengzi('感谢梦梦梓对项目的慷慨捐款与大力支持咪～爱你咪~'),
+      PEOPLE.kokomi(),
+      PEOPLE.fenglingxing(),
     ],
   },
   {
@@ -217,6 +293,7 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     repoUrl: 'https://github.com/aspatoys/AstralParty.Toys',
     repoLabel: 'aspatoys/AstralParty.Toys',
     members: [
+      PEOPLE.higashitaniyume(),
       PEOPLE.fengmiao(),
       PEOPLE.aperfish(),
       PEOPLE.nullumeta(),
@@ -232,7 +309,7 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     subtitle: '主要开发者',
     repoUrl: 'https://github.com/aspatoys/AstralParty.Toys.Android',
     repoLabel: 'aspatoys/AstralParty.Toys.Android',
-    members: [PEOPLE.tenkinmori(), PEOPLE.aperfish()],
+    members: [PEOPLE.higashitaniyume(), PEOPLE.tenkinmori(), PEOPLE.aperfish()],
   },
   {
     id: 'ios',
@@ -248,7 +325,7 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     subtitle: '主要开发者',
     repoUrl: 'https://github.com/aspatoys/CesiumLoader',
     repoLabel: 'aspatoys/CesiumLoader',
-    members: [PEOPLE.aperfish(), PEOPLE.fengmiao(), PEOPLE.glyceryl6(), PEOPLE.jhuli5254()],
+    members: [PEOPLE.higashitaniyume(), PEOPLE.aperfish(), PEOPLE.fengmiao(), PEOPLE.glyceryl6(), PEOPLE.jhuli5254()],
   },
   {
     id: 'forge',
@@ -257,26 +334,34 @@ const DEVELOPER_SECTIONS: readonly CreditSection[] = [
     repoUrl: 'https://forge.hiynet.com',
     repoLabel: 'forge.hiynet.com',
     members: [
-      PEOPLE.zhizhi(
-        '在 Forge 贡献了超多趣味模组（炫彩 ID、黑名单扩展、吉星双语字幕、星趴游戏箱、露露的复仇等），高产又好玩咪～',
-      ),
       {
         ...PEOPLE.glyceryl6(
-          '在 Forge 带来了自由镜头、怪物路线预览、星币不足自动跳过商店、Buff 显示和 UI 检查器等超实用辅助模组～',
+          '在 Forge 带来了自动领取奖励、怪物路线显示、手牌合并筛选、樱羽艾玛选牌显示、自由镜头、Buff 显示和界面检查器等超实用辅助模组～',
         ),
         name: '一路走来（Glyceryl6）',
       },
       PEOPLE.tenkinmori(
-        '在 Forge 带来了魔裁主题首页、队友大调查和吉星小镇修改器等很多很有用的很有意思的Mod咪～',
+        '在 Forge 带来了队友/好友大调查、缺人时不补人机、自定义主页背景、吉星小镇修改器和魔裁主题首页等很多很有用的很有意思的Mod咪～',
       ),
-      PEOPLE.sean('在 Forge 带来了抽卡模拟器、星怒的酒和自动最高难度等脑洞大开的模组咪～'),
-      PEOPLE.aperfish('在 Forge 带来了战斗牌点数显示与文言（华夏）语言包咪～'),
-      PEOPLE.gujimy('感谢在 Forge 参与模组创作与社区分享～'),
-      PEOPLE.minasannomama('感谢在 Forge 参与模组创作与社区分享～'),
-      PEOPLE.nineAq7xpm(),
-      PEOPLE.creeperdisco(),
+      PEOPLE.zhizhi(
+        '在 Forge 贡献了超多趣味与实用模组（炫彩 ID、想去哪就去哪、吉星双语字幕、黑名单扩展、星趴游戏箱、露露的复仇等），高产又好玩咪～',
+      ),
+      PEOPLE.aperfish('在 Forge 带来了战斗牌点数显示、异变图书馆 BGM 拓展、旧版大厅 UI 与文言（华夏）语言包等模组咪～'),
       PEOPLE.sunyuheng365(),
+      PEOPLE.sean('在 Forge 带来了房间助手、星怒的酒、Boss 血条、抽卡模拟器与琉华开大运等脑洞大开的模组咪～'),
+      PEOPLE.qiannong(),
+      PEOPLE.rekaime(),
       PEOPLE.mengmengzi(),
+      PEOPLE.ranshao(),
+      PEOPLE.minasannomama('在 Forge 带来了星奴绿油油（疾行道路高亮）模组～'),
+      PEOPLE.gujimy('在 Forge 带来了智能倍速等实用模组～'),
+      PEOPLE.jsmbjsm(),
+      PEOPLE.nineAq7xpm(),
+      PEOPLE.fengxueyanpiaomiao(),
+      PEOPLE.nqxall(),
+      PEOPLE.creeperdisco('在 Forge 带来了强制显示登出按钮与战绩回放助手等实用模组～'),
+      PEOPLE.yangding(),
+      PEOPLE.rarpi(),
     ],
   },
 ];
